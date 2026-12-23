@@ -25,7 +25,7 @@ internal static partial class InspectionPlanEndpoints
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
-        var prepared = InspectionPlanRules.Prepare(body.SamplingRule, body.Characteristics);
+        var prepared = InspectionPlanRules.Prepare(body.SamplingRule, body.SampleSize, body.Characteristics);
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
@@ -61,10 +61,12 @@ internal static partial class InspectionPlanEndpoints
 
         var characteristics = Characteristics(tenantId, revision.Id, prepared.Characteristics);
         var priorSamplingRule = revision.SamplingRule;
+        var priorSampleSize = revision.SampleSize;
 
         var updatedRevision = revision with
         {
             SamplingRule = prepared.SamplingRule,
+            SampleSize = prepared.SampleSize,
             Version = revision.Version + 1,
         };
         var updatedPlan = plan with
@@ -93,6 +95,8 @@ internal static partial class InspectionPlanEndpoints
                     inspectionPlanId = plan.Id,
                     revisionId = revision.Id,
                     revision.RevisionNumber,
+                    samplingRule = updatedRevision.SamplingRule,
+                    sampleSize = updatedRevision.SampleSize,
                     characteristicCount = characteristics.Count,
                 },
                 now,
@@ -107,8 +111,8 @@ internal static partial class InspectionPlanEndpoints
                 "InspectionPlan",
                 plan.Id,
                 plan.LegalEntityId,
-                new { revisionId = revision.Id, samplingRule = priorSamplingRule },
-                new { revisionId = revision.Id, samplingRule = updatedRevision.SamplingRule, characteristicCount = characteristics.Count }),
+                new { revisionId = revision.Id, samplingRule = priorSamplingRule, sampleSize = priorSampleSize },
+                new { revisionId = revision.Id, samplingRule = updatedRevision.SamplingRule, sampleSize = updatedRevision.SampleSize, characteristicCount = characteristics.Count }),
             cancellationToken);
 
         context.SetVersionHeader(updatedPlan.Version);

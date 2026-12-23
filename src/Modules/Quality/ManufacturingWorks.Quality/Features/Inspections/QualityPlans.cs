@@ -142,6 +142,7 @@ internal static class QualityPlans
         revision.InspectionPlanId,
         revision.RevisionNumber,
         revision.SamplingRule,
+        revision.SampleSize,
         characteristics.Select(CharacteristicView).ToList(),
         revision.ActivatedAt,
         revision.CreatedAt);

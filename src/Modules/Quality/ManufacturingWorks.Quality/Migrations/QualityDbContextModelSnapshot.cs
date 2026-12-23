@@ -475,6 +475,12 @@ namespace ManufacturingWorks.Quality.Migrations
                         .HasColumnType("numeric(18,6)")
                         .HasColumnName("released_quantity");
 
+                    b.Property<int>("SampleCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("sample_count");
+
                     b.Property<Guid?>("SourceDocumentId")
                         .HasColumnType("uuid")
                         .HasColumnName("source_document_id");
@@ -698,6 +704,10 @@ namespace ManufacturingWorks.Quality.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("revision_number");
 
+                    b.Property<int?>("SampleSize")
+                        .HasColumnType("integer")
+                        .HasColumnName("sample_size");
+
                     b.Property<string>("SamplingRule")
                         .IsRequired()
                         .HasMaxLength(128)
@@ -772,6 +782,12 @@ namespace ManufacturingWorks.Quality.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("recorded_by_user_id");
 
+                    b.Property<int>("SampleNumber")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("sample_number");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
@@ -794,9 +810,9 @@ namespace ManufacturingWorks.Quality.Migrations
                     b.HasIndex("TenantId", "InspectionId")
                         .HasDatabaseName("ix_inspection_results_inspection");
 
-                    b.HasIndex("TenantId", "InspectionId", "CharacteristicId")
+                    b.HasIndex("TenantId", "InspectionId", "CharacteristicId", "SampleNumber")
                         .IsUnique()
-                        .HasDatabaseName("ix_inspection_results_inspection_characteristic");
+                        .HasDatabaseName("ix_inspection_results_inspection_characteristic_sample");
 
                     b.ToTable("inspection_results", "quality");
                 });
@@ -976,6 +992,12 @@ namespace ManufacturingWorks.Quality.Migrations
                         .HasColumnType("numeric(18,6)")
                         .HasColumnName("remaining_quantity");
 
+                    b.Property<int>("SampleNumber")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("sample_number");
+
                     b.Property<string>("Severity")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -1033,14 +1055,14 @@ namespace ManufacturingWorks.Quality.Migrations
                     b.HasIndex("TenantId", "OwnerId")
                         .HasDatabaseName("ix_nonconformances_owner");
 
-                    b.HasIndex("TenantId", "InspectionId", "CharacteristicId")
-                        .IsUnique()
-                        .HasDatabaseName("ix_nonconformances_inspection_characteristic")
-                        .HasFilter("characteristic_id IS NOT NULL");
-
                     b.HasIndex("TenantId", "LegalEntityId", "NonconformanceNumber")
                         .IsUnique()
                         .HasDatabaseName("ix_nonconformances_legal_entity_number");
+
+                    b.HasIndex("TenantId", "InspectionId", "CharacteristicId", "SampleNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_nonconformances_inspection_characteristic_sample")
+                        .HasFilter("characteristic_id IS NOT NULL");
 
                     b.HasIndex("TenantId", "LegalEntityId", "ItemId", "DetectedAt")
                         .HasDatabaseName("ix_nonconformances_history");

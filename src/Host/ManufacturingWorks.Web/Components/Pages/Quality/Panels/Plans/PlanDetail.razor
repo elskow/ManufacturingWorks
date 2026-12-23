@@ -21,6 +21,7 @@
             <tr>
                 <th scope="col">Revision</th>
                 <th scope="col">Sampling</th>
+                <th scope="col">Samples</th>
                 <th scope="col">Characteristics</th>
                 <th scope="col">Activated</th>
             </tr>
@@ -31,6 +32,7 @@
                 <tr @key="revision.Id">
                     <td>Revision @revision.RevisionNumber</td>
                     <td>@revision.SamplingRule</td>
+                    <td class="tabular-nums">@(revision.SampleSize?.ToString() ?? "1")</td>
                     <td>
                         @foreach (var characteristic in revision.Characteristics)
                         {

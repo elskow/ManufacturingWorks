@@ -159,6 +159,7 @@
                         <caption class="sr-only">Certificate snapshot results</caption>
                         <thead>
                             <tr>
+                                <th scope="col">Sample</th>
                                 <th scope="col">Characteristic</th>
                                 <th scope="col">Type</th>
                                 <th scope="col">Limits</th>
@@ -171,7 +172,8 @@
                         <tbody>
                             @foreach (var result in selected.Snapshot.Results)
                             {
-                                <tr @key="result.CharacteristicCode">
+                                <tr @key="(result.CharacteristicCode, result.SampleNumber)">
+                                    <td>S@(result.SampleNumber)</td>
                                     <td class="font-mono">@result.CharacteristicCode</td>
                                     <td>@Display.Label(result.CharacteristicType)</td>
                                     <td>@(result.LowerLimit is null && result.UpperLimit is null ? "—" : $"{result.LowerLimit ?? "—"} – {result.UpperLimit ?? "—"}")</td>

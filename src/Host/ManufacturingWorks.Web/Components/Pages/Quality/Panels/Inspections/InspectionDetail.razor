@@ -27,6 +27,10 @@
             <dd class="m-0 mt-0.5 font-mono">@RevisionLabel</dd>
         </div>
         <div>
+            <dt class="text-xs font-semibold text-muted">Samples</dt>
+            <dd class="m-0 mt-0.5 tabular-nums">@Inspection.SampleCount</dd>
+        </div>
+        <div>
             <dt class="text-xs font-semibold text-muted">Stock release</dt>
             <dd class="m-0 mt-0.5">@ReleaseStateLabel</dd>
         </div>
@@ -107,7 +111,65 @@
             <a class="text-xs font-semibold text-accent-hover" href="@($"/stock/ledger?entity={Inspection.LegalEntityId}&item={Inspection.ItemId}")">View ledger</a>
         </div>
     }
-@if (Inspection.Results.Count == 0)
+@if (Inspection.SampleCount > 1)
+{
+    <div class="mt-3 flex flex-wrap items-center gap-1.5">
+        @foreach (var sample in Inspection.Samples)
+        {
+            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @SampleStateClass(sample)">
+                Sample @sample.SampleNumber · @SampleState(sample) · @sample.Results.Count/@sample.ExpectedCount
+            </span>
+        }
+    </div>
+    @if (PinnedCharacteristics.Count == 0)
+    {
+        <p class="text-muted mt-2">The pinned plan revision characteristics are unavailable for the sample matrix.</p>
+    }
+    else
+    {
+        <div class="w-full overflow-auto rounded-control border border-line mt-3">
+            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected">
+                <caption class="sr-only">Inspection sample matrix</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Characteristic</th>
+                        @for (var sampleNumber = 1; sampleNumber <= Inspection.SampleCount; sampleNumber++)
+                        {
+                            <th scope="col">Sample @sampleNumber</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var characteristic in PinnedCharacteristics)
+                    {
+                        <tr @key="characteristic.Id">
+                            <td>
+                                <span class="font-mono">@characteristic.Code</span>
+                                <div class="text-xs text-muted">@CharacteristicLimits(characteristic)</div>
+                            </td>
+                            @for (var sampleNumber = 1; sampleNumber <= Inspection.SampleCount; sampleNumber++)
+                            {
+                                var result = ResultFor(characteristic.Code, sampleNumber);
+                                <td>
+                                    @if (result is null)
+                                    {
+                                        <span class="text-xs text-muted">Not recorded</span>
+                                    }
+                                    else
+                                    {
+                                        <div class="text-xs">@(string.IsNullOrWhiteSpace(result.MeasuredValue) ? result.Observation : $"{result.MeasuredValue} {result.Uom}")</div>
+                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(result.Passed ? "border-success-line bg-success-bg text-success" : "border-danger-line bg-danger-bg text-danger-text")">@(result.Passed ? "Pass" : "Fail")</span>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+else if (Inspection.Results.Count == 0)
 {
     <p class="text-muted">No result has been recorded.</p>
 }

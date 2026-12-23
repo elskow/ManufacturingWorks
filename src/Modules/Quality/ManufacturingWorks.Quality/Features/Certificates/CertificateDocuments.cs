@@ -91,7 +91,7 @@ internal static class CertificateDocuments
 
         builder.AppendLine("<h2>Inspection results</h2>");
         builder.AppendLine("<table>");
-        builder.AppendLine("<thead><tr><th>Characteristic</th><th>Type</th><th>UOM</th><th>Limits</th><th>Measured</th><th>Observation</th><th>Equipment</th><th>Result</th></tr></thead>");
+        builder.AppendLine("<thead><tr><th>Sample</th><th>Characteristic</th><th>Type</th><th>UOM</th><th>Limits</th><th>Measured</th><th>Observation</th><th>Equipment</th><th>Result</th></tr></thead>");
         builder.AppendLine("<tbody>");
 
         foreach (var result in snapshot.Results)
@@ -107,6 +107,7 @@ internal static class CertificateDocuments
             var observation = string.IsNullOrWhiteSpace(result.Observation) ? "—" : result.Observation;
 
             builder.AppendLine("<tr>");
+            builder.Append("<td>").Append(Encode($"S{result.SampleNumber}")).AppendLine("</td>");
             builder.Append("<td class=\"mono\">").Append(Encode(result.CharacteristicCode)).AppendLine("</td>");
             builder.Append("<td>").Append(Encode(result.CharacteristicType)).AppendLine("</td>");
             builder.Append("<td>").Append(Encode(OrDash(result.Uom))).AppendLine("</td>");

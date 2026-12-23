@@ -16,6 +16,7 @@ internal static partial class InspectionEndpoints
         IDocumentNumbering numbering,
         Inspection inspection,
         InspectionCharacteristic characteristic,
+        int sampleNumber,
         Guid tenantId,
         Guid actorUserId,
         string correlationId,
@@ -27,7 +28,8 @@ internal static partial class InspectionEndpoints
             .Where(
                 x => x.TenantId == tenantId
                     && x.InspectionId == inspection.Id
-                    && x.CharacteristicId == characteristic.Id)
+                    && x.CharacteristicId == characteristic.Id
+                    && x.SampleNumber == sampleNumber)
             .OrderBy(x => x.CreatedAt)
             .ThenBy(x => x.Id)
             .FirstOrDefaultAsync(cancellationToken);
@@ -55,6 +57,7 @@ internal static partial class InspectionEndpoints
             InspectionId = inspection.Id,
             LotId = inspection.LotId,
             CharacteristicId = characteristic.Id,
+            SampleNumber = sampleNumber,
             NonconformanceNumber = number,
             QuantityAffected = quantity,
             RemainingQuantity = quantity,

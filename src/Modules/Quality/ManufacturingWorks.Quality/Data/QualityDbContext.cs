@@ -69,27 +69,29 @@ public sealed class QualityDbContext(DbContextOptions<QualityDbContext> options)
             entity.Property(x => x.Status).HasMaxLength(32);
             entity.Property(x => x.Quantity).HasPrecision(18, 6);
             entity.Property(x => x.ReleasedQuantity).HasPrecision(18, 6);
+            entity.Property(x => x.SampleCount).HasDefaultValue(1);
             entity.Property(x => x.CorrelationId).HasMaxLength(128);
         });
 
         modelBuilder.Entity<InspectionResult>(entity =>
         {
-            entity.HasIndex(x => new { x.TenantId, x.InspectionId, x.CharacteristicId }).IsUnique().HasDatabaseName("ix_inspection_results_inspection_characteristic");
+            entity.HasIndex(x => new { x.TenantId, x.InspectionId, x.CharacteristicId, x.SampleNumber }).IsUnique().HasDatabaseName("ix_inspection_results_inspection_characteristic_sample");
             entity.HasIndex(x => new { x.TenantId, x.InspectionId }).HasDatabaseName("ix_inspection_results_inspection");
             entity.HasIndex(x => new { x.TenantId, x.EquipmentId }).HasDatabaseName("ix_inspection_results_equipment");
             entity.Property(x => x.CharacteristicCode).HasMaxLength(32);
             entity.Property(x => x.Uom).HasMaxLength(16);
             entity.Property(x => x.Observation).HasMaxLength(512);
             entity.Property(x => x.MeasuredValue).HasPrecision(18, 6);
+            entity.Property(x => x.SampleNumber).HasDefaultValue(1);
         });
 
         modelBuilder.Entity<Nonconformance>(entity =>
         {
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.NonconformanceNumber }).IsUnique().HasDatabaseName("ix_nonconformances_legal_entity_number");
-            entity.HasIndex(x => new { x.TenantId, x.InspectionId, x.CharacteristicId })
+            entity.HasIndex(x => new { x.TenantId, x.InspectionId, x.CharacteristicId, x.SampleNumber })
                 .IsUnique()
                 .HasFilter("characteristic_id IS NOT NULL")
-                .HasDatabaseName("ix_nonconformances_inspection_characteristic");
+                .HasDatabaseName("ix_nonconformances_inspection_characteristic_sample");
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.ItemId, x.DetectedAt }).HasDatabaseName("ix_nonconformances_history");
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Severity, x.SourceType }).HasDatabaseName("ix_nonconformances_lifecycle_filters");
             entity.HasIndex(x => new { x.TenantId, x.OwnerId }).HasDatabaseName("ix_nonconformances_owner");
@@ -105,6 +107,7 @@ public sealed class QualityDbContext(DbContextOptions<QualityDbContext> options)
             entity.Property(x => x.CorrectionReasonCode).HasMaxLength(48);
             entity.Property(x => x.VoidReason).HasMaxLength(512);
             entity.Property(x => x.Status).HasMaxLength(32);
+            entity.Property(x => x.SampleNumber).HasDefaultValue(1);
             entity.Property(x => x.CorrelationId).HasMaxLength(128);
         });
 

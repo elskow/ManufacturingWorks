@@ -422,22 +422,29 @@ internal static class DispositionEndpoints
         var recordedResults = await database.InspectionResults
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.InspectionId == inspection.Id)
-            .Select(x => new { x.CharacteristicId, x.Passed })
+            .Select(x => new { x.CharacteristicId, x.SampleNumber, x.Passed })
             .ToListAsync(cancellationToken);
-        var recordedCharacteristicIds = recordedResults.Select(x => x.CharacteristicId).ToHashSet();
+        var sampleCount = Math.Max(inspection.SampleCount, 1);
+        var expectedPairs = expectedCharacteristicIds.Count * sampleCount;
+        var sampleNumbers = Enumerable.Range(1, sampleCount).ToHashSet();
+        var recordedPairs = recordedResults
+            .Select(x => (x.CharacteristicId, x.SampleNumber))
+            .ToHashSet();
         var completeResults = expectedCharacteristicIds.Count > 0
-            && recordedResults.Count == expectedCharacteristicIds.Count
-            && expectedCharacteristicIds.All(recordedCharacteristicIds.Contains)
+            && recordedResults.Count == expectedPairs
+            && recordedPairs.Count == expectedPairs
+            && recordedResults.All(x => sampleNumbers.Contains(x.SampleNumber))
+            && expectedCharacteristicIds.All(id => sampleNumbers.All(sample => recordedPairs.Contains((id, sample))))
             && recordedResults.All(x => x.Passed);
 
         if (!completeResults)
         {
             throw new Rejection(
                 RejectionCodes.QUALITY_INSPECTION_NOT_PASSED,
-                "The inspection must have passed every expected characteristic before release.",
+                "The inspection must have passed every expected characteristic and sample before release.",
                 new Dictionary<string, string>
                 {
-                    ["expectedResults"] = expectedCharacteristicIds.Count.ToString(),
+                    ["expectedResults"] = expectedPairs.ToString(),
                     ["recordedResults"] = recordedResults.Count.ToString(),
                 });
         }

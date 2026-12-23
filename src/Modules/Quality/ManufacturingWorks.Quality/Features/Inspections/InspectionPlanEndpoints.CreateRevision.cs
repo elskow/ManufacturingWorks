@@ -24,7 +24,7 @@ internal static partial class InspectionPlanEndpoints
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
-        var prepared = InspectionPlanRules.Prepare(body.SamplingRule, body.Characteristics);
+        var prepared = InspectionPlanRules.Prepare(body.SamplingRule, body.SampleSize, body.Characteristics);
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
@@ -54,6 +54,7 @@ internal static partial class InspectionPlanEndpoints
             InspectionPlanId = plan.Id,
             RevisionNumber = QualityPlans.NextRevisionNumber(existingRevisions),
             SamplingRule = prepared.SamplingRule,
+            SampleSize = prepared.SampleSize,
             Version = 1,
             ActivatedAt = now,
             CreatedAt = now,
@@ -91,6 +92,7 @@ internal static partial class InspectionPlanEndpoints
                     revisionId = revision.Id,
                     revision.RevisionNumber,
                     revision.SamplingRule,
+                    revision.SampleSize,
                     characteristicCount = characteristics.Count,
                 },
                 now,
@@ -116,7 +118,7 @@ internal static partial class InspectionPlanEndpoints
                 plan.Id,
                 plan.LegalEntityId,
                 new { revisionId = priorRevisionId, version = priorVersion },
-                new { revisionId = revision.Id, revision.RevisionNumber, version = updatedPlan.Version }),
+                new { revisionId = revision.Id, revision.RevisionNumber, revision.SamplingRule, revision.SampleSize, version = updatedPlan.Version }),
             cancellationToken);
 
         context.SetVersionHeader(updatedPlan.Version);

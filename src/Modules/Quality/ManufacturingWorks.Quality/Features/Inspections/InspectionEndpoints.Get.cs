@@ -30,6 +30,11 @@ internal static partial class InspectionEndpoints
 
         var results = await InspectionViews.ResultsAsync(database, tenantId, [inspection.Id], cancellationToken);
         var equipmentCodes = await InspectionViews.EquipmentCodesAsync(database, tenantId, results, cancellationToken);
+        var characteristicCounts = await InspectionViews.CharacteristicCountsAsync(
+            database,
+            tenantId,
+            [inspection.PlanRevisionId],
+            cancellationToken);
         var releaseContexts = await InspectionViews.ReleaseContextAsync(tenantId, [inspection], items, uomConverter, cancellationToken);
         var releaseContext = releaseContexts.GetValueOrDefault(inspection.Id);
         IReadOnlySet<Guid> fullyReleased = releaseContext?.FullyReleased == true
@@ -41,6 +46,7 @@ internal static partial class InspectionEndpoints
         return Results.Ok(InspectionViews.View(
             inspection,
             results,
+            characteristicCounts.GetValueOrDefault(inspection.PlanRevisionId),
             releases.GetValueOrDefault(inspection.Id),
             releaseContext?.BaseUom,
             equipmentCodes));

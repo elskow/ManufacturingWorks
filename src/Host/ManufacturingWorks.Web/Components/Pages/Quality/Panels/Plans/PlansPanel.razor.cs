@@ -28,6 +28,7 @@ public partial class PlansPanel
     private Guid? _editingRevisionId;
     private PlanCreate? _planCreate;
     private string _revisionSamplingRule = "100%";
+    private int? _revisionSampleSize;
 
     private string RevisionPanelTitle =>
         $"{(_editingRevisionId is null ? "Add revision" : "Edit revision")} · {_revisionPlan?.PlanNumber}";
@@ -161,11 +162,13 @@ public partial class PlansPanel
         if (current is null)
         {
             _revisionSamplingRule = "100%";
+            _revisionSampleSize = null;
             _revisionCharacteristics = [new()];
             return;
         }
 
         _revisionSamplingRule = current.SamplingRule;
+        _revisionSampleSize = current.SampleSize;
         _revisionCharacteristics = current.Characteristics
             .Select(x => new CharacteristicDraft
             {
@@ -202,8 +205,14 @@ public partial class PlansPanel
             return;
         }
 
+        if (_revisionSampleSize is < 1 or > 10000)
+        {
+            _actionProblem = QualitySupport.Missing("sampleSize", "Sample size must be between 1 and 10000.");
+            return;
+        }
+
         _busy = true;
-        var body = new { samplingRule = _revisionSamplingRule, characteristics };
+        var body = new { samplingRule = _revisionSamplingRule, sampleSize = _revisionSampleSize, characteristics };
         var result = _editingRevisionId is { } revisionId
             ? await Api.PutAsync<InspectionPlanRevision>(
                 $"inspection-plans/{plan.Id}/revisions/{revisionId}",
@@ -228,6 +237,7 @@ public partial class PlansPanel
         _selectedPlan = _plans.FirstOrDefault(x => x.Id == plan.Id);
         _editingRevisionId = null;
         _revisionPlan = null;
+        _revisionSampleSize = null;
         _revisionCharacteristics = [new()];
     }
 

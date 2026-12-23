@@ -94,6 +94,49 @@ public partial class InspectionDetail
         }
     }
 
+    private IReadOnlyList<InspectionCharacteristic> PinnedCharacteristics
+    {
+        get
+        {
+            var plan = Plans.FirstOrDefault(x => x.Id == Inspection.InspectionPlanId)
+                ?? Plans.FirstOrDefault(x => x.Revisions.Any(revision => revision.Id == Inspection.PlanRevisionId));
+            return plan?.Revisions.FirstOrDefault(revision => revision.Id == Inspection.PlanRevisionId)?.Characteristics ?? [];
+        }
+    }
+
+    private InspectionResult? ResultFor(string characteristicCode, int sampleNumber) =>
+        Inspection.Results.FirstOrDefault(x =>
+            x.SampleNumber == sampleNumber
+            && string.Equals(x.CharacteristicCode, characteristicCode, StringComparison.OrdinalIgnoreCase));
+
+    private static string CharacteristicLimits(InspectionCharacteristic characteristic)
+    {
+        if (characteristic.CharacteristicType is "attribute" or "visual")
+        {
+            return string.IsNullOrWhiteSpace(characteristic.Uom)
+                ? "Observation"
+                : $"Observation · {characteristic.Uom}";
+        }
+
+        return $"{characteristic.LowerLimit ?? "—"} to {characteristic.UpperLimit ?? "—"} {characteristic.Uom}";
+    }
+
+    private static string SampleState(InspectionSample sample) =>
+        sample.Results.Any(x => !x.Passed)
+            ? "Failed"
+            : sample.Completed && sample.Passed
+                ? "Passed"
+                : sample.Results.Count > 0
+                    ? "In progress"
+                    : "Pending";
+
+    private static string SampleStateClass(InspectionSample sample) =>
+        sample.Results.Any(x => !x.Passed)
+            ? "border-danger-line bg-danger-bg text-danger-text"
+            : sample.Completed && sample.Passed
+                ? "border-success-line bg-success-bg text-success"
+                : "border-line-strong bg-surface-2 text-muted";
+
     private static int InspectionProgressIndex(string status) =>
         status switch
         {

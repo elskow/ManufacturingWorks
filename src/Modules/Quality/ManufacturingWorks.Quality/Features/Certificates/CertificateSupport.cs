@@ -137,19 +137,24 @@ internal static class CertificateSupport
             .Where(x => x.TenantId == tenantId && x.InspectionId == inspection.Id)
             .ToListAsync(cancellationToken);
 
-        var resultsByCharacteristic = results.ToDictionary(x => x.CharacteristicId);
+        var sampleCount = Math.Max(inspection.SampleCount, 1);
+        var expectedPairs = characteristics.Count * sampleCount;
+        var sampleNumbers = Enumerable.Range(1, sampleCount).ToHashSet();
+        var resultsByPair = results.ToDictionary(x => (x.CharacteristicId, x.SampleNumber));
 
         if (characteristics.Count == 0
-            || results.Count != characteristics.Count
-            || characteristics.Any(x => !resultsByCharacteristic.ContainsKey(x.Id))
+            || results.Count != expectedPairs
+            || resultsByPair.Count != expectedPairs
+            || results.Any(x => !sampleNumbers.Contains(x.SampleNumber))
+            || characteristics.Any(x => sampleNumbers.Any(sample => !resultsByPair.ContainsKey((x.Id, sample))))
             || results.Any(x => !x.Passed))
         {
             throw new Rejection(
                 RejectionCodes.QUALITY_INSPECTION_NOT_PASSED,
-                "The inspection must have a passing result for every expected characteristic before a certificate can be issued.",
+                "The inspection must have a passing result for every expected characteristic and sample before a certificate can be issued.",
                 new Dictionary<string, string>
                 {
-                    ["expectedResults"] = characteristics.Count.ToString(CultureInfo.InvariantCulture),
+                    ["expectedResults"] = expectedPairs.ToString(CultureInfo.InvariantCulture),
                     ["recordedResults"] = results.Count.ToString(CultureInfo.InvariantCulture),
                 });
         }
@@ -193,29 +198,33 @@ internal static class CertificateSupport
                 .Where(x => x.TenantId == tenantId && equipmentIds.Contains(x.Id))
                 .ToDictionaryAsync(x => x.Id, x => x.Code, cancellationToken);
 
-        var snapshotResults = new List<CertificateSnapshotResult>(characteristics.Count);
+        var snapshotResults = new List<CertificateSnapshotResult>(expectedPairs);
 
         foreach (var characteristic in characteristics)
         {
-            var result = resultsByCharacteristic[characteristic.Id];
-            string? equipmentCode = null;
-
-            if (result.EquipmentId is { } equipmentId
-                && equipmentCodes.TryGetValue(equipmentId, out var foundEquipmentCode))
+            for (var sampleNumber = 1; sampleNumber <= sampleCount; sampleNumber++)
             {
-                equipmentCode = foundEquipmentCode;
-            }
+                var result = resultsByPair[(characteristic.Id, sampleNumber)];
+                string? equipmentCode = null;
 
-            snapshotResults.Add(new CertificateSnapshotResult(
-                characteristic.Code,
-                characteristic.CharacteristicType,
-                characteristic.Uom,
-                characteristic.LowerLimit is { } lower ? QualityFormat.Plain(lower) : null,
-                characteristic.UpperLimit is { } upper ? QualityFormat.Plain(upper) : null,
-                result.MeasuredValue is { } measured ? QualityFormat.Plain(measured) : null,
-                result.Observation,
-                result.Passed,
-                equipmentCode));
+                if (result.EquipmentId is { } equipmentId
+                    && equipmentCodes.TryGetValue(equipmentId, out var foundEquipmentCode))
+                {
+                    equipmentCode = foundEquipmentCode;
+                }
+
+                snapshotResults.Add(new CertificateSnapshotResult(
+                    characteristic.Code,
+                    characteristic.CharacteristicType,
+                    characteristic.Uom,
+                    characteristic.LowerLimit is { } lower ? QualityFormat.Plain(lower) : null,
+                    characteristic.UpperLimit is { } upper ? QualityFormat.Plain(upper) : null,
+                    result.MeasuredValue is { } measured ? QualityFormat.Plain(measured) : null,
+                    result.Observation,
+                    result.Passed,
+                    equipmentCode,
+                    sampleNumber));
+            }
         }
 
         var distinctEquipmentCodes = snapshotResults

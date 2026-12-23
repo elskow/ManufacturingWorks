@@ -236,10 +236,15 @@ internal static partial class InspectionEndpoints
         }
 
         var inspection = opened.Inspection;
-        var item = await items.Get(tenantId, inspection.ItemId, cancellationToken);
         context.SetVersionHeader(inspection.Version);
         return Results.Created(
             $"/api/v1/inspections/{inspection.Id}",
-            InspectionViews.View(inspection, [], baseUom: item.BaseUom));
+            await InspectionViews.LoadViewAsync(
+                database,
+                items,
+                uomConverter,
+                tenantId,
+                inspection,
+                cancellationToken));
     }
 }

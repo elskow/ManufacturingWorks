@@ -47,6 +47,17 @@ internal static partial class InspectionEndpoints
         await scopeAuthorizer.Demand(QualityPermissions.InspectionRecord, inspection.LegalEntityId, cancellationToken);
         var expectedVersion = QualityRequest.ReadVersion(request);
 
+        var sampleCount = Math.Max(inspection.SampleCount, 1);
+        var sampleNumber = body.SampleNumber ?? 1;
+
+        if (sampleNumber < 1 || sampleNumber > sampleCount)
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_SAMPLE_NOT_FOUND,
+                $"Sample {sampleNumber} does not exist for this inspection.",
+                new Dictionary<string, string> { ["sampleNumber"] = $"1 to {sampleCount}." });
+        }
+
         var revision = await QualityPlans.FindRevisionAsync(
             database,
             tenantId,
@@ -85,7 +96,9 @@ internal static partial class InspectionEndpoints
                 characteristic,
                 existing,
                 body,
+                sampleNumber,
                 expectedVersion,
+                characteristics.Count,
                 context,
                 cancellationToken);
 
@@ -97,12 +110,16 @@ internal static partial class InspectionEndpoints
             request.RequireVersion(inspection.Version);
         }
 
-        if (existing.Any(x => x.CharacteristicId == characteristic.Id))
+        if (existing.Any(x => x.CharacteristicId == characteristic.Id && x.SampleNumber == sampleNumber))
         {
             throw new Rejection(
                 RejectionCodes.QUALITY_RESULT_ALREADY_RECORDED,
-                "A result already exists for this characteristic.",
-                new Dictionary<string, string> { ["characteristicCode"] = characteristicCode });
+                "A result already exists for this characteristic and sample.",
+                new Dictionary<string, string>
+                {
+                    ["characteristicCode"] = characteristicCode,
+                    ["sampleNumber"] = sampleNumber.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                });
         }
 
         if (inspection.Status is not (QualityStatuses.InspectionPending or QualityStatuses.InspectionInProgress))
@@ -145,6 +162,7 @@ internal static partial class InspectionEndpoints
             TenantId = tenantId,
             InspectionId = inspection.Id,
             CharacteristicId = characteristic.Id,
+            SampleNumber = sampleNumber,
             CharacteristicCode = characteristic.Code,
             MeasuredValue = measuredValue,
             Uom = uom,
@@ -160,7 +178,7 @@ internal static partial class InspectionEndpoints
 
         database.InspectionResults.Add(result);
 
-        var completed = existing.Count + 1 == characteristics.Count;
+        var completed = existing.Count + 1 == characteristics.Count * sampleCount;
         var anyFailed = failed || existing.Any(x => !x.Passed);
         var status = completed
             ? anyFailed
@@ -189,6 +207,7 @@ internal static partial class InspectionEndpoints
                 numbering,
                 inspection,
                 characteristic,
+                sampleNumber,
                 tenantId,
                 actorUserId,
                 correlationId,
@@ -216,6 +235,7 @@ internal static partial class InspectionEndpoints
                         failureNonconformance.InspectionId,
                         failureNonconformance.LotId,
                         failureNonconformance.CharacteristicId,
+                        failureNonconformance.SampleNumber,
                         failureNonconformance.ItemId,
                         failureNonconformance.LegalEntityId,
                         failureNonconformance.QuantityAffected,
@@ -261,6 +281,8 @@ internal static partial class InspectionEndpoints
                     inspection.ItemId,
                     inspection.LotId,
                     inspection.PlanRevisionId,
+                    sampleNumber,
+                    sampleCount,
                     status,
                     failedCharacteristicCodes,
                     characteristicCode = characteristic.Code,
@@ -272,6 +294,7 @@ internal static partial class InspectionEndpoints
                     completedAt = updated.CompletedAt,
                     nonconformanceId = failureNonconformance?.Id,
                     nonconformanceCharacteristicId = failureNonconformance?.CharacteristicId,
+                    nonconformanceSampleNumber = failureNonconformance?.SampleNumber,
                     equipmentId = equipment?.Id,
                     equipmentCode = equipment?.Code,
                 },
@@ -288,7 +311,7 @@ internal static partial class InspectionEndpoints
                 inspection.Id,
                 inspection.LegalEntityId,
                 new { status = priorStatus, version = priorVersion },
-                new { status, characteristicCode, passed = !failed }),
+                new { status, characteristicCode, sampleNumber, passed = !failed }),
             cancellationToken);
 
         if (failureNonconformance is not null)
@@ -305,6 +328,7 @@ internal static partial class InspectionEndpoints
                         failureNonconformance.NonconformanceNumber,
                         failureNonconformance.InspectionId,
                         failureNonconformance.CharacteristicId,
+                        failureNonconformance.SampleNumber,
                         failureNonconformance.QuantityAffected,
                         failureNonconformance.ReasonCode,
                     }),
@@ -323,6 +347,7 @@ internal static partial class InspectionEndpoints
         return Results.Ok(InspectionViews.View(
             updated,
             resultRows,
+            characteristics.Count,
             baseUom: item.BaseUom,
             equipmentCodes: equipmentCodes));
     }
@@ -335,7 +360,9 @@ internal static partial class InspectionEndpoints
         InspectionCharacteristic characteristic,
         IReadOnlyList<InspectionResult> existing,
         CreateInspectionResultRequest body,
+        int sampleNumber,
         int expectedVersion,
+        int expectedCharacteristics,
         HttpContext context,
         CancellationToken cancellationToken)
     {
@@ -346,7 +373,7 @@ internal static partial class InspectionEndpoints
             return null;
         }
 
-        var recorded = existing.FirstOrDefault(x => x.CharacteristicId == characteristic.Id);
+        var recorded = existing.FirstOrDefault(x => x.CharacteristicId == characteristic.Id && x.SampleNumber == sampleNumber);
 
         if (recorded is null)
         {
@@ -375,6 +402,7 @@ internal static partial class InspectionEndpoints
         return Results.Ok(InspectionViews.View(
             inspection,
             existing,
+            expectedCharacteristics,
             baseUom: item.BaseUom,
             equipmentCodes: equipmentCodes));
     }

@@ -71,8 +71,31 @@ internal static class InspectionViews
             : database.InspectionResults
                 .AsNoTracking()
                 .Where(x => x.TenantId == tenantId && inspectionIds.Contains(x.InspectionId))
-                .OrderBy(x => x.RecordedAt)
+                .OrderBy(x => x.SampleNumber)
+                .ThenBy(x => x.RecordedAt)
+                .ThenBy(x => x.Id)
                 .ToListAsync(cancellationToken);
+
+    internal static async Task<Dictionary<Guid, int>> CharacteristicCountsAsync(
+        QualityDbContext database,
+        Guid tenantId,
+        IReadOnlyCollection<Guid> revisionIds,
+        CancellationToken cancellationToken)
+    {
+        if (revisionIds.Count == 0)
+        {
+            return [];
+        }
+
+        var rows = await database.InspectionCharacteristics
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && revisionIds.Contains(x.RevisionId))
+            .GroupBy(x => x.RevisionId)
+            .Select(group => new { RevisionId = group.Key, Count = group.Count() })
+            .ToListAsync(cancellationToken);
+
+        return rows.ToDictionary(x => x.RevisionId, x => x.Count);
+    }
 
     internal static async Task<Dictionary<Guid, InspectionReleaseState>> ReleasesAsync(
         QualityDbContext database,
@@ -152,6 +175,11 @@ internal static class InspectionViews
     {
         var results = await ResultsAsync(database, tenantId, [inspection.Id], cancellationToken);
         var equipmentCodes = await EquipmentCodesAsync(database, tenantId, results, cancellationToken);
+        var characteristicCounts = await CharacteristicCountsAsync(
+            database,
+            tenantId,
+            [inspection.PlanRevisionId],
+            cancellationToken);
         var releaseContexts = await ReleaseContextAsync(tenantId, [inspection], items, converter, cancellationToken);
         var releaseContext = releaseContexts.GetValueOrDefault(inspection.Id);
         IReadOnlySet<Guid> fullyReleased = releaseContext?.FullyReleased == true
@@ -162,6 +190,7 @@ internal static class InspectionViews
         return View(
             inspection,
             results,
+            characteristicCounts.GetValueOrDefault(inspection.PlanRevisionId),
             releases.GetValueOrDefault(inspection.Id),
             releaseContext?.BaseUom,
             equipmentCodes);
@@ -216,30 +245,17 @@ internal static class InspectionViews
     internal static InspectionView View(
         Inspection inspection,
         IReadOnlyList<InspectionResult> results,
+        int expectedCharacteristics,
         InspectionReleaseState? release = null,
         string? baseUom = null,
-        IReadOnlyDictionary<Guid, string>? equipmentCodes = null) => new(
-        inspection.Id,
-        inspection.InspectionNumber,
-        inspection.InspectionPlanId,
-        inspection.PlanRevisionId,
-        inspection.SourceType,
-        inspection.SourceEventId,
-        inspection.SourceDocumentId,
-        inspection.LegalEntityId,
-        inspection.ItemId,
-        inspection.LotId,
-        inspection.Quantity is { } quantity ? Format.Quantity(quantity, inspection.Uom) : null,
-        Format.Quantity(inspection.ReleasedQuantity, baseUom ?? inspection.Uom),
-        inspection.Status,
-        inspection.InspectorId,
-        inspection.CompletedAt,
-        release?.ReleasedAt,
-        release?.ReleaseDispositionId,
-        release?.ReleaseReversedAt,
-        release?.MovementReferences ?? [],
-        results
+        IReadOnlyDictionary<Guid, string>? equipmentCodes = null)
+    {
+        var sampleCount = Math.Max(inspection.SampleCount, 1);
+        var resultViews = results
             .Where(x => x.InspectionId == inspection.Id)
+            .OrderBy(x => x.SampleNumber)
+            .ThenBy(x => x.RecordedAt)
+            .ThenBy(x => x.Id)
             .Select(x => new InspectionResultView(
                 x.Id,
                 x.CharacteristicCode,
@@ -253,9 +269,52 @@ internal static class InspectionViews
                     && equipmentCodes is not null
                     && equipmentCodes.TryGetValue(equipmentId, out var equipmentCode)
                         ? equipmentCode
-                        : null))
-            .ToList(),
-        inspection.Version);
+                        : null,
+                x.SampleNumber))
+            .ToList();
+        var samples = Enumerable.Range(1, sampleCount)
+            .Select(sampleNumber =>
+            {
+                var sampleResults = resultViews
+                    .Where(x => x.SampleNumber == sampleNumber)
+                    .ToList();
+                var completed = expectedCharacteristics > 0 && sampleResults.Count == expectedCharacteristics;
+                var passed = completed && sampleResults.All(x => x.Passed);
+
+                return new InspectionSampleView(
+                    sampleNumber,
+                    expectedCharacteristics,
+                    completed,
+                    passed,
+                    sampleResults);
+            })
+            .ToList();
+
+        return new InspectionView(
+            inspection.Id,
+            inspection.InspectionNumber,
+            inspection.InspectionPlanId,
+            inspection.PlanRevisionId,
+            inspection.SourceType,
+            inspection.SourceEventId,
+            inspection.SourceDocumentId,
+            inspection.LegalEntityId,
+            inspection.ItemId,
+            inspection.LotId,
+            inspection.Quantity is { } quantity ? Format.Quantity(quantity, inspection.Uom) : null,
+            Format.Quantity(inspection.ReleasedQuantity, baseUom ?? inspection.Uom),
+            inspection.Status,
+            inspection.InspectorId,
+            inspection.CompletedAt,
+            release?.ReleasedAt,
+            release?.ReleaseDispositionId,
+            release?.ReleaseReversedAt,
+            release?.MovementReferences ?? [],
+            sampleCount,
+            samples,
+            resultViews,
+            inspection.Version);
+    }
 }
 
 internal sealed record InspectionReleaseState(

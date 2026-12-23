@@ -47,7 +47,7 @@ internal static partial class InspectionPlanEndpoints
         await items.GetCompanySettings(tenantId, body.ItemId, body.LegalEntityId, cancellationToken);
 
         var sourceType = QualitySourceTypes.EnsureKnown(body.SourceType, "QUALITY_PLAN_SOURCE_INVALID");
-        var prepared = InspectionPlanRules.Prepare(body.SamplingRule, body.Characteristics);
+        var prepared = InspectionPlanRules.Prepare(body.SamplingRule, body.SampleSize, body.Characteristics);
 
         var existing = await QualityPlans.FindActiveAsync(
             database,
@@ -93,6 +93,7 @@ internal static partial class InspectionPlanEndpoints
             InspectionPlanId = plan.Id,
             RevisionNumber = 1,
             SamplingRule = prepared.SamplingRule,
+            SampleSize = prepared.SampleSize,
             Version = 1,
             ActivatedAt = now,
             CreatedAt = now,
@@ -124,6 +125,8 @@ internal static partial class InspectionPlanEndpoints
                     plan.SourceType,
                     revisionId = revision.Id,
                     revision.RevisionNumber,
+                    samplingRule = revision.SamplingRule,
+                    sampleSize = revision.SampleSize,
                     characteristicCount = characteristics.Count,
                 },
                 now,
@@ -155,6 +158,8 @@ internal static partial class InspectionPlanEndpoints
                     plan.ItemId,
                     plan.SourceType,
                     revisionId = revision.Id,
+                    samplingRule = revision.SamplingRule,
+                    sampleSize = revision.SampleSize,
                     characteristicCount = characteristics.Count,
                 }),
             cancellationToken);

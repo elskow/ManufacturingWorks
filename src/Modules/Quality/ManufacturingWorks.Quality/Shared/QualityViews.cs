@@ -14,6 +14,7 @@ internal sealed record InspectionPlanRevisionView(
     Guid InspectionPlanId,
     int RevisionNumber,
     string SamplingRule,
+    int? SampleSize,
     IReadOnlyList<InspectionCharacteristicView> Characteristics,
     DateTimeOffset? ActivatedAt,
     DateTimeOffset CreatedAt);
@@ -43,11 +44,13 @@ internal sealed record CreateInspectionPlanRequest(
     Guid LegalEntityId,
     string? SourceType,
     string? SamplingRule,
-    IReadOnlyList<CreateInspectionCharacteristic>? Characteristics);
+    IReadOnlyList<CreateInspectionCharacteristic>? Characteristics,
+    int? SampleSize = null);
 
 internal sealed record CreateInspectionPlanRevisionRequest(
     string? SamplingRule,
-    IReadOnlyList<CreateInspectionCharacteristic>? Characteristics);
+    IReadOnlyList<CreateInspectionCharacteristic>? Characteristics,
+    int? SampleSize = null);
 
 internal sealed record InspectionResultView(
     Guid Id,
@@ -58,7 +61,15 @@ internal sealed record InspectionResultView(
     bool Passed,
     DateTimeOffset RecordedAt,
     Guid? EquipmentId,
-    string? EquipmentCode);
+    string? EquipmentCode,
+    int SampleNumber);
+
+internal sealed record InspectionSampleView(
+    int SampleNumber,
+    int ExpectedCount,
+    bool Completed,
+    bool Passed,
+    IReadOnlyList<InspectionResultView> Results);
 
 internal sealed record InspectionSourceEventView(
     Guid EventId,
@@ -102,6 +113,8 @@ internal sealed record InspectionHistoryView(
     Guid PlanRevisionId,
     int PlanRevisionNumber,
     string SamplingRule,
+    int SampleCount,
+    IReadOnlyList<InspectionSampleView> Samples,
     string Status,
     Guid? InspectorId,
     DateTimeOffset OpenedAt,
@@ -134,6 +147,8 @@ internal sealed record InspectionView(
     Guid? ReleaseDispositionId,
     DateTimeOffset? ReleaseReversedAt,
     IReadOnlyList<DocumentRefView> ReleaseMovements,
+    int SampleCount,
+    IReadOnlyList<InspectionSampleView> Samples,
     IReadOnlyList<InspectionResultView> Results,
     int Version);
 
@@ -153,7 +168,8 @@ internal sealed record CreateInspectionResultRequest(
     string? Uom,
     string? Observation,
     bool Passed,
-    Guid? EquipmentId = null);
+    Guid? EquipmentId = null,
+    int? SampleNumber = 1);
 
 internal sealed record DispositionView(
     Guid Id,
@@ -174,6 +190,7 @@ internal sealed record NonconformanceView(
     Guid? InspectionId,
     Guid? LotId,
     Guid? CharacteristicId,
+    int SampleNumber,
     QuantityView QuantityAffected,
     QuantityView RemainingQuantity,
     string ReasonCode,

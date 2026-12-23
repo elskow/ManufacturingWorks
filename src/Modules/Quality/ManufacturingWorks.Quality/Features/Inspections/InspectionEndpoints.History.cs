@@ -26,6 +26,8 @@ internal static partial class InspectionEndpoints
         "planRevisionId",
         "planRevisionNumber",
         "samplingRule",
+        "sampleCount",
+        "sampleStates",
         "status",
         "inspectorId",
         "openedAt",
@@ -252,6 +254,11 @@ internal static partial class InspectionEndpoints
             tenantId,
             results,
             cancellationToken);
+        var characteristicCounts = await InspectionViews.CharacteristicCountsAsync(
+            database,
+            tenantId,
+            revisionIds,
+            cancellationToken);
         var releaseContexts = await InspectionViews.ReleaseContextAsync(
             tenantId,
             inspections,
@@ -309,6 +316,7 @@ internal static partial class InspectionEndpoints
             var inspectionView = InspectionViews.View(
                 inspection,
                 inspectionResults,
+                characteristicCounts.GetValueOrDefault(inspection.PlanRevisionId),
                 baseUom: baseUom,
                 equipmentCodes: equipmentCodes);
             revisions.TryGetValue(inspection.PlanRevisionId, out var revision);
@@ -343,6 +351,8 @@ internal static partial class InspectionEndpoints
                 inspection.PlanRevisionId,
                 revision?.RevisionNumber ?? 0,
                 revision?.SamplingRule ?? "",
+                inspectionView.SampleCount,
+                inspectionView.Samples,
                 inspection.Status,
                 inspection.InspectorId,
                 inspection.OpenedAt,
@@ -388,6 +398,9 @@ internal static partial class InspectionEndpoints
         row.PlanRevisionId.ToString(),
         row.PlanRevisionNumber.ToString(CultureInfo.InvariantCulture),
         row.SamplingRule,
+        row.SampleCount.ToString(CultureInfo.InvariantCulture),
+        string.Join("; ", row.Samples.Select(x =>
+            $"S{x.SampleNumber}:{SampleState(x)}")),
         row.Status,
         row.InspectorId?.ToString() ?? "",
         row.OpenedAt.ToString("O", CultureInfo.InvariantCulture),
@@ -395,7 +408,7 @@ internal static partial class InspectionEndpoints
         QuantityText(row.Quantity),
         QuantityText(row.ReleasedQuantity),
         string.Join("; ", row.Results.Select(x =>
-            $"{x.CharacteristicCode}={x.MeasuredValue ?? ""} {x.Uom} {(x.Passed ? "passed" : "failed")}")),
+            $"S{x.SampleNumber}:{x.CharacteristicCode}={x.MeasuredValue ?? ""} {x.Uom} {(x.Passed ? "passed" : "failed")}")),
         string.Join("; ", row.Nonconformances.Select(x =>
             $"{x.NonconformanceNumber}:{x.Status}:{x.ReasonCode}:{QuantityText(x.QuantityAffected)}")),
         string.Join("; ", row.Dispositions.Select(x =>
@@ -403,6 +416,15 @@ internal static partial class InspectionEndpoints
         string.Join("; ", row.CorrectiveActions.Select(x =>
             $"{x.ActionNumber}:{x.Status}:{x.OwnerId}")),
     ];
+
+    private static string SampleState(InspectionSampleView sample) =>
+        sample.Results.Any(x => !x.Passed)
+            ? "failed"
+            : sample.Completed && sample.Passed
+                ? "passed"
+                : sample.Results.Count > 0
+                    ? "in_progress"
+                    : "pending";
 
     private static string QuantityText(QuantityView? quantity) =>
         quantity is null ? "" : $"{quantity.Value} {quantity.Uom}";

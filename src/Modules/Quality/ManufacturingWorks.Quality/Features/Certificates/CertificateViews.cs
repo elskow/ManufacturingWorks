@@ -12,7 +12,8 @@ internal sealed record CertificateSnapshotResult(
     string? MeasuredValue,
     string? Observation,
     bool Passed,
-    string? EquipmentCode);
+    string? EquipmentCode,
+    int SampleNumber = 1);
 
 internal sealed record CertificateSnapshot(
     string LegalEntityName,

@@ -103,6 +103,11 @@ internal static partial class InspectionEndpoints
             tenantId,
             results,
             cancellationToken);
+        var characteristicCounts = await InspectionViews.CharacteristicCountsAsync(
+            database,
+            tenantId,
+            rows.Select(x => x.PlanRevisionId).Distinct().ToList(),
+            cancellationToken);
         var releaseContexts = await InspectionViews.ReleaseContextAsync(tenantId, rows, items, uomConverter, cancellationToken);
         var fullyReleased = releaseContexts
             .Where(x => x.Value.FullyReleased)
@@ -123,6 +128,7 @@ internal static partial class InspectionEndpoints
             rows.Select(x => InspectionViews.View(
                 x,
                 results,
+                characteristicCounts.GetValueOrDefault(x.PlanRevisionId),
                 releases.GetValueOrDefault(x.Id),
                 releaseContexts.GetValueOrDefault(x.Id)?.BaseUom,
                 equipmentCodes)).ToList(),

@@ -16,6 +16,7 @@ public sealed record InspectionPlanRevision(
     Guid InspectionPlanId,
     int RevisionNumber,
     string SamplingRule,
+    int? SampleSize,
     IReadOnlyList<InspectionCharacteristic> Characteristics,
     DateTimeOffset? ActivatedAt,
     DateTimeOffset CreatedAt);
@@ -41,7 +42,15 @@ public sealed record InspectionResult(
     bool Passed,
     DateTimeOffset RecordedAt,
     Guid? EquipmentId,
-    string? EquipmentCode);
+    string? EquipmentCode,
+    int SampleNumber);
+
+public sealed record InspectionSample(
+    int SampleNumber,
+    int ExpectedCount,
+    bool Completed,
+    bool Passed,
+    IReadOnlyList<InspectionResult> Results);
 
 public sealed record MeasurementEquipment(
     Guid Id,
@@ -66,7 +75,8 @@ public sealed record CertificateSnapshotResult(
     string? MeasuredValue,
     string? Observation,
     bool Passed,
-    string? EquipmentCode);
+    string? EquipmentCode,
+    int SampleNumber = 1);
 
 public sealed record CertificateSnapshot(
     string LegalEntityName,
@@ -125,6 +135,8 @@ public sealed record Inspection(
     Guid? ReleaseDispositionId,
     DateTimeOffset? ReleaseReversedAt,
     IReadOnlyList<DocumentRef> ReleaseMovements,
+    int SampleCount,
+    IReadOnlyList<InspectionSample> Samples,
     IReadOnlyList<InspectionResult> Results,
     int Version);
 
@@ -170,6 +182,8 @@ public sealed record InspectionHistory(
     Guid PlanRevisionId,
     int PlanRevisionNumber,
     string SamplingRule,
+    int SampleCount,
+    IReadOnlyList<InspectionSample> Samples,
     string Status,
     Guid? InspectorId,
     DateTimeOffset OpenedAt,
@@ -190,6 +204,7 @@ public sealed record Nonconformance(
     Guid? InspectionId,
     Guid? LotId,
     Guid? CharacteristicId,
+    int SampleNumber,
     QuantityValue QuantityAffected,
     QuantityValue RemainingQuantity,
     string ReasonCode,

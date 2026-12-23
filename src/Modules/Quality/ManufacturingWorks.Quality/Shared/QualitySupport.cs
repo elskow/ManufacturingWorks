@@ -425,13 +425,27 @@ internal static class QualityLots
     }
 }
 
-internal sealed record PreparedRevision(string SamplingRule, IReadOnlyList<PreparedCharacteristic> Characteristics);
+internal sealed record PreparedRevision(
+    string SamplingRule,
+    int? SampleSize,
+    IReadOnlyList<PreparedCharacteristic> Characteristics);
 
 internal static class InspectionPlanRules
 {
-    internal static PreparedRevision Prepare(string? samplingRule, IReadOnlyList<CreateInspectionCharacteristic>? characteristics)
+    internal static PreparedRevision Prepare(
+        string? samplingRule,
+        int? sampleSize,
+        IReadOnlyList<CreateInspectionCharacteristic>? characteristics)
     {
         var sampling = Format.Text(samplingRule, "samplingRule", 128, true, "QUALITY_PLAN_SAMPLING_REQUIRED");
+
+        if (sampleSize is < 1 or > 10000)
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_PLAN_SAMPLE_SIZE_INVALID,
+                "Sample size must be between 1 and 10000 when supplied.",
+                new Dictionary<string, string> { ["sampleSize"] = "1 to 10000." });
+        }
 
         if (characteristics is null || characteristics.Count == 0)
         {
@@ -533,7 +547,7 @@ internal static class InspectionPlanRules
                 precision));
         }
 
-        return new PreparedRevision(sampling, prepared);
+        return new PreparedRevision(sampling, sampleSize, prepared);
     }
 }
 

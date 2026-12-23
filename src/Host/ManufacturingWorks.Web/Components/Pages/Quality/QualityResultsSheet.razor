@@ -7,7 +7,16 @@
             <div>
                 <p class="m-0 mb-1 text-xs font-bold tracking-[0.06em] uppercase text-muted">Record inspection results</p>
                 <h2 id="results-sheet-title" class="m-0 text-base">@Inspection.InspectionNumber</h2>
-                <p class="mt-1 mb-0 text-xs text-muted">Choose Pass or Fail for each characteristic. Numeric measurements outside the limits fail automatically; observation-only checks use the outcome you choose. The inspection closes after the last result.</p>
+                <p class="mt-1 mb-0 text-xs text-muted">
+                    @if (_sampleCount > 1)
+                    {
+                        <span>Record every characteristic for each sample. The inspection closes after all @_sampleCount samples are complete.</span>
+                    }
+                    else
+                    {
+                        <span>Choose Pass or Fail for each characteristic. Numeric measurements outside the limits fail automatically; observation-only checks use the outcome you choose. The inspection closes after the last result.</span>
+                    }
+                </p>
             </div>
             <button type="button" class="inline-grid place-items-center size-8 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="Close result entry" @onclick="CancelAsync">
                 <Blazicon Svg="@(Lucide.X.WithSize("16px"))" aria-hidden="true" focusable="false" />
@@ -20,12 +29,35 @@
         {
             <LoadingState Label="Loading the inspection plan…" />
         }
-        else if (_rows.Count == 0)
+        else if (_characteristics.Count == 0)
         {
-            <p class="text-muted text-xs">No characteristic of the pinned revision is still open.</p>
+            <p class="text-muted text-xs">The pinned plan revision has no available characteristics.</p>
         }
         else
         {
+            @if (_sampleCount > 1)
+            {
+                <div class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Inspection samples">
+                    @for (var sampleNumber = 1; sampleNumber <= _sampleCount; sampleNumber++)
+                    {
+                        var number = sampleNumber;
+                        var state = SampleState(number);
+                        var recorded = RecordedCount(number);
+                        <button type="button" role="tab" aria-selected="@(_selectedSample == number ? "true" : "false")"
+                                class="inline-flex items-center gap-1.5 min-h-8 rounded-control border px-2.5 text-xs font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 @SampleTabClass(number)"
+                                @onclick="() => SelectSampleAsync(number)" disabled="@_busy">
+                            <span>Sample @number</span>
+                            <span>@state</span>
+                            <span class="font-normal opacity-80">@recorded/@_characteristics.Count</span>
+                        </button>
+                    }
+                </div>
+            }
+            else
+            {
+                <p class="m-0 text-xs text-muted">Sample 1 progress: @RecordedCount(1)/@_characteristics.Count recorded.</p>
+            }
+
             <div class="rounded-control border border-line bg-surface-2 p-3">
                 <label class="block mb-1 text-xs font-semibold text-ink" for="result-equipment">Measuring equipment</label>
                 <select id="result-equipment" class="w-full max-w-md" @bind="_equipmentId" disabled="@_busy">
@@ -51,71 +83,76 @@
                 }
             </div>
 
-            <div class="w-full overflow-auto rounded-control border border-line">
-                <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected">
-                    <caption class="sr-only">Remaining inspection characteristics</caption>
-                    <thead>
-                        <tr>
-                            <th scope="col">Characteristic</th>
-                            <th scope="col">Limits</th>
-                            <th scope="col" class="text-right tabular-nums">Measured</th>
-                            <th scope="col">UoM</th>
-                            <th scope="col">Observation</th>
-                            <th scope="col">Outcome</th>
-                            <th scope="col">State</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var row in _rows)
-                        {
-                            <tr @key="row.Code">
-                                <td class="font-mono">@row.Code</td>
-                                <td class="text-xs text-muted">@row.Limits</td>
-                                @if (row.IsObservationOnly)
-                                {
-                                    <td class="text-xs text-muted">Observation only</td>
-                                }
-                                else
-                                {
-                                    <td class="text-right">
-                                        <input class="w-[6.5rem] text-right" inputmode="decimal" disabled="@row.Posted"
-                                               aria-label="@($"Measured value for {row.Code}")"
-                                               @bind="row.Measured" @bind:after="PersistDraftAsync" />
-                                    </td>
-                                }
-                                <td>@(string.IsNullOrWhiteSpace(row.Uom) ? "—" : row.Uom)</td>
-                                <td>
-                                    <input class="min-w-36" disabled="@row.Posted"
-                                           aria-label="@($"Observation for {row.Code}")"
-                                           placeholder="Observation" @bind="row.Observation" @bind:after="PersistDraftAsync" />
-                                </td>
-                                <td>
-                                    <div class="inline-flex rounded-control border border-line-strong bg-surface p-0.5" role="group" aria-label="@($"Outcome for {row.Code}")">
-                                        <button type="button"
-                                                class="inline-flex min-h-7 items-center rounded-[0.3rem] border-0 px-2 text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 @(row.Passed ? "bg-success-bg text-success" : "bg-transparent text-muted hover:bg-surface-2")"
-                                                aria-pressed="@(row.Passed ? "true" : "false")"
-                                                disabled="@row.Posted"
-                                                @onclick="() => SetOutcomeAsync(row, true)">Pass</button>
-                                        <button type="button"
-                                                class="inline-flex min-h-7 items-center rounded-[0.3rem] border-0 px-2 text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 @(!row.Passed ? "bg-danger-bg text-danger-text" : "bg-transparent text-muted hover:bg-surface-2")"
-                                                aria-pressed="@(!row.Passed ? "true" : "false")"
-                                                disabled="@row.Posted"
-                                                @onclick="() => SetOutcomeAsync(row, false)">Fail</button>
-                                    </div>
-                                </td>
-                                <td>
-                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(row.Posted ? "border-success-line bg-success-bg text-success before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1" : "border-line-strong bg-surface-2 text-muted before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1")">@(row.Posted ? "Recorded" : "Open")</span>
-                                </td>
+            @if (_rows.Count == 0)
+            {
+                <p class="text-muted text-xs">
+                    @(_sampleCount > 1 ? $"Sample {_selectedSample} is complete. Choose another sample or close." : "Every characteristic has a recorded result.")
+                </p>
+            }
+            else
+            {
+                <div class="w-full overflow-auto rounded-control border border-line">
+                    <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected">
+                        <caption class="sr-only">Remaining inspection characteristics for sample @_selectedSample</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">Characteristic</th>
+                                <th scope="col">Limits</th>
+                                <th scope="col" class="text-right tabular-nums">Measured</th>
+                                <th scope="col">UoM</th>
+                                <th scope="col">Observation</th>
+                                <th scope="col">Outcome</th>
                             </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in _rows)
+                            {
+                                <tr @key="row.Code">
+                                    <td class="font-mono">@row.Code</td>
+                                    <td class="text-xs text-muted">@row.Limits</td>
+                                    @if (row.IsObservationOnly)
+                                    {
+                                        <td class="text-xs text-muted">Observation only</td>
+                                    }
+                                    else
+                                    {
+                                        <td class="text-right">
+                                            <input class="w-[6.5rem] text-right" inputmode="decimal" disabled="@_busy"
+                                                   aria-label="@($"Measured value for {row.Code}")"
+                                                   @bind="row.Measured" @bind:after="PersistDraftAsync" />
+                                        </td>
+                                    }
+                                    <td>@(string.IsNullOrWhiteSpace(row.Uom) ? "—" : row.Uom)</td>
+                                    <td>
+                                        <input class="min-w-36" disabled="@_busy"
+                                               aria-label="@($"Observation for {row.Code}")"
+                                               placeholder="Observation" @bind="row.Observation" @bind:after="PersistDraftAsync" />
+                                    </td>
+                                    <td>
+                                        <div class="inline-flex rounded-control border border-line-strong bg-surface p-0.5" role="group" aria-label="@($"Outcome for {row.Code}")">
+                                            <button type="button"
+                                                    class="inline-flex min-h-7 items-center rounded-[0.3rem] border-0 px-2 text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 @(row.Passed ? "bg-success-bg text-success" : "bg-transparent text-muted hover:bg-surface-2")"
+                                                    aria-pressed="@(row.Passed ? "true" : "false")"
+                                                    disabled="@_busy"
+                                                    @onclick="() => SetOutcomeAsync(row, true)">Pass</button>
+                                            <button type="button"
+                                                    class="inline-flex min-h-7 items-center rounded-[0.3rem] border-0 px-2 text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 @(!row.Passed ? "bg-danger-bg text-danger-text" : "bg-transparent text-muted hover:bg-surface-2")"
+                                                    aria-pressed="@(!row.Passed ? "true" : "false")"
+                                                    disabled="@_busy"
+                                                    @onclick="() => SetOutcomeAsync(row, false)">Fail</button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
 
             <footer class="flex flex-wrap justify-end gap-2">
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelAsync" disabled="@_busy">Cancel</button>
-                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" @onclick="RecordAsync" disabled="@(_busy || _rows.All(row => row.Posted))">
-                    @(_busy ? "Recording…" : "Record results")
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" @onclick="RecordAsync" disabled="@(_busy || _rows.Count == 0)">
+                    @(_busy ? "Recording…" : _sampleCount > 1 ? $"Record sample {_selectedSample}" : "Record results")
                 </button>
             </footer>
         }
@@ -140,9 +177,14 @@
     private bool _loading = true;
     private bool _busy;
     private ApiProblem? _problem;
+    private List<InspectionCharacteristic> _characteristics = [];
+    private List<InspectionResult> _results = [];
     private List<ResultRow> _rows = [];
     private List<MeasurementEquipment> _equipment = [];
     private Guid? _equipmentId;
+    private int _sampleCount = 1;
+    private int _selectedSample = 1;
+    private int _version;
 
     private MeasurementEquipment? SelectedEquipment =>
         _equipmentId is { } equipmentId
@@ -151,6 +193,9 @@
 
     protected override async Task OnInitializedAsync()
     {
+        _results = Inspection.Results.ToList();
+        _version = Inspection.Version;
+        _sampleCount = Math.Max(Inspection.SampleCount, 1);
         var plan = await Api.GetAsync<InspectionPlan>($"inspection-plans/{Inspection.InspectionPlanId}");
         var equipment = await Api.GetAllAsync<MeasurementEquipment>(
             $"quality/equipment?legalEntityId={Inspection.LegalEntityId}");
@@ -183,23 +228,15 @@
             return;
         }
 
-        var recorded = Inspection.Results
-            .Select(result => result.CharacteristicCode)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        _rows = revision.Characteristics
-            .Where(characteristic => !recorded.Contains(characteristic.Code))
-            .Select(characteristic => new ResultRow(
-                characteristic.Code,
-                characteristic.Uom,
-                Limits(characteristic),
-                DefaultPassed,
-                characteristic.CharacteristicType != "numeric"))
-            .ToList();
-
+        _characteristics = revision.Characteristics.ToList();
+        _selectedSample = Enumerable.Range(1, _sampleCount)
+            .FirstOrDefault(sampleNumber => !IsSampleComplete(sampleNumber), 1);
+        _rows = BuildRows(_selectedSample);
         _loading = false;
         await RestoreDraftAsync();
     }
+
+    private string DraftKey(int sampleNumber) => $"{Inspection.Id}:{sampleNumber}";
 
     private static string Limits(InspectionCharacteristic characteristic)
     {
@@ -214,6 +251,65 @@
         return $"{(lower.Length == 0 ? "—" : lower)} to {(upper.Length == 0 ? "—" : upper)}";
     }
 
+    private List<ResultRow> BuildRows(int sampleNumber)
+    {
+        var recorded = _results
+            .Where(result => result.SampleNumber == sampleNumber)
+            .Select(result => result.CharacteristicCode)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        return _characteristics
+            .Where(characteristic => !recorded.Contains(characteristic.Code))
+            .Select(characteristic => new ResultRow(
+                characteristic.Code,
+                characteristic.Uom,
+                Limits(characteristic),
+                DefaultPassed,
+                characteristic.CharacteristicType != "numeric"))
+            .ToList();
+    }
+
+    private int RecordedCount(int sampleNumber) =>
+        _results.Count(result => result.SampleNumber == sampleNumber);
+
+    private bool IsSampleComplete(int sampleNumber) =>
+        _characteristics.Count > 0 && RecordedCount(sampleNumber) >= _characteristics.Count;
+
+    private bool SampleFailed(int sampleNumber) =>
+        _results.Any(result => result.SampleNumber == sampleNumber && !result.Passed);
+
+    private string SampleState(int sampleNumber) =>
+        SampleFailed(sampleNumber)
+            ? "Failed"
+            : IsSampleComplete(sampleNumber)
+                ? "Passed"
+                : RecordedCount(sampleNumber) > 0
+                    ? "In progress"
+                    : "Pending";
+
+    private string SampleTabClass(int sampleNumber) =>
+        sampleNumber == _selectedSample
+            ? "border-accent bg-accent text-accent-ink"
+            : SampleFailed(sampleNumber)
+                ? "border-danger-line bg-danger-bg text-danger-text"
+                : IsSampleComplete(sampleNumber)
+                    ? "border-success-line bg-success-bg text-success"
+                    : "border-line-strong bg-surface text-muted hover:bg-surface-2";
+
+    private async Task SelectSampleAsync(int sampleNumber)
+    {
+        if (_busy || sampleNumber == _selectedSample)
+        {
+            return;
+        }
+
+        _problem = null;
+        await PersistDraftAsync();
+        _selectedSample = sampleNumber;
+        _rows = BuildRows(_selectedSample);
+        await RestoreDraftAsync();
+    }
+
     private async Task RestoreDraftAsync()
     {
         if (_rows.Count == 0)
@@ -223,7 +319,7 @@
 
         await CircuitClosed.IgnoreAsync(async () =>
         {
-            var raw = await JS.InvokeAsync<string?>("mwShell.loadQualityDraft", Inspection.Id.ToString());
+            var raw = await JS.InvokeAsync<string?>("mwShell.loadQualityDraft", DraftKey(_selectedSample));
 
             if (string.IsNullOrWhiteSpace(raw))
             {
@@ -237,7 +333,7 @@
                 return;
             }
 
-            foreach (var row in _rows.Where(row => !row.Posted))
+            foreach (var row in _rows)
             {
                 var match = saved.FirstOrDefault(candidate => string.Equals(candidate.Code, row.Code, StringComparison.OrdinalIgnoreCase));
 
@@ -256,18 +352,17 @@
     private async Task PersistDraftAsync()
     {
         var draft = _rows
-            .Where(row => !row.Posted)
             .Select(row => new SavedResult(row.Code, row.Measured, row.Observation, row.Passed))
             .ToArray();
         var payload = JsonSerializer.Serialize(draft, JsonOptions);
 
         await CircuitClosed.IgnoreAsync(async () =>
-            await JS.InvokeVoidAsync("mwShell.saveQualityDraft", Inspection.Id.ToString(), payload));
+            await JS.InvokeVoidAsync("mwShell.saveQualityDraft", DraftKey(_selectedSample), payload));
     }
 
     private async Task SetOutcomeAsync(ResultRow row, bool passed)
     {
-        if (row.Posted)
+        if (_busy)
         {
             return;
         }
@@ -284,7 +379,12 @@
         }
 
         _problem = null;
-        var pending = _rows.Where(row => !row.Posted).ToList();
+        var pending = _rows.ToList();
+
+        if (pending.Count == 0)
+        {
+            return;
+        }
 
         foreach (var row in pending)
         {
@@ -310,7 +410,6 @@
         }
 
         _busy = true;
-        var version = Inspection.Version;
 
         foreach (var row in pending)
         {
@@ -323,26 +422,65 @@
                     uom = row.Uom,
                     observation = string.IsNullOrWhiteSpace(row.Observation) ? null : row.Observation.Trim(),
                     passed = row.Passed,
-                    equipmentId = _equipmentId
+                    equipmentId = _equipmentId,
+                    sampleNumber = _selectedSample,
                 },
-                ifMatch: version);
+                ifMatch: _version);
 
             if (!result.Ok || result.Value is null)
             {
                 _busy = false;
                 _problem = result.Problem;
+                var draftByCode = pending.ToDictionary(row => row.Code, StringComparer.OrdinalIgnoreCase);
+                _rows = BuildRows(_selectedSample);
+
+                foreach (var targetRow in _rows)
+                {
+                    if (!draftByCode.TryGetValue(targetRow.Code, out var draft))
+                    {
+                        continue;
+                    }
+
+                    targetRow.Measured = draft.Measured;
+                    targetRow.Observation = draft.Observation;
+                    targetRow.Passed = draft.Passed;
+                }
+
                 await PersistDraftAsync();
                 return;
             }
 
-            row.Posted = true;
-            version = result.Value.Version;
+            _version = result.Value.Version;
+            _results = result.Value.Results.ToList();
         }
 
         _busy = false;
+        _rows = BuildRows(_selectedSample);
         await CircuitClosed.IgnoreAsync(async () =>
-            await JS.InvokeVoidAsync("mwShell.clearQualityDraft", Inspection.Id.ToString()));
-        await OnCompleted.InvokeAsync($"Results recorded on {Inspection.InspectionNumber}.");
+            await JS.InvokeVoidAsync("mwShell.clearQualityDraft", DraftKey(_selectedSample)));
+
+        if (Enumerable.Range(1, _sampleCount).All(IsSampleComplete))
+        {
+            await CircuitClosed.IgnoreAsync(async () =>
+            {
+                foreach (var sampleNumber in Enumerable.Range(1, _sampleCount))
+                {
+                    await JS.InvokeVoidAsync("mwShell.clearQualityDraft", DraftKey(sampleNumber));
+                }
+            });
+            await OnCompleted.InvokeAsync($"Results recorded on {Inspection.InspectionNumber}.");
+            return;
+        }
+
+        var nextSample = Enumerable.Range(1, _sampleCount)
+            .FirstOrDefault(sampleNumber => !IsSampleComplete(sampleNumber), _selectedSample);
+
+        if (nextSample != 0 && nextSample != _selectedSample)
+        {
+            _selectedSample = nextSample;
+            _rows = BuildRows(_selectedSample);
+            await RestoreDraftAsync();
+        }
     }
 
     private async Task CancelAsync()
@@ -371,8 +509,6 @@
         public string Observation { get; set; } = "";
 
         public bool Passed { get; set; } = passed;
-
-        public bool Posted { get; set; }
     }
 
     private sealed record SavedResult(string Code, string? Measured, string? Observation, bool Passed);

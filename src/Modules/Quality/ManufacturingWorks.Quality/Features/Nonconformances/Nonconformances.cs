@@ -60,6 +60,7 @@ internal static class NonconformanceViews
         nonconformance.InspectionId,
         nonconformance.LotId,
         nonconformance.CharacteristicId,
+        nonconformance.SampleNumber,
         Format.Quantity(nonconformance.QuantityAffected, nonconformance.Uom),
         Format.Quantity(nonconformance.RemainingQuantity, nonconformance.Uom),
         nonconformance.ReasonCode,

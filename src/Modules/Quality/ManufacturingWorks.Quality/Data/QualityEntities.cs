@@ -23,6 +23,7 @@ public sealed record InspectionPlanRevision
     public Guid InspectionPlanId { get; init; }
     public int RevisionNumber { get; init; }
     public string SamplingRule { get; init; } = "";
+    public int? SampleSize { get; init; }
     public int Version { get; init; }
     public DateTimeOffset ActivatedAt { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
@@ -58,6 +59,7 @@ public sealed record Inspection
     public decimal? Quantity { get; init; }
     public string Uom { get; init; } = "";
     public decimal ReleasedQuantity { get; init; }
+    public int SampleCount { get; init; } = 1;
     public string Status { get; init; } = "";
     public Guid? InspectorId { get; init; }
     public DateTimeOffset OpenedAt { get; init; }
@@ -73,6 +75,7 @@ public sealed record InspectionResult
     public Guid TenantId { get; init; }
     public Guid InspectionId { get; init; }
     public Guid CharacteristicId { get; init; }
+    public int SampleNumber { get; init; } = 1;
     public string CharacteristicCode { get; init; } = "";
     public decimal? MeasuredValue { get; init; }
     public string Uom { get; init; } = "";
@@ -92,6 +95,7 @@ public sealed record Nonconformance
     public Guid? InspectionId { get; init; }
     public Guid? LotId { get; init; }
     public Guid? CharacteristicId { get; init; }
+    public int SampleNumber { get; init; } = 1;
     public string NonconformanceNumber { get; init; } = "";
     public decimal QuantityAffected { get; init; }
     public decimal RemainingQuantity { get; init; }

@@ -131,6 +131,7 @@ internal static class InspectionOpener
             LotId = command.LotId,
             Quantity = quantity,
             Uom = uom,
+            SampleCount = revision.SampleSize ?? 1,
             Status = QualityStatuses.InspectionPending,
             InspectorId = null,
             OpenedAt = now,
@@ -168,6 +169,7 @@ internal static class InspectionOpener
                     inspection.Status,
                     inspection.Quantity,
                     inspection.Uom,
+                    inspection.SampleCount,
                 },
                 now,
                 correlationId));
@@ -215,6 +217,7 @@ internal static class InspectionOpener
                     inspection.SourceEventId,
                     inspection.InspectionPlanId,
                     inspection.PlanRevisionId,
+                    inspection.SampleCount,
                 }),
             cancellationToken);
 

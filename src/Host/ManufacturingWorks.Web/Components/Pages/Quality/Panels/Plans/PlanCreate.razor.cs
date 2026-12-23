@@ -22,6 +22,7 @@ public partial class PlanCreate
     private Guid? _planItemId;
     private string _planSourceType = "goods_receipt";
     private string _planSamplingRule = "100%";
+    private int? _planSampleSize;
     private List<CharacteristicDraft> _planCharacteristics = [new()];
 
     private IEnumerable<Item> ActiveItems => Items.Where(x => x.IsActive).OrderBy(x => x.Code);
@@ -53,6 +54,12 @@ public partial class PlanCreate
             return;
         }
 
+        if (_planSampleSize is < 1 or > 10000)
+        {
+            _problem = QualitySupport.Missing("sampleSize", "Sample size must be between 1 and 10000.");
+            return;
+        }
+
         _busy = true;
         var result = await Api.PostAsync<InspectionPlan>("inspection-plans", new
         {
@@ -60,6 +67,7 @@ public partial class PlanCreate
             legalEntityId = entityId,
             sourceType = _planSourceType,
             samplingRule = _planSamplingRule,
+            sampleSize = _planSampleSize,
             characteristics,
         });
         _busy = false;
@@ -70,6 +78,7 @@ public partial class PlanCreate
             return;
         }
 
+        _planSampleSize = null;
         _planCharacteristics = [new()];
         await OnCreated.InvokeAsync(result.Value);
     }

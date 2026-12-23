@@ -81,6 +81,15 @@ public static class AccountingModule
         group.MapGet("/journal-entries", JournalEntriesEndpoints.List)
             .Produces<PageView<JournalEntryView>>()
             .WithPaging();
+        group.MapGet("/journal-entries/export", JournalEntriesEndpoints.Export)
+            .Produces<List<JournalEntryView>>()
+            .Produces<string>(StatusCodes.Status200OK, "text/csv")
+            .WithQueryParameter("legalEntityId", true, "uuid", "Legal entity identifier.")
+            .WithQueryParameter("fiscalPeriodId", false, "uuid", "Fiscal period identifier.")
+            .WithQueryParameter("status", false, null, "draft or posted.")
+            .WithQueryParameter("sourceDocumentId", false, "uuid", "Source document identifier.")
+            .WithQueryParameter("sourceDeliveryId", false, "uuid", "Source delivery identifier.")
+            .WithQueryParameter("format", false, null, "json or csv; defaults to json.");
         group.MapPost("/journal-entries", JournalEntriesEndpoints.Create)
             .Produces<JournalEntryView>(StatusCodes.Status201Created)
             .WithETag();
@@ -290,6 +299,13 @@ public static class AccountingModule
 
         group.MapGet("/tax-reports", TaxReportsEndpoints.Get)
             .Produces<TaxReportView>();
+        group.MapGet("/tax-reports/export", TaxReportsEndpoints.Export)
+            .Produces<TaxReportView>()
+            .Produces<string>(StatusCodes.Status200OK, "text/csv")
+            .WithQueryParameter("legalEntityId", true, "uuid", "Legal entity identifier.")
+            .WithQueryParameter("periodFrom", true, "date", "First day of the reporting period.")
+            .WithQueryParameter("periodTo", true, "date", "Last day of the reporting period.")
+            .WithQueryParameter("format", false, null, "json or csv; defaults to json.");
 
         return app;
     }

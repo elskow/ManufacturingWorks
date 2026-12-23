@@ -442,13 +442,14 @@ Reporting can read module schemas, including `accounting`, by read-only SQL or r
 | `production_yield` | `total_output / total_actual_input * 100` | Manufacturing | `production-order` | 300 |
 | `scrap_rate` | `scrap_quantity / planned_output_quantity * 100` | Manufacturing | `production-order-operation` | 300 |
 
-### CSV export
+### Server report exports
 
-- No server CSV route exists; the web Reports page builds CSV from displayed results.
-- Files use UTF-8 BOM and quote all cells; cells starting with `=`, `+`, or `@` get a leading apostrophe.
-- A `Field,Value` block lists report, entities, currency, scope, source, freshness, time, and visible metrics.
-- Lot genealogy uses headers `Relation`, `Depth`, `Lot`, `Item`, `Quantity`, `Source`, `Production order`, `Created`; other reports use visible headers and rows.
-- Empty generic results contain metadata only; lot genealogy appends headers with zero links. File names include report key, optional statement, entity or `group`, and UTC timestamp.
+- Every `GET /api/v1/reports/...` route accepts optional query `format`; omitted returns the normal JSON report, `json` returns the report as a UTF-8 JSON attachment, and `csv` returns a UTF-8 CSV attachment. Any other `format` returns 400 `PLATFORM_SETTING_VALUE_INVALID` with `fields.format`.
+- Exports preserve the report's authorization, scope, filter, range, source-failure, and problem response behavior. Error responses (400, 403, 422, 503) stay problem JSON and are never converted into CSV or a file attachment.
+- CSV files start with UTF-8 BOM, quote every cell, double embedded quotes, and prefix a leading apostrophe when a cell starts with `=`, `+`, or `@`. File names are `<report-key>-<yyyyMMdd-HHmmss>.csv` or `.json`, where the report key comes from the path after `/api/v1/reports/` with each segment separated by `-` (for example `financial-statements-trial-balance` or `inventory-balances`).
+- CSV begins with a `Field,Value` metadata block containing the report key, then the envelope fields flattened under `envelope.*` (`tenantId`, `legalEntityIds` semicolon-joined, `currency`, `asOf`, `source`, `rowCount`, `freshness`, `retainedFrom`), then scalar top-level report fields and nested value objects flattened with dotted camelCase paths. Non-empty array metadata values join with `; `.
+- After a blank line, CSV emits the primary table. Primary collection selection is `rows`, else `lines`, else lot genealogy `parents` and `children` combined with `relation` and `collection` columns, else the first collection-valued property. Headers are flattened camelCase property names of the element type with dotted paths for value objects; cells use invariant scalar formatting. Empty collections with a known element type emit headers only.
+- The web Reports page may still build client CSV from displayed results with its existing metadata, headers, BOM, and timestamp file-name conventions; the server routes are the export contract for API clients and integrations.
 
 ## Contracts
 

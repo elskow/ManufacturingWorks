@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Security.Claims;
+using System.Text;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
@@ -10,6 +12,71 @@ namespace ManufacturingWorks.Accounting;
 internal static class TaxReportsEndpoints
 {
     internal static async Task<IResult> Get(
+        AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        ILegalEntityDirectory legalEntities,
+        ClaimsPrincipal principal,
+        Guid? legalEntityId,
+        DateOnly? periodFrom,
+        DateOnly? periodTo,
+        CancellationToken cancellationToken)
+    {
+        var report = await BuildAsync(
+            database,
+            scopeAuthorizer,
+            legalEntities,
+            principal,
+            legalEntityId,
+            periodFrom,
+            periodTo,
+            cancellationToken);
+        return Results.Ok(report);
+    }
+
+    internal static async Task<IResult> Export(
+        AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        ILegalEntityDirectory legalEntities,
+        ClaimsPrincipal principal,
+        Guid? legalEntityId,
+        DateOnly? periodFrom,
+        DateOnly? periodTo,
+        string? format,
+        CancellationToken cancellationToken)
+    {
+        var normalized = string.IsNullOrWhiteSpace(format) ? "json" : format.Trim().ToLowerInvariant();
+
+        if (normalized is not ("json" or "csv"))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "format must be json or csv.",
+                new Dictionary<string, string> { ["format"] = "json or csv." });
+        }
+
+        var report = await BuildAsync(
+            database,
+            scopeAuthorizer,
+            legalEntities,
+            principal,
+            legalEntityId,
+            periodFrom,
+            periodTo,
+            cancellationToken);
+
+        if (normalized == "json")
+        {
+            return Results.Ok(report);
+        }
+
+        var content = BuildCsv(report);
+        return Results.File(
+            Encoding.UTF8.GetBytes(content),
+            CsvFormat.ContentType,
+            CsvFormat.FileName("tax-report", "csv", DateTimeOffset.UtcNow));
+    }
+
+    private static async Task<TaxReportView> BuildAsync(
         AccountingDbContext database,
         IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
@@ -170,6 +237,56 @@ internal static class TaxReportsEndpoints
             legalEntity.CountryCode.Trim().ToUpperInvariant(),
             Format.Money(Amounts.RoundMoney(outputTax - recoverableInputTax), baseCurrency));
 
-        return Results.Ok(report);
+        return report;
+    }
+
+    private static string BuildCsv(TaxReportView report)
+    {
+        var metadata = new List<IReadOnlyList<string?>>
+        {
+            new[] { "Report", "Tax report" },
+            new[] { "LegalEntityId", report.Scope.LegalEntityIds.FirstOrDefault().ToString() },
+            new[] { "PeriodFrom", report.PeriodFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) },
+            new[] { "PeriodTo", report.PeriodTo.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) },
+            new[] { "Currency", report.Scope.Currency },
+            new[] { "Jurisdiction", report.Jurisdiction },
+            new[] { "TotalNet", report.TotalNet.Amount },
+            new[] { "TotalTax", report.TotalTax.Amount },
+            new[] { "TotalGross", report.TotalGross.Amount },
+            new[] { "WithholdingTax", report.WithholdingTax.Amount },
+            new[] { "NetPayable", report.NetPayable.Amount },
+        };
+        var rows = report.Lines
+            .Select(line => (IReadOnlyList<string?>)new[]
+            {
+                line.TaxCode,
+                line.Rate.ToString(CultureInfo.InvariantCulture),
+                line.Direction,
+                line.Recoverable ? "true" : "false",
+                line.Jurisdiction,
+                line.ReportCode,
+                line.NetAmount.Amount,
+                line.TaxAmount.Amount,
+                line.GrossAmount.Amount,
+                line.LineCount.ToString(CultureInfo.InvariantCulture),
+            })
+            .ToList();
+        var headers = new[]
+        {
+            "TaxCode",
+            "Rate",
+            "Direction",
+            "Recoverable",
+            "Jurisdiction",
+            "ReportCode",
+            "NetAmount",
+            "TaxAmount",
+            "GrossAmount",
+            "LineCount",
+        };
+        var builder = new StringBuilder(CsvFormat.Build(["Field", "Value"], metadata));
+        builder.Append('\n');
+        builder.Append(CsvFormat.Build(headers, rows).TrimStart('\uFEFF'));
+        return builder.ToString();
     }
 }

@@ -33,6 +33,17 @@ public static class ReportingModule
     public static IEndpointRouteBuilder MapReportingModule(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/v1").RequireAuthorization();
+        group.AddEndpointFilter<ReportExportFilter>();
+        group.WithMetadata(
+            new ApiQueryParameterMetadata(
+                "format",
+                false,
+                null,
+                "csv or json; omitted returns the report JSON."),
+            new Microsoft.AspNetCore.Http.ProducesResponseTypeMetadata(
+                StatusCodes.Status200OK,
+                typeof(string),
+                new[] { "text/csv" }));
 
         group.MapGet("/reports/inventory-balances", InventoryReports.InventoryBalances)
             .Produces<InventoryBalanceReport>();

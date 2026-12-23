@@ -183,6 +183,48 @@ internal static partial class SupplierPaymentsEndpoints
             database.Entry(invoice).CurrentValues.SetValues(updated);
         }
 
+        var withholdingAmount = payment.WithholdingTaxAmount;
+        var withholdingAccountId = payment.WithholdingAccountId;
+        TaxCode? withholdingCode = null;
+
+        if (withholdingAmount is { } taxAmount)
+        {
+            if (taxAmount <= 0m
+                || taxAmount >= payment.Amount
+                || payment.WithholdingTaxBase is not { } taxBase
+                || taxBase <= 0m
+                || withholdingAccountId is null
+                || string.IsNullOrWhiteSpace(payment.WithholdingTaxCode))
+            {
+                throw new Rejection(
+                    RejectionCodes.ACCOUNTING_WITHHOLDING_INVALID,
+                    "The supplier payment carries invalid withholding tax details.",
+                    new Dictionary<string, string> { ["supplierPaymentId"] = payment.Id.ToString() });
+            }
+
+            var code = TaxTransactions.NormalizeCode(payment.WithholdingTaxCode);
+            var taxCodes = await TaxTransactions.LoadTaxCodesAsync(
+                database,
+                tenantId,
+                payment.LegalEntityId,
+                [code],
+                cancellationToken);
+
+            if (!taxCodes.TryGetValue(code, out var loaded)
+                || !string.Equals(loaded.Kind, "withholding", StringComparison.Ordinal))
+            {
+                throw new Rejection(
+                    RejectionCodes.ACCOUNTING_WITHHOLDING_INVALID,
+                    "The supplier payment's withholding tax code is not an available withholding tax code.",
+                    new Dictionary<string, string> { ["withholdingTaxCode"] = code });
+            }
+
+            withholdingCode = loaded;
+        }
+
+        var hasWithholding = withholdingAmount is not null;
+        var withheldAmount = withholdingAmount ?? 0m;
+
         var accounts = await Subledger.ControlAccountsAsync(
             database,
             tenantId,
@@ -200,8 +242,17 @@ internal static partial class SupplierPaymentsEndpoints
                 $"{payment.Number} supplier payment"));
             journalLines.Add(Subledger.Credit(
                 accounts[ControlRoles.Bank],
-                payment.Amount,
+                payment.NetCashAmount,
                 $"{payment.Number} supplier payment"));
+
+            if (hasWithholding)
+            {
+                journalLines.Add(new JournalLineInput(
+                    withholdingAccountId!.Value,
+                    0m,
+                    withheldAmount,
+                    $"{payment.Number} withholding tax {payment.WithholdingTaxCode}"));
+            }
         }
         else
         {
@@ -228,10 +279,28 @@ internal static partial class SupplierPaymentsEndpoints
                 accounts[ControlRoles.Ap],
                 Amounts.RoundMoney(carryingTotal + (paymentBase - allocatedBase)),
                 $"{payment.Number} supplier payment"));
-            journalLines.Add(Subledger.Credit(
-                accounts[ControlRoles.Bank],
-                paymentBase,
-                $"{payment.Number} supplier payment"));
+
+            if (hasWithholding)
+            {
+                var withholdingBase = Amounts.ConvertCurrency(withheldAmount, fx.Rate);
+                var bankBase = Amounts.RoundMoney(paymentBase - withholdingBase);
+                journalLines.Add(Subledger.Credit(
+                    accounts[ControlRoles.Bank],
+                    bankBase,
+                    $"{payment.Number} supplier payment"));
+                journalLines.Add(new JournalLineInput(
+                    withholdingAccountId!.Value,
+                    0m,
+                    withholdingBase,
+                    $"{payment.Number} withholding tax {payment.WithholdingTaxCode}"));
+            }
+            else
+            {
+                journalLines.Add(Subledger.Credit(
+                    accounts[ControlRoles.Bank],
+                    paymentBase,
+                    $"{payment.Number} supplier payment"));
+            }
 
             if (difference != 0)
             {
@@ -276,6 +345,34 @@ internal static partial class SupplierPaymentsEndpoints
 
         database.Entry(payment).CurrentValues.SetValues(posted);
 
+        if (hasWithholding && withholdingCode is { } taxCode)
+        {
+            TaxTransactions.AddRange(
+                database,
+                tenantId,
+                payment.LegalEntityId,
+                journal.Entry.Id,
+                payment.PaymentDate,
+                [
+                    new TaxTransactionDraft(
+                        taxCode.Code,
+                        taxCode.Rate,
+                        false,
+                        "withholding",
+                        payment.WithholdingTaxBase!.Value,
+                        withheldAmount,
+                        payment.Id,
+                        1,
+                        SubledgerDocuments.SupplierPayment,
+                        payment.Id,
+                        payment.Number,
+                        withholdingAccountId,
+                        taxCode.Jurisdiction,
+                        taxCode.ReportCode),
+                ],
+                now);
+        }
+
         var eventId = Guid.NewGuid();
 
         Outbox.Add(
@@ -293,6 +390,9 @@ internal static partial class SupplierPaymentsEndpoints
                     supplierId = payment.SupplierId,
                     documentNumber = payment.Number,
                     paidAmount = payment.Amount,
+                    netCashAmount = payment.NetCashAmount,
+                    withholdingTaxCode = payment.WithholdingTaxCode,
+                    withholdingTaxAmount = payment.WithholdingTaxAmount,
                     currencyCode = payment.Currency,
                     allocationCount = allocations.Count,
                     occurredAt = now,
@@ -343,6 +443,9 @@ internal static partial class SupplierPaymentsEndpoints
                     payment.Number,
                     status = posted.Status,
                     posted.JournalEntryId,
+                    netCashAmount = payment.NetCashAmount,
+                    withholdingTaxCode = payment.WithholdingTaxCode,
+                    withholdingTaxAmount = payment.WithholdingTaxAmount,
                     allocationCount = allocations.Count,
                 }),
             cancellationToken);

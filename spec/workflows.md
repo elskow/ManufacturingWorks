@@ -14,7 +14,7 @@ These flows show the cross-module sequence and the key handoff objects. The modu
 8. Accounting → receive the supplier invoice and send it for matching → Procurement receives the invoice for matching.
 9. Procurement → match purchase order, receipt, and supplier invoice → a cleared match authorizes accounts payable posting.
 10. Accounting → post the accounts payable entry → the supplier liability enters the ledger.
-11. Accounting → record supplier payment → the payment closes or reduces the payable.
+11. Accounting → record supplier payment → the payment closes or reduces the payable; when a withholding tax code applies, accounts payable is debited for the gross amount, bank for net cash, and withholding tax payable for the withheld amount, and the withholding is reported separately on the tax report.
 12. Accounting → reconcile the bank statement → the payment reaches reconciled status.
 
 ## Plan-to-Produce

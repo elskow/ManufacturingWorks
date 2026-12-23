@@ -93,6 +93,15 @@ internal static partial class SupplierPaymentsEndpoints
             allocations,
             cancellationToken);
 
+        var withholding = await ResolveWithholdingAsync(
+            database,
+            tenantId,
+            body.LegalEntityId,
+            body.WithholdingTaxCode,
+            Amounts.RoundMoney(allocations.Sum(x => x.Amount)),
+            amount,
+            cancellationToken);
+
         var paymentId = Guid.NewGuid();
         var number = await Subledger.NumberAsync(database, numbering, "payment", body.LegalEntityId, cancellationToken);
 
@@ -107,6 +116,10 @@ internal static partial class SupplierPaymentsEndpoints
             PaymentDate = body.PaymentDate,
             Currency = currency,
             Amount = amount,
+            WithholdingTaxCode = withholding.Code,
+            WithholdingTaxBase = withholding.Base,
+            WithholdingTaxAmount = withholding.Amount,
+            WithholdingAccountId = withholding.AccountId,
             Status = SubledgerStatuses.Draft,
             CreatedByUserId = session.UserId,
             CreatedAt = now,
@@ -188,6 +201,11 @@ internal static partial class SupplierPaymentsEndpoints
                     payment.PaymentDate,
                     payment.Currency,
                     payment.Amount,
+                    payment.WithholdingTaxCode,
+                    payment.WithholdingTaxBase,
+                    payment.WithholdingTaxAmount,
+                    payment.WithholdingAccountId,
+                    payment.NetCashAmount,
                     allocationCount = rows.Count,
                     payment.Status,
                 }),

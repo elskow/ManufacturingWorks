@@ -163,6 +163,7 @@ else
                         <select id="tax-kind" @bind="_newKind" @bind:after="KindChanged">
                             <option value="input">Input</option>
                             <option value="output">Output</option>
+                            <option value="withholding">Withholding</option>
                         </select>
                     </div>
                     <div class="min-w-0">
@@ -177,13 +178,13 @@ else
                     </div>
                     <div class="min-w-0">
                         <label class="block mb-1 text-xs font-semibold text-ink" for="tax-recoverable">
-                            <input id="tax-recoverable" type="checkbox" @bind="_newRecoverable" />
+                            <input id="tax-recoverable" type="checkbox" @bind="_newRecoverable" disabled="@(_newKind == "withholding")" />
                             Recoverable
                         </label>
                     </div>
                     <div class="min-w-0">
                         <label class="flex items-center gap-2 min-h-control text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="tax-inclusive">
-                            <input id="tax-inclusive" type="checkbox" @bind="_newInclusive" />
+                            <input id="tax-inclusive" type="checkbox" @bind="_newInclusive" disabled="@(_newKind == "withholding")" />
                             <span>Inclusive of tax <span class="font-normal text-muted">tax is extracted from the gross unit price; otherwise it is added</span></span>
                         </label>
                     </div>
@@ -241,8 +242,12 @@ else
                                 <td class="font-mono text-[0.82em]">@Display.Money(report.TotalNet)</td>
                             </tr>
                             <tr>
-                                <td>Tax</td>
+                                <td>Tax (including withholding)</td>
                                 <td class="font-mono text-[0.82em]">@Display.Money(report.TotalTax)</td>
+                            </tr>
+                            <tr>
+                                <td>Withholding tax (reported separately)</td>
+                                <td class="font-mono text-[0.82em]">@Display.Money(report.WithholdingTax)</td>
                             </tr>
                             <tr>
                                 <td>Gross</td>
@@ -330,6 +335,7 @@ else
                                     <select id="edit-tax-kind" @bind="_editTaxKind" @bind:after="EditKindChanged">
                                         <option value="input">Input</option>
                                         <option value="output">Output</option>
+                                        <option value="withholding">Withholding</option>
                                     </select>
                                 </div>
                                 <div class="min-w-0">
@@ -355,11 +361,11 @@ else
                             </div>
                             <div class="flex flex-wrap gap-4">
                                 <label class="flex items-center gap-2 text-xs cursor-pointer" for="edit-tax-recoverable">
-                                    <input id="edit-tax-recoverable" type="checkbox" @bind="_editTaxRecoverable" />
+                                    <input id="edit-tax-recoverable" type="checkbox" @bind="_editTaxRecoverable" disabled="@(_editTaxKind == "withholding")" />
                                     <span>Recoverable</span>
                                 </label>
                                 <label class="flex items-center gap-2 text-xs cursor-pointer" for="edit-tax-inclusive">
-                                    <input id="edit-tax-inclusive" type="checkbox" @bind="_editTaxInclusive" />
+                                    <input id="edit-tax-inclusive" type="checkbox" @bind="_editTaxInclusive" disabled="@(_editTaxKind == "withholding")" />
                                     <span>Inclusive of tax</span>
                                 </label>
                             </div>

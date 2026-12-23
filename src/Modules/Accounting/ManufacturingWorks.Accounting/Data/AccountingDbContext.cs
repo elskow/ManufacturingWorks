@@ -350,6 +350,9 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
             entity.Property(x => x.Currency).HasMaxLength(3);
             entity.Property(x => x.Status).HasMaxLength(24);
             entity.Property(x => x.Amount).HasPrecision(19, 4);
+            entity.Property(x => x.WithholdingTaxCode).HasMaxLength(32);
+            entity.Property(x => x.WithholdingTaxBase).HasPrecision(19, 4);
+            entity.Property(x => x.WithholdingTaxAmount).HasPrecision(19, 4);
             entity.Property(x => x.Version).IsConcurrencyToken();
         });
 

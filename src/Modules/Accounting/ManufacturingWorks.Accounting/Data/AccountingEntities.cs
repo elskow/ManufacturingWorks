@@ -421,6 +421,11 @@ public sealed record SupplierPayment
     public DateOnly PaymentDate { get; init; }
     public string Currency { get; init; } = "";
     public decimal Amount { get; init; }
+    public string? WithholdingTaxCode { get; init; }
+    public decimal? WithholdingTaxBase { get; init; }
+    public decimal? WithholdingTaxAmount { get; init; }
+    public Guid? WithholdingAccountId { get; init; }
+    public decimal NetCashAmount => Amount - (WithholdingTaxAmount ?? 0m);
     public string Status { get; init; } = "";
     public Guid? JournalEntryId { get; init; }
     public DateTimeOffset? PostedAt { get; init; }

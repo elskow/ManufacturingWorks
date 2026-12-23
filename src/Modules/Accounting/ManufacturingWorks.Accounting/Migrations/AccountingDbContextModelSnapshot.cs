@@ -2029,6 +2029,25 @@ namespace ManufacturingWorks.Accounting.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("version");
 
+                    b.Property<Guid?>("WithholdingAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("withholding_account_id");
+
+                    b.Property<decimal?>("WithholdingTaxAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("withholding_tax_amount");
+
+                    b.Property<decimal?>("WithholdingTaxBase")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("withholding_tax_base");
+
+                    b.Property<string>("WithholdingTaxCode")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("withholding_tax_code");
+
                     b.HasKey("Id")
                         .HasName("pk_supplier_payments");
 

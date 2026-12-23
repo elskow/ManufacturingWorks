@@ -17,7 +17,8 @@ internal sealed record SupplierPaymentCreateRequest(
     DateOnly PaymentDate,
     string? Currency,
     MoneyPayload? Amount,
-    List<SupplierPaymentAllocationRequest>? Allocations);
+    List<SupplierPaymentAllocationRequest>? Allocations,
+    string? WithholdingTaxCode = null);
 
 internal sealed record SupplierPaymentAllocationView(Guid SupplierInvoiceId, MoneyView Amount);
 
@@ -31,6 +32,11 @@ internal sealed record SupplierPaymentView(
     string Currency,
     string Status,
     MoneyView PaidAmount,
+    string? WithholdingTaxCode,
+    MoneyView? WithholdingTaxBase,
+    MoneyView? WithholdingTaxAmount,
+    MoneyView NetCashAmount,
+    Guid? WithholdingAccountId,
     Guid? JournalEntryId,
     DateTimeOffset? PostedAt,
     int Version,
@@ -101,6 +107,91 @@ internal static partial class SupplierPaymentsEndpoints
         }
 
         return allocations;
+    }
+
+    private static async Task<(string? Code, decimal? Base, decimal? Amount, Guid? AccountId)> ResolveWithholdingAsync(
+        AccountingDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        string? requestedCode,
+        decimal allocatedBase,
+        decimal paymentAmount,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(requestedCode))
+        {
+            return (null, null, null, null);
+        }
+
+        var code = Subledger.RequiredText(requestedCode, "withholdingTaxCode", 32).ToUpperInvariant();
+
+        var taxCode = await database.TaxCodes
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId
+                    && x.LegalEntityId == legalEntityId
+                    && x.Code == code
+                    && x.IsActive,
+                cancellationToken);
+
+        if (taxCode is null || !string.Equals(taxCode.Kind, "withholding", StringComparison.Ordinal))
+        {
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_WITHHOLDING_INVALID,
+                "withholdingTaxCode must reference an active withholding tax code for the legal entity.",
+                new Dictionary<string, string> { ["withholdingTaxCode"] = code });
+        }
+
+        if (taxCode.Rate <= 0m || taxCode.Rate > 1m)
+        {
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_WITHHOLDING_INVALID,
+                "The withholding tax code rate must be greater than 0 and at most 1.",
+                new Dictionary<string, string> { ["withholdingTaxCode"] = code });
+        }
+
+        if (taxCode.AccountId is not { } accountId)
+        {
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_WITHHOLDING_INVALID,
+                "The withholding tax code has no routing account.",
+                new Dictionary<string, string> { ["withholdingTaxCode"] = code });
+        }
+
+        var accountActive = await database.Accounts
+            .AsNoTracking()
+            .AnyAsync(
+                x => x.TenantId == tenantId
+                    && x.LegalEntityId == legalEntityId
+                    && x.Id == accountId
+                    && x.IsActive,
+                cancellationToken);
+
+        if (!accountActive)
+        {
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_WITHHOLDING_INVALID,
+                "The withholding tax code routing account is not active in the legal entity chart of accounts.",
+                new Dictionary<string, string> { ["withholdingTaxCode"] = code });
+        }
+
+        var withholdingBase = Amounts.RoundMoney(allocatedBase);
+        var withholding = Amounts.RoundMoney(withholdingBase * taxCode.Rate);
+
+        if (withholding <= 0m || withholding >= paymentAmount)
+        {
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_WITHHOLDING_INVALID,
+                "The withholding tax amount must be greater than 0 and less than the payment amount.",
+                new Dictionary<string, string>
+                {
+                    ["withholdingTaxCode"] = code,
+                    ["amount"] = paymentAmount.ToString("0.0000"),
+                    ["withholdingTaxAmount"] = withholding.ToString("0.0000"),
+                });
+        }
+
+        return (code, withholdingBase, withholding, accountId);
     }
 
     private static async Task ValidateInvoicesAsync(
@@ -203,6 +294,11 @@ internal static partial class SupplierPaymentsEndpoints
         payment.Currency,
         payment.Status,
         Format.Money(payment.Amount, payment.Currency),
+        payment.WithholdingTaxCode,
+        payment.WithholdingTaxBase is { } withholdingBase ? Format.Money(withholdingBase, payment.Currency) : null,
+        payment.WithholdingTaxAmount is { } withholdingAmount ? Format.Money(withholdingAmount, payment.Currency) : null,
+        Format.Money(payment.NetCashAmount, payment.Currency),
+        payment.WithholdingAccountId,
         payment.JournalEntryId,
         payment.PostedAt,
         payment.Version,

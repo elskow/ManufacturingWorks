@@ -40,6 +40,16 @@
                 <p id="supplier-payment-date-hint" class="m-0 mt-1 text-xs text-muted">Stored as YYYY-MM-DD.</p>
             </div>
             <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-payment-withholding">Withholding tax <span class="font-normal text-muted">(optional)</span></label>
+                <select id="supplier-payment-withholding" class="w-full" @bind="_withholdingTaxCode" aria-invalid="@AccountingInputs.Invalid(_problem, "withholdingTaxCode")">
+                    <option value="">No withholding</option>
+                    @foreach (var taxCode in SelectableWithholdingTaxCodes)
+                    {
+                        <option value="@taxCode.Code">@taxCode.Code · @FormatRate(taxCode.Rate)</option>
+                    }
+                </select>
+            </div>
+            <div class="min-w-0">
                 <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-payment-bank">Bank account <span class="text-danger-text">*</span></label>
                 <select id="supplier-payment-bank" class="w-full" @bind="_supplierPaymentBankAccount" disabled="@(!BankAccounts.Any())" aria-describedby="supplier-payment-bank-hint" aria-invalid="@AccountingInputs.Invalid(_problem, "bankAccountCode")">
                     @if (!BankAccounts.Any())
@@ -66,6 +76,17 @@
                     <span>Allocating <strong class="tabular-nums text-ink">@Display.Money(entered, Currency)</strong></span>
                     <span>Remaining after payment <strong class="tabular-nums text-ink">@Display.Money(remainingAfter, Currency)</strong></span>
                 </div>
+                @if (SelectedWithholdingCode is { } withholdingCode && entered > 0m)
+                {
+                    var withholding = PreviewWithholding(entered, withholdingCode);
+                    var netCash = entered - withholding;
+                    <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line pt-2">
+                        <span>Withholding base <strong class="tabular-nums text-ink">@Display.Money(entered, Currency)</strong></span>
+                        <span>Withholding tax (@FormatRate(withholdingCode.Rate)) <strong class="tabular-nums text-ink">@Display.Money(withholding, Currency)</strong></span>
+                        <span>Net cash <strong class="tabular-nums text-ink">@Display.Money(netCash, Currency)</strong></span>
+                    </div>
+                    <p class="m-0 mt-1 text-xs text-muted">Preview only; the server recalculates the withholding base, tax, and net cash when the payment is recorded.</p>
+                }
             </div>
         }
         <p class="m-0 mb-3 text-xs text-muted">Recording creates a draft payment. An authorised user posts it before it affects the ledger and allocations.</p>
@@ -89,6 +110,8 @@
 
     [Parameter] public IReadOnlyList<Account> Accounts { get; set; } = [];
 
+    [Parameter] public IReadOnlyList<TaxCode> WithholdingTaxCodes { get; set; } = [];
+
     [Parameter] public EventCallback<SupplierPayment> OnCreated { get; set; }
 
     private Guid? _supplierPaymentSupplierId;
@@ -96,6 +119,7 @@
     private string _supplierPaymentAmount = "";
     private string _supplierPaymentDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
     private string _supplierPaymentBankAccount = "";
+    private string _withholdingTaxCode = "";
     private string? _supplierPaymentKey;
 
     private bool _busy;
@@ -108,6 +132,16 @@
     private IEnumerable<Account> BankAccounts =>
         Accounts.Where(x => x.Active && string.Equals(x.ControlRole, "bank", StringComparison.OrdinalIgnoreCase))
             .OrderBy(x => x.Code, StringComparer.Ordinal);
+
+    private IEnumerable<TaxCode> SelectableWithholdingTaxCodes =>
+        WithholdingTaxCodes
+            .Where(x => x.Active && x.Kind == "withholding")
+            .OrderBy(x => x.Code, StringComparer.Ordinal);
+
+    private TaxCode? SelectedWithholdingCode =>
+        _withholdingTaxCode.Length == 0
+            ? null
+            : SelectableWithholdingTaxCodes.FirstOrDefault(x => x.Code == _withholdingTaxCode);
 
     private IEnumerable<SupplierInvoice> OpenSupplierInvoices =>
         SupplierInvoices
@@ -136,7 +170,14 @@
             _supplierPaymentInvoiceId = null;
             _supplierPaymentAmount = "";
             _supplierPaymentBankAccount = "";
+            _withholdingTaxCode = "";
             _supplierPaymentKey = null;
+        }
+
+        if (_withholdingTaxCode.Length > 0
+            && SelectableWithholdingTaxCodes.All(x => x.Code != _withholdingTaxCode))
+        {
+            _withholdingTaxCode = "";
         }
 
         var accounts = BankAccounts.Select(x => x.Code).ToList();
@@ -152,6 +193,12 @@
         var supplier = Partners.FirstOrDefault(x => x.Id == supplierId);
         return supplier is null ? AccountingInputs.ShortId(supplierId) : $"{supplier.Code} · {supplier.Name}";
     }
+
+    private static string FormatRate(decimal rate) =>
+        (rate * 100m).ToString("0.####", CultureInfo.InvariantCulture) + "%";
+
+    private static decimal PreviewWithholding(decimal baseAmount, TaxCode taxCode) =>
+        Math.Round(baseAmount * taxCode.Rate, 4, MidpointRounding.AwayFromZero);
 
     private void SupplierPaymentSupplierChanged()
     {
@@ -225,6 +272,15 @@
             return;
         }
 
+        var withholdingTaxCode = _withholdingTaxCode.Trim();
+
+        if (withholdingTaxCode.Length > 0
+            && !SelectableWithholdingTaxCodes.Any(x => x.Code == withholdingTaxCode))
+        {
+            _problem = AccountingInputs.Missing("withholdingTaxCode", "Choose an active withholding tax code.");
+            return;
+        }
+
         var formatted = amount.ToString("0.0000", CultureInfo.InvariantCulture);
 
         _busy = true;
@@ -248,6 +304,7 @@
                         amount = new { amount = formatted, currency },
                     },
                 },
+                withholdingTaxCode = withholdingTaxCode.Length == 0 ? null : withholdingTaxCode,
             },
             idempotencyKey: _supplierPaymentKey);
 
@@ -256,12 +313,17 @@
         if (!result.Ok || result.Value is null)
         {
             _problem = result.Problem;
+            if (result.Status is 400 or 409 or 422)
+            {
+                _supplierPaymentKey = null;
+            }
             return;
         }
 
         _supplierPaymentKey = null;
         _supplierPaymentInvoiceId = null;
         _supplierPaymentAmount = "";
+        _withholdingTaxCode = "";
         await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-supplier-payment");
         await OnCreated.InvokeAsync(result.Value);
     }

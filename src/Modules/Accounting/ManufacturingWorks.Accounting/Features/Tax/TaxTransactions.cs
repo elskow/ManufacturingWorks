@@ -76,10 +76,16 @@ internal static class TaxTransactions
             legalEntityId,
             normalized,
             cancellationToken);
-        var controlRole = direction == "output" ? ControlRoles.TaxOutput : ControlRoles.TaxInput;
+        var controlRole = direction switch
+        {
+            "output" => ControlRoles.TaxOutput,
+            "input" => ControlRoles.TaxInput,
+            _ => null,
+        };
         Account? fallback = null;
 
-        if (normalized.Any(code => !taxCodes.TryGetValue(code, out var taxCode) || taxCode.AccountId is null))
+        if (controlRole is not null
+            && normalized.Any(code => !taxCodes.TryGetValue(code, out var taxCode) || taxCode.AccountId is null))
         {
             var accounts = await Subledger.ControlAccountsAsync(
                 database,
@@ -98,7 +104,9 @@ internal static class TaxTransactions
             var accountId = taxCode?.AccountId ?? fallback?.Id
                 ?? throw new Rejection(
                     RejectionCodes.ACCOUNTING_CONTROL_ACCOUNT_MISSING,
-                    $"No active {ControlRoles.Describe(controlRole)} control account is configured for tax code {code}.",
+                    controlRole is null
+                        ? $"No active routing account is configured for tax code {code}."
+                        : $"No active {ControlRoles.Describe(controlRole)} control account is configured for tax code {code}.",
                     new Dictionary<string, string> { ["taxCode"] = code });
 
             routes[code] = new TaxAccountRoute(taxCode, accountId);

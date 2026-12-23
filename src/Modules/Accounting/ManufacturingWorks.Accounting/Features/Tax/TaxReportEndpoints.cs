@@ -148,6 +148,9 @@ internal static class TaxReportsEndpoints
 
         var totalNet = Amounts.RoundMoney(groups.Sum(x => x.Net));
         var totalTax = Amounts.RoundMoney(groups.Sum(x => x.Tax));
+        var withholdingTax = Amounts.RoundMoney(groups
+            .Where(x => string.Equals(x.Direction, "withholding", StringComparison.Ordinal))
+            .Sum(x => x.Tax));
         var outputTax = Amounts.RoundMoney(groups
             .Where(x => string.Equals(x.Direction, "output", StringComparison.Ordinal))
             .Sum(x => x.Tax));
@@ -162,6 +165,7 @@ internal static class TaxReportsEndpoints
             Format.Money(totalNet, baseCurrency),
             Format.Money(totalTax, baseCurrency),
             Format.Money(Amounts.RoundMoney(totalNet + totalTax), baseCurrency),
+            Format.Money(withholdingTax, baseCurrency),
             lines,
             legalEntity.CountryCode.Trim().ToUpperInvariant(),
             Format.Money(Amounts.RoundMoney(outputTax - recoverableInputTax), baseCurrency));

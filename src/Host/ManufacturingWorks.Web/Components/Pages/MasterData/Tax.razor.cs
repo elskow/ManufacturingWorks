@@ -53,7 +53,7 @@ public partial class Tax
         {
             var rates = TaxCodeRates;
             var rows = new List<TaxCodeRow>();
-            foreach (var direction in new[] { "output", "input" })
+            foreach (var direction in new[] { "output", "input", "withholding" })
             {
                 var codes = _taxCodes.Where(code => code.Kind == direction).ToArray();
                 if (codes.Length == 0)
@@ -102,12 +102,12 @@ public partial class Tax
 
     private IEnumerable<Account> SelectableAccounts =>
         _accounts
-            .Where(x => x.Active && x.ControlRole == AccountRole)
+            .Where(x => x.Active && (_newKind == "withholding" || x.ControlRole == AccountRole))
             .OrderBy(x => x.Code, StringComparer.Ordinal);
 
     private IEnumerable<Account> EditSelectableAccounts =>
         _accounts
-            .Where(x => x.Active && x.ControlRole == EditAccountRole)
+            .Where(x => x.Active && (_editTaxKind == "withholding" || x.ControlRole == EditAccountRole))
             .OrderBy(x => x.Code, StringComparer.Ordinal);
 
     protected override async Task OnInitializedAsync()
@@ -190,9 +190,27 @@ public partial class Tax
 
     private void UppercaseCode() => _newCode = _newCode.Trim().ToUpperInvariant();
 
-    private void KindChanged() => _newAccountId = null;
+    private void KindChanged()
+    {
+        _newAccountId = null;
 
-    private void EditKindChanged() => _editTaxAccountId = null;
+        if (_newKind == "withholding")
+        {
+            _newRecoverable = false;
+            _newInclusive = false;
+        }
+    }
+
+    private void EditKindChanged()
+    {
+        _editTaxAccountId = null;
+
+        if (_editTaxKind == "withholding")
+        {
+            _editTaxRecoverable = false;
+            _editTaxInclusive = false;
+        }
+    }
 
     private void StartEditTaxCode(TaxCode taxCode)
     {
@@ -233,9 +251,15 @@ public partial class Tax
             return;
         }
 
-        if (_editTaxAccountId is not { } accountId || _accounts.All(x => x.Id != accountId))
+        if (_editTaxKind == "withholding" && percent <= 0)
         {
-            _actionProblem = Missing("accountId", "Choose an account.");
+            _actionProblem = Missing("rate", "Enter a withholding rate greater than 0.");
+            return;
+        }
+
+        if (_editTaxAccountId is not { } accountId || EditSelectableAccounts.All(x => x.Id != accountId))
+        {
+            _actionProblem = Missing("accountId", "Choose an active account.");
             return;
         }
 
@@ -348,9 +372,15 @@ public partial class Tax
             return;
         }
 
-        if (_newAccountId is not { } accountId || _accounts.All(x => x.Id != accountId))
+        if (_newKind == "withholding" && percent <= 0)
         {
-            _actionProblem = Missing("accountId", "Choose an account.");
+            _actionProblem = Missing("rate", "Enter a withholding rate greater than 0.");
+            return;
+        }
+
+        if (_newAccountId is not { } accountId || SelectableAccounts.All(x => x.Id != accountId))
+        {
+            _actionProblem = Missing("accountId", "Choose an active account.");
             return;
         }
 
@@ -365,8 +395,8 @@ public partial class Tax
                 rate = percent / 100m,
                 kind = _newKind,
                 accountId,
-                recoverable = _newRecoverable,
-                isInclusive = _newInclusive,
+                recoverable = _newKind == "withholding" ? false : _newRecoverable,
+                isInclusive = _newKind == "withholding" ? false : _newInclusive,
                 jurisdiction = string.IsNullOrWhiteSpace(_newJurisdiction) ? null : _newJurisdiction.Trim().ToUpperInvariant(),
                 reportCode = string.IsNullOrWhiteSpace(_newReportCode) ? null : _newReportCode.Trim().ToUpperInvariant(),
             });

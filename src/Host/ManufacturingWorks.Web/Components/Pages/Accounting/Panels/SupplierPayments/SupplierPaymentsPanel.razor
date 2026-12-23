@@ -68,6 +68,8 @@
                         <th scope="col">Supplier</th>
                         <th scope="col">Payment date</th>
                         <th scope="col" class="text-right tabular-nums">Amount</th>
+                        <th scope="col" class="text-right tabular-nums">Withholding</th>
+                        <th scope="col" class="text-right tabular-nums">Net cash</th>
                         <th scope="col">Status</th>
                         <th scope="col">Actions</th>
                     </tr>
@@ -80,6 +82,8 @@
                             <td>@PartnerLabel(payment.SupplierId)</td>
                             <td>@payment.PaymentDate.ToString("yyyy-MM-dd")</td>
                             <td class="text-right font-semibold tabular-nums">@Display.Money(payment.PaidAmount)</td>
+                            <td class="text-right tabular-nums">@(payment.WithholdingTaxAmount is { } withholding ? Display.Money(withholding) : "—")</td>
+                            <td class="text-right tabular-nums">@Display.Money(payment.NetCashAmount)</td>
                             <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(payment.Status)">@Display.Label(payment.Status)</span></td>
                             <td @onclick:stopPropagation>
                                 <div class="flex flex-wrap gap-1.5">
@@ -87,7 +91,7 @@
                                     @if (payment.Status == "draft" && _canLedgerPost)
                                     {
                                         <ConfirmAction Label="Post" Variant="primary"
-                                                       Prompt="@($"Post supplier payment {payment.DocumentNumber} · {Display.Money(payment.PaidAmount)}? This posts the payment and applies its invoice allocations.")"
+                                                       Prompt="@PostPrompt(payment)"
                                                        ConfirmLabel="Post payment"
                                                        Disabled="@_busy"
                                                        OnConfirm="@(() => PostSupplierPaymentAsync(payment))" />
@@ -113,13 +117,18 @@
                     <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
                         <div><dt class="m-0 text-muted">Payment date</dt><dd class="m-0 mt-0.5 text-ink">@payment.PaymentDate.ToString("yyyy-MM-dd")</dd></div>
                         <div><dt class="m-0 text-muted">Amount</dt><dd class="m-0 mt-0.5 font-semibold tabular-nums text-ink">@Display.Money(payment.PaidAmount)</dd></div>
+                        @if (payment.WithholdingTaxAmount is { } withholdingAmount)
+                        {
+                            <div><dt class="m-0 text-muted">Withholding tax</dt><dd class="m-0 mt-0.5 tabular-nums text-ink">@Display.Money(withholdingAmount)</dd></div>
+                        }
+                        <div><dt class="m-0 text-muted">Net cash</dt><dd class="m-0 mt-0.5 tabular-nums text-ink">@Display.Money(payment.NetCashAmount)</dd></div>
                     </dl>
                     <div class="mt-3 flex flex-wrap gap-2">
                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs" @onclick="() => OpenPayment(payment)">Details</button>
                         @if (payment.Status == "draft" && _canLedgerPost)
                         {
                             <ConfirmAction Label="Post" Variant="primary"
-                                           Prompt="@($"Post supplier payment {payment.DocumentNumber} · {Display.Money(payment.PaidAmount)}? This posts the payment and applies its invoice allocations.")"
+                                           Prompt="@PostPrompt(payment)"
                                            ConfirmLabel="Post payment"
                                            Disabled="@_busy"
                                            OnConfirm="@(() => PostSupplierPaymentAsync(payment))" />
@@ -137,7 +146,18 @@
                 <div><dt>Supplier</dt><dd>@PartnerLabel(selectedPayment.SupplierId)</dd></div>
                 <div><dt>Payment date</dt><dd>@selectedPayment.PaymentDate.ToString("yyyy-MM-dd")</dd></div>
                 <div><dt>Bank account</dt><dd class="text-xs">@AccountingInputs.AccountLabel(_accounts, selectedPayment.BankAccountCode)</dd></div>
-                <div><dt>Paid amount</dt><dd class="tabular-nums">@Display.Money(selectedPayment.PaidAmount)</dd></div>
+                <div><dt>Paid amount (gross)</dt><dd class="tabular-nums">@Display.Money(selectedPayment.PaidAmount)</dd></div>
+                @if (selectedPayment.WithholdingTaxAmount is { } withholdingAmount)
+                {
+                    <div><dt>Withholding tax code</dt><dd>@Display.Text(selectedPayment.WithholdingTaxCode)</dd></div>
+                    @if (selectedPayment.WithholdingTaxBase is { } withholdingBase)
+                    {
+                        <div><dt>Withholding tax base</dt><dd class="tabular-nums">@Display.Money(withholdingBase)</dd></div>
+                    }
+                    <div><dt>Withholding tax</dt><dd class="tabular-nums">@Display.Money(withholdingAmount)</dd></div>
+                    <div><dt>Withholding account</dt><dd class="text-xs">@WithholdingAccountLabel(selectedPayment.WithholdingAccountId)</dd></div>
+                }
+                <div><dt>Net cash</dt><dd class="tabular-nums">@Display.Money(selectedPayment.NetCashAmount)</dd></div>
                 @if (selectedPayment.PostedAt is { } postedAt)
                 {
                     <div><dt>Posted at</dt><dd>@Display.Timestamp(postedAt)</dd></div>
@@ -183,7 +203,7 @@
 
     @if (_canSubledgerManage)
     {
-        <SupplierPaymentCreate EntityId="EntityId" Currency="@Currency" Partners="_partners" SupplierInvoices="_supplierInvoices" Accounts="_accounts" OnCreated="SupplierPaymentCreatedAsync" />
+        <SupplierPaymentCreate EntityId="EntityId" Currency="@Currency" Partners="_partners" SupplierInvoices="_supplierInvoices" Accounts="_accounts" WithholdingTaxCodes="_withholdingTaxCodes" OnCreated="SupplierPaymentCreatedAsync" />
     }
 </section>
 
@@ -200,6 +220,7 @@
     private List<SupplierInvoice> _supplierInvoices = [];
     private List<BusinessPartner> _partners = [];
     private List<Account> _accounts = [];
+    private List<TaxCode> _withholdingTaxCodes = [];
     private SupplierPayment? _selectedPayment;
     private string _filter = "";
     private string? _statusFilter;
@@ -236,6 +257,7 @@
                 .Where(payment => token.Length == 0
                     || payment.DocumentNumber.Contains(token, StringComparison.OrdinalIgnoreCase)
                     || payment.BankAccountCode.Contains(token, StringComparison.OrdinalIgnoreCase)
+                    || (payment.WithholdingTaxCode?.Contains(token, StringComparison.OrdinalIgnoreCase) ?? false)
                     || PartnerLabel(payment.SupplierId).Contains(token, StringComparison.OrdinalIgnoreCase))
                 .ToList();
         }
@@ -265,6 +287,7 @@
             _success = null;
             _supplierPayments = [];
             _supplierInvoices = [];
+            _withholdingTaxCodes = [];
             _selectedPayment = null;
             _statusFilter = null;
             _filter = "";
@@ -349,6 +372,23 @@
             }
 
             _accounts = accounts.Value;
+
+            var taxCodes = await Api.GetAllAsync<TaxCode>($"tax-codes?legalEntityId={entityId}&kind=withholding");
+
+            if (version != _loadVersion)
+            {
+                return;
+            }
+
+            if (!taxCodes.Ok || taxCodes.Value is null)
+            {
+                _actionProblem = taxCodes.Problem;
+                _withholdingTaxCodes = [];
+            }
+            else
+            {
+                _withholdingTaxCodes = taxCodes.Value;
+            }
         }
 
         ApplyPreselect();
@@ -375,7 +415,7 @@
         _exporting = true;
         try
         {
-            var headers = new[] { "Number", "Supplier", "Payment date", "Bank account", "Currency", "Status", "Paid amount" };
+            var headers = new[] { "Number", "Supplier", "Payment date", "Bank account", "Currency", "Status", "Paid amount", "Withholding tax code", "Withholding tax", "Net cash" };
             var rows = FilteredPayments
                 .Select(payment => (IReadOnlyList<string>)new[]
                 {
@@ -386,6 +426,9 @@
                     payment.Currency,
                     Display.Label(payment.Status),
                     Display.Money(payment.PaidAmount),
+                    payment.WithholdingTaxCode ?? "",
+                    payment.WithholdingTaxAmount is { } withholdingAmount ? Display.Money(withholdingAmount) : "",
+                    Display.Money(payment.NetCashAmount),
                 })
                 .ToList();
             await CsvExport.DownloadAsync(JS, "supplier-payments", headers, rows);
@@ -411,6 +454,22 @@
         _supplierInvoices.FirstOrDefault(invoice => invoice.Id == invoiceId) is { } invoice
             ? Display.Money(invoice.OutstandingAmount)
             : "—";
+
+    private string WithholdingAccountLabel(Guid? accountId)
+    {
+        if (accountId is not { } id)
+        {
+            return "—";
+        }
+
+        var account = _accounts.FirstOrDefault(x => x.Id == id);
+        return account is null ? AccountingInputs.ShortId(id) : $"{account.Code} · {account.Name}";
+    }
+
+    private static string PostPrompt(SupplierPayment payment) =>
+        payment.WithholdingTaxAmount is { } withholdingAmount
+            ? $"Post supplier payment {payment.DocumentNumber} · {Display.Money(payment.PaidAmount)} gross, {Display.Money(withholdingAmount)} withholding, {Display.Money(payment.NetCashAmount)} net cash? This posts the payment and applies its invoice allocations."
+            : $"Post supplier payment {payment.DocumentNumber} · {Display.Money(payment.PaidAmount)}? This posts the payment and applies its invoice allocations.";
 
     private void OpenPayment(SupplierPayment payment) => _selectedPayment = payment;
 

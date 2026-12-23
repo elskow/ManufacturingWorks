@@ -69,12 +69,21 @@ internal sealed record TaxReportView(
     MoneyView TotalNet,
     MoneyView TotalTax,
     MoneyView TotalGross,
+    MoneyView WithholdingTax,
     IReadOnlyList<TaxReportLineView> Lines,
     string Jurisdiction,
     MoneyView NetPayable);
 
 internal static class TaxCodesEndpoints
 {
+    private const string WithholdingKind = "withholding";
+    private static readonly IReadOnlySet<string> Kinds = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "input",
+        "output",
+        WithholdingKind,
+    };
+
     internal static async Task<IResult> Create(
         AccountingDbContext database,
         IScopeAuthorizer scopeAuthorizer,
@@ -109,38 +118,26 @@ internal static class TaxCodesEndpoints
                 new Dictionary<string, string> { ["code"] = code });
         }
 
-        if (body.Rate is not { } rate || rate < 0m || rate > 1m)
+        var kind = ParseKind(body.Kind);
+        var rate = CreateRate(body.Rate, kind);
+        var recoverable = body.Recoverable ?? false;
+        var isInclusive = body.IsInclusive ?? false;
+        EnsureWithholdingFlags(kind, recoverable, isInclusive);
+
+        Guid? accountId = null;
+
+        if (body.AccountId is { } requestedAccountId && requestedAccountId != Guid.Empty)
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "rate must be between 0 and 1.",
-                new Dictionary<string, string> { ["rate"] = "Between 0 and 1." });
+            accountId = await RequireActiveAccountAsync(
+                database,
+                tenantId,
+                body.LegalEntityId,
+                requestedAccountId,
+                cancellationToken);
         }
-
-        var kind = (body.Kind ?? "").Trim().ToLowerInvariant();
-
-        if (kind is not "input" and not "output")
+        else if (kind == WithholdingKind)
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "kind must be input or output.",
-                new Dictionary<string, string> { ["kind"] = "input or output." });
-        }
-
-        if (body.AccountId is { } accountId && accountId != Guid.Empty)
-        {
-            var account = await database.Accounts
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    x => x.TenantId == tenantId
-                        && x.LegalEntityId == body.LegalEntityId
-                        && x.Id == accountId
-                        && x.IsActive,
-                    cancellationToken)
-                ?? throw new Rejection(
-                    RejectionCodes.ACCOUNTING_ACCOUNT_MISSING,
-                    "No active account matches accountId in the legal entity chart of accounts.",
-                    new Dictionary<string, string> { ["accountId"] = accountId.ToString() });
+            throw MissingWithholdingAccount();
         }
 
         var jurisdiction = body.Jurisdiction is null
@@ -155,11 +152,11 @@ internal static class TaxCodesEndpoints
             LegalEntityId = body.LegalEntityId,
             Version = 1,
             Code = code,
-            Rate = Amounts.RoundRate(rate),
+            Rate = rate,
             Kind = kind,
-            AccountId = body.AccountId is { } id && id != Guid.Empty ? id : null,
-            Recoverable = body.Recoverable ?? false,
-            IsInclusive = body.IsInclusive ?? false,
+            AccountId = accountId,
+            Recoverable = recoverable,
+            IsInclusive = isInclusive,
             IsActive = true,
             Jurisdiction = jurisdiction,
             ReportCode = reportCode,
@@ -200,6 +197,7 @@ internal static class TaxCodesEndpoints
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? legalEntityId,
+        string? kind,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -220,6 +218,12 @@ internal static class TaxCodesEndpoints
         var query = database.TaxCodes
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.LegalEntityId == entity);
+
+        if (!string.IsNullOrWhiteSpace(kind))
+        {
+            var requestedKind = ParseKind(kind);
+            query = query.Where(x => x.Kind == requestedKind);
+        }
 
         if (cursor is { } after)
         {
@@ -250,6 +254,126 @@ internal static class TaxCodesEndpoints
         taxCode.Version,
         taxCode.Jurisdiction,
         taxCode.ReportCode);
+
+    private static string ParseKind(string? value)
+    {
+        var kind = (value ?? "").Trim().ToLowerInvariant();
+
+        if (!Kinds.Contains(kind))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "kind must be input, output, or withholding.",
+                new Dictionary<string, string> { ["kind"] = "input, output, or withholding." });
+        }
+
+        return kind;
+    }
+
+    private static decimal CreateRate(decimal? value, string kind)
+    {
+        if (value is not { } requested || requested < 0m || requested > 1m)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "rate must be between 0 and 1.",
+                new Dictionary<string, string> { ["rate"] = "Between 0 and 1." });
+        }
+
+        var rate = Amounts.RoundRate(requested);
+
+        if (kind == WithholdingKind && rate <= 0m)
+        {
+            throw WithholdingRateRequired();
+        }
+
+        return rate;
+    }
+
+    private static decimal UpdateRate(decimal? requested, decimal current, string kind)
+    {
+        if (requested is { } value && (value < 0m || value > 1m))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "rate must be between 0 and 1.",
+                new Dictionary<string, string> { ["rate"] = "Between 0 and 1." });
+        }
+
+        var rate = Amounts.RoundRate(requested ?? current);
+
+        if (kind == WithholdingKind && rate <= 0m)
+        {
+            throw WithholdingRateRequired();
+        }
+
+        return rate;
+    }
+
+    private static Rejection WithholdingRateRequired() => new(
+        RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+        "A withholding tax rate must be greater than 0 and at most 1.",
+        new Dictionary<string, string> { ["rate"] = "Greater than 0 and at most 1." });
+
+    private static void EnsureWithholdingFlags(string kind, bool recoverable, bool isInclusive)
+    {
+        if (kind != WithholdingKind)
+        {
+            return;
+        }
+
+        var fields = new Dictionary<string, string>();
+
+        if (recoverable)
+        {
+            fields["recoverable"] = "Must be false for withholding.";
+        }
+
+        if (isInclusive)
+        {
+            fields["isInclusive"] = "Must be false for withholding.";
+        }
+
+        if (fields.Count > 0)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A withholding tax code must not be recoverable or inclusive.",
+                fields);
+        }
+    }
+
+    private static Rejection MissingWithholdingAccount() => new(
+        RejectionCodes.ACCOUNTING_ACCOUNT_MISSING,
+        "A withholding tax code requires an active account in the legal entity chart of accounts.",
+        new Dictionary<string, string> { ["accountId"] = "Required for withholding." });
+
+    private static async Task<Guid> RequireActiveAccountAsync(
+        AccountingDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        Guid accountId,
+        CancellationToken cancellationToken)
+    {
+        var exists = await database.Accounts
+            .AsNoTracking()
+            .AnyAsync(
+                x => x.TenantId == tenantId
+                    && x.LegalEntityId == legalEntityId
+                    && x.Id == accountId
+                    && x.IsActive,
+                cancellationToken);
+
+        if (!exists)
+        {
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_ACCOUNT_MISSING,
+                "No active account matches accountId in the legal entity chart of accounts.",
+                new Dictionary<string, string> { ["accountId"] = accountId.ToString() });
+        }
+
+        return accountId;
+    }
 
     private static string ParseJurisdiction(string value)
     {
@@ -312,62 +436,47 @@ internal static class TaxCodesEndpoints
         await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, taxCode.LegalEntityId, cancellationToken);
         request.RequireVersion(taxCode.Version);
 
-        var rate = body.Rate ?? taxCode.Rate;
-
-        if (body.Rate is { } requestedRate && (requestedRate < 0m || requestedRate > 1m))
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "rate must be between 0 and 1.",
-                new Dictionary<string, string> { ["rate"] = "Between 0 and 1." });
-        }
-
-        rate = Amounts.RoundRate(rate);
-
-        var kind = taxCode.Kind;
-
-        if (body.Kind is not null)
-        {
-            kind = body.Kind.Trim().ToLowerInvariant();
-
-            if (kind is not "input" and not "output")
-            {
-                throw new Rejection(
-                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                    "kind must be input or output.",
-                    new Dictionary<string, string> { ["kind"] = "input or output." });
-            }
-        }
+        var kind = body.Kind is null ? taxCode.Kind : ParseKind(body.Kind);
+        var rate = UpdateRate(body.Rate, taxCode.Rate, kind);
 
         var accountId = taxCode.AccountId;
 
         if (body.AccountId is { } requestedAccountId)
         {
-            if (requestedAccountId == Guid.Empty)
-            {
-                accountId = null;
-            }
-            else
-            {
-                var account = await database.Accounts
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(
-                        x => x.TenantId == tenantId
-                            && x.LegalEntityId == taxCode.LegalEntityId
-                            && x.Id == requestedAccountId
-                            && x.IsActive,
-                        cancellationToken)
-                    ?? throw new Rejection(
-                        RejectionCodes.ACCOUNTING_ACCOUNT_MISSING,
-                        "No active account matches accountId in the legal entity chart of accounts.",
-                        new Dictionary<string, string> { ["accountId"] = requestedAccountId.ToString() });
-                accountId = account.Id;
-            }
+            accountId = requestedAccountId == Guid.Empty
+                ? null
+                : await RequireActiveAccountAsync(
+                    database,
+                    tenantId,
+                    taxCode.LegalEntityId,
+                    requestedAccountId,
+                    cancellationToken);
         }
 
         var recoverable = body.Recoverable ?? taxCode.Recoverable;
         var isInclusive = body.IsInclusive ?? taxCode.IsInclusive;
+        EnsureWithholdingFlags(kind, recoverable, isInclusive);
+
         var isActive = body.IsActive ?? taxCode.IsActive;
+
+        if (kind == WithholdingKind)
+        {
+            if (accountId is not { } requiredAccountId)
+            {
+                throw MissingWithholdingAccount();
+            }
+
+            if (body.AccountId is null && isActive)
+            {
+                await RequireActiveAccountAsync(
+                    database,
+                    tenantId,
+                    taxCode.LegalEntityId,
+                    requiredAccountId,
+                    cancellationToken);
+            }
+        }
+
         var jurisdiction = body.Jurisdiction is null ? taxCode.Jurisdiction : ParseJurisdiction(body.Jurisdiction);
         var reportCode = body.ReportCode is null ? taxCode.ReportCode : ParseReportCode(body.ReportCode);
 

@@ -142,7 +142,9 @@ public static class AccountingModule
 
         group.MapGet("/tax-codes", TaxCodesEndpoints.List)
             .Produces<PageView<TaxCodeView>>()
-            .WithPaging();
+            .WithPaging()
+            .WithQueryParameter("legalEntityId", true, "uuid", "Legal entity identifier.")
+            .WithQueryParameter("kind", false, null, "input, output, or withholding.");
         group.MapPost("/tax-codes", TaxCodesEndpoints.Create)
             .Produces<TaxCodeView>(StatusCodes.Status201Created)
             .WithETag(StatusCodes.Status201Created);

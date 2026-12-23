@@ -14,8 +14,8 @@ Accounting implements transaction-currency postings, FX settlement and revaluati
 - `PostingRule`: entity, event type, `ruleId`, `version`, debit/credit accounts, optional control account, effective/superseded times, active flag.
 - `FiscalPeriod`: entity, month, `status`, closer, `closedAt`, `version`.
 - `JournalEntry`: source, event type, status, currencies, rate, references, rule version, reversal, reason, key; `JournalLine`: account, debit, credit, dimensions.
-- `TaxCode`: code, rate, kind, inclusive, recoverable, routing account, jurisdiction, report code; `TaxTransaction`: entry, code, rate, direction, amounts, account, snapshots, source.
-- Subledgers: `SupplierInvoice`, `SupplierNote`, `SupplierPayment`, `CustomerInvoice`, `CustomerCreditNote`, `CustomerReceipt` hold partner, entity, totals, status, lines/allocations, journal.
+- `TaxCode`: code, rate, kind (`input`, `output`, or `withholding`), inclusive, recoverable, routing account, jurisdiction, report code; `TaxTransaction`: entry, code, rate, direction, amounts, account, snapshots, source.
+- Subledgers: `SupplierInvoice`, `SupplierNote`, `SupplierPayment`, `CustomerInvoice`, `CustomerCreditNote`, `CustomerReceipt` hold partner, entity, totals, status, lines/allocations, journal. `SupplierPayment` also holds optional withholding tax code, base, amount, and routing account; net cash equals amount minus withholding tax.
 - `TaxInvoice`, `TaxInvoiceLine`: tax invoice linked to a `CustomerInvoice`, customer, and legal entity; immutable issued content, number, issue date, transaction code, seller and buyer tax snapshots, totals, status, replacement and cancellation links and reasons, version.
 - `BankStatement`: balances, status, lines with date, direction, amount, match, reconciled flag.
 - `FixedAsset`, `FxRevaluationCarrying`, `ReconciliationDiscrepancy`, `IdempotencyKey`: fields from rules.
@@ -68,7 +68,7 @@ Accounting implements transaction-currency postings, FX settlement and revaluati
 
 ### Supplier payment
 
-1. Clerk creates and posts a payment; Accounting reduces invoices and posts AP and bank.
+1. Clerk creates and posts a payment; Accounting reduces invoices, debits AP for the gross amount, credits bank for net cash, and credits the withholding tax payable when a withholding tax code is selected.
 
 ### Supplier note
 
@@ -217,8 +217,15 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 
 - Create needs supplier, bank code 1–32, positive amount (`ACCOUNTING_AMOUNT_SIGN_INVALID`), and ≥ 1 allocation.
 - Draft stores a `supplier_payment` number and allocations.
+- Optional `withholdingTaxCode` selects an active `withholding` tax code for the tenant and legal entity; unknown, inactive, wrong-kind, or unrouteable withholding codes fail `ACCOUNTING_WITHHOLDING_INVALID` (422) with `fields.withholdingTaxCode`.
+- Withholding base is the sum of allocated payment amounts in the payment currency; withholding tax is `round(base * rate)` at money precision using the stored fractional rate. Withholding must be greater than 0 and less than the payment amount; otherwise fail `ACCOUNTING_WITHHOLDING_INVALID` (422).
+- The draft stores withholding tax code, base, amount, and active routing account; `netCashAmount = amount - withholdingTaxAmount`. Allocations and invoice reductions remain based on the payment amount; withholding does not reduce allocated invoice amounts.
+- Omitting `withholdingTaxCode` preserves the existing payment behavior and leaves withholding fields empty.
 - Post locks/revalidates invoices, reduces open amounts, sets `partially_paid` or `paid`.
-- Post stores `posted` with journal reference and writes `SupplierPaymentPosted` with `paidAmount` and `allocationCount`.
+- Post withholds: debits AP for the full payment amount, credits bank/cash for net cash, and credits the withholding tax payable account for the withholding amount. Foreign-currency payments convert the net bank and withholding credits at the settlement rate while retaining the existing AP carrying and FX gain/loss treatment.
+- Withholding post writes one `TaxTransaction` row with direction `withholding`, tax code, rate, `taxableAmount = base`, `taxAmount = withholding`, account, jurisdiction/report-code snapshots, source document type `supplier_payment`, source document id `paymentId`, and source reference payment number; recoverable is `false` and no input tax is recorded.
+- Post stores `posted` with journal reference and writes `SupplierPaymentPosted` with `paidAmount`, `netCashAmount`, optional withholding fields, and `allocationCount`.
+- Supplier payment views and list include `withholdingTaxCode`, `withholdingTaxBase`, `withholdingTaxAmount`, `withholdingAccountId`, and `netCashAmount`.
 
 ### Supplier notes
 
@@ -277,20 +284,22 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 
 ### Tax and jurisdiction mapping
 
-- Create needs active entity, code 1–32, rate 0–1, kind `input`/`output`; code uppercase, unique per tenant/code (`ACCOUNTING_TAX_CODE_DUPLICATE`). `recoverable` and `isInclusive` default false; account starts active.
-- `accountId` references active same-entity account (`ACCOUNTING_ACCOUNT_MISSING`); without it, use `tax_output`/`tax_input` (`ACCOUNTING_CONTROL_ACCOUNT_MISSING`).
+- Create needs active entity, code 1–32, rate 0–1, kind `input`/`output`/`withholding`; code uppercase, unique per tenant/code (`ACCOUNTING_TAX_CODE_DUPLICATE`). `recoverable` and `isInclusive` default false; account starts active.
+- A `withholding` tax code requires rate greater than 0 and at most 1, `recoverable = false`, and `isInclusive = false`; violations fail `PLATFORM_SETTING_VALUE_INVALID` with fields. A withholding tax code requires an active same-entity `accountId` (`ACCOUNTING_ACCOUNT_MISSING`).
+- `accountId` references active same-entity account (`ACCOUNTING_ACCOUNT_MISSING`); for `input`/`output` without it, use `tax_output`/`tax_input` (`ACCOUNTING_CONTROL_ACCOUNT_MISSING`).
 - `jurisdiction`: two uppercase country letters, default entity country; `reportCode`: ≤ 32 of `A-Z`, `0-9`, `.`, `_`, `-`, default code; invalid values fail `PLATFORM_SETTING_VALUE_INVALID`.
-- Update needs `If-Match`; changes rate, kind, routing, recoverable, inclusive, active flag, jurisdiction, report code; null keeps field. Empty `accountId` clears routing; version increments; no-op unchanged. Deactivation is rejected while active item settings or customer profiles reference the code with `MASTERDATA_TAX_CODE_IN_USE` (409).
-- Rates round to 8 decimal places; outside 0–1 fails `PLATFORM_SETTING_VALUE_INVALID`.
+- Update needs `If-Match`; changes rate, kind, routing, recoverable, inclusive, active flag, jurisdiction, report code; null keeps field. Empty `accountId` clears routing for `input`/`output`; a withholding tax code cannot clear its required account. Version increments; no-op unchanged. Deactivation is rejected while active item settings or customer profiles reference the code with `MASTERDATA_TAX_CODE_IN_USE` (409).
+- Rates round to 8 decimal places; outside 0–1 fails `PLATFORM_SETTING_VALUE_INVALID`; a withholding rate must be greater than 0.
+- `GET /api/v1/tax-codes` filters by `legalEntityId` and optional `kind` (`input`, `output`, or `withholding`); an unknown kind fails `PLATFORM_SETTING_VALUE_INVALID`.
 - Exclusive: `net = round(quantity * price)`, `tax = round(net * rate)`, `gross = round(net + tax)`.
 - Inclusive: `gross = round(quantity * price)`, `net = round(gross / (1 + rate))`, `tax = round(gross - net)`.
 - Every posted tax-bearing line writes one tax transaction keyed by tenant, entry, tax code, source line.
 - Stores direction, rate, recoverable, taxable, tax, account, jurisdiction/report-code snapshots, source document, source line.
-- Sources: posted supplier invoices, customer invoices, customer credit notes, supplier notes, purchase returns; corrections affect later postings only.
+- Sources: posted supplier invoices, customer invoices, customer credit notes, supplier notes, purchase returns; corrections affect later postings only. Supplier payment withholding rows use direction `withholding` and are not recoverable input tax.
 - `GET /api/v1/tax-reports` needs `accounting.read`, `legalEntityId`, `periodFrom`, `periodTo` (`periodTo ≥ periodFrom`). `periodFrom` and `periodTo` are required together, and the range cannot exceed one fiscal year; invalid values fail `PLATFORM_SETTING_VALUE_INVALID` with `fields`.
 - Report reads tax transactions in the entity and range and resolves each linked journal in the tenant. A missing journal or one from another legal entity fails `PLATFORM_RESOURCE_NOT_FOUND` with `fields.journalEntryId`; non-posted journals are excluded.
-- Each transaction's taxable and tax amounts convert to the entity base currency through the linked posted journal `exchangeRate` (`1` when transaction currency equals base) with money rounding before grouping. Groups by jurisdiction, report code, tax code, rate, direction, recoverable; returns net, tax, gross, count, totals, jurisdiction, `netPayable` in base currency. Zero-amount groups remain when backed by posted transactions.
-- `netPayable = output tax - recoverable input tax`; report writes no data.
+- Each transaction's taxable and tax amounts convert to the entity base currency through the linked posted journal `exchangeRate` (`1` when transaction currency equals base) with money rounding before grouping. Groups by jurisdiction, report code, tax code, rate, direction, recoverable; returns net, tax, gross, count, totals, `withholdingTax`, jurisdiction, and `netPayable` in base currency. Lines include direction `withholding` for supplier payment withholding. Zero-amount groups remain when backed by posted transactions.
+- `totalNet`, `totalTax`, and `totalGross` sum all report lines, including withholding; `withholdingTax` is the base-currency tax total of direction `withholding` lines and is exposed separately. `netPayable = output tax - recoverable input tax`; withholding is not netted against VAT payable. Report writes no data.
 
 ### Tax invoices
 
@@ -448,6 +457,7 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 - Money rounds to 4 decimal places, quantity 6, rate 8, half away from zero.
 - Currency is 3 ASCII letters, uppercase. Quantity > 0; unit price ≥ 0; tax rate 0–1.
 - Monetary payload currency equals document currency (`ACCOUNTING_CURRENCY_UNSUPPORTED`).
+- A withholding tax rate is greater than 0 and at most 1; supplied withholding tax is greater than 0 and less than the payment amount (`ACCOUNTING_WITHHOLDING_INVALID`).
 - Subledger create records key, operation, and request fingerprint; reuse with another operation or changed payload fails `ACCOUNTING_IDEMPOTENCY_KEY_REUSED`.
 - Successful mutations audit; permission/scope failures do not.
 - Create/post needs active legal entity (`ACCOUNTING_LEGAL_ENTITY_INACTIVE`).

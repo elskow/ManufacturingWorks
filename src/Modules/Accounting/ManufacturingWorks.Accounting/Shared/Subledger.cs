@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
@@ -332,11 +335,20 @@ internal static class Subledger
                 ? SubledgerStatuses.PartiallyPaid
                 : SubledgerStatuses.Posted;
 
+    private static readonly JsonSerializerOptions FingerprintOptions = new(JsonSerializerDefaults.Web);
+
+    internal static string RequestFingerprint(object payload) =>
+        Convert.ToHexString(
+            SHA256.HashData(
+                Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload, FingerprintOptions))))
+            .ToLowerInvariant();
+
     internal static async Task<IdempotencyKey?> FindIdempotencyAsync(
         AccountingDbContext database,
         Guid tenantId,
         string idempotencyKey,
         string operation,
+        string fingerprint,
         CancellationToken cancellationToken)
     {
         var existing = await database.IdempotencyKeys
@@ -345,11 +357,20 @@ internal static class Subledger
                 x => x.TenantId == tenantId && x.Key == idempotencyKey,
                 cancellationToken);
 
-        if (existing is not null && !string.Equals(existing.Operation, operation, StringComparison.Ordinal))
+        if (existing is null)
+        {
+            return null;
+        }
+
+        var storedFingerprint = existing.RequestFingerprint ?? "";
+
+        if (!string.Equals(existing.Operation, operation, StringComparison.Ordinal)
+            || (storedFingerprint.Length > 0
+                && !string.Equals(storedFingerprint, fingerprint, StringComparison.Ordinal)))
         {
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_IDEMPOTENCY_KEY_REUSED,
-                "The Idempotency-Key was already used by another operation.",
+                "The Idempotency-Key was already used with a different operation or request payload.",
                 new Dictionary<string, string> { ["Idempotency-Key"] = "Already used." });
         }
 
@@ -361,6 +382,7 @@ internal static class Subledger
         Guid tenantId,
         string idempotencyKey,
         string operation,
+        string fingerprint,
         Guid documentId,
         DateTimeOffset now) =>
         database.IdempotencyKeys.Add(new IdempotencyKey
@@ -369,6 +391,7 @@ internal static class Subledger
             TenantId = tenantId,
             Key = idempotencyKey,
             Operation = operation,
+            RequestFingerprint = fingerprint,
             DocumentId = documentId,
             CreatedAt = now,
         });

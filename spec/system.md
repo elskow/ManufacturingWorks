@@ -196,7 +196,7 @@ These rules bind every module and the `Platform` OpenAPI tag. Platform owns tena
 - Versioned aggregates must return quoted `ETag`; mutations need current `If-Match`; missing/invalid rejects 428 `PLATFORM_PRECONDITION_REQUIRED`.
 - Stale versions must reject 409 `PLATFORM_CONCURRENCY_CONFLICT` with `fields.version`; mutations bump version; no-ops return state, version.
 - Stock and financial POSTs must require `Idempotency-Key` (8–200 chars, `<module>:<docType>:<docId>:<version>`); missing/too long rejects `PLATFORM_SETTING_VALUE_INVALID`.
-- Same request must return original result; different request rejects `ACCOUNTING_IDEMPOTENCY_KEY_REUSED` or `INVENTORY_IDEMPOTENCY_KEY_REUSED`.
+- Same request must return original result; different operation or request payload rejects `ACCOUNTING_IDEMPOTENCY_KEY_REUSED` or `INVENTORY_IDEMPOTENCY_KEY_REUSED`. Accounting stores a lowercase SHA-256 fingerprint of the deterministic full request projection; legacy empty fingerprints match any payload and are not backfilled.
 - Intra-module references must use foreign keys; cross-module references validate by contract at write; no unresolved IDs store.
 
 ### Pagination and errors

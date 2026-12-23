@@ -26,6 +26,7 @@ internal static partial class SupplierPaymentsEndpoints
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
         var idempotencyKey = request.IdempotencyKey();
+        var requestFingerprint = Subledger.RequestFingerprint(body);
         var now = DateTimeOffset.UtcNow;
 
         var idempotent = await Subledger.FindIdempotencyAsync(
@@ -33,6 +34,7 @@ internal static partial class SupplierPaymentsEndpoints
             tenantId,
             idempotencyKey,
             SubledgerOperations.SupplierPaymentCreate,
+            requestFingerprint,
             cancellationToken);
 
         if (idempotent is not null)
@@ -129,6 +131,7 @@ internal static partial class SupplierPaymentsEndpoints
             tenantId,
             idempotencyKey,
             SubledgerOperations.SupplierPaymentCreate,
+            requestFingerprint,
             paymentId,
             now);
 
@@ -146,6 +149,7 @@ internal static partial class SupplierPaymentsEndpoints
                 tenantId,
                 idempotencyKey,
                 SubledgerOperations.SupplierPaymentCreate,
+                requestFingerprint,
                 cancellationToken);
 
             if (replayed is not null)

@@ -1061,6 +1061,14 @@ namespace ManufacturingWorks.Accounting.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("operation");
 
+                    b.Property<string>("RequestFingerprint")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasDefaultValue("")
+                        .HasColumnName("request_fingerprint");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");

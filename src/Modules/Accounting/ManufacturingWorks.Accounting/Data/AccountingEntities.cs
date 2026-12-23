@@ -526,6 +526,7 @@ public sealed record IdempotencyKey
     public Guid TenantId { get; init; }
     public string Key { get; init; } = "";
     public string Operation { get; init; } = "";
+    public string RequestFingerprint { get; init; } = "";
     public Guid DocumentId { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
 }

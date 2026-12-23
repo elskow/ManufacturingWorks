@@ -425,6 +425,7 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
             entity.HasIndex(x => new { x.TenantId, x.Operation, x.DocumentId });
             entity.Property(x => x.Key).HasMaxLength(200);
             entity.Property(x => x.Operation).HasMaxLength(64);
+            entity.Property(x => x.RequestFingerprint).HasMaxLength(64).HasDefaultValue("");
         });
 
         modelBuilder.Entity<OutboxMessage>(entity =>

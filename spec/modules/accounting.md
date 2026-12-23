@@ -127,8 +127,9 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 ### Subledger conventions
 
 - Create needs table permission, active entity, key 1–200, and a `draft` number unless noted.
-- Same key and payload returns the original; another operation fails `ACCOUNTING_IDEMPOTENCY_KEY_REUSED`.
-- Post needs `accounting.ledger.post`, `If-Match`, and key; same key returns original result.
+- Same key and payload returns the original; another operation or changed payload fails `ACCOUNTING_IDEMPOTENCY_KEY_REUSED` (409). Legacy records with an empty fingerprint match any payload and are not backfilled.
+- The idempotency record stores a 64-character request fingerprint: lowercase SHA-256 hex of a deterministic JSON projection of the full request, including path IDs and line lists, excluding `Idempotency-Key`. Shape validation runs before fingerprint comparison.
+- Post needs `accounting.ledger.post`, `If-Match`, and key; same key and source returns original result; another source fails `ACCOUNTING_IDEMPOTENCY_KEY_REUSED`.
 - Non-draft fails `ACCOUNTING_ENTRY_IMMUTABLE` unless replayed.
 - Foreign currency needs a rate effective ≤ document date (`ACCOUNTING_CURRENCY_UNSUPPORTED`).
 - Allocations use distinct invoices, positive parent-currency amounts, total ≤ parent amount (`ACCOUNTING_ALLOCATION_INVALID`).
@@ -257,7 +258,7 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 - Reason 1–512; lines: positive quantity, unit price, net; active `output` tax code; description ≤ 256.
 - Create posts immediately as `posted`: debit `revenue` net, debit tax route, credit AR gross; write one negative `output` tax transaction per line.
 - Post increases `creditedAmount`, reduces `openAmount` to ≥ 0, sets status `paid`/`partially_paid`/`posted`, writes `CustomerCreditNotePosted` with amounts, currency, status.
-- Replay key matches customer, entity, invoice, date, currency, reason, lines (`ACCOUNTING_IDEMPOTENCY_KEY_REUSED`).
+- Replay matches the stored request fingerprint over customer, entity, invoice, date, currency, reason, and lines; changed payload fails `ACCOUNTING_IDEMPOTENCY_KEY_REUSED`.
 - `ICustomerReturnCrediting.CreditReturn` finds the latest `posted`, `partially_paid`, or `paid` delivery invoice for the customer, entity, and delivery.
 - Return lines with no matching invoice line, or with no remaining quantity for the item, are skipped; returns null only when no line maps.
 - Computes remaining quantity per invoice line from invoice quantity less credited quantities on existing credit notes for that invoice; distributes prior credit quantities across same-item invoice lines in line order.
@@ -294,7 +295,7 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 ### Tax invoices
 
 - Issue needs `accounting.subledger.manage`, an active legal entity with `isVatRegistered = true`, and a customer invoice in `posted`, `partially_paid`, or `paid`; otherwise fail `ACCOUNTING_TAX_INVOICE_SELLER_NOT_VAT_REGISTERED` or `ACCOUNTING_TAX_INVOICE_INVOICE_INVALID`.
-- Issue needs `Idempotency-Key`; the same key returns the original tax invoice for the same customer invoice; another customer invoice fails `ACCOUNTING_IDEMPOTENCY_KEY_REUSED`.
+- Issue needs `Idempotency-Key`; the same key, customer invoice, transaction code, and issue date returns the original tax invoice; changed payload or another customer invoice fails `ACCOUNTING_IDEMPOTENCY_KEY_REUSED`.
 - Issue rejects when the customer invoice already has an `issued` tax invoice (`ACCOUNTING_TAX_INVOICE_ACTIVE_EXISTS`); cancelled and replaced tax invoices do not block a new issue.
 - Issue allocates `Number` through `IDocumentNumbering` with module `Accounting` and document type `tax_invoice`.
 - Issue date defaults to the customer invoice date; a zero date fails `PLATFORM_SETTING_VALUE_INVALID`. Transaction code is 1–16 trimmed characters and defaults to `01`.
@@ -308,7 +309,7 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 - Replace requires an active VAT-registered seller and a source customer invoice in `posted`, `partially_paid`, or `paid`.
 - Replace allocates a new `tax_invoice` number and creates a new `issued` tax invoice with fresh seller, buyer, and line snapshots; transaction code and issue date default to the original values.
 - Replace marks the original `replaced`, stores `replacedByTaxInvoiceId`, reason, time, actor, increments version, and links the replacement through `replacesTaxInvoiceId`.
-- Replace replay with the same key returns the original replacement; another original fails `ACCOUNTING_IDEMPOTENCY_KEY_REUSED`.
+- Replace replay with the same key, tax invoice, reason, transaction code, and issue date returns the original replacement; changed payload or another original fails `ACCOUNTING_IDEMPOTENCY_KEY_REUSED`.
 - Issue and replacement write `TaxInvoiceIssued`; cancellation writes `TaxInvoiceCancelled`.
 - `GET /api/v1/tax-invoices` needs `accounting.read` and `legalEntityId`; filters `customerId`, `customerInvoiceId`, and `status`, and uses cursor pagination ordered by issue time and id.
 - `GET /api/v1/tax-invoices/{taxInvoiceId}` needs `accounting.read`; absence in the tenant answers `PLATFORM_RESOURCE_NOT_FOUND`.
@@ -447,7 +448,7 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 - Money rounds to 4 decimal places, quantity 6, rate 8, half away from zero.
 - Currency is 3 ASCII letters, uppercase. Quantity > 0; unit price ≥ 0; tax rate 0–1.
 - Monetary payload currency equals document currency (`ACCOUNTING_CURRENCY_UNSUPPORTED`).
-- Subledger create records key and operation; reuse fails `ACCOUNTING_IDEMPOTENCY_KEY_REUSED`.
+- Subledger create records key, operation, and request fingerprint; reuse with another operation or changed payload fails `ACCOUNTING_IDEMPOTENCY_KEY_REUSED`.
 - Successful mutations audit; permission/scope failures do not.
 - Create/post needs active legal entity (`ACCOUNTING_LEGAL_ENTITY_INACTIVE`).
 

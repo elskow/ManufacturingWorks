@@ -19,11 +19,27 @@ internal sealed class CustomerReturnCrediting(
         CustomerReturnCreditRequest request,
         CancellationToken cancellationToken)
     {
+        var requestFingerprint = Subledger.RequestFingerprint(new
+        {
+            request.TenantId,
+            request.ActorUserId,
+            request.LegalEntityId,
+            request.CustomerId,
+            request.DeliveryId,
+            request.SalesReturnId,
+            request.SalesReturnNumber,
+            request.Lines,
+            request.Currency,
+            request.CreditDate,
+            request.Reason,
+        });
+
         var existing = await Subledger.FindIdempotencyAsync(
             database,
             request.TenantId,
             request.IdempotencyKey,
             SubledgerOperations.CustomerCreditNoteCreate,
+            requestFingerprint,
             cancellationToken);
 
         if (existing is not null)
@@ -183,7 +199,8 @@ internal sealed class CustomerReturnCrediting(
                 invoice.Currency,
                 request.Reason,
                 lines,
-                request.IdempotencyKey),
+                request.IdempotencyKey,
+                requestFingerprint),
             cancellationToken);
 
         return new CustomerReturnCreditResult(outcome.CreditNote.Id, outcome.CreditNote.Number);

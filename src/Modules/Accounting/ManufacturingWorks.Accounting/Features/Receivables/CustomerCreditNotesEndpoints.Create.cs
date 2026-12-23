@@ -26,12 +26,14 @@ internal static partial class CustomerCreditNotesEndpoints
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
         var idempotencyKey = request.IdempotencyKey();
+        var requestFingerprint = Subledger.RequestFingerprint(body);
 
         var idempotent = await Subledger.FindIdempotencyAsync(
             database,
             tenantId,
             idempotencyKey,
             SubledgerOperations.CustomerCreditNoteCreate,
+            requestFingerprint,
             cancellationToken);
 
         var replayed = await ReplayAsync(database, tenantId, idempotent, body, cancellationToken);
@@ -64,7 +66,8 @@ internal static partial class CustomerCreditNotesEndpoints
                 body.Currency,
                 body.Reason,
                 body.Lines,
-                idempotencyKey),
+                idempotencyKey,
+                requestFingerprint),
             cancellationToken);
 
         httpContext.SetVersionHeader(outcome.CreditNote.Version);

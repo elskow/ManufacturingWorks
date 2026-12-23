@@ -15,7 +15,8 @@ internal sealed record CustomerCreditNoteCommand(
     string? Currency,
     string? Reason,
     IReadOnlyList<CustomerCreditNoteLineRequest>? Lines,
-    string IdempotencyKey);
+    string IdempotencyKey,
+    string RequestFingerprint);
 
 internal sealed record CustomerCreditNoteOutcome(
     CustomerCreditNote CreditNote,
@@ -191,6 +192,7 @@ internal static class CustomerCreditNoteWriter
             tenantId,
             command.IdempotencyKey,
             SubledgerOperations.CustomerCreditNoteCreate,
+            command.RequestFingerprint,
             creditNoteId,
             now);
 
@@ -326,6 +328,7 @@ internal static class CustomerCreditNoteWriter
             tenantId,
             command.IdempotencyKey,
             SubledgerOperations.CustomerCreditNoteCreate,
+            command.RequestFingerprint,
             cancellationToken);
 
         if (key is null)

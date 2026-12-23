@@ -30,12 +30,20 @@ internal static partial class TaxInvoicesEndpoints
         var idempotencyKey = request.IdempotencyKey();
         var correlationId = AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext);
         var now = DateTimeOffset.UtcNow;
+        var requestFingerprint = Subledger.RequestFingerprint(new
+        {
+            TaxInvoiceId = taxInvoiceId,
+            Reason = body?.Reason,
+            TransactionCode = body?.TransactionCode,
+            IssueDate = body?.IssueDate,
+        });
 
         var idempotent = await Subledger.FindIdempotencyAsync(
             database,
             tenantId,
             idempotencyKey,
             SubledgerOperations.TaxInvoiceReplace,
+            requestFingerprint,
             cancellationToken);
 
         if (idempotent is not null)
@@ -73,6 +81,7 @@ internal static partial class TaxInvoicesEndpoints
             tenantId,
             idempotencyKey,
             SubledgerOperations.TaxInvoiceReplace,
+            requestFingerprint,
             cancellationToken);
 
         if (raced is not null)
@@ -171,6 +180,7 @@ internal static partial class TaxInvoicesEndpoints
                 tenantId,
                 idempotencyKey,
                 SubledgerOperations.TaxInvoiceReplace,
+                requestFingerprint,
                 replacement.Id,
                 now);
             AddIssuedOutbox(database, replacement, now, correlationId);
@@ -190,6 +200,7 @@ internal static partial class TaxInvoicesEndpoints
                 tenantId,
                 idempotencyKey,
                 SubledgerOperations.TaxInvoiceReplace,
+                requestFingerprint,
                 cancellationToken);
 
             if (replayed is not null)

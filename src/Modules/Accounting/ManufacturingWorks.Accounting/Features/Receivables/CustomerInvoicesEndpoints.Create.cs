@@ -35,6 +35,7 @@ internal static partial class CustomerInvoicesEndpoints
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
         var idempotencyKey = request.IdempotencyKey();
+        var requestFingerprint = Subledger.RequestFingerprint(body);
         var now = DateTimeOffset.UtcNow;
 
         var idempotent = await Subledger.FindIdempotencyAsync(
@@ -42,6 +43,7 @@ internal static partial class CustomerInvoicesEndpoints
             tenantId,
             idempotencyKey,
             SubledgerOperations.CustomerInvoiceCreate,
+            requestFingerprint,
             cancellationToken);
 
         if (idempotent is not null)
@@ -199,6 +201,7 @@ internal static partial class CustomerInvoicesEndpoints
             tenantId,
             idempotencyKey,
             SubledgerOperations.CustomerInvoiceCreate,
+            requestFingerprint,
             invoiceId,
             now);
 
@@ -216,6 +219,7 @@ internal static partial class CustomerInvoicesEndpoints
                 tenantId,
                 idempotencyKey,
                 SubledgerOperations.CustomerInvoiceCreate,
+                requestFingerprint,
                 cancellationToken);
 
             if (replayed is not null)

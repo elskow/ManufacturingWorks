@@ -46,11 +46,27 @@ public sealed class CustomerInvoicing(
                 "IdempotencyKey is required and may not exceed 200 characters.");
         }
 
+        var requestFingerprint = Subledger.RequestFingerprint(new
+        {
+            request.TenantId,
+            request.ActorUserId,
+            request.LegalEntityId,
+            request.CustomerId,
+            request.DeliveryId,
+            request.DeliveryNumber,
+            request.InvoiceDate,
+            request.Currency,
+            request.PaymentTermsCode,
+            request.TaxRegistration,
+            request.Lines,
+        });
+
         var idempotent = await Subledger.FindIdempotencyAsync(
             database,
             tenantId,
             idempotencyKey,
             SubledgerOperations.CustomerInvoiceRequest,
+            requestFingerprint,
             cancellationToken);
 
         if (idempotent is not null)
@@ -212,6 +228,7 @@ public sealed class CustomerInvoicing(
             tenantId,
             idempotencyKey,
             SubledgerOperations.CustomerInvoiceRequest,
+            requestFingerprint,
             invoiceId,
             invoice.CreatedAt);
 
@@ -242,6 +259,7 @@ public sealed class CustomerInvoicing(
                 tenantId,
                 idempotencyKey,
                 SubledgerOperations.CustomerInvoiceRequest,
+                requestFingerprint,
                 cancellationToken);
 
             if (replayed is not null)

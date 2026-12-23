@@ -39,7 +39,7 @@ public partial class InvoicesPanel
 
     private List<DeliveryRequest> ManualInvoiceDeliveries =>
         _deliveries
-            .Where(delivery => delivery.Status == "confirmed"
+            .Where(delivery => delivery.Status is "confirmed" or "delivered"
                 && !_invoiceRequests.Any(request => request.DeliveryRequestId == delivery.Id && request.Status == "posted"))
             .ToList();
 

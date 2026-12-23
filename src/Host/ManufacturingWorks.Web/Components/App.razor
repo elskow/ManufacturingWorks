@@ -257,6 +257,23 @@
                 link.remove();
                 window.setTimeout(() => URL.revokeObjectURL(url), 1500);
             },
+            printHtml: (html) => {
+                const printWindow = window.open("", "_blank", "width=900,height=700");
+                if (!printWindow) {
+                    return false;
+                }
+                printWindow.document.open();
+                printWindow.document.write(html);
+                printWindow.document.close();
+                printWindow.focus();
+                window.setTimeout(() => {
+                    try {
+                        printWindow.print();
+                    } catch {
+                    }
+                }, 200);
+                return true;
+            },
             copyText: async (text) => {
                 try {
                     await navigator.clipboard.writeText(text);

@@ -67,7 +67,11 @@ public sealed class SalesUomUsageReader(SalesDbContext database) : IUomUsageRead
                                    where line.TenantId == tenantId
                                        && delivery.TenantId == tenantId
                                        && line.Uom == normalized
-                                       && (delivery.Status == DeliveryRequestStatuses.Open || delivery.Status == DeliveryRequestStatuses.Confirmed)
+                                       && (delivery.Status == DeliveryRequestStatuses.Open
+                                           || delivery.Status == DeliveryRequestStatuses.PackedReady
+                                           || delivery.Status == DeliveryRequestStatuses.Packed
+                                           || delivery.Status == DeliveryRequestStatuses.Confirmed
+                                           || delivery.Status == DeliveryRequestStatuses.Delivered)
                                    select line.Id).AnyAsync(cancellationToken);
 
         if (deliveryLines)

@@ -206,7 +206,9 @@ internal sealed record DeliveryRequestLineView(
     QuantityView RequestedQuantity,
     QuantityView DeliveredQuantity,
     MoneyView UnitPrice,
-    MoneyView LineAmount);
+    MoneyView LineAmount,
+    QuantityView PickedQuantity,
+    QuantityView PackedQuantity);
 
 internal sealed record DeliveryRequestView(
     Guid Id,
@@ -228,9 +230,114 @@ internal sealed record DeliveryRequestView(
     DateOnly? GoodsIssueDate,
     ShipToView? ShipTo,
     IReadOnlyList<DeliveryRequestLineView> Lines,
-    int Version);
+    int Version,
+    string? ShippingInstructions,
+    string? Carrier,
+    string? TrackingNumber,
+    string? SpecialHandling,
+    Guid? PickTaskId,
+    string? PickTaskNumber,
+    string? PickTaskStatus,
+    bool PackingComplete);
 
 internal sealed record CancelDeliveryRequest(string? Reason);
+
+internal sealed record UpdateDeliveryInstructionsRequest(
+    string? ShippingInstructions,
+    string? Carrier,
+    string? TrackingNumber,
+    string? SpecialHandling);
+
+internal sealed record RecordPickLinePayload(
+    Guid LineId,
+    QuantityPayload? Quantity,
+    Guid? LotId,
+    Guid? SerialId,
+    Guid? StorageLocationId);
+
+internal sealed record RecordPicksRequest(IReadOnlyList<RecordPickLinePayload>? Lines);
+
+internal sealed record CancelPickTaskRequest(string? Reason);
+
+internal sealed record PickTaskLineView(
+    Guid Id,
+    int LineNumber,
+    Guid DeliveryRequestLineId,
+    Guid ItemId,
+    Guid? LotId,
+    Guid? SerialId,
+    QuantityView Quantity,
+    QuantityView PickedQuantity,
+    Guid? StorageLocationId,
+    string Status);
+
+internal sealed record PickTaskView(
+    Guid Id,
+    string Number,
+    Guid DeliveryRequestId,
+    string DeliveryRequestNumber,
+    Guid SalesOrderId,
+    Guid LegalEntityId,
+    Guid WarehouseId,
+    Guid? StorageLocationId,
+    string Status,
+    Guid CreatedBy,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? CompletedAt,
+    IReadOnlyList<PickTaskLineView> Lines,
+    int Version);
+
+internal sealed record PackContentPayload(
+    Guid DeliveryRequestLineId,
+    QuantityPayload? Quantity,
+    Guid? LotId,
+    Guid? SerialId);
+
+internal sealed record PackPackagePayload(
+    Guid? Id,
+    int? Version,
+    string? PackageType,
+    string? Quantity,
+    string? GrossWeight,
+    string? Dimensions,
+    IReadOnlyList<PackContentPayload>? Contents);
+
+internal sealed record RecordPackingRequest(IReadOnlyList<PackPackagePayload>? Packages);
+
+internal sealed record PackRecordLineView(
+    Guid Id,
+    Guid DeliveryRequestLineId,
+    Guid ItemId,
+    Guid? LotId,
+    Guid? SerialId,
+    QuantityView Quantity);
+
+internal sealed record PackRecordView(
+    Guid Id,
+    string PackageNumber,
+    string PackageType,
+    QuantityView Quantity,
+    decimal? GrossWeight,
+    string? Dimensions,
+    Guid PackedBy,
+    DateTimeOffset PackedAt,
+    IReadOnlyList<PackRecordLineView> Contents,
+    int Version);
+
+internal sealed record DeliveryPackingLineView(
+    Guid DeliveryRequestLineId,
+    int LineNumber,
+    Guid ItemId,
+    QuantityView RequestedQuantity,
+    QuantityView PackedQuantity,
+    QuantityView RemainingQuantity);
+
+internal sealed record DeliveryPackingView(
+    Guid DeliveryRequestId,
+    IReadOnlyList<PackRecordView> Packages,
+    IReadOnlyList<DeliveryPackingLineView> Lines,
+    bool PackingComplete,
+    int Version);
 
 internal sealed record CreateCustomerInvoiceRequestRequest(
     Guid SalesOrderId,

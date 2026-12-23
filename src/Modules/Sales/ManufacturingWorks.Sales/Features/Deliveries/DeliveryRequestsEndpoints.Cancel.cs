@@ -94,11 +94,19 @@ internal static partial class DeliveryRequestsEndpoints
                 tenantId,
                 deliveryRequestId,
                 cancellationToken);
+            var cancelledProgress = await DeliveryFulfillmentQueries.ProgressAsync(
+                database,
+                tenantId,
+                [deliveryRequestId],
+                cancellationToken);
             context.SetVersionHeader(delivery.Version);
-            return Results.Ok(DeliveryRequestQueries.View(delivery, cancelledLines));
+            return Results.Ok(DeliveryRequestQueries.View(
+                delivery,
+                cancelledLines,
+                cancelledProgress.GetValueOrDefault(deliveryRequestId)));
         }
 
-        if (delivery.Status == DeliveryRequestStatuses.Confirmed || delivery.StockPostingId is not null)
+        if (DeliveryRequestStatuses.IsIssued(delivery.Status) || delivery.StockPostingId is not null)
         {
             throw new Rejection(
                 RejectionCodes.SALES_DELIVERY_POSTED,
@@ -222,6 +230,21 @@ internal static partial class DeliveryRequestsEndpoints
 
         database.Entry(delivery).CurrentValues.SetValues(updated);
 
+        var activePickTasks = await database.PickTasks
+            .Where(x => x.TenantId == tenantId
+                && x.DeliveryRequestId == deliveryRequestId
+                && (x.Status == PickTaskStatuses.Open || x.Status == PickTaskStatuses.InProgress))
+            .ToListAsync(cancellationToken);
+
+        foreach (var pickTask in activePickTasks)
+        {
+            database.Entry(pickTask).CurrentValues.SetValues(pickTask with
+            {
+                Status = PickTaskStatuses.Cancelled,
+                Version = pickTask.Version + 1,
+            });
+        }
+
         var eventId = Guid.NewGuid();
 
         Outbox.Add(
@@ -279,7 +302,15 @@ internal static partial class DeliveryRequestsEndpoints
                 }),
             cancellationToken);
 
+        var updatedProgress = await DeliveryFulfillmentQueries.ProgressAsync(
+            database,
+            tenantId,
+            [deliveryRequestId],
+            cancellationToken);
         context.SetVersionHeader(updated.Version);
-        return Results.Ok(DeliveryRequestQueries.View(updated, deliveryLines));
+        return Results.Ok(DeliveryRequestQueries.View(
+            updated,
+            deliveryLines,
+            updatedProgress.GetValueOrDefault(deliveryRequestId)));
     }
 }

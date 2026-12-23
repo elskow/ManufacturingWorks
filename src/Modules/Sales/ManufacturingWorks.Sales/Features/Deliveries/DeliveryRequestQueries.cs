@@ -74,7 +74,10 @@ internal static class DeliveryRequestQueries
             .ToListAsync(cancellationToken);
     }
 
-    internal static DeliveryRequestView View(DeliveryRequest delivery, IEnumerable<DeliveryRequestLine> lines) => new(
+    internal static DeliveryRequestView View(
+        DeliveryRequest delivery,
+        IEnumerable<DeliveryRequestLine> lines,
+        DeliveryFulfillmentProgress? progress = null) => new(
         delivery.Id,
         delivery.DocumentNumber,
         delivery.SalesOrderId,
@@ -115,9 +118,19 @@ internal static class DeliveryRequestQueries
                 Format.Quantity(line.RequestedQuantity, line.Uom),
                 Format.Quantity(line.DeliveredQuantity, line.Uom),
                 Format.Money(line.UnitPrice, line.Currency),
-                Format.Money(line.LineAmount, line.Currency)))
+                Format.Money(line.LineAmount, line.Currency),
+                Format.Quantity(progress?.PickedQuantities.GetValueOrDefault(line.Id) ?? 0m, line.Uom),
+                Format.Quantity(progress?.PackedQuantities.GetValueOrDefault(line.Id) ?? 0m, line.Uom)))
             .ToList(),
-        delivery.Version);
+        delivery.Version,
+        delivery.ShippingInstructions,
+        delivery.Carrier,
+        delivery.TrackingNumber,
+        delivery.SpecialHandling,
+        progress?.PickTask?.Id,
+        progress?.PickTask?.Number,
+        progress?.PickTask?.Status,
+        progress?.PackingComplete ?? false);
 
     internal static async Task<DeliveryRequestView> ViewAsync(
         SalesDbContext database,
@@ -129,6 +142,17 @@ internal static class DeliveryRequestQueries
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No delivery request matches the identifier.");
 
         var lines = await LinesAsync(database, tenantId, deliveryRequestId, cancellationToken);
-        return View(delivery, lines);
+        var progress = await DeliveryFulfillmentQueries.ProgressAsync(
+            database,
+            tenantId,
+            [deliveryRequestId],
+            cancellationToken);
+        return View(delivery, lines, progress.GetValueOrDefault(deliveryRequestId));
     }
 }
+
+internal sealed record DeliveryFulfillmentProgress(
+    PickTask? PickTask,
+    IReadOnlyDictionary<Guid, decimal> PickedQuantities,
+    IReadOnlyDictionary<Guid, decimal> PackedQuantities,
+    bool PackingComplete);

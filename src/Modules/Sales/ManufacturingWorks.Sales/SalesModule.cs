@@ -122,6 +122,47 @@ public static class SalesModule
             .WithIfMatch()
             .WithIdempotencyKey()
             .WithETag();
+        var fulfillment = app.MapGroup("/api/v1/sales").RequireAuthorization();
+        fulfillment.MapPost("/deliveries/{deliveryRequestId:guid}/ship", DeliveryPosting.Ship)
+            .Produces<DeliveryRequestView>()
+            .WithIfMatch()
+            .WithIdempotencyKey()
+            .WithETag();
+        fulfillment.MapPut("/deliveries/{deliveryRequestId:guid}/instructions", DeliveryInstructionsEndpoints.Update)
+            .Produces<DeliveryRequestView>()
+            .WithIfMatch()
+            .WithETag();
+        fulfillment.MapGet("/deliveries/{deliveryRequestId:guid}/packing", PackingEndpoints.Get)
+            .Produces<DeliveryPackingView>()
+            .WithETag();
+        fulfillment.MapPost("/deliveries/{deliveryRequestId:guid}/packing", PackingEndpoints.Record)
+            .Produces<DeliveryPackingView>()
+            .WithIfMatch()
+            .WithETag();
+        fulfillment.MapPost("/deliveries/{deliveryRequestId:guid}/pick-tasks", PickTaskEndpoints.Create)
+            .Produces<PickTaskView>()
+            .Produces<PickTaskView>(StatusCodes.Status201Created)
+            .WithIfMatch()
+            .WithIdempotencyKey()
+            .WithETag();
+        fulfillment.MapGet("/pick-tasks", PickTaskEndpoints.List)
+            .Produces<PageView<PickTaskView>>()
+            .WithPaging();
+        fulfillment.MapGet("/pick-tasks/{pickTaskId:guid}", PickTaskEndpoints.Get)
+            .Produces<PickTaskView>()
+            .WithETag();
+        fulfillment.MapPost("/pick-tasks/{pickTaskId:guid}/record-picks", PickTaskEndpoints.RecordPicks)
+            .Produces<PickTaskView>()
+            .WithIfMatch()
+            .WithETag();
+        fulfillment.MapPost("/pick-tasks/{pickTaskId:guid}/complete", PickTaskEndpoints.Complete)
+            .Produces<PickTaskView>()
+            .WithIfMatch()
+            .WithETag();
+        fulfillment.MapPost("/pick-tasks/{pickTaskId:guid}/cancel", PickTaskEndpoints.Cancel)
+            .Produces<PickTaskView>()
+            .WithIfMatch()
+            .WithETag();
 
         group.MapGet("/customer-invoice-requests", CustomerInvoiceRequestsEndpoints.List)
             .Produces<PageView<CustomerInvoiceRequestView>>()

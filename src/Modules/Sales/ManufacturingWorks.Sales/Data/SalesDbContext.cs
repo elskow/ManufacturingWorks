@@ -13,6 +13,10 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
     public DbSet<SalesOrderLineReservation> SalesOrderLineReservations => Set<SalesOrderLineReservation>();
     public DbSet<DeliveryRequest> DeliveryRequests => Set<DeliveryRequest>();
     public DbSet<DeliveryRequestLine> DeliveryRequestLines => Set<DeliveryRequestLine>();
+    public DbSet<PickTask> PickTasks => Set<PickTask>();
+    public DbSet<PickTaskLine> PickTaskLines => Set<PickTaskLine>();
+    public DbSet<PackRecord> PackRecords => Set<PackRecord>();
+    public DbSet<PackRecordLine> PackRecordLines => Set<PackRecordLine>();
     public DbSet<CustomerInvoiceRequest> CustomerInvoiceRequests => Set<CustomerInvoiceRequest>();
     public DbSet<CustomerInvoiceRequestLine> CustomerInvoiceRequestLines => Set<CustomerInvoiceRequestLine>();
     public DbSet<SalesReturn> SalesReturns => Set<SalesReturn>();
@@ -138,6 +142,10 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
             entity.Property(x => x.ShipToContactName).HasMaxLength(120);
             entity.Property(x => x.ShipToContactEmail).HasMaxLength(254);
             entity.Property(x => x.ShipToContactPhone).HasMaxLength(32);
+            entity.Property(x => x.ShippingInstructions).HasMaxLength(2000);
+            entity.Property(x => x.Carrier).HasMaxLength(128);
+            entity.Property(x => x.TrackingNumber).HasMaxLength(128);
+            entity.Property(x => x.SpecialHandling).HasMaxLength(500);
             entity.HasOne<SalesOrder>().WithMany()
                 .HasForeignKey(x => x.SalesOrderId)
                 .OnDelete(DeleteBehavior.Restrict);
@@ -159,6 +167,66 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
                 .OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<SalesOrderLine>().WithMany()
                 .HasForeignKey(x => x.SalesOrderLineId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PickTask>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Number }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.DeliveryRequestId, x.Status });
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Status });
+            entity.HasIndex(x => new { x.TenantId, x.DeliveryRequestId })
+                .IsUnique()
+                .HasFilter("status IN ('open', 'in_progress')")
+                .HasDatabaseName("ux_pick_tasks_active_delivery");
+            entity.Property(x => x.Number).HasMaxLength(64);
+            entity.Property(x => x.Status).HasMaxLength(32);
+            entity.HasOne<DeliveryRequest>().WithMany()
+                .HasForeignKey(x => x.DeliveryRequestId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PickTaskLine>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.PickTaskId, x.LineNumber }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.DeliveryRequestLineId });
+            entity.Property(x => x.Uom).HasMaxLength(16);
+            entity.Property(x => x.Status).HasMaxLength(32);
+            entity.Property(x => x.Quantity).HasPrecision(18, 6);
+            entity.Property(x => x.PickedQuantity).HasPrecision(18, 6);
+            entity.HasOne<PickTask>().WithMany()
+                .HasForeignKey(x => x.PickTaskId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<DeliveryRequestLine>().WithMany()
+                .HasForeignKey(x => x.DeliveryRequestLineId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PackRecord>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.PackageNumber }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.DeliveryRequestId, x.PackedAt });
+            entity.Property(x => x.PackageNumber).HasMaxLength(64);
+            entity.Property(x => x.PackageType).HasMaxLength(64);
+            entity.Property(x => x.Dimensions).HasMaxLength(128);
+            entity.Property(x => x.Quantity).HasPrecision(18, 6);
+            entity.Property(x => x.GrossWeight).HasPrecision(18, 6);
+            entity.HasOne<DeliveryRequest>().WithMany()
+                .HasForeignKey(x => x.DeliveryRequestId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PackRecordLine>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.PackRecordId });
+            entity.HasIndex(x => new { x.TenantId, x.DeliveryRequestLineId });
+            entity.Property(x => x.Uom).HasMaxLength(16);
+            entity.Property(x => x.Quantity).HasPrecision(18, 6);
+            entity.HasOne<PackRecord>().WithMany()
+                .HasForeignKey(x => x.PackRecordId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<DeliveryRequestLine>().WithMany()
+                .HasForeignKey(x => x.DeliveryRequestLineId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
@@ -258,6 +326,8 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
 
         modelBuilder.Entity<CustomerInvoiceRequest>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<DeliveryRequest>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<PickTask>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<PackRecord>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<Quotation>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<SalesOrder>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<SalesReturn>().HasIndex(x => new { x.TenantId, x.Id });

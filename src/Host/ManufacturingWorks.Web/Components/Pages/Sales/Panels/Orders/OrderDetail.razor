@@ -311,6 +311,11 @@
                                 <a class="font-mono font-semibold" href="@SalesPanelHelpers.DeliveryHref(delivery)">@delivery.DeliveryRequestNumber</a>
                                 <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(delivery.Status)">@Display.Label(delivery.Status)</span>
                                 <span class="text-muted tabular-nums">Ship @delivery.ShipDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
+                                <span class="text-muted tabular-nums">@SalesPanelHelpers.PickPackProgress(delivery)</span>
+                                @if (delivery.PickTaskNumber is not null)
+                                {
+                                    <span class="font-mono text-muted">@delivery.PickTaskNumber · @Display.Label(delivery.PickTaskStatus ?? "open")</span>
+                                }
                                 @if (delivery.GoodsIssueDate is { } goodsIssueDate)
                                 {
                                     <span class="text-muted tabular-nums">Issued @goodsIssueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>

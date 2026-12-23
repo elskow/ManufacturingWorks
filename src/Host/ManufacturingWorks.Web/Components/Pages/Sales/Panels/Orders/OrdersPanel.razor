@@ -88,6 +88,7 @@
                             <SortableHeader Label="Number" Field="number" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
                             <SortableHeader Label="Customer" Field="customer" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
                             <SortableHeader Label="Status" Field="status" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
+                            <th scope="col">Fulfillment</th>
                             <SortableHeader Label="Order date" Field="date" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
                             <SortableHeader Label="Requested" Field="requested" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
                             <SortableHeader Label="Total" Field="total" Class="text-right tabular-nums" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
@@ -109,6 +110,13 @@
                                 <td class="whitespace-nowrap font-mono text-xs">@order.OrderNumber</td>
                                 <td>@CustomerLabel(order.CustomerId)</td>
                                 <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(order.Status)">@Display.Label(order.Status)</span></td>
+                                <td class="text-xs whitespace-nowrap">
+                                    <span class="block text-ink">@FulfillmentProgress(order.Id)</span>
+                                    @if (FulfillmentTask(order.Id) is { } taskLabel)
+                                    {
+                                        <span class="block font-mono text-[0.6875rem] text-muted">@taskLabel</span>
+                                    }
+                                </td>
                                 <td>@order.OrderDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
                                 <td>@order.RequestedDeliveryDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
                                 <td class="text-right tabular-nums">@Display.Money(order.TotalAmount)</td>
@@ -149,7 +157,7 @@
                     </tbody>
                     <tfoot>
                         <tr class="bg-surface-2 font-semibold">
-                            <td colspan="5" class="border-t-2 border-line px-3 py-2">Filtered total · @filteredOrders.Count @(filteredOrders.Count == 1 ? "order" : "orders")@(cancelledCount > 0 ? $" · excl. {cancelledCount} cancelled" : "")</td>
+                            <td colspan="6" class="border-t-2 border-line px-3 py-2">Filtered total · @filteredOrders.Count @(filteredOrders.Count == 1 ? "order" : "orders")@(cancelledCount > 0 ? $" · excl. {cancelledCount} cancelled" : "")</td>
                             <td class="border-t-2 border-line px-3 py-2 text-right tabular-nums">@Display.Money(orderTotals.Total, orderTotals.Currency)</td>
                             <td class="border-t-2 border-line px-3 py-2"></td>
                         </tr>
@@ -171,6 +179,13 @@
                         <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-muted">
                             <span class="tabular-nums">@order.OrderDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) · requested @order.RequestedDeliveryDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
                             <span class="font-semibold tabular-nums text-ink">@Display.Money(order.TotalAmount)</span>
+                        </div>
+                        <div class="text-xs text-muted">
+                            <span class="tabular-nums">@FulfillmentProgress(order.Id)</span>
+                            @if (FulfillmentTask(order.Id) is { } mobileTaskLabel)
+                            {
+                                <span class="block font-mono text-[0.6875rem]">@mobileTaskLabel</span>
+                            }
                         </div>
                         <div class="flex flex-wrap gap-1.5">
                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectOrder(order)" disabled="@_busy">Open details</button>

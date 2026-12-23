@@ -67,12 +67,20 @@ internal static partial class DeliveryRequestsEndpoints
         {
             var normalized = status.Trim();
 
-            if (normalized is not (DeliveryRequestStatuses.Open or DeliveryRequestStatuses.Confirmed or DeliveryRequestStatuses.Cancelled))
+            if (normalized is not (DeliveryRequestStatuses.Open
+                or DeliveryRequestStatuses.PackedReady
+                or DeliveryRequestStatuses.Packed
+                or DeliveryRequestStatuses.Confirmed
+                or DeliveryRequestStatuses.Delivered
+                or DeliveryRequestStatuses.Cancelled))
             {
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "status is not a delivery request status.",
-                    new Dictionary<string, string> { ["status"] = "open, confirmed, or cancelled." });
+                    new Dictionary<string, string>
+                    {
+                        ["status"] = "open, packed_ready, packed, confirmed, delivered, or cancelled.",
+                    });
             }
 
             query = query.Where(x => x.Status == normalized);
@@ -95,9 +103,17 @@ internal static partial class DeliveryRequestsEndpoints
                 .ToListAsync(cancellationToken);
 
         var byDelivery = lineRows.GroupBy(x => x.DeliveryRequestId).ToDictionary(x => x.Key, x => x.ToList());
+        var progress = await DeliveryFulfillmentQueries.ProgressAsync(
+            database,
+            tenantId,
+            rows.Select(x => x.Id).ToList(),
+            cancellationToken);
 
         var views = rows
-            .Select(row => DeliveryRequestQueries.View(row, byDelivery.GetValueOrDefault(row.Id, [])))
+            .Select(row => DeliveryRequestQueries.View(
+                row,
+                byDelivery.GetValueOrDefault(row.Id, []),
+                progress.GetValueOrDefault(row.Id)))
             .ToList();
 
         return Results.Ok(new PageView<DeliveryRequestView>(
@@ -191,7 +207,9 @@ internal static partial class DeliveryRequestsEndpoints
                 join openDelivery in database.DeliveryRequests.AsNoTracking() on openLine.DeliveryRequestId equals openDelivery.Id
                 where openLine.TenantId == tenantId
                     && openDelivery.TenantId == tenantId
-                    && openDelivery.Status == DeliveryRequestStatuses.Open
+                    && (openDelivery.Status == DeliveryRequestStatuses.Open
+                        || openDelivery.Status == DeliveryRequestStatuses.PackedReady
+                        || openDelivery.Status == DeliveryRequestStatuses.Packed)
                     && orderLineIds.Contains(openLine.SalesOrderLineId)
                 select new { openLine.SalesOrderLineId, openLine.RequestedQuantity })
             .ToListAsync(cancellationToken);
@@ -442,8 +460,16 @@ internal static partial class DeliveryRequestsEndpoints
             session.RequiredTenantId,
             deliveryRequestId,
             cancellationToken);
+        var progress = await DeliveryFulfillmentQueries.ProgressAsync(
+            database,
+            session.RequiredTenantId,
+            [deliveryRequestId],
+            cancellationToken);
 
         context.SetVersionHeader(delivery.Version);
-        return Results.Ok(DeliveryRequestQueries.View(delivery, lines));
+        return Results.Ok(DeliveryRequestQueries.View(
+            delivery,
+            lines,
+            progress.GetValueOrDefault(deliveryRequestId)));
     }
 }

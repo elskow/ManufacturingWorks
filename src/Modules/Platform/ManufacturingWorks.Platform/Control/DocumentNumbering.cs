@@ -2,6 +2,7 @@ using System.Data;
 using System.Data.Common;
 using System.Globalization;
 using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.Platform.Tenancy;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -49,10 +50,22 @@ public sealed class DocumentNumbering(PlatformDbContext database, IHttpContextAc
                         && x.DocumentType == request.DocumentType
                         && x.Year < year)
                     .OrderByDescending(x => x.Year)
-                    .FirstOrDefaultAsync(cancellationToken)
-                    ?? throw new Rejection(
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                string prefix;
+                bool financial;
+
+                if (prior is not null)
+                {
+                    prefix = prior.Prefix;
+                    financial = prior.Financial;
+                }
+                else if (!DocumentSeriesProvisioning.TryGetDefault(request.Module, request.DocumentType, out prefix, out financial))
+                {
+                    throw new Rejection(
                         RejectionCodes.PLATFORM_DOCUMENT_SERIES_MISSING,
                         "No document series covers this legal entity, module, document type, and year.");
+                }
 
                 var newId = Guid.NewGuid();
 
@@ -61,7 +74,7 @@ public sealed class DocumentNumbering(PlatformDbContext database, IHttpContextAc
                     INSERT INTO platform.document_series
                         (id, tenant_id, legal_entity_id, version, module, document_type, prefix, year, next_number, financial)
                     VALUES
-                        ({newId}, {tenantId}, {request.LegalEntityId}, 1, {request.Module}, {request.DocumentType}, {prior.Prefix}, {year}, 1, {prior.Financial})
+                        ({newId}, {tenantId}, {request.LegalEntityId}, 1, {request.Module}, {request.DocumentType}, {prefix}, {year}, 1, {financial})
                     ON CONFLICT (tenant_id, module, document_type, legal_entity_id, year) DO NOTHING
                     """,
                     cancellationToken);
@@ -137,10 +150,22 @@ public sealed class DocumentNumbering(PlatformDbContext database, IHttpContextAc
 
         if (series is null)
         {
-            var prior = await FindPriorSeriesOnAsync(connection, transaction, request, tenantId, year, cancellationToken)
-                ?? throw new Rejection(
+            var prior = await FindPriorSeriesOnAsync(connection, transaction, request, tenantId, year, cancellationToken);
+
+            string prefix;
+            bool financial;
+
+            if (prior is { } priorRow)
+            {
+                prefix = priorRow.Prefix;
+                financial = priorRow.Financial;
+            }
+            else if (!DocumentSeriesProvisioning.TryGetDefault(request.Module, request.DocumentType, out prefix, out financial))
+            {
+                throw new Rejection(
                     RejectionCodes.PLATFORM_DOCUMENT_SERIES_MISSING,
                     "No document series covers this legal entity, module, document type, and year.");
+            }
 
             await ExecuteAsync(
                 connection,
@@ -158,9 +183,9 @@ public sealed class DocumentNumbering(PlatformDbContext database, IHttpContextAc
                 ("legalEntityId", request.LegalEntityId),
                 ("module", request.Module),
                 ("documentType", request.DocumentType),
-                ("prefix", prior.Prefix),
+                ("prefix", prefix),
                 ("year", year),
-                ("financial", prior.Financial));
+                ("financial", financial));
 
             series = await FindSeriesOnAsync(connection, transaction, request, tenantId, year, cancellationToken)
                 ?? throw new Rejection(

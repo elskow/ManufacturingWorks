@@ -116,7 +116,9 @@ public sealed record DeliveryRequestLine(
     QuantityValue RequestedQuantity,
     QuantityValue DeliveredQuantity,
     MoneyValue UnitPrice,
-    MoneyValue LineAmount);
+    MoneyValue LineAmount,
+    QuantityValue PickedQuantity,
+    QuantityValue PackedQuantity);
 
 public sealed record DeliveryRequest(
     Guid Id,
@@ -138,6 +140,77 @@ public sealed record DeliveryRequest(
     DateOnly? GoodsIssueDate,
     ShipToSnapshot? ShipTo,
     IReadOnlyList<DeliveryRequestLine> Lines,
+    int Version,
+    string? ShippingInstructions,
+    string? Carrier,
+    string? TrackingNumber,
+    string? SpecialHandling,
+    Guid? PickTaskId,
+    string? PickTaskNumber,
+    string? PickTaskStatus,
+    bool PackingComplete);
+
+public sealed record SalesPickTaskLine(
+    Guid Id,
+    int LineNumber,
+    Guid DeliveryRequestLineId,
+    Guid ItemId,
+    Guid? LotId,
+    Guid? SerialId,
+    QuantityValue Quantity,
+    QuantityValue PickedQuantity,
+    Guid? StorageLocationId,
+    string Status);
+
+public sealed record SalesPickTask(
+    Guid Id,
+    string Number,
+    Guid DeliveryRequestId,
+    string DeliveryRequestNumber,
+    Guid SalesOrderId,
+    Guid LegalEntityId,
+    Guid WarehouseId,
+    Guid? StorageLocationId,
+    string Status,
+    Guid CreatedBy,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? CompletedAt,
+    IReadOnlyList<SalesPickTaskLine> Lines,
+    int Version);
+
+public sealed record PackRecordLine(
+    Guid Id,
+    Guid DeliveryRequestLineId,
+    Guid ItemId,
+    Guid? LotId,
+    Guid? SerialId,
+    QuantityValue Quantity);
+
+public sealed record PackRecord(
+    Guid Id,
+    string PackageNumber,
+    string PackageType,
+    QuantityValue Quantity,
+    decimal? GrossWeight,
+    string? Dimensions,
+    Guid PackedBy,
+    DateTimeOffset PackedAt,
+    IReadOnlyList<PackRecordLine> Contents,
+    int Version);
+
+public sealed record DeliveryPackingLine(
+    Guid DeliveryRequestLineId,
+    int LineNumber,
+    Guid ItemId,
+    QuantityValue RequestedQuantity,
+    QuantityValue PackedQuantity,
+    QuantityValue RemainingQuantity);
+
+public sealed record DeliveryPacking(
+    Guid DeliveryRequestId,
+    IReadOnlyList<PackRecord> Packages,
+    IReadOnlyList<DeliveryPackingLine> Lines,
+    bool PackingComplete,
     int Version);
 
 public sealed record CustomerInvoiceRequestLine(

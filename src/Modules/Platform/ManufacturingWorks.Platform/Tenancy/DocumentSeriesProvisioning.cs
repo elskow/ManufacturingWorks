@@ -17,6 +17,8 @@ internal static class DocumentSeriesProvisioning
         ("Sales", "quotation", "QTN", false),
         ("Sales", "sales_order", "SO", false),
         ("Sales", "delivery", "DO", false),
+        ("Sales", "pick_task", "PICK", false),
+        ("Sales", "pack_record", "PKG", false),
         ("Sales", "sales_return", "SRT", false),
         ("Manufacturing", "production_order", "PRO", false),
         ("Accounting", "journal_entry", "MJ", true),
@@ -57,5 +59,23 @@ internal static class DocumentSeriesProvisioning
                 Financial = financial,
             };
         }
+    }
+
+    internal static bool TryGetDefault(string module, string documentType, out string prefix, out bool financial)
+    {
+        foreach (var (candidateModule, candidateDocumentType, candidatePrefix, candidateFinancial) in Types)
+        {
+            if (string.Equals(candidateModule, module, StringComparison.Ordinal)
+                && string.Equals(candidateDocumentType, documentType, StringComparison.Ordinal))
+            {
+                prefix = candidatePrefix;
+                financial = candidateFinancial;
+                return true;
+            }
+        }
+
+        prefix = "";
+        financial = false;
+        return false;
     }
 }

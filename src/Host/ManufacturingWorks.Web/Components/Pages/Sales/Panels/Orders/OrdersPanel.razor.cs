@@ -505,6 +505,26 @@ public partial class OrdersPanel
             ?? locations.FirstOrDefault(x => x.Status == "active")?.Id;
     }
 
+    private string FulfillmentProgress(Guid orderId)
+    {
+        var delivery = SalesPanelHelpers.LatestDeliveryFor(_deliveries, orderId);
+        return delivery is null
+            ? "No delivery"
+            : $"{delivery.DeliveryRequestNumber} · {SalesPanelHelpers.PickPackProgress(delivery)}";
+    }
+
+    private string? FulfillmentTask(Guid orderId)
+    {
+        var delivery = SalesPanelHelpers.LatestDeliveryFor(_deliveries, orderId);
+
+        if (delivery?.PickTaskNumber is not { } taskNumber)
+        {
+            return null;
+        }
+
+        return $"{taskNumber} · {Display.Label(delivery.PickTaskStatus ?? "open")}";
+    }
+
     private static (decimal Total, string Currency) OrderTotals(IReadOnlyList<SalesOrder> orders) =>
         (
             orders.Where(order => order.Status != "cancelled").Sum(order => order.TotalAmount.AmountValue),

@@ -135,7 +135,7 @@ public partial class DeliveryCreate
     private async Task BuildDeliveryLinesAsync(SalesOrder order, Guid warehouseId)
     {
         var openRequestedByLine = Deliveries
-            .Where(x => x.SalesOrderId == order.Id && x.Status == "open")
+            .Where(x => x.SalesOrderId == order.Id && x.Status is "open" or "packed_ready" or "packed")
             .SelectMany(x => x.Lines)
             .GroupBy(x => x.SalesOrderLineId)
             .ToDictionary(group => group.Key, group => group.Sum(x => x.RequestedQuantity.Amount));

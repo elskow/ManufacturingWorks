@@ -227,6 +227,11 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("cancelled_at");
 
+                    b.Property<string>("Carrier")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("carrier");
+
                     b.Property<DateTimeOffset?>("ConfirmedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("confirmed_at");
@@ -323,6 +328,16 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("ship_to_postal_code");
 
+                    b.Property<string>("ShippingInstructions")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("shipping_instructions");
+
+                    b.Property<string>("SpecialHandling")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("special_handling");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -341,6 +356,11 @@ namespace ManufacturingWorks.Sales.Migrations
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
+
+                    b.Property<string>("TrackingNumber")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("tracking_number");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -555,6 +575,305 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasDatabaseName("ix_outbox_messages_tenant_id_dispatched_at_occurred_at");
 
                     b.ToTable("outbox_messages", "sales");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Sales.PackRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("DeliveryRequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("delivery_request_id");
+
+                    b.Property<string>("Dimensions")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("dimensions");
+
+                    b.Property<decimal?>("GrossWeight")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("gross_weight");
+
+                    b.Property<Guid>("LegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("legal_entity_id");
+
+                    b.Property<string>("PackageNumber")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("package_number");
+
+                    b.Property<string>("PackageType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("package_type");
+
+                    b.Property<DateTimeOffset>("PackedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("packed_at");
+
+                    b.Property<Guid>("PackedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("packed_by");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("quantity");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pack_records");
+
+                    b.HasIndex("DeliveryRequestId")
+                        .HasDatabaseName("ix_pack_records_delivery_request_id");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_pack_records_tenant_id_id");
+
+                    b.HasIndex("TenantId", "DeliveryRequestId", "PackedAt")
+                        .HasDatabaseName("ix_pack_records_tenant_id_delivery_request_id_packed_at");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "PackageNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_pack_records_tenant_id_legal_entity_id_package_number");
+
+                    b.ToTable("pack_records", "sales");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Sales.PackRecordLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("DeliveryRequestLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("delivery_request_line_id");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<Guid?>("LotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lot_id");
+
+                    b.Property<Guid>("PackRecordId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pack_record_id");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("quantity");
+
+                    b.Property<Guid?>("SerialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("serial_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Uom")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("uom");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pack_record_lines");
+
+                    b.HasIndex("DeliveryRequestLineId")
+                        .HasDatabaseName("ix_pack_record_lines_delivery_request_line_id");
+
+                    b.HasIndex("PackRecordId")
+                        .HasDatabaseName("ix_pack_record_lines_pack_record_id");
+
+                    b.HasIndex("TenantId", "DeliveryRequestLineId")
+                        .HasDatabaseName("ix_pack_record_lines_tenant_id_delivery_request_line_id");
+
+                    b.HasIndex("TenantId", "PackRecordId")
+                        .HasDatabaseName("ix_pack_record_lines_tenant_id_pack_record_id");
+
+                    b.ToTable("pack_record_lines", "sales");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Sales.PickTask", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("DeliveryRequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("delivery_request_id");
+
+                    b.Property<Guid>("LegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("legal_entity_id");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("number");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid?>("StorageLocationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("storage_location_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("warehouse_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pick_tasks");
+
+                    b.HasIndex("DeliveryRequestId")
+                        .HasDatabaseName("ix_pick_tasks_delivery_request_id");
+
+                    b.HasIndex("TenantId", "DeliveryRequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pick_tasks_active_delivery")
+                        .HasFilter("status IN ('open', 'in_progress')");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_pick_tasks_tenant_id_id");
+
+                    b.HasIndex("TenantId", "DeliveryRequestId", "Status")
+                        .HasDatabaseName("ix_pick_tasks_tenant_id_delivery_request_id_status");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_pick_tasks_tenant_id_legal_entity_id_number");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "Status")
+                        .HasDatabaseName("ix_pick_tasks_tenant_id_legal_entity_id_status");
+
+                    b.ToTable("pick_tasks", "sales");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Sales.PickTaskLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("DeliveryRequestLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("delivery_request_line_id");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<int>("LineNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("line_number");
+
+                    b.Property<Guid?>("LotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lot_id");
+
+                    b.Property<Guid>("PickTaskId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pick_task_id");
+
+                    b.Property<decimal>("PickedQuantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("picked_quantity");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("quantity");
+
+                    b.Property<Guid?>("SerialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("serial_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid?>("StorageLocationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("storage_location_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Uom")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("uom");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pick_task_lines");
+
+                    b.HasIndex("DeliveryRequestLineId")
+                        .HasDatabaseName("ix_pick_task_lines_delivery_request_line_id");
+
+                    b.HasIndex("PickTaskId")
+                        .HasDatabaseName("ix_pick_task_lines_pick_task_id");
+
+                    b.HasIndex("TenantId", "DeliveryRequestLineId")
+                        .HasDatabaseName("ix_pick_task_lines_tenant_id_delivery_request_line_id");
+
+                    b.HasIndex("TenantId", "PickTaskId", "LineNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_pick_task_lines_tenant_id_pick_task_id_line_number");
+
+                    b.ToTable("pick_task_lines", "sales");
                 });
 
             modelBuilder.Entity("ManufacturingWorks.Sales.Quotation", b =>
@@ -1501,6 +1820,60 @@ namespace ManufacturingWorks.Sales.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_delivery_request_lines_sales_order_lines_sales_order_line_id");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Sales.PackRecord", b =>
+                {
+                    b.HasOne("ManufacturingWorks.Sales.DeliveryRequest", null)
+                        .WithMany()
+                        .HasForeignKey("DeliveryRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_pack_records_delivery_requests_delivery_request_id");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Sales.PackRecordLine", b =>
+                {
+                    b.HasOne("ManufacturingWorks.Sales.DeliveryRequestLine", null)
+                        .WithMany()
+                        .HasForeignKey("DeliveryRequestLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_pack_record_lines_delivery_request_lines_delivery_request_l~");
+
+                    b.HasOne("ManufacturingWorks.Sales.PackRecord", null)
+                        .WithMany()
+                        .HasForeignKey("PackRecordId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_pack_record_lines_pack_records_pack_record_id");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Sales.PickTask", b =>
+                {
+                    b.HasOne("ManufacturingWorks.Sales.DeliveryRequest", null)
+                        .WithMany()
+                        .HasForeignKey("DeliveryRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_pick_tasks_delivery_requests_delivery_request_id");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Sales.PickTaskLine", b =>
+                {
+                    b.HasOne("ManufacturingWorks.Sales.DeliveryRequestLine", null)
+                        .WithMany()
+                        .HasForeignKey("DeliveryRequestLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_pick_task_lines_delivery_request_lines_delivery_request_lin~");
+
+                    b.HasOne("ManufacturingWorks.Sales.PickTask", null)
+                        .WithMany()
+                        .HasForeignKey("PickTaskId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_pick_task_lines_pick_tasks_pick_task_id");
                 });
 
             modelBuilder.Entity("ManufacturingWorks.Sales.QuotationLine", b =>

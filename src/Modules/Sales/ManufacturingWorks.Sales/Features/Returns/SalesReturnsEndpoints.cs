@@ -204,7 +204,7 @@ internal static partial class SalesReturnsEndpoints
                 new Dictionary<string, string> { ["deliveryRequestId"] = delivery.Id.ToString() });
         }
 
-        if (delivery.Status != DeliveryRequestStatuses.Confirmed)
+        if (!DeliveryRequestStatuses.IsIssued(delivery.Status))
         {
             throw new Rejection(
                 RejectionCodes.SALES_RETURN_DELIVERY_REQUIRED,

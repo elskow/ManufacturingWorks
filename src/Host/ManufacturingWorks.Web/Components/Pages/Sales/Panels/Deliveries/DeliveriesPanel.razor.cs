@@ -313,6 +313,19 @@ public partial class DeliveriesPanel
             : $"Delivery request {result.Value.DeliveryRequestNumber} confirmed; invoice {result.Value.InvoiceNumber} created.";
     }
 
+    private async Task RefreshSelectedDeliveryAsync()
+    {
+        var selectedId = _selectedDelivery?.Id;
+        _actionProblem = null;
+        _deliveryProblem = null;
+        await LoadAsync();
+
+        if (selectedId is { } deliveryId)
+        {
+            _selectedDelivery = _deliveries.FirstOrDefault(x => x.Id == deliveryId);
+        }
+    }
+
     private async Task OnDeliveryCreatedAsync(DeliveryRequest delivery)
     {
         _actionProblem = null;

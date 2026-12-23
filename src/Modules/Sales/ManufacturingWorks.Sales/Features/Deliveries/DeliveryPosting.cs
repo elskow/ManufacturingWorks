@@ -8,13 +8,16 @@ using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Sales;
 
 internal static class DeliveryPosting
 {
-    internal static async Task<IResult> Confirm(
+    private const string ShipOperation = "sales_delivery_ship";
+
+    internal static Task<IResult> Confirm(
         Guid deliveryRequestId,
         SalesDbContext database,
         IScopeAuthorizer scopeAuthorizer,
@@ -30,12 +33,91 @@ internal static class DeliveryPosting
         ClaimsPrincipal principal,
         HttpRequest request,
         HttpContext context,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) =>
+        DispatchAsync(
+            deliveryRequestId,
+            database,
+            scopeAuthorizer,
+            legalEntities,
+            items,
+            creditSettings,
+            warehouses,
+            invoicing,
+            movements,
+            reservations,
+            auditTrail,
+            httpContextAccessor,
+            principal,
+            request,
+            context,
+            cancellationToken,
+            ship: false,
+            configuration: null);
+
+    internal static Task<IResult> Ship(
+        Guid deliveryRequestId,
+        SalesDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        ILegalEntityDirectory legalEntities,
+        IItemCatalog items,
+        ICustomerCreditSettings creditSettings,
+        IWarehouseDirectory warehouses,
+        ICustomerInvoicing invoicing,
+        IStockMovementPostings movements,
+        IStockReservations reservations,
+        IAuditTrail auditTrail,
+        IHttpContextAccessor httpContextAccessor,
+        IConfiguration configuration,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        HttpContext context,
+        CancellationToken cancellationToken) =>
+        DispatchAsync(
+            deliveryRequestId,
+            database,
+            scopeAuthorizer,
+            legalEntities,
+            items,
+            creditSettings,
+            warehouses,
+            invoicing,
+            movements,
+            reservations,
+            auditTrail,
+            httpContextAccessor,
+            principal,
+            request,
+            context,
+            cancellationToken,
+            ship: true,
+            configuration);
+
+    private static async Task<IResult> DispatchAsync(
+        Guid deliveryRequestId,
+        SalesDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        ILegalEntityDirectory legalEntities,
+        IItemCatalog items,
+        ICustomerCreditSettings creditSettings,
+        IWarehouseDirectory warehouses,
+        ICustomerInvoicing invoicing,
+        IStockMovementPostings movements,
+        IStockReservations reservations,
+        IAuditTrail auditTrail,
+        IHttpContextAccessor httpContextAccessor,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        HttpContext context,
+        CancellationToken cancellationToken,
+        bool ship,
+        IConfiguration? configuration)
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
         var correlationId = SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext);
+        var targetStatus = ship ? DeliveryRequestStatuses.Delivered : DeliveryRequestStatuses.Confirmed;
+        var shipIdempotencyKey = ship ? request.IdempotencyKey() : null;
         DeliveryRequest delivery = null!;
         List<DeliveryRequestLine> deliveryLines = null!;
         CustomerInvoicePreparation invoicePreparation = null!;
@@ -55,7 +137,26 @@ internal static class DeliveryPosting
                 delivery.WarehouseId,
                 cancellationToken);
 
-            if (delivery.Status == DeliveryRequestStatuses.Confirmed)
+            if (shipIdempotencyKey is not null)
+            {
+                var usedKey = await database.IdempotencyKeys
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(
+                        x => x.TenantId == tenantId
+                            && x.Operation == ShipOperation
+                            && x.Key == shipIdempotencyKey,
+                        cancellationToken);
+
+                if (usedKey is not null && usedKey.ResourceId != deliveryRequestId)
+                {
+                    throw new Rejection(
+                        RejectionCodes.SALES_IDEMPOTENCY_KEY_REUSED,
+                        "The idempotency key was used for another delivery request.",
+                        new Dictionary<string, string> { ["Idempotency-Key"] = "Use a new key for another delivery." });
+                }
+            }
+
+            if (DeliveryRequestStatuses.IsIssued(delivery.Status) || delivery.StockPostingId is not null)
             {
                 await transaction.RollbackAsync(cancellationToken);
                 var pendingRequest = await CustomerInvoiceRequestQueries.FindByDeliveryAsync(
@@ -120,19 +221,82 @@ internal static class DeliveryPosting
                     tenantId,
                     deliveryRequestId,
                     cancellationToken);
+                var confirmedProgress = await DeliveryFulfillmentQueries.ProgressAsync(
+                    database,
+                    tenantId,
+                    [deliveryRequestId],
+                    cancellationToken);
 
                 context.SetVersionHeader(confirmed.Version);
-                return Results.Ok(DeliveryRequestQueries.View(confirmed, confirmedLines));
+                return Results.Ok(DeliveryRequestQueries.View(
+                    confirmed,
+                    confirmedLines,
+                    confirmedProgress.GetValueOrDefault(deliveryRequestId)));
             }
 
             request.RequireVersion(delivery.Version);
 
-            if (delivery.Status != DeliveryRequestStatuses.Open)
+            var allowedStatus = ship
+                ? delivery.Status is DeliveryRequestStatuses.PackedReady or DeliveryRequestStatuses.Packed
+                : delivery.Status == DeliveryRequestStatuses.Open;
+
+            if (!allowedStatus)
             {
                 throw new Rejection(
                     RejectionCodes.SALES_DELIVERY_TRANSITION_INVALID,
-                    $"A delivery request in {delivery.Status} cannot be confirmed.",
+                    $"A delivery request in {delivery.Status} cannot be {(ship ? "shipped" : "confirmed")}.",
                     new Dictionary<string, string> { ["status"] = delivery.Status });
+            }
+
+            if (!ship)
+            {
+                var activePickTask = await database.PickTasks
+                    .AsNoTracking()
+                    .Where(x => x.TenantId == tenantId
+                        && x.DeliveryRequestId == deliveryRequestId
+                        && (x.Status == PickTaskStatuses.Open || x.Status == PickTaskStatuses.InProgress))
+                    .Select(x => new { x.Id, x.Number })
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                if (activePickTask is not null)
+                {
+                    throw new Rejection(
+                        RejectionCodes.SALES_PICK_TASK_NOT_COMPLETE,
+                        "A delivery with an active pick task cannot be confirmed directly; complete or cancel the pick task.",
+                        new Dictionary<string, string>
+                        {
+                            ["pickTaskId"] = activePickTask.Id.ToString(),
+                            ["number"] = activePickTask.Number,
+                        });
+                }
+            }
+
+            if (ship)
+            {
+                if (SalesSettings.RequirePacking(configuration!) && delivery.Status != DeliveryRequestStatuses.Packed)
+                {
+                    throw new Rejection(
+                        RejectionCodes.SALES_PACKING_INCOMPLETE,
+                        "The delivery must be fully packed before it can be shipped.",
+                        new Dictionary<string, string>
+                        {
+                            ["status"] = delivery.Status,
+                            ["requiredStatus"] = DeliveryRequestStatuses.Packed,
+                        });
+                }
+
+                if (string.IsNullOrWhiteSpace(delivery.Carrier))
+                {
+                    throw new Rejection(
+                        RejectionCodes.SALES_DELIVERY_INSTRUCTION_INVALID,
+                        "A carrier is required before a shipment can be dispatched.",
+                        new Dictionary<string, string> { ["carrier"] = "Required." });
+                }
+
+                ValidateInstructionLength(delivery.ShippingInstructions, 2000, "shippingInstructions");
+                ValidateInstructionLength(delivery.Carrier, 128, "carrier");
+                ValidateInstructionLength(delivery.TrackingNumber, 128, "trackingNumber");
+                ValidateInstructionLength(delivery.SpecialHandling, 500, "specialHandling");
             }
 
             deliveryLines = await DeliveryRequestQueries.LockLinesAsync(
@@ -284,58 +448,185 @@ internal static class DeliveryPosting
             var remainingByReservation = reservationProjection.Active.ToDictionary(
                 entry => entry.Key,
                 entry => Amounts.RoundQuantity(entry.Value.RemainingQuantity));
-            var movementLines = new List<StockMovementLine>(deliveryLines.Count);
-            var movementSources = new List<Guid>(deliveryLines.Count);
+            var movementLines = new List<StockMovementLine>();
+            var movementSources = new List<Guid>();
+            var shipPickLines = new List<PickTaskLine>();
 
-            foreach (var line in deliveryLines)
+            if (ship)
             {
-                var need = Amounts.RoundQuantity(line.RequestedQuantity);
-                var candidates = reservationsByLine.GetValueOrDefault(line.SalesOrderLineId, [])
-                    .Where(reservation => reservation.ItemId == line.ItemId
-                        && reservation.WarehouseId == delivery.WarehouseId
-                        && reservation.StorageLocationId == line.StorageLocationId
-                        && reservation.LotId == line.LotId
-                        && reservation.SerialId == line.SerialId);
+                var completedPickTask = await database.PickTasks
+                    .AsNoTracking()
+                    .Where(x => x.TenantId == tenantId
+                        && x.DeliveryRequestId == deliveryRequestId
+                        && x.Status == PickTaskStatuses.Completed)
+                    .OrderByDescending(x => x.CompletedAt)
+                    .ThenByDescending(x => x.CreatedAt)
+                    .FirstOrDefaultAsync(cancellationToken);
 
-                foreach (var reservation in candidates)
-                {
-                    if (need <= 0)
-                    {
-                        break;
-                    }
-
-                    var reservedLeft = remainingByReservation.GetValueOrDefault(reservation.ReservationId);
-                    var take = Math.Min(need, reservedLeft);
-
-                    if (take <= 0)
-                    {
-                        continue;
-                    }
-
-                    movementLines.Add(new StockMovementLine(
-                        ItemId: line.ItemId,
-                        Quantity: take,
-                        Uom: line.Uom,
-                        WarehouseId: delivery.WarehouseId,
-                        StorageLocationId: line.StorageLocationId,
-                        LotId: line.LotId,
-                        SerialId: line.SerialId,
-                        ReservationId: reservation.ReservationId));
-                    movementSources.Add(line.Id);
-                    remainingByReservation[reservation.ReservationId] = Amounts.RoundQuantity(reservedLeft - take);
-                    need = Amounts.RoundQuantity(need - take);
-                }
-
-                if (need > 0)
+                if (completedPickTask is null)
                 {
                     throw new Rejection(
-                        RejectionCodes.SALES_DELIVERY_EXCEEDS_RESERVATION,
-                        "The delivery line is not covered by open reservations on its stock key.",
-                        new Dictionary<string, string>
+                        RejectionCodes.SALES_PICK_TASK_NOT_COMPLETE,
+                        "A completed pick task is required before the delivery can be shipped.",
+                        new Dictionary<string, string> { ["deliveryRequestId"] = deliveryRequestId.ToString() });
+                }
+
+                shipPickLines = await database.PickTaskLines
+                    .AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && x.PickTaskId == completedPickTask.Id)
+                    .OrderBy(x => x.LineNumber)
+                    .ToListAsync(cancellationToken);
+                var pickLinesByDeliveryLine = shipPickLines
+                    .GroupBy(x => x.DeliveryRequestLineId)
+                    .ToDictionary(group => group.Key, group => group.ToList());
+                var deliveryLineIds = deliveryLines.Select(x => x.Id).ToHashSet();
+                var coverageFields = new Dictionary<string, string>();
+
+                if (shipPickLines.Any(x => !deliveryLineIds.Contains(x.DeliveryRequestLineId)))
+                {
+                    coverageFields["pickTaskId"] = completedPickTask.Id.ToString();
+                }
+
+                foreach (var line in deliveryLines)
+                {
+                    var requestedLine = Amounts.RoundQuantity(line.RequestedQuantity);
+                    var pickLines = pickLinesByDeliveryLine.GetValueOrDefault(line.Id, []);
+                    var taskQuantity = Amounts.RoundQuantity(pickLines.Sum(x => x.Quantity));
+                    var pickedQuantity = Amounts.RoundQuantity(pickLines.Sum(x => x.PickedQuantity));
+
+                    if (pickLines.Count == 0
+                        || taskQuantity != requestedLine
+                        || pickedQuantity != requestedLine
+                        || pickLines.Any(x => Amounts.RoundQuantity(x.PickedQuantity) != Amounts.RoundQuantity(x.Quantity)))
+                    {
+                        coverageFields[line.Id.ToString()] = "Picked quantity does not match the delivery line quantity.";
+                    }
+                }
+
+                if (coverageFields.Count > 0)
+                {
+                    throw new Rejection(
+                        RejectionCodes.SALES_PICK_TASK_NOT_COMPLETE,
+                        "The completed pick task does not cover the delivery quantities.",
+                        coverageFields);
+                }
+
+                foreach (var line in deliveryLines)
+                {
+                    foreach (var pickLine in shipPickLines
+                        .Where(x => x.DeliveryRequestLineId == line.Id)
+                        .OrderBy(x => x.LineNumber))
+                    {
+                        var need = Amounts.RoundQuantity(pickLine.PickedQuantity);
+
+                        if (need <= 0)
                         {
-                            ["salesOrderLineId"] = line.SalesOrderLineId.ToString(),
-                            ["uncovered"] = need.ToString("0.000000"),
-                        });
+                            continue;
+                        }
+
+                        var storageLocationId = pickLine.StorageLocationId ?? line.StorageLocationId;
+                        var candidates = reservationsByLine.GetValueOrDefault(line.SalesOrderLineId, [])
+                            .Where(reservation => reservation.ItemId == pickLine.ItemId
+                                && reservation.WarehouseId == delivery.WarehouseId
+                                && reservation.StorageLocationId == storageLocationId
+                                && reservation.LotId == pickLine.LotId
+                                && reservation.SerialId == pickLine.SerialId);
+
+                        foreach (var reservation in candidates)
+                        {
+                            if (need <= 0)
+                            {
+                                break;
+                            }
+
+                            var reservedLeft = remainingByReservation.GetValueOrDefault(reservation.ReservationId);
+                            var take = Math.Min(need, reservedLeft);
+
+                            if (take <= 0)
+                            {
+                                continue;
+                            }
+
+                            movementLines.Add(new StockMovementLine(
+                                ItemId: pickLine.ItemId,
+                                Quantity: take,
+                                Uom: pickLine.Uom,
+                                WarehouseId: delivery.WarehouseId,
+                                StorageLocationId: storageLocationId,
+                                LotId: pickLine.LotId,
+                                SerialId: pickLine.SerialId,
+                                ReservationId: reservation.ReservationId));
+                            movementSources.Add(line.Id);
+                            remainingByReservation[reservation.ReservationId] = Amounts.RoundQuantity(reservedLeft - take);
+                            need = Amounts.RoundQuantity(need - take);
+                        }
+
+                        if (need > 0)
+                        {
+                            throw new Rejection(
+                                RejectionCodes.SALES_DELIVERY_EXCEEDS_RESERVATION,
+                                "The picked delivery line is not covered by open reservations on its picked stock key.",
+                                new Dictionary<string, string>
+                                {
+                                    ["deliveryRequestLineId"] = line.Id.ToString(),
+                                    ["uncovered"] = need.ToString("0.000000"),
+                                });
+                        }
+                    }
+                }
+            }
+            else
+            {
+                foreach (var line in deliveryLines)
+                {
+                    var need = Amounts.RoundQuantity(line.RequestedQuantity);
+                    var candidates = reservationsByLine.GetValueOrDefault(line.SalesOrderLineId, [])
+                        .Where(reservation => reservation.ItemId == line.ItemId
+                            && reservation.WarehouseId == delivery.WarehouseId
+                            && reservation.StorageLocationId == line.StorageLocationId
+                            && reservation.LotId == line.LotId
+                            && reservation.SerialId == line.SerialId);
+
+                    foreach (var reservation in candidates)
+                    {
+                        if (need <= 0)
+                        {
+                            break;
+                        }
+
+                        var reservedLeft = remainingByReservation.GetValueOrDefault(reservation.ReservationId);
+                        var take = Math.Min(need, reservedLeft);
+
+                        if (take <= 0)
+                        {
+                            continue;
+                        }
+
+                        movementLines.Add(new StockMovementLine(
+                            ItemId: line.ItemId,
+                            Quantity: take,
+                            Uom: line.Uom,
+                            WarehouseId: delivery.WarehouseId,
+                            StorageLocationId: line.StorageLocationId,
+                            LotId: line.LotId,
+                            SerialId: line.SerialId,
+                            ReservationId: reservation.ReservationId));
+                        movementSources.Add(line.Id);
+                        remainingByReservation[reservation.ReservationId] = Amounts.RoundQuantity(reservedLeft - take);
+                        need = Amounts.RoundQuantity(need - take);
+                    }
+
+                    if (need > 0)
+                    {
+                        throw new Rejection(
+                            RejectionCodes.SALES_DELIVERY_EXCEEDS_RESERVATION,
+                            "The delivery line is not covered by open reservations on its stock key.",
+                            new Dictionary<string, string>
+                            {
+                                ["salesOrderLineId"] = line.SalesOrderLineId.ToString(),
+                                ["uncovered"] = need.ToString("0.000000"),
+                            });
+                    }
                 }
             }
 
@@ -456,7 +747,60 @@ internal static class DeliveryPosting
                 deliveredByOrderLine,
                 movement.PostingId,
                 movement.DocumentNumber,
-                cancellationToken);
+                cancellationToken,
+                targetStatus);
+
+            if (ship)
+            {
+                var shipEventId = Guid.NewGuid();
+                Outbox.Add(
+                    database,
+                    Outbox.Create(
+                        tenantId,
+                        shipEventId,
+                        "ShipmentDispatched",
+                        new
+                        {
+                            eventId = shipEventId,
+                            tenantId,
+                            occurredAt = now,
+                            deliveryRequestId = delivery.Id,
+                            deliveryNumber = delivery.DocumentNumber,
+                            salesOrderId = order.Id,
+                            orderNumber = order.DocumentNumber,
+                            delivery.LegalEntityId,
+                            customerId = order.CustomerId,
+                            delivery.WarehouseId,
+                            carrier = delivery.Carrier,
+                            trackingNumber = delivery.TrackingNumber,
+                            shippingInstructions = delivery.ShippingInstructions,
+                            specialHandling = delivery.SpecialHandling,
+                            status = targetStatus,
+                            stockPostingId = movement.PostingId,
+                            stockPostingNumber = movement.DocumentNumber,
+                            goodsIssueAt,
+                            goodsIssueDate = confirmedEvent.GoodsIssueDate,
+                            lines = deliveryLines.Select(line => new
+                            {
+                                deliveryRequestLineId = line.Id,
+                                line.SalesOrderLineId,
+                                line.ItemId,
+                                line.DeliveredQuantity,
+                                line.Uom,
+                            }),
+                        },
+                        now,
+                        correlationId));
+                database.IdempotencyKeys.Add(new IdempotencyKey
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = tenantId,
+                    Operation = ShipOperation,
+                    Key = shipIdempotencyKey!,
+                    ResourceId = delivery.Id,
+                    CreatedAt = now,
+                });
+            }
 
             await database.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -486,14 +830,14 @@ internal static class DeliveryPosting
 
         await auditTrail.Append(
             new AuditEntry(
-                "confirmed",
+                ship ? "shipped" : "confirmed",
                 "DeliveryRequest",
                 delivery.Id,
                 delivery.LegalEntityId,
                 new { status = delivery.Status, delivery.Version },
                 new
                 {
-                    status = DeliveryRequestStatuses.Confirmed,
+                    status = targetStatus,
                     version = delivery.Version + 1,
                     goodsIssueAt,
                     goodsIssueDate = confirmedEvent.GoodsIssueDate,
@@ -530,9 +874,17 @@ internal static class DeliveryPosting
             tenantId,
             deliveryRequestId,
             cancellationToken);
+        var finalProgress = await DeliveryFulfillmentQueries.ProgressAsync(
+            database,
+            tenantId,
+            [deliveryRequestId],
+            cancellationToken);
 
         context.SetVersionHeader(finalDelivery.Version);
-        return Results.Ok(DeliveryRequestQueries.View(finalDelivery, finalLines));
+        return Results.Ok(DeliveryRequestQueries.View(
+            finalDelivery,
+            finalLines,
+            finalProgress.GetValueOrDefault(deliveryRequestId)));
     }
 
     internal static async Task<(CustomerInvoicePreparation InvoicePreparation, ConfirmedDeliveryEvent ConfirmedEvent)> FinalizeConfirmedDeliveryAsync(
@@ -552,7 +904,8 @@ internal static class DeliveryPosting
         Dictionary<Guid, decimal> deliveredByOrderLine,
         Guid stockPostingId,
         string stockPostingNumber,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? targetStatus = null)
     {
         var refreshedProjection = await SalesReservations.ReconcileAsync(
             database,
@@ -626,7 +979,7 @@ internal static class DeliveryPosting
         var updatedDelivery = delivery with
         {
             Version = delivery.Version + 1,
-            Status = DeliveryRequestStatuses.Confirmed,
+            Status = targetStatus ?? DeliveryRequestStatuses.Confirmed,
             ConfirmedAt = now,
             GoodsIssueAt = goodsIssueAt,
             GoodsIssueDate = goodsIssueDate,
@@ -655,5 +1008,16 @@ internal static class DeliveryPosting
             deliveryLines.ToList());
 
         return (invoicePreparation, confirmedEvent);
+    }
+
+    private static void ValidateInstructionLength(string? value, int maxLength, string field)
+    {
+        if (value is not null && value.Length > maxLength)
+        {
+            throw new Rejection(
+                RejectionCodes.SALES_DELIVERY_INSTRUCTION_INVALID,
+                $"{field} must not exceed {maxLength} characters.",
+                new Dictionary<string, string> { [field] = $"At most {maxLength} characters." });
+        }
     }
 }

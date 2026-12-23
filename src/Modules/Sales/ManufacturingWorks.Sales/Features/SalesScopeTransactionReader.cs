@@ -54,7 +54,9 @@ internal sealed class SalesScopeTransactionReader(SalesDbContext database) : IOp
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId
                 && x.LegalEntityId == legalEntityId
-                && x.Status == DeliveryRequestStatuses.Open)
+                && (x.Status == DeliveryRequestStatuses.Open
+                    || x.Status == DeliveryRequestStatuses.PackedReady
+                    || x.Status == DeliveryRequestStatuses.Packed))
             .Select(x => new { x.Id, x.DocumentNumber, x.Status })
             .ToListAsync(cancellationToken);
         documents.AddRange(deliveries.Select(x => Document("delivery_request", x.Id, x.DocumentNumber, x.Status)));
@@ -102,7 +104,9 @@ internal sealed class SalesScopeTransactionReader(SalesDbContext database) : IOp
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId
                 && x.WarehouseId == warehouseId
-                && x.Status == DeliveryRequestStatuses.Open)
+                && (x.Status == DeliveryRequestStatuses.Open
+                    || x.Status == DeliveryRequestStatuses.PackedReady
+                    || x.Status == DeliveryRequestStatuses.Packed))
             .Select(x => new { x.Id, x.DocumentNumber, x.Status })
             .ToListAsync(cancellationToken);
         documents.AddRange(deliveries.Select(x => Document("delivery_request", x.Id, x.DocumentNumber, x.Status)));
@@ -143,7 +147,9 @@ internal sealed class SalesScopeTransactionReader(SalesDbContext database) : IOp
         var deliveries = await database.DeliveryRequests
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId
-                && x.Status == DeliveryRequestStatuses.Open
+                && (x.Status == DeliveryRequestStatuses.Open
+                    || x.Status == DeliveryRequestStatuses.PackedReady
+                    || x.Status == DeliveryRequestStatuses.Packed)
                 && database.DeliveryRequestLines.Any(line =>
                     line.TenantId == tenantId
                     && line.DeliveryRequestId == x.Id

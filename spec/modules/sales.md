@@ -2,7 +2,7 @@
 
 ## Scope
 
-Sales owns commercial commitments for the `Sales` OpenAPI tag: quotations, sales orders, pricing, discounts, credit evaluation, reservations, deliveries, invoice requests, returns, and intercompany links.
+Sales owns commercial commitments for the `Sales` OpenAPI tag: quotations, sales orders, pricing, discounts, credit evaluation, reservations, delivery requests, pick tasks, packing records, shipping instructions, invoice requests, returns, and intercompany links.
 
 Sales stores no stock, status, movement, receivable, or posted invoice. Inventory owns availability, reservations, goods issue, return receipts, genealogy, and lot status. Accounting owns exposure, invoices, and credit notes. Master Data owns items, partners, price lists, payment terms, tax registrations, and item settings. Quality owns returned-stock inspection and disposition.
 
@@ -13,7 +13,9 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 - `Quotation` and `QuotationLine`: customer, legal entity, dates, validity end, currency, total, status, version, rejection time, and rejection reason. Lines store item, base quantity and unit, price and discount fields, and amount.
 - `SalesOrder` and `SalesOrderLine`: customer, legal entity, optional source quotation and intercompany link, optional customer purchase order number and date, optional ship-to snapshot (name, address lines, city, postal code, country code, contact name, email, and phone), dates, currency, total, status, version, credit and cancellation or rejection fields. Lines store source quotation line, item, warehouse, location, lot, serial, required date, unit, ordered, reserved, delivered, invoiced, returned, cancelled, and backorder quantities, price fields, and amount.
 - `SalesOrderLineReservation`: order line, reservation identifier, remaining quantity, lot, and serial.
-- `DeliveryRequest` and `DeliveryRequestLine`: order, legal entity, warehouse, optional ship-to snapshot, status, planned ship date, version, confirmed time, cancellation time and reason, actual goods issue timestamp and entity-local business date, posting and invoice references, and invoice date. Lines store order line, item, location, lot, serial, requested and delivered quantities, price, discount, and amount.
+- `DeliveryRequest` and `DeliveryRequestLine`: order, legal entity, warehouse, optional ship-to snapshot, status, planned ship date, version, confirmed time, cancellation time and reason, actual goods issue timestamp and entity-local business date, posting and invoice references, invoice date, and optional shipping instructions, carrier, tracking number, and special handling. Lines store order line, item, location, lot, serial, requested and delivered quantities, price, discount, and amount.
+- `PickTask` and `PickTaskLine`: delivery request, legal entity, warehouse, optional single storage location, document number, status, creator, creation and completion times, and version. Lines store delivery line, item, lot, serial, required and picked quantities, unit, storage location, and line status.
+- `PackRecord` and `PackRecordLine`: delivery request, legal entity, package number, package type, package count, optional gross weight and dimensions, packer, packed time, version, and contents. Content lines store delivery line, item, lot, serial, quantity, and unit.
 - `CustomerInvoiceRequest` and `CustomerInvoiceRequestLine`: one per delivery with order, delivery, customer, legal entity, currency, payment terms, tax registration, idempotency key, invoice date, amounts, status, failure code, invoice references. Lines store order line, item, delivered quantity, net unit price, tax code, and amount.
 - `SalesReturn` and `SalesReturnLine`: order, delivery, customer, legal entity, reason, status, version, authorized time, cancellation time and reason, posting references, stock status, disposition reference, credit note, accounting reference. Lines store order line, delivery line, item, warehouse, location, lot, serial, quantity, pricing, stock status, and disposition reference.
 
@@ -31,7 +33,8 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
   - `invoiced` → `completed`. `completed`, `rejected`, and `cancelled` are terminal.
 - Reservation shortfall is a line backorder quantity, not a status. Full coverage of ordered, delivered, and cancelled quantities moves `confirmed` or `partially_reserved` to `reserved`. Partial coverage moves `confirmed` to `partially_reserved`. `partially_delivered` and `partially_invoiced` keep status while reserving.
 - No delivered or invoiced quantity keeps status. All lines complete moves to `completed`. All lines invoiced or cancelled moves to `invoiced`. Any invoiced quantity moves to `partially_invoiced`. All lines delivered or cancelled moves to `delivered`. Any delivered quantity from earlier statuses except `invoiced` moves to `partially_delivered`.
-- `DeliveryRequest`: `open` → `confirmed` or `cancelled`. `SalesReturn`: `draft` → `authorized` or `cancelled`; `authorized` → `cancelled` only before stock receipt or credit note. `CustomerInvoiceRequest`: `requested` → `posted` or `failed`; `requested` and `failed` retry through `requested`; `posted` is terminal.
+- `DeliveryRequest`: `open` → `confirmed` (legacy direct confirmation), `packed_ready` (pick task completed), or `cancelled`; `packed_ready` ↔ `packed` as packing becomes complete or incomplete; `packed_ready` or `packed` → `delivered` on shipment. `confirmed`, `delivered`, and `cancelled` are terminal for dispatch. `SalesReturn`: `draft` → `authorized` or `cancelled`; `authorized` → `cancelled` only before stock receipt or credit note. `CustomerInvoiceRequest`: `requested` → `posted` or `failed`; `requested` and `failed` retry through `requested`; `posted` is terminal.
+- `PickTask`: `open` → `in_progress` on the first recorded picked quantity; `open` or `in_progress` → `completed` when every line is fully picked, or `cancelled`. `completed` and `cancelled` are terminal.
 
 ### Invariants
 
@@ -44,12 +47,15 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 - Sales never writes stock or stock status. All stock effects use Inventory contracts.
 - No invoice request exists without posted goods issue quantity. Each delivery has one request.
 - An invoice request is stored as `requested` before Accounting. Invoiced quantity and amount change only from a posted result.
-- A return references a confirmed delivery and stays within delivered minus returned quantity. It stores Inventory status and disposition reference without stock writes.
+- A return references a confirmed or delivered delivery and stays within delivered minus returned quantity. It stores Inventory status and disposition reference without stock writes.
 - A return credits the customer only through Accounting. Return detail awaits Quality disposition while stored status and current lot status are `quality_hold`, or lot status is absent.
 - An order completes only when every line has no cancelled quantity and delivered and invoiced quantities equal ordered quantity.
 - Tracking identifiers persist on order, reservation, delivery, and return lines. Serial-tracked lines have quantity one.
-- Reconfirming a confirmed delivery with a `requested` invoice request resumes the same request and Accounting key. It creates no second request or invoice.
-- Sales numbering per legal entity allocates `quotation`, `sales_order`, `delivery`, and `sales_return` numbers.
+- Reconfirming a confirmed or delivered delivery with a `requested` invoice request resumes the same request and Accounting key. It creates no second request or invoice.
+- Pick tasks and pack records never write stock, stock status, or a stock movement. Picking validates reservations and available stock and records assigned locations, lots, and serials without consuming stock. Goods issue remains the sole Inventory movement effect through `IStockMovementPostings.PostGoodsIssue`.
+- Only one active `open` or `in_progress` pick task exists per delivery request. Pick task lines copy open delivery lines; picked quantities cannot exceed task line or delivery line quantities. Completion requires every line fully picked and sets the delivery to `packed_ready` without exceeding delivery quantities.
+- Pack content lines reference delivery lines and the completed pick task lot and serial. Packed quantity per delivery line cannot exceed its requested quantity. Shipment requires a completed pick task and, when `Sales:RequirePacking` is true (the default), a fully packed delivery. A carrier is required to dispatch an external shipment; tracking, instructions, and special handling are length-validated.
+- Sales numbering per legal entity allocates `quotation`, `sales_order`, `delivery`, `pick_task`, `pack_record`, and `sales_return` numbers. The `pick_task` type uses prefix `PICK`; `pack_record` uses prefix `PKG`. Document numbering creates the current-year series from provisioning defaults when a known type has no prior row.
 
 ## Workflows
 
@@ -70,17 +76,22 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 1. Sales representative → `POST /api/v1/sales-orders/{salesOrderId}/reserve` → reconcile reservations and request available quantities.
 2. System → store outcomes and backorder, update status, and publish `SalesOrderReserved` on change.
 
-### Delivery and invoice
+### Delivery fulfillment and invoice
 
 1. Sales representative → `POST /api/v1/delivery-requests` → store valid `open` delivery with the order ship-to snapshot unless a validated snapshot is supplied; publish `DeliveryRequested`.
-2. Warehouse operator → `POST /api/v1/delivery-requests/{deliveryRequestId}/confirm` → post Inventory goods issue and accept returned quantities.
-3. System → record actual goods issue timestamp and legal entity business date, confirm delivery, compute order status, store `CustomerInvoiceRequest` as `requested` with invoice date equal to the goods issue business date, and publish `DeliveryConfirmed`.
-4. System → call Accounting `RequestInvoice` → store `posted` or `failed`; publish `CustomerInvoiceRequested` when posted.
-5. Sales representative → `POST /api/v1/deliveries/{deliveryRequestId}/cancel` → for an unposted delivery, release reservations and store `cancelled`; publish `DeliveryCancelled`.
+2. Warehouse operator → `POST /api/v1/sales/deliveries/{deliveryRequestId}/pick-tasks` → copy open delivery lines, validate reservation coverage, store an `open` pick task with allocated `pick_task` number, and publish `PickTaskCreated`.
+3. Warehouse operator → `POST /api/v1/sales/pick-tasks/{pickTaskId}/record-picks` → validate picked quantities, tracking, reservations, location, and available stock; store picked quantities and assigned stock keys without consuming stock.
+4. Warehouse operator → `POST /api/v1/sales/pick-tasks/{pickTaskId}/complete` → require all picked lines and store the delivery as `packed_ready`; publish `PickCompleted`.
+5. Warehouse operator → `POST /api/v1/sales/deliveries/{deliveryRequestId}/packing` → create or update packages with content lines referencing delivery lines and picked lot/serial; full packing stores `packed` and publishes `PackRecorded`.
+6. Sales representative → `PUT /api/v1/sales/deliveries/{deliveryRequestId}/instructions` → store carrier, tracking number, shipping instructions, and special handling under version control.
+7. Sales representative → `POST /api/v1/sales/deliveries/{deliveryRequestId}/ship` → require a completed pick task, packing complete when configured, and a carrier; call Inventory `PostGoodsIssue` once, store `delivered`, confirmed times, and posting references, prepare the invoice request, and publish `ShipmentDispatched` and `DeliveryConfirmed`.
+8. System → call Accounting `RequestInvoice` → store `posted` or `failed`; publish `CustomerInvoiceRequested` when posted.
+9. Warehouse operator → `POST /api/v1/delivery-requests/{deliveryRequestId}/confirm` legacy path → for an `open` delivery without an active pick task, post Inventory goods issue directly, store `confirmed`, and continue the same invoice request flow.
+10. Sales representative → `POST /api/v1/deliveries/{deliveryRequestId}/cancel` → for an unposted `open` delivery, release reservations and store `cancelled`; publish `DeliveryCancelled`.
 
 ### Customer invoice request and retry
 
-1. Sales representative → `POST /api/v1/customer-invoice-requests` with order, delivery, and HTTP `Idempotency-Key` → validate request.
+1. Sales representative → `POST /api/v1/customer-invoice-requests` with order, delivery, and HTTP `Idempotency-Key` → validate request. Delivery status is `confirmed` or `delivered`.
 2. System → persist or replace `requested`, then call Accounting `RequestInvoice`.
 3. System → store `posted` or `failed`, and return 201 for new or 200 for replay.
 
@@ -207,7 +218,7 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 - Delivery warehouse must equal every order line warehouse. Otherwise, reject with `SALES_DELIVERY_WAREHOUSE_MISMATCH`. The warehouse and every resolved storage location must belong to the delivery legal entity and be active; missing or foreign references reject with 404 and business mismatches reject with 422.
 - Supplied lot or serial must match the order line value when present. Mismatch rejects with `INVENTORY_LOT_MISMATCH` or `INVENTORY_SERIAL_MISMATCH`. Tracking and serial quantity one rules apply.
 - Storage location is required from request or order line. Otherwise, reject with `SALES_STORAGE_LOCATION_REQUIRED`.
-- Deliverable quantity equals reserved quantity minus open delivery request quantities for the line, with zero floor. Cumulative requested quantity above deliverable rejects with `SALES_DELIVERY_EXCEEDS_RESERVATION` and writes no delivery.
+- Deliverable quantity equals reserved quantity minus pre-shipment delivery request quantities (`open`, `packed_ready`, and `packed`) for the line, with zero floor. Cumulative requested quantity above deliverable rejects with `SALES_DELIVERY_EXCEEDS_RESERVATION` and writes no delivery.
 - Delivery lines copy order line price, discount, currency, unit, and amount. New delivery stores `open`, allocates a `delivery` number, increments version, and publishes `DeliveryRequested`.
 - Confirming `open` needs matching version. Another non-open status rejects with `SALES_DELIVERY_TRANSITION_INVALID`.
 - Confirmation requires order status `partially_reserved`, `reserved`, `partially_delivered`, or `partially_invoiced`. Other statuses reject with `SALES_ORDER_TRANSITION_INVALID`.
@@ -218,22 +229,51 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 - Inventory and Accounting rejections propagate unchanged through Sales delivery and return endpoints and roll back Sales changes. Inventory stock, location, reservation, and ledger codes plus Accounting invoice codes are documented by their owning modules; Sales wraps internal stock-result shape mismatches as Sales-owned codes. Rejected issues change no delivered quantity.
 - Delivery line delivered quantity equals accepted Inventory quantity. Order line delivered quantity increments by accepted quantity.
 - After issue, reserved quantity recomputes from active reservations. Backorder equals ordered minus reserved minus delivered minus cancelled with zero floor. Order status follows fulfillment rules.
-- Confirmation records `goodsIssueAt` as the actual goods issue instant and `goodsIssueDate` as the legal entity business date of that instant, stores `confirmed`, confirmed time, stock posting identifier and number, and increments delivery version.
-- Confirmation prepares one `CustomerInvoiceRequest` for lines with delivered quantity above zero and persists it as `requested` before commit and before Accounting. The request invoice date is the delivery `goodsIssueDate`, not the planned `shipDate`. The delivery stores the same invoice date.
+- Shipment or legacy confirmation records `goodsIssueAt` as the actual goods issue instant and `goodsIssueDate` as the legal entity business date of that instant, stores `delivered` or `confirmed`, confirmed time, stock posting identifier and number, and increments delivery version.
+- Shipment or legacy confirmation prepares one `CustomerInvoiceRequest` for lines with delivered quantity above zero and persists it as `requested` before commit and before Accounting. The request invoice date is the delivery `goodsIssueDate`, not the planned `shipDate`. The delivery stores the same invoice date.
 - Confirmation and goods issue events expose `goodsIssueAt`, `goodsIssueDate`, and `invoiceDate`. Delivery views expose `goodsIssueAt`, `goodsIssueDate`, `invoiceDate`, and the ship-to snapshot; order views expose customer purchase order fields, ship-to snapshot, and source quotation line references.
 - Posted result sets request `posted` with invoice identifier, number, net, tax, and total. Delivery stores invoice references and invoice date. Order lines increment invoiced quantity and status follows fulfillment. Publish `CustomerInvoiceRequested`.
-- Accounting failure sets request `failed` with failure code or `SALES_INVOICE_UNAVAILABLE`. Delivery stays `confirmed`, invoiced quantities and amounts stay unchanged, and `DeliveryConfirmed` is published.
-- Reconfirming a `confirmed` delivery with a `requested` request resumes Accounting with stored request and key. It keeps one request per delivery and creates no second invoice. A `posted` request returns HTTP 200 without an Accounting call.
+- Accounting failure sets request `failed` with failure code or `SALES_INVOICE_UNAVAILABLE`. Delivery stays `confirmed` or `delivered`, invoiced quantities and amounts stay unchanged, and `DeliveryConfirmed` is published.
+- Reconfirming a `confirmed` delivery or retrying a `delivered` delivery with a `requested` request resumes Accounting with stored request and key. It keeps one request per delivery and creates no second invoice. A `posted` request returns HTTP 200 without an Accounting call.
 - Inventory `GoodsIssuePosted` events also project confirmation. Inbox discards duplicate event IDs. Matching delivery posting returns unchanged. Invalid status rejects with `SALES_DELIVERY_TRANSITION_INVALID`. Unmatched quantity rejects with `INVENTORY_LEDGER_PROJECTION_MISMATCH` and records failure code.
-- Delivery lists filter legal entity, order, and status. Status must be `open`, `confirmed`, or `cancelled`. Other values reject with `PLATFORM_SETTING_VALUE_INVALID`.
+- Delivery lists filter legal entity, order, and status. Status must be `open`, `packed_ready`, `packed`, `confirmed`, `delivered`, or `cancelled`. Other values reject with `PLATFORM_SETTING_VALUE_INVALID`. Delivery views expose shipping instructions, carrier, tracking number, special handling, latest pick task identifier, number, status, and packing completion; lines expose picked and packed quantities.
 - `POST /api/v1/deliveries/{deliveryRequestId}/cancel` and `POST /api/v1/delivery-requests/{deliveryRequestId}/cancel` cancel an unposted delivery. They require `sales.delivery.manage` at the delivery warehouse, `If-Match` on version, and `Idempotency-Key`. Already `cancelled` deliveries return HTTP 200 without releasing stock twice.
-- Cancelling an `open` delivery releases its remaining reservation lines through Inventory, reconciles order line reserved quantities, increments delivery and order versions, writes audit, and publishes `DeliveryCancelled`. A `confirmed` delivery or one with a stock posting rejects with `SALES_DELIVERY_POSTED` and HTTP 409; posted deliveries are corrected through returns or Inventory reversal paths instead.
+- Cancelling an `open` delivery releases its remaining reservation lines through Inventory, cancels any active pick task, reconciles order line reserved quantities, increments delivery and order versions, writes audit, and publishes `DeliveryCancelled`. A pre-shipment `packed_ready` or `packed` delivery rejects cancellation with `SALES_DELIVERY_TRANSITION_INVALID`. A `confirmed` or `delivered` delivery or one with a stock posting rejects with `SALES_DELIVERY_POSTED` and HTTP 409; posted deliveries are corrected through returns or Inventory reversal paths instead.
+
+### Pick tasks
+
+- `POST /api/v1/sales/deliveries/{deliveryRequestId}/pick-tasks` requires `sales.delivery.manage` at the warehouse, `If-Match` matching the delivery version, and HTTP `Idempotency-Key`. Replaying the key returns the existing task with HTTP 200; reusing it for another delivery rejects with `SALES_IDEMPOTENCY_KEY_REUSED` (409).
+- Pick task creation requires an `open` delivery. A posted delivery rejects with `SALES_DELIVERY_POSTED`; any other status rejects with `SALES_DELIVERY_TRANSITION_INVALID`. A second active task for the same delivery rejects with `SALES_PICK_TASK_DUPLICATE` (409), enforced by a partial unique index on active statuses.
+- Generation copies each open delivery line in line order, assigns a sequential task line number, and requires positive reserved coverage matching item, warehouse, storage location, lot, and serial. Missing or short coverage rejects with `SALES_DELIVERY_EXCEEDS_RESERVATION` (422) and writes no task.
+- New pick tasks allocate a `Sales/pick_task` number (`PICK` prefix), store `open`, version 1, and the creator, and publish `PickTaskCreated`. Creation does not increment the delivery version.
+- `GET /api/v1/sales/pick-tasks` filters legal entity, delivery request, and status (`open`, `in_progress`, `completed`, `cancelled`) with cursor pagination and page-size ceiling 200. `GET /api/v1/sales/pick-tasks/{pickTaskId}` returns the task and lines with ETag and requires `sales.read` at the task legal entity.
+- `POST /api/v1/sales/pick-tasks/{pickTaskId}/record-picks` requires `sales.delivery.manage` at the task warehouse, matching task `If-Match`, and an active task. Payload lines identify task lines and absolute picked quantities; duplicate or foreign line identifiers and non-positive quantities reject. Picked quantity above the task line or delivery line quantity rejects with `SALES_PICK_QUANTITY_INVALID` (422).
+- Recording picks validates tracking through item tracking rules, requires the chosen storage location to be active in the task warehouse and legal entity, validates active reservation coverage for the picked quantity and stock key, and validates available owned stock at the location through `IStockAvailabilityReader.Get`. Insufficient stock rejects with `INVENTORY_INSUFFICIENT_AVAILABLE` (422); invalid location rejects with `SALES_LOCATION_INVALID`; short reservation rejects with `SALES_DELIVERY_EXCEEDS_RESERVATION`. Recording picks does not consume stock or reservations.
+- A valid record-picks call updates the selected task lines, stores picked status on full lines, moves the task to `in_progress`, increments task version, writes audit, and returns the task with ETag. A zero picked quantity is not accepted; quantities above the task line remain unchanged on rejection.
+- `POST /api/v1/sales/pick-tasks/{pickTaskId}/complete` requires matching task `If-Match` and an active task whose delivery is still `open`. Every task line must have picked quantity equal to required quantity, and task coverage must match every delivery line requested quantity; otherwise reject with `SALES_PICK_TASK_NOT_COMPLETE` (409). Completion also validates reservation coverage and available stock.
+- Completion stores `completed`, completion time, increments task and delivery versions, stores delivery `packed_ready`, writes audit, and publishes `PickCompleted`. A task line quantity above delivery quantity rejects with `SALES_PICK_QUANTITY_INVALID`.
+- `POST /api/v1/sales/pick-tasks/{pickTaskId}/cancel` requires matching task `If-Match`, accepts optional reason up to 500 characters, stores `cancelled`, increments version, writes audit, and returns the task. Already cancelled returns HTTP 200 with the same version. Completed tasks reject with `SALES_PICK_TASK_TRANSITION_INVALID` (409). Delivery cancellation also cancels active tasks.
+
+### Packing and shipping instructions
+
+- `GET /api/v1/sales/deliveries/{deliveryRequestId}/packing` requires `sales.read` at the delivery legal entity, returns `packages`, per-delivery-line requested, packed, and remaining quantities, packing completion, and delivery version with ETag.
+- `POST /api/v1/sales/deliveries/{deliveryRequestId}/packing` requires `sales.delivery.manage` at the warehouse, matching delivery `If-Match`, a completed pick task, and delivery status `packed_ready` or `packed`. Posted deliveries reject with `SALES_DELIVERY_POSTED`; other statuses reject with `SALES_DELIVERY_TRANSITION_INVALID`.
+- Packing payloads create packages or update existing packages owned by the delivery. Updates accept an optional package `version`; mismatch rejects with `PLATFORM_CONCURRENCY_CONFLICT` (409). Package type is required up to 64 characters; package quantity defaults to one, must be positive, and is rounded to six decimals; gross weight is non-negative when supplied; dimensions are up to 128 characters.
+- Every package requires at least one content line referencing a delivery line with a positive quantity in the delivery line unit. Content lot and serial default to the completed pick task lot and serial and, when supplied, must match; mismatch rejects with `INVENTORY_LOT_MISMATCH` or `INVENTORY_SERIAL_MISMATCH`. Tracking rules apply, duplicate delivery line/lot/serial content in one package rejects, and aggregate packed quantity per delivery line above requested quantity rejects with `SALES_PACKING_INVALID` (422).
+- Creating a package allocates a `Sales/pack_record` number (`PKG` prefix). Updates preserve the package number, increment package version, and replace content lines. Delivery version increments, and full packing marks the delivery `packed` while partial packing keeps or returns it to `packed_ready`. Packing writes audit and publishes `PackRecorded`. Packing never posts stock.
+- `PUT /api/v1/sales/deliveries/{deliveryRequestId}/instructions` requires `sales.delivery.manage` at the warehouse, matching delivery `If-Match`, and an `open`, `packed_ready`, or `packed` delivery. Posted deliveries reject with `SALES_DELIVERY_POSTED`; other statuses reject with `SALES_DELIVERY_TRANSITION_INVALID`. Protected updates keep prior values on rejection, increment version, append audit, and return ETag.
+- Instruction lengths are bounded: `shippingInstructions` up to 2000, `carrier` up to 128, `trackingNumber` up to 128, and `specialHandling` up to 500 characters. Empty values clear the field. A tracking number without a carrier rejects with `SALES_DELIVERY_INSTRUCTION_INVALID` (422).
+- `POST /api/v1/sales/deliveries/{deliveryRequestId}/ship` requires `sales.delivery.manage` at the warehouse, matching delivery `If-Match`, and HTTP `Idempotency-Key`. It requires delivery status `packed_ready` or `packed`, a completed pick task covering the delivery quantities, a non-empty carrier, and valid instruction lengths. When `Sales:RequirePacking` is true (default), status must be `packed`; otherwise reject with `SALES_PACKING_INCOMPLETE` (409). Missing carrier rejects with `SALES_DELIVERY_INSTRUCTION_INVALID`.
+- Shipment builds goods issue lines from the actual picked storage location, lot, and serial of each pick line and its active reservation, validates the Inventory result line shape and quantity exactly matches, and calls `IStockMovementPostings.PostGoodsIssue` with key `sales-issue:{deliveryRequestId}`. Inventory and stock-result validation rejections propagate unchanged and roll back shipment.
+- Shipment updates delivered and order quantities, sets delivery `delivered`, stores goods issue timestamp and business date, stocks posting references, invoice date, and increments delivery version. It stores one `CustomerInvoiceRequest` as `requested`, appends audit, publishes `ShipmentDispatched`, and continues the same invoice request and `DeliveryConfirmed` flow as direct confirmation.
+- Shipment records its `sales_delivery_ship` idempotency key on success and posts goods issue only once. Replaying the same key or calling ship on an already confirmed or delivered delivery returns the existing delivery with HTTP 200 and no second stock or invoice effect. Reusing the ship key for another delivery rejects with `SALES_IDEMPOTENCY_KEY_REUSED` (409).
+- The legacy `POST /api/v1/delivery-requests/{deliveryRequestId}/confirm` endpoint stays available for an `open` delivery with no active pick task and sets `confirmed`; it uses the same goods issue, invoice, audit, and retry rules. Once shipped, `delivered` and `confirmed` deliveries accept customer invoice requests and returns.
 
 ### Customer invoice requests and tax
 
 - Listing requires entity `sales.read`, or tenant `sales.read` without legal entity filter. Status filters allow `requested`, `posted`, and `failed`. Other values reject with `PLATFORM_SETTING_VALUE_INVALID`.
 - Create or retry requires `sales.delivery.manage` at delivery legal entity and HTTP `Idempotency-Key`. Replayed HTTP key returns stored request with HTTP 200.
-- Delivery must belong to supplied order. Otherwise, reject with `SALES_DELIVERY_ORDER_MISMATCH`. Delivery must be `confirmed`. Otherwise, reject with `SALES_DELIVERY_NOT_CONFIRMED`.
+- Delivery must belong to supplied order. Otherwise, reject with `SALES_DELIVERY_ORDER_MISMATCH`. Delivery must be `confirmed` or `delivered`. Otherwise, reject with `SALES_DELIVERY_NOT_CONFIRMED`.
 - Delivery has one invoice request. A `posted` request returns HTTP 200 without Accounting call.
 - New, `requested`, and `failed` requests persist or replace as `requested` before Accounting. The request invoice date is the delivery `goodsIssueDate`; a legacy confirmed delivery without a goods issue date uses its planned ship date as the fallback invoice date. Concurrent unique conflict returns existing delivery request with HTTP 200.
 - A request invoice date after the legal entity current business date is not sent to Accounting. The request stores `failed` with failure code `SALES_INVOICE_DATE_FUTURE`.
@@ -251,7 +291,7 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 
 - Reading requires entity `sales.read`, or tenant `sales.read` without filter; unfiltered lists return only permitted entities. Status filters allow `draft`, `authorized`, and `cancelled`. Other values reject with `PLATFORM_SETTING_VALUE_INVALID`.
 - Creating requires `sales.return.manage` at delivery warehouse, order, delivery, non-empty reason up to 500 characters, and at least one positive line. Missing delivery rejects with `SALES_RETURN_DELIVERY_REQUIRED`.
-- Delivery must belong to order and be `confirmed`. Otherwise, reject with `SALES_RETURN_DELIVERY_REQUIRED`.
+- Delivery must belong to order and be `confirmed` or `delivered`. Otherwise, reject with `SALES_RETURN_DELIVERY_REQUIRED`.
 - Each line must reference an order line and its matching delivery line. Missing delivery line defaults to the matching line. Foreign lines reject with `SALES_RETURN_DELIVERY_REQUIRED` or `SALES_RETURN_ITEM_MISMATCH`.
 - Supplied item identifier must match delivered item. Otherwise, reject with `SALES_RETURN_ITEM_MISMATCH`.
 - Lot and serial default to delivery line values. Differing supplied values reject with `INVENTORY_LOT_MISMATCH` or `INVENTORY_SERIAL_MISMATCH`. Tracking and serial quantity one rules apply.
@@ -281,7 +321,7 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 - `ISalesDemandReader.ReadDemand` supplies demand for orders in `confirmed`, `partially_reserved`, `reserved`, `partially_delivered`, and `partially_invoiced`. Quantity is ordered minus delivered minus cancelled, limited to positive values and horizon. Required date clamps to horizon start. Lines order by required date, document number, and line identifier.
 - `IOpenSalesOrderLineReader.HasOpenLines` reports item presence on orders outside `cancelled`, `rejected`, and `completed`. Master Data uses it before item deactivation.
 - `IReserveDemandSource` exposes reservable orders in `confirmed`, `partially_reserved`, `reserved`, `partially_delivered`, or `partially_invoiced` to Inventory demand search.
-- `IOpenScopeTransactionReader` reports open Sales documents for legal entity, warehouse, and storage location scope. Open orders exclude `completed`, `cancelled`, and `rejected`. Open deliveries use `open`. Open returns use `draft`. Open invoice requests exclude `posted`.
+- `IOpenScopeTransactionReader` reports open Sales documents for legal entity, warehouse, and storage location scope. Open orders exclude `completed`, `cancelled`, and `rejected`. Open deliveries use `open`, `packed_ready`, and `packed`. Open returns use `draft`. Open invoice requests exclude `posted`. Delivery creation counts `open`, `packed_ready`, and `packed` delivery quantities against remaining reservation availability.
 - Sales mutations check scope authorization at legal entity, warehouse, or storage location. Unfiltered read lists need tenant-level permission and filter to permitted legal entities. Detail reads require `sales.read` scope at the record legal entity; missing, foreign-tenant, or unpermitted-entity identifiers answer 404.
 - Attachment validators register `sales.quotation`, `sales.order`, `sales.delivery`, and `sales.return` with `IAttachmentEntityValidator`, resolving the owning record tenant and legal entity scope.
 
@@ -318,7 +358,11 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 | `SalesOrderRejected` | Published | Reporting | Rejected order with reason. |
 | `SalesOrderLineCancelled` | Published | Reporting | Line cancellation result. |
 | `DeliveryRequested` | Published | Inventory, Reporting | Open delivery request. |
-| `DeliveryConfirmed` | Published | Inventory, Reporting | Confirmed delivery with posting and invoice. |
+| `PickTaskCreated` | Published | Platform webhooks, Reporting | Open pick task generated from delivery lines. |
+| `PickCompleted` | Published | Platform webhooks, Reporting | Pick task completed and delivery packed-ready. |
+| `PackRecorded` | Published | Platform webhooks, Reporting | Pack records created or updated with contents. |
+| `ShipmentDispatched` | Published | Platform webhooks, Inventory, Accounting, Reporting | Delivery shipped with goods issue and carrier details. |
+| `DeliveryConfirmed` | Published | Inventory, Reporting | Confirmed or delivered delivery with posting and invoice. |
 | `DeliveryCancelled` | Published | Inventory, Reporting | Cancelled delivery with released reservations. |
 | `CustomerInvoiceRequested` | Published | Reporting | Posted invoice result. |
 | `SalesReturnCreated` | Published | Platform webhooks, Reporting | New draft return. |

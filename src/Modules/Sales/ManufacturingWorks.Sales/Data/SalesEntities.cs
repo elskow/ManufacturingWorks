@@ -162,6 +162,10 @@ public sealed record DeliveryRequest
     public string? ShipToContactName { get; init; }
     public string? ShipToContactEmail { get; init; }
     public string? ShipToContactPhone { get; init; }
+    public string? ShippingInstructions { get; init; }
+    public string? Carrier { get; init; }
+    public string? TrackingNumber { get; init; }
+    public string? SpecialHandling { get; init; }
     public Guid CreatedBy { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset UpdatedAt { get; init; }
@@ -185,6 +189,68 @@ public sealed record DeliveryRequestLine
     public decimal DiscountPercent { get; init; }
     public string Currency { get; init; } = "";
     public decimal LineAmount { get; init; }
+}
+
+public sealed record PickTask
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public int Version { get; init; }
+    public string Number { get; init; } = "";
+    public Guid LegalEntityId { get; init; }
+    public Guid DeliveryRequestId { get; init; }
+    public string Status { get; init; } = "";
+    public Guid WarehouseId { get; init; }
+    public Guid? StorageLocationId { get; init; }
+    public Guid CreatedBy { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset? CompletedAt { get; init; }
+}
+
+public sealed record PickTaskLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid PickTaskId { get; init; }
+    public int LineNumber { get; init; }
+    public Guid DeliveryRequestLineId { get; init; }
+    public Guid ItemId { get; init; }
+    public Guid? LotId { get; init; }
+    public Guid? SerialId { get; init; }
+    public decimal Quantity { get; init; }
+    public string Uom { get; init; } = "";
+    public decimal PickedQuantity { get; init; }
+    public Guid? StorageLocationId { get; init; }
+    public string Status { get; init; } = "";
+}
+
+public sealed record PackRecord
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public int Version { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public Guid DeliveryRequestId { get; init; }
+    public string PackageNumber { get; init; } = "";
+    public string PackageType { get; init; } = "";
+    public decimal Quantity { get; init; }
+    public decimal? GrossWeight { get; init; }
+    public string? Dimensions { get; init; }
+    public Guid PackedBy { get; init; }
+    public DateTimeOffset PackedAt { get; init; }
+}
+
+public sealed record PackRecordLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid PackRecordId { get; init; }
+    public Guid DeliveryRequestLineId { get; init; }
+    public Guid ItemId { get; init; }
+    public Guid? LotId { get; init; }
+    public Guid? SerialId { get; init; }
+    public decimal Quantity { get; init; }
+    public string Uom { get; init; } = "";
 }
 
 public sealed record CustomerInvoiceRequest

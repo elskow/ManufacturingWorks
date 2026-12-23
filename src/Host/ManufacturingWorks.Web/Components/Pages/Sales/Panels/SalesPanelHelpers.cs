@@ -282,8 +282,16 @@ internal static class SalesPanelHelpers
         Math.Max(0, line.DeliveredQuantity.Amount - ReturnedQuantity(returns, line.Id));
 
     public static bool IsReturnable(IReadOnlyList<SalesReturn> returns, DeliveryRequest delivery) =>
-        delivery.Status == "confirmed"
+        delivery.Status is "confirmed" or "delivered"
         && delivery.Lines.Any(line => ReturnableQuantity(returns, line) > 0);
+
+    public static string PickPackProgress(DeliveryRequest delivery)
+    {
+        var required = delivery.Lines.Sum(line => line.RequestedQuantity.Amount);
+        var picked = delivery.Lines.Sum(line => line.PickedQuantity.Amount);
+        var packed = delivery.Lines.Sum(line => line.PackedQuantity.Amount);
+        return $"Pick {picked.ToString("0.##", CultureInfo.InvariantCulture)}/{required.ToString("0.##", CultureInfo.InvariantCulture)} · Pack {packed.ToString("0.##", CultureInfo.InvariantCulture)}/{required.ToString("0.##", CultureInfo.InvariantCulture)}";
+    }
 
     public static DeliveryRequest? LatestDeliveryFor(IReadOnlyList<DeliveryRequest> deliveries, Guid orderId) =>
         deliveries

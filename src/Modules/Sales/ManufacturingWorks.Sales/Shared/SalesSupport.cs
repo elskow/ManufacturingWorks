@@ -52,8 +52,31 @@ internal static class SalesOrderStatuses
 internal static class DeliveryRequestStatuses
 {
     internal const string Open = "open";
+    internal const string PackedReady = "packed_ready";
+    internal const string Packed = "packed";
     internal const string Confirmed = "confirmed";
+    internal const string Delivered = "delivered";
     internal const string Cancelled = "cancelled";
+
+    internal static bool IsIssued(string status) => status is Confirmed or Delivered;
+
+    internal static bool IsActive(string status) => status is Open or PackedReady or Packed;
+}
+
+internal static class PickTaskStatuses
+{
+    internal const string Open = "open";
+    internal const string InProgress = "in_progress";
+    internal const string Completed = "completed";
+    internal const string Cancelled = "cancelled";
+
+    internal static bool IsActive(string status) => status is Open or InProgress;
+}
+
+internal static class PickTaskLineStatuses
+{
+    internal const string Open = "open";
+    internal const string Picked = "picked";
 }
 
 internal static class SalesReturnStatuses
@@ -550,6 +573,7 @@ internal static class SalesSettings
 {
     internal const string MaxDiscountPercentKey = "Sales:MaxDiscountPercent";
     internal const string QuotationValidityDaysKey = "Sales:QuotationValidityDays";
+    internal const string RequirePackingKey = "Sales:RequirePacking";
 
     internal static decimal MaxDiscountPercent(IConfiguration configuration)
     {
@@ -563,6 +587,8 @@ internal static class SalesSettings
         return days < 0 ? 0 : days;
     }
 
+    internal static bool RequirePacking(IConfiguration configuration) =>
+        configuration.GetValue<bool?>(RequirePackingKey) ?? true;
 }
 
 internal static class SalesPartners

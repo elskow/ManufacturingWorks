@@ -62,6 +62,7 @@
                              Problem="@_deliveryProblem"
                              OnConfirm="ConfirmDeliveryAsync"
                              OnCancel="CancelDeliveryAsync"
+                             OnRefresh="RefreshSelectedDeliveryAsync"
                              OnClose="CloseDeliveryDetail" />
         }
 
@@ -79,6 +80,7 @@
                             <th scope="col">Number</th>
                             <th scope="col">Sales order</th>
                             <th scope="col">Status</th>
+                            <th scope="col">Pick / pack</th>
                             <th scope="col">Ship date</th>
                             <th scope="col">Invoice</th>
                             <th scope="col">Stock posting</th>
@@ -100,6 +102,13 @@
                                 <td class="font-mono text-[0.82em]">@delivery.DeliveryRequestNumber</td>
                                 <td class="font-mono text-[0.82em]">@OrderNumber(delivery.SalesOrderId)</td>
                                 <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(delivery.Status)">@Display.Label(delivery.Status)</span></td>
+                                <td class="text-xs whitespace-nowrap">
+                                    <span class="block text-ink">@SalesPanelHelpers.PickPackProgress(delivery)</span>
+                                    @if (delivery.PickTaskNumber is not null)
+                                    {
+                                        <span class="block font-mono text-[0.6875rem] text-muted">@delivery.PickTaskNumber · @Display.Label(delivery.PickTaskStatus ?? "open")</span>
+                                    }
+                                </td>
                                 <td>@delivery.ShipDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
                                 <td class="font-mono text-[0.82em]">@Display.Text(delivery.InvoiceNumber)</td>
                                 <td class="font-mono text-[0.82em]">@Display.Text(delivery.StockPostingNumber)</td>
@@ -110,11 +119,14 @@
                                     </button>
                                     @if (delivery.Status == "open" && _canDelivery)
                                     {
-                                        <ConfirmAction Label="Confirm" Variant="primary"
-                                                       Prompt="Confirm this delivery, issue stock, and create the customer invoice?"
-                                                       ConfirmLabel="Confirm delivery"
-                                                       Disabled="@_busy"
-                                                       OnConfirm="@(() => ConfirmDeliveryAsync(delivery))" />
+                                        @if (delivery.PickTaskStatus is not ("open" or "in_progress"))
+                                        {
+                                            <ConfirmAction Label="Confirm" Variant="primary"
+                                                           Prompt="Confirm this delivery, issue stock, and create the customer invoice?"
+                                                           ConfirmLabel="Confirm delivery"
+                                                           Disabled="@_busy"
+                                                           OnConfirm="@(() => ConfirmDeliveryAsync(delivery))" />
+                                        }
                                         <ConfirmAction Label="Cancel" Variant="secondary"
                                                        Prompt="@($"Cancel delivery request {delivery.DeliveryRequestNumber} and release its reservations?")"
                                                        ConfirmLabel="Cancel delivery"
@@ -141,17 +153,25 @@
                         </div>
                         <div class="grid gap-0.5 text-xs text-muted">
                             <span class="tabular-nums">Ship date @delivery.ShipDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
+                            <span class="tabular-nums">@SalesPanelHelpers.PickPackProgress(delivery)</span>
+                            @if (delivery.PickTaskNumber is not null)
+                            {
+                                <span class="font-mono">@delivery.PickTaskNumber · @Display.Label(delivery.PickTaskStatus ?? "open")</span>
+                            }
                             <span class="font-mono">@(string.IsNullOrWhiteSpace(delivery.InvoiceNumber) ? "No invoice yet" : $"Invoice {delivery.InvoiceNumber}")</span>
                         </div>
                         <div class="flex flex-wrap gap-1.5">
                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectDelivery(delivery)" disabled="@_busy">Open details</button>
                             @if (delivery.Status == "open" && _canDelivery)
                             {
-                                <ConfirmAction Label="Confirm" Variant="primary"
-                                               Prompt="Confirm this delivery, issue stock, and create the customer invoice?"
-                                               ConfirmLabel="Confirm delivery"
-                                               Disabled="@_busy"
-                                               OnConfirm="@(() => ConfirmDeliveryAsync(delivery))" />
+                                @if (delivery.PickTaskStatus is not ("open" or "in_progress"))
+                                {
+                                    <ConfirmAction Label="Confirm" Variant="primary"
+                                                   Prompt="Confirm this delivery, issue stock, and create the customer invoice?"
+                                                   ConfirmLabel="Confirm delivery"
+                                                   Disabled="@_busy"
+                                                   OnConfirm="@(() => ConfirmDeliveryAsync(delivery))" />
+                                }
                                 <ConfirmAction Label="Cancel" Variant="secondary"
                                                Prompt="@($"Cancel delivery request {delivery.DeliveryRequestNumber} and release its reservations?")"
                                                ConfirmLabel="Cancel delivery"

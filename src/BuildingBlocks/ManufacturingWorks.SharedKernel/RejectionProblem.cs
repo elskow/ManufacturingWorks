@@ -96,6 +96,9 @@ public static class RejectionProblem
             or RejectionCodes.SALES_ORDER_TRANSITION_INVALID or RejectionCodes.SALES_ORDER_HAS_DELIVERIES or RejectionCodes.SALES_QUOTATION_TRANSITION_INVALID
             or RejectionCodes.SALES_ORDER_NOT_CANCELLABLE or RejectionCodes.SALES_DELIVERY_POSTED or RejectionCodes.SALES_RETURN_POSTED
             or RejectionCodes.SALES_DELIVERY_TRANSITION_INVALID or RejectionCodes.SALES_RETURN_TRANSITION_INVALID
+            or RejectionCodes.SALES_PICK_TASK_TRANSITION_INVALID or RejectionCodes.SALES_PICK_TASK_DUPLICATE
+            or RejectionCodes.SALES_PICK_TASK_NOT_COMPLETE or RejectionCodes.SALES_PACKING_INCOMPLETE
+            or RejectionCodes.SALES_IDEMPOTENCY_KEY_REUSED
             or RejectionCodes.SALES_DELIVERY_NOT_CONFIRMED or RejectionCodes.SALES_QUOTATION_NOT_ACCEPTED
             or RejectionCodes.SALES_CREDIT_BLOCKED
             or RejectionCodes.INVENTORY_RESERVATION_NOT_OPEN or RejectionCodes.INVENTORY_RESERVATION_EXCEEDS_OPEN

@@ -200,7 +200,7 @@ internal static class CustomerInvoiceRequestsEndpoints
                     new Dictionary<string, string> { ["deliveryRequestId"] = lockedDelivery.Id.ToString() });
             }
 
-            if (lockedDelivery.Status != DeliveryRequestStatuses.Confirmed)
+            if (!DeliveryRequestStatuses.IsIssued(lockedDelivery.Status))
             {
                 throw new Rejection(
                     RejectionCodes.SALES_DELIVERY_NOT_CONFIRMED,

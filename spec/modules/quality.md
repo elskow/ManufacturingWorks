@@ -2,7 +2,7 @@
 
 ## Scope
 
-Quality Management owns inspection plans, revisions, characteristics, inspections, results, nonconformances, the tenant quality reason code catalog, dispositions, and corrective actions. It provides `IInspectionGate` to Inventory for goods-receipt, production-output, and sales-return posting and `IQualityReferenceReader` for disposition verification. Quality requests stock-status changes only through Inventory `IStockStatusApplier.ApplyDisposition`. Quality must not own stock quantity, stock status, valuation, supplier scoring, cost posting, or customer claim settlement. OpenAPI tag: `Quality`.
+Quality Management owns inspection plans, revisions, characteristics, inspections, results, nonconformances, the tenant quality reason code catalog, dispositions, corrective actions, measuring equipment, and calibration records. It provides `IInspectionGate` to Inventory for goods-receipt, production-output, and sales-return posting and `IQualityReferenceReader` for disposition verification. Quality requests stock-status changes only through Inventory `IStockStatusApplier.ApplyDisposition`. Quality must not own stock quantity, stock status, valuation, supplier scoring, cost posting, or customer claim settlement. OpenAPI tag: `Quality`.
 
 ## Domain model
 
@@ -17,6 +17,8 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 - **Reason code** (`QualityReasonCode`): tenant code (max 48 characters), description (max 256 characters), active flag, version.
 - **Disposition** (`Disposition`): nonconformance, inspection, decision, target status, quantity, unit, decider, timestamp, reversal timestamp, movement references.
 - **Corrective action** (`CorrectiveAction`): number, legal entity, owner, due date, status, root cause, action taken, verification note, linked nonconformances, closed timestamp, version.
+- **Measuring equipment** (`MeasurementEquipment`): tenant, legal entity, uppercase code unique per tenant and legal entity, name, optional serial number and location, status (`active`, `in_calibration`, `out_of_service`, `retired`), calibration interval days (1–36500), optional last-calibrated and next-calibration-due timestamps, version, created/updated timestamps.
+- **Calibration record** (`CalibrationRecord`): tenant, equipment, performed timestamp, performing user, result (`passed`, `failed`, `adjusted`), optional certificate reference, optional notes, optional next-due timestamp, version, created timestamp. Records are append-only and never updated or deleted.
 
 ### States
 
@@ -25,6 +27,7 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 - **Nonconformance**: `open` to `closed`. Full disposition, correction, or void closes it. A voided nonconformance is closed with a void reason and voided timestamp. It is never deleted.
 - **Corrective action**: `open` to `closed`. A closed action must not change or close again.
 - **Decision targets**: `accept` targets `available`; `reject`, `rework`, and `return_to_supplier` target `blocked`; `scrap` targets `scrap`; `reverse_release` targets `quality_hold`.
+- **Measuring equipment**: starts `active`, may move among `active`, `in_calibration`, `out_of_service`, and `retired` through versioned updates, a failed calibration moves it to `out_of_service` unless a quality manager supplies `returnToService`, and a passed or adjusted calibration returns `out_of_service` or `in_calibration` equipment to `active`. Retired equipment cannot be calibrated.
 
 ### Invariants
 
@@ -37,6 +40,8 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 - Applied dispositions are immutable. Reversal marks the latest active release and adds a `reverse_release` disposition.
 - Quality stores no stock quantity, stock status, or valuation. Direct stock write attempts must return `QUALITY_STOCK_WRITE_FORBIDDEN` and change zero records.
 - Nonconformances are never deleted. Pinned and superseded plan revisions never change.
+- Measuring equipment codes are unique per tenant and legal entity. Calibration records are append-only.
+- Inspection results that reference measuring equipment must use equipment of the same tenant and legal entity in an active or in-calibration status with a completed calibration covering the observation timestamp, otherwise record with `QUALITY_EQUIPMENT_CALIBRATION_EXPIRED` (422).
 
 ## Workflows
 
@@ -67,6 +72,13 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 2. System → stores result. Status becomes `in_progress`, or `passed` or `failed` when all characteristics have results.
 3. Failed result → system creates one open nonconformance with reason code `CHARACTERISTIC_FAILED` if none exists and publishes `NonconformanceRecorded`.
 4. System → publishes `InspectionResultRecorded` while open, or `InspectionCompleted` on completion.
+
+### Manage measuring equipment and calibrations
+
+1. Quality manager or inspector → `POST /api/v1/quality/equipment` with code, name, legal entity, optional serial number and location, and calibration interval days → equipment starts `active` at version 1; `EquipmentStatusChanged` published.
+2. Quality manager or inspector → `PUT /api/v1/quality/equipment/{equipmentId}` with `If-Match` → name, location, interval days, or status updated; `EquipmentStatusChanged` published when status changes.
+3. Quality manager or inspector → `POST /api/v1/quality/equipment/{equipmentId}/calibrations` with `If-Match` and result → append a calibration record; succeeded calibration updates equipment last-calibrated and next-due timestamps; failed calibration moves equipment to `out_of_service` unless a quality manager supplies `returnToService`.
+4. Quality auditor → `GET /api/v1/quality/equipment` and `GET /api/v1/quality/equipment/{equipmentId}/calibrations` → equipment and calibration history with paging.
 
 ### Record, correct, or void a nonconformance
 
@@ -169,6 +181,7 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 - `attribute` and `visual` characteristics require an observation and reject a measured value with `QUALITY_MEASUREMENT_INVALID`.
 - `attribute` and `visual` results fail when request `passed` is false.
 - Results store characteristic code, value, unit, observation, pass flag, recorder, and timestamp.
+- An optional `equipmentId` on a result must resolve in the tenant to same-legal-entity equipment in `active` or `in_calibration` status with at least one completed calibration and `NextCalibrationDueAt` either absent or not before the result timestamp. Any mismatch, unusable status, missing calibration, or overdue due date returns `QUALITY_EQUIPMENT_CALIBRATION_EXPIRED` (422). Result views include the equipment identifier and code.
 - Status becomes `in_progress` after partial results, `passed` when all pass, and `failed` when any fails.
 - A failed result creates one nonconformance if none exists for the inspection. It links inspection, lot, and failed characteristic.
 - That automatic nonconformance uses quantity affected equal to inspection quantity (or 1 when null), inspection unit, and reason code `CHARACTERISTIC_FAILED`.
@@ -307,9 +320,25 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 - CSV export uses the same columns and filters, with UTF-8 BOM and quoted cells. Cells starting with `=`, `+`, `@`, tab, or carriage return are prefixed with `'`.
 - History and export are read-only.
 
+### Measuring equipment and calibrations
+
+- Equipment list and fetch require `quality.read` at the legal-entity scope. List requires `legalEntityId` for entity scope and accepts `legalEntityId`, `status`, and `overdueOnly` filters. Without `legalEntityId`, tenant-scope `quality.read` is required. Lists are cursor-paginated with a 200-row ceiling.
+- `overdueOnly=true` returns non-retired equipment with a non-null `NextCalibrationDueAt` before UTC now. Equipment views report the computed `isOverdue` flag against UTC now.
+- Equipment creation and update require `quality.equipment.manage` at the legal-entity scope. Creation requires an active legal entity, nonblank uppercase code of at most 64 characters, unique per tenant and legal entity, nonblank name of at most 256 characters, and `calibrationIntervalDays` from 1 to 36500. Duplicate code returns `PLATFORM_CODE_CONFLICT` (409).
+- Optional `serialNumber` is at most 128 characters and `location` at most 256 characters. Blank values store null.
+- Update requires `If-Match` with the current equipment version, accepts `name`, `location`, `calibrationIntervalDays`, and `status`; an omitted field keeps its value, an empty location clears it. Invalid values return `PLATFORM_SETTING_VALUE_INVALID` (400), stale versions return `PLATFORM_CONCURRENCY_CONFLICT` (409) with the current version, and unchanged updates return the current view without incrementing version.
+- Recording a calibration requires `quality.equipment.manage` at the legal-entity scope, `If-Match` with the current equipment version, result `passed`, `failed`, or `adjusted`, optional `performedAt` (defaults to UTC now), optional certificate reference up to 128 characters, optional notes up to 1024 characters, optional `nextDueAt` after the performed timestamp, and optional `returnToService` flag.
+- `returnToService=true` additionally requires `quality.plan.manage` at the legal-entity scope. A retired equipment or retired target status rejects calibration with `QUALITY_EQUIPMENT_RETIRED` (409).
+- Passed and adjusted calibrations set `LastCalibratedAt` to the performed timestamp and `NextCalibrationDueAt` to the explicit `nextDueAt` or performed timestamp plus the equipment calibration interval days. Equipment in `out_of_service` or `in_calibration` returns to `active` after a passed or adjusted calibration; active stays active.
+- Failed calibrations set equipment status to `out_of_service` unless a quality manager supplies `returnToService=true`, which sets status `active`. Failed calibrations do not update `LastCalibratedAt` or `NextCalibrationDueAt`; an explicit `nextDueAt` is stored on the calibration record only.
+- Every calibration appends an immutable calibration record with version 1, increments the equipment version and updated timestamp, and publishes `CalibrationRecorded` with the record, equipment, result, certificate, notes, performed timestamp, and next-due values. A status change also publishes `EquipmentStatusChanged` with previous and new status and reason.
+- Equipment list requires paging parameters and `GET /api/v1/quality/equipment/{equipmentId}/calibrations` lists calibration records for the equipment in stable cursor order with cursor pagination.
+- Status and equipment updates are audit-logged. Equipment views include status, interval, calibration timestamps, computed overdue flag, and version.
+
 ### Permissions
 
-- `quality.read`: list and fetch plans, inspections, source events, nonconformances, corrective actions, and reason codes.
+- `quality.read`: list and fetch plans, inspections, source events, nonconformances, corrective actions, reason codes, measuring equipment, and calibration records.
+- `quality.equipment.manage`: create and update measuring equipment and record calibrations. `returnToService` on a failed calibration also requires `quality.plan.manage`.
 - `quality.plan.manage`: manage plans and revisions at legal-entity scope; create and update reason codes at tenant scope.
 - `quality.inspection.record`: open inspections and record results.
 - `quality.nonconformance.record`: record, correct, and void nonconformances.
@@ -321,6 +350,7 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 ### Listing and filters
 
 - `GET /api/v1/inspections` requires `quality.read`, supports `legalEntityId`, `itemId`, `lotId`, `sourceDocumentId`, `fromDate`, and `toDate` on `openedAt`, and rejects an inverted range with `QUALITY_HISTORY_RANGE_INVALID`.
+- `GET /api/v1/quality/equipment` requires `quality.read`, supports `legalEntityId`, `status`, and `overdueOnly`, and returns paged equipment views. `GET /api/v1/quality/equipment/{equipmentId}/calibrations` returns paged calibration record views.
 - Plan, inspection, nonconformance, and corrective action lists use cursor pagination with page metadata.
 - List endpoints with a `legalEntityId` filter demand the permission at that legal entity. Without it, they demand the permission at tenant scope.
 - Versioned endpoints return `ETag`; concurrency-controlled updates require `If-Match`.
@@ -354,3 +384,5 @@ Direction is from Quality: outbound contracts and events are provided or sent by
 | `CorrectiveActionOpened` | Outbound | Outbox, webhooks | Corrective action opened with owner, due date, and links. |
 | `CorrectiveActionUpdated` | Outbound | Outbox, webhooks | Open corrective action fields or linked nonconformance identifiers updated. |
 | `CorrectiveActionClosed` | Outbound | Outbox, webhooks | Corrective action closed with `nonconformanceIds`, `ownerId`, `dueDate`, `verificationNoteRef`, and `closedAt`. |
+| `CalibrationRecorded` | Outbound | Outbox, webhooks | Calibration record appended with equipment, result, performed timestamp/by, certificate, notes, next due, and equipment status. |
+| `EquipmentStatusChanged` | Outbound | Outbox, webhooks | Equipment status changed with `equipmentId`, `equipmentCode`, `previousStatus`, `status`, `reason`, and optional `calibrationRecordId`. |

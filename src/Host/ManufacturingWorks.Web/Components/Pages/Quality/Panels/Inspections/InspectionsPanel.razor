@@ -139,7 +139,7 @@
                                         <ul class="m-0 grid list-none gap-1 p-0 text-xs">
                                             @foreach (var result in historyDetail.Results)
                                             {
-                                                <li><span class="font-mono">@result.CharacteristicCode</span> · @(string.IsNullOrWhiteSpace(result.MeasuredValue) ? result.Observation : $"{result.MeasuredValue} {result.Uom}") · @(result.Passed ? "Passed" : "Failed")</li>
+                                                <li><span class="font-mono">@result.CharacteristicCode</span> · @(string.IsNullOrWhiteSpace(result.MeasuredValue) ? result.Observation : $"{result.MeasuredValue} {result.Uom}") · @(string.IsNullOrWhiteSpace(result.EquipmentCode) ? "No equipment" : $"Equipment {result.EquipmentCode}") · @(result.Passed ? "Passed" : "Failed")</li>
                                             }
                                         </ul>
                                     }

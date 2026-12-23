@@ -1,0 +1,303 @@
+@using System.Globalization
+@using ManufacturingWorks.Web.Services
+
+<section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3" aria-label="Measuring equipment" hidden="@(!Active)">
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]" role="status">@_success</div>
+        }
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+        <div class="flex items-center gap-2">
+            <h2 id="equipment">Measuring equipment</h2>
+            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted tabular-nums">@_equipment.Count</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            @if (_canManage)
+            {
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" @onclick="StartCreate" disabled="@_busy">New equipment</button>
+            }
+            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ReloadAsync" disabled="@_busy">Refresh</button>
+        </div>
+    </div>
+
+    <div class="mb-3 flex flex-wrap items-end gap-3">
+        <div class="min-w-48">
+            <label class="block mb-1 text-xs font-semibold text-ink" for="equipment-status-filter">Status</label>
+            <select id="equipment-status-filter" @bind="_statusFilter" @bind:after="ReloadAsync" disabled="@_busy">
+                <option value="">All statuses</option>
+                <option value="active">Active</option>
+                <option value="in_calibration">In calibration</option>
+                <option value="out_of_service">Out of service</option>
+                <option value="retired">Retired</option>
+            </select>
+        </div>
+        <div class="flex items-center gap-2 min-h-control">
+            <input id="equipment-overdue-filter" type="checkbox" @bind="_overdueOnly" @bind:after="ReloadAsync" disabled="@_busy" />
+            <label class="m-0 text-xs font-semibold text-ink" for="equipment-overdue-filter">Overdue only</label>
+        </div>
+        <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
+            <label class="block mb-1 text-xs font-semibold text-ink" for="equipment-search">Filter equipment</label>
+            <input id="equipment-search" type="search" placeholder="Code, name, serial, or location" @bind="_search" @bind:event="oninput" aria-label="Filter measuring equipment" />
+        </div>
+    </div>
+
+    @if (_loading)
+    {
+        <LoadingState Label="Loading measuring equipment…" />
+    }
+    else if (_equipment.Count == 0)
+    {
+        <EmptyState Icon="Lucide.Ruler"
+                    Title="No measuring equipment"
+                    Description="Add measuring equipment and record calibrations to control inspection measurements." />
+    }
+    else if (FilteredEquipment.Count == 0)
+    {
+        <p class="text-muted text-sm">No measuring equipment matches the current filter.</p>
+    }
+    else
+    {
+        <div class="w-full overflow-auto rounded-control border border-line">
+            <table class="w-full border-collapse text-[0.8125rem] [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                <caption class="sr-only">Measuring equipment</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Code</th>
+                        <th scope="col">Equipment</th>
+                        <th scope="col">Serial / location</th>
+                        <th scope="col">Status</th>
+                        <th scope="col" class="text-right tabular-nums">Interval</th>
+                        <th scope="col">Last calibrated</th>
+                        <th scope="col">Next due</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var equipment in FilteredEquipment)
+                    {
+                        <tr @key="equipment.Id">
+                            <td class="font-mono font-semibold">@equipment.Code</td>
+                            <td>@equipment.Name</td>
+                            <td class="text-xs text-muted">
+                                <div>@QualitySupport.Text(equipment.SerialNumber)</div>
+                                <div>@QualitySupport.Text(equipment.Location)</div>
+                            </td>
+                            <td>
+                                <div class="flex flex-wrap items-center gap-1">
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(equipment.Status)">@Display.Label(equipment.Status)</span>
+                                    @if (equipment.IsOverdue)
+                                    {
+                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-danger-line bg-danger-bg text-danger-text">Overdue</span>
+                                    }
+                                </div>
+                            </td>
+                            <td class="text-right tabular-nums">@equipment.CalibrationIntervalDays d</td>
+                            <td class="text-xs">@QualitySupport.Timestamp(equipment.LastCalibratedAt, Timezone)</td>
+                            <td class="text-xs">@QualitySupport.Timestamp(equipment.NextCalibrationDueAt, Timezone)</td>
+                            <td>
+                                <div class="flex flex-wrap gap-1.5">
+                                    @if (_canManage && equipment.Status != "retired")
+                                    {
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => StartCalibrate(equipment)" disabled="@_busy">Calibrate</button>
+                                    }
+                                    @if (_canManage)
+                                    {
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => StartEdit(equipment)" disabled="@_busy">Edit</button>
+                                    }
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OpenHistoryAsync(equipment)" disabled="@_busy">History</button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    @if (_formMode is not null)
+    {
+        <div class="fixed inset-0 z-[150] grid place-items-center bg-[rgba(19,30,41,0.48)] p-4" @onclick="CloseForm">
+            <section class="grid max-h-[calc(100vh-2rem)] w-[min(44rem,100%)] gap-3 overflow-y-auto rounded-panel bg-surface p-5 shadow-dialog max-sm:p-3" role="dialog" aria-modal="true" aria-labelledby="equipment-dialog-title" tabindex="-1" @onclick:stopPropagation>
+                <header class="flex items-start justify-between gap-3 border-b border-line pb-2.5">
+                    <div>
+                        <p class="m-0 mb-1 text-xs font-bold tracking-[0.06em] uppercase text-muted">
+                            @(_formMode switch
+                            {
+                                "create" => "New measuring equipment",
+                                "edit" => "Edit measuring equipment",
+                                "calibrate" => "Record calibration",
+                                _ => "Calibration history"
+                            })
+                        </p>
+                        <h2 id="equipment-dialog-title" class="m-0 text-base">@(_selected is null ? "Measuring equipment" : $"{_selected.Code} · {_selected.Name}")</h2>
+                    </div>
+                    <button type="button" class="inline-grid place-items-center size-8 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="Close measuring equipment dialog" @onclick="CloseForm">
+                        <Blazicon Svg="@(Lucide.X.WithSize("16px"))" aria-hidden="true" focusable="false" />
+                    </button>
+                </header>
+
+                <ProblemAlert Problem="@_formProblem" />
+
+                @if (_formMode == "history")
+                {
+                    @if (_historyLoading)
+                    {
+                        <LoadingState Label="Loading calibration records…" />
+                    }
+                    else if (_history.Count == 0)
+                    {
+                        <p class="m-0 text-sm text-muted">No calibration has been recorded for this equipment.</p>
+                    }
+                    else
+                    {
+                        <div class="w-full overflow-auto rounded-control border border-line">
+                            <table class="w-full border-collapse text-[0.8125rem] [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                                <caption class="sr-only">Calibration records</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Performed</th>
+                                        <th scope="col">Result</th>
+                                        <th scope="col">Certificate</th>
+                                        <th scope="col">Next due</th>
+                                        <th scope="col">Notes</th>
+                                        <th scope="col">Performed by</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var record in _history)
+                                    {
+                                        <tr @key="record.Id">
+                                            <td class="text-xs">@QualitySupport.Timestamp(record.PerformedAt, Timezone)</td>
+                                            <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(record.Result)">@Display.Label(record.Result)</span></td>
+                                            <td class="font-mono text-xs">@QualitySupport.Text(record.CertificateReference)</td>
+                                            <td class="text-xs">@QualitySupport.Timestamp(record.NextDueAt, Timezone)</td>
+                                            <td class="text-xs">@QualitySupport.Text(record.Notes)</td>
+                                            <td class="font-mono text-xs">@QualitySupport.ShortId(record.PerformedBy)</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                }
+                else
+                {
+                    <form @onsubmit="SubmitAsync" @onsubmit:preventDefault class="grid gap-3">
+                        @if (_formMode == "create")
+                        {
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <div>
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="equipment-code">Code</label>
+                                    <input id="equipment-code" class="font-mono uppercase" @bind="_code" maxlength="64" required placeholder="e.g. CAL-001" />
+                                </div>
+                                <div>
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="equipment-name">Name</label>
+                                    <input id="equipment-name" @bind="_name" maxlength="256" required placeholder="e.g. Micrometer 0–25 mm" />
+                                </div>
+                            </div>
+                        }
+                        @if (_formMode is "create" or "edit")
+                        {
+                            @if (_formMode == "edit")
+                            {
+                                <div class="grid gap-3 sm:grid-cols-2">
+                                    <div>
+                                        <label class="block mb-1 text-xs font-semibold text-ink" for="equipment-name">Name</label>
+                                        <input id="equipment-name" @bind="_name" maxlength="256" required />
+                                    </div>
+                                    <div>
+                                        <label class="block mb-1 text-xs font-semibold text-ink" for="equipment-status">Status</label>
+                                        <select id="equipment-status" @bind="_status">
+                                            <option value="active">Active</option>
+                                            <option value="in_calibration">In calibration</option>
+                                            <option value="out_of_service">Out of service</option>
+                                            <option value="retired">Retired</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="equipment-location">Location</label>
+                                    <input id="equipment-location" @bind="_location" maxlength="256" placeholder="e.g. Inspection room shelf 2" />
+                                </div>
+                            }
+                            @if (_formMode == "create")
+                            {
+                                <div class="grid gap-3 sm:grid-cols-2">
+                                    <div>
+                                        <label class="block mb-1 text-xs font-semibold text-ink" for="equipment-serial">Serial number</label>
+                                        <input id="equipment-serial" @bind="_serialNumber" maxlength="128" />
+                                    </div>
+                                    <div>
+                                        <label class="block mb-1 text-xs font-semibold text-ink" for="equipment-location">Location</label>
+                                        <input id="equipment-location" @bind="_location" maxlength="256" placeholder="e.g. Inspection room shelf 2" />
+                                    </div>
+                                </div>
+                            }
+                            <div>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="equipment-interval">Calibration interval (days)</label>
+                                <input id="equipment-interval" type="number" min="1" max="36500" step="1" inputmode="numeric" @bind="_intervalDays" required />
+                                <p class="m-0 mt-1 text-xs text-muted">The next calibration falls due this many days after a passed or adjusted calibration.</p>
+                            </div>
+                        }
+                        @if (_formMode == "calibrate")
+                        {
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <div>
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="calibration-result">Result</label>
+                                    <select id="calibration-result" @bind="_calibrationResult">
+                                        <option value="passed">Passed</option>
+                                        <option value="adjusted">Adjusted</option>
+                                        <option value="failed">Failed</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="calibration-performed">Performed at (UTC)</label>
+                                    <input id="calibration-performed" type="datetime-local" value="@_performedAt" @onchange="e => _performedAt = e.Value?.ToString() ?? string.Empty" />
+                                    <p class="m-0 mt-1 text-xs text-muted">Leave blank to use the current time.</p>
+                                </div>
+                            </div>
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <div>
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="calibration-certificate">Certificate reference</label>
+                                    <input id="calibration-certificate" @bind="_certificateReference" maxlength="128" placeholder="External certificate or report code" />
+                                </div>
+                                <div>
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="calibration-next-due">Next due override (UTC)</label>
+                                    <input id="calibration-next-due" type="datetime-local" value="@_nextDueAt" @onchange="e => _nextDueAt = e.Value?.ToString() ?? string.Empty" />
+                                    <p class="m-0 mt-1 text-xs text-muted">Leave blank to use performed time plus @(_selected?.CalibrationIntervalDays ?? 0) days.</p>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="calibration-notes">Certificate or calibration notes</label>
+                                <textarea id="calibration-notes" rows="3" @bind="_notes" maxlength="1024"></textarea>
+                            </div>
+                            @if (_canReturnToService)
+                            {
+                                <label class="flex items-start gap-2 text-xs text-ink">
+                                    <input type="checkbox" @bind="_returnToService" />
+                                    <span>Return to service despite a failed calibration (quality manager decision).</span>
+                                </label>
+                            }
+                        }
+                        <footer class="flex flex-wrap justify-end gap-2 border-t border-line pt-3">
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CloseForm" disabled="@_busy">Cancel</button>
+                            <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_busy">
+                                @(_busy ? "Working…" : _formMode switch
+                                {
+                                    "create" => "Create equipment",
+                                    "edit" => "Save equipment",
+                                    _ => "Record calibration"
+                                })
+                            </button>
+                        </footer>
+                    </form>
+                }
+            </section>
+        </div>
+    }
+</section>

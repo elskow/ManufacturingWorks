@@ -23,6 +23,7 @@ internal static class QualityPermissions
     internal const string DispositionDecide = "quality.disposition.decide";
     internal const string CapaManage = "quality.capa.manage";
     internal const string HistoryRead = "quality.history.read";
+    internal const string EquipmentManage = "quality.equipment.manage";
 }
 
 internal static class QualitySourceTypes

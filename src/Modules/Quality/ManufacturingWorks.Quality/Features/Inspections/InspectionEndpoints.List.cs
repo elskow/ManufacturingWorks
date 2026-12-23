@@ -89,6 +89,11 @@ internal static partial class InspectionEndpoints
             tenantId,
             rows.Select(x => x.Id).ToList(),
             cancellationToken);
+        var equipmentCodes = await InspectionViews.EquipmentCodesAsync(
+            database,
+            tenantId,
+            results,
+            cancellationToken);
         var releaseContexts = await InspectionViews.ReleaseContextAsync(tenantId, rows, items, uomConverter, cancellationToken);
         var fullyReleased = releaseContexts
             .Where(x => x.Value.FullyReleased)
@@ -110,7 +115,8 @@ internal static partial class InspectionEndpoints
                 x,
                 results,
                 releases.GetValueOrDefault(x.Id),
-                releaseContexts.GetValueOrDefault(x.Id)?.BaseUom)).ToList(),
+                releaseContexts.GetValueOrDefault(x.Id)?.BaseUom,
+                equipmentCodes)).ToList(),
             page));
     }
 }

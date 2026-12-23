@@ -92,6 +92,30 @@ internal static partial class InspectionEndpoints
 
         var (measuredValue, uom, observation, failed) = ValidateMeasurement(body, characteristic);
 
+        MeasurementEquipment? equipment = null;
+
+        if (body.EquipmentId is { } equipmentId)
+        {
+            if (equipmentId == Guid.Empty)
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                    "equipmentId is required when supplied.",
+                    new Dictionary<string, string> { ["equipmentId"] = "A measuring equipment identifier is required." });
+            }
+
+            equipment = await database.MeasurementEquipment
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    x => x.TenantId == tenantId && x.Id == equipmentId,
+                    cancellationToken)
+                ?? throw new Rejection(
+                    RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                    "No measuring equipment matches the identifier.");
+
+            EquipmentRules.EnsureCalibrationCovers(equipment, inspection.LegalEntityId, now);
+        }
+
         var result = new InspectionResult
         {
             Id = Guid.NewGuid(),
@@ -105,6 +129,7 @@ internal static partial class InspectionEndpoints
             Passed = !failed,
             RecordedAt = now,
             RecordedByUserId = actorUserId,
+            EquipmentId = equipment?.Id,
         };
 
         var priorStatus = inspection.Status;
@@ -222,6 +247,8 @@ internal static partial class InspectionEndpoints
                     inspectorId = actorUserId,
                     completedAt = updated.CompletedAt,
                     nonconformanceId = failureNonconformance?.Id,
+                    equipmentId = equipment?.Id,
+                    equipmentCode = equipment?.Code,
                 },
                 now,
                 correlationId));
@@ -260,8 +287,18 @@ internal static partial class InspectionEndpoints
         }
 
         var item = await items.Get(tenantId, updated.ItemId, cancellationToken);
+        var resultRows = existing.Append(result).ToList();
+        var equipmentCodes = await InspectionViews.EquipmentCodesAsync(
+            database,
+            tenantId,
+            resultRows,
+            cancellationToken);
         context.SetVersionHeader(updated.Version);
 
-        return Results.Ok(InspectionViews.View(updated, [ ..existing, result ], baseUom: item.BaseUom));
+        return Results.Ok(InspectionViews.View(
+            updated,
+            resultRows,
+            baseUom: item.BaseUom,
+            equipmentCodes: equipmentCodes));
     }
 }

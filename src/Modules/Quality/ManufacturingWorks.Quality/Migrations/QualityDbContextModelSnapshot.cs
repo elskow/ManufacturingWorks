@@ -23,6 +23,69 @@ namespace ManufacturingWorks.Quality.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("ManufacturingWorks.Quality.CalibrationRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CertificateReference")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("certificate_reference");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("EquipmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("equipment_id");
+
+                    b.Property<DateTimeOffset?>("NextDueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_due_at");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .HasColumnName("notes");
+
+                    b.Property<DateTimeOffset>("PerformedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("performed_at");
+
+                    b.Property<Guid>("PerformedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("performed_by");
+
+                    b.Property<string>("Result")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("result");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_calibration_records");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_calibration_records_identity");
+
+                    b.HasIndex("TenantId", "EquipmentId", "Id")
+                        .HasDatabaseName("ix_calibration_records_equipment");
+
+                    b.ToTable("calibration_records", "quality");
+                });
+
             modelBuilder.Entity("ManufacturingWorks.Quality.CorrectiveAction", b =>
                 {
                     b.Property<Guid>("Id")
@@ -566,6 +629,10 @@ namespace ManufacturingWorks.Quality.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("characteristic_id");
 
+                    b.Property<Guid?>("EquipmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("equipment_id");
+
                     b.Property<Guid>("InspectionId")
                         .HasColumnType("uuid")
                         .HasColumnName("inspection_id");
@@ -605,6 +672,12 @@ namespace ManufacturingWorks.Quality.Migrations
                     b.HasKey("Id")
                         .HasName("pk_inspection_results");
 
+                    b.HasIndex("TenantId", "EquipmentId")
+                        .HasDatabaseName("ix_inspection_results_equipment");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_inspection_results_tenant_id_id");
+
                     b.HasIndex("TenantId", "InspectionId")
                         .HasDatabaseName("ix_inspection_results_inspection");
 
@@ -613,6 +686,92 @@ namespace ManufacturingWorks.Quality.Migrations
                         .HasDatabaseName("ix_inspection_results_inspection_characteristic");
 
                     b.ToTable("inspection_results", "quality");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Quality.MeasurementEquipment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("CalibrationIntervalDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("calibration_interval_days");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("LastCalibratedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_calibrated_at");
+
+                    b.Property<Guid>("LegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("legal_entity_id");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("location");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTimeOffset?>("NextCalibrationDueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_calibration_due_at");
+
+                    b.Property<string>("SerialNumber")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("serial_number");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_measurement_equipment");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_measurement_equipment_identity");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_measurement_equipment_legal_entity_code");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "NextCalibrationDueAt")
+                        .HasDatabaseName("ix_measurement_equipment_due");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "Status")
+                        .HasDatabaseName("ix_measurement_equipment_scope");
+
+                    b.ToTable("measurement_equipment", "quality");
                 });
 
             modelBuilder.Entity("ManufacturingWorks.Quality.Nonconformance", b =>

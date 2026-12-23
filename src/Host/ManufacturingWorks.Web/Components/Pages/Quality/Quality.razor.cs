@@ -26,7 +26,7 @@ public partial class Quality
 
     private static readonly string[] KnownSections =
     [
-        "plans", "inspections", "nonconformances", "reason-codes", "corrective-actions",
+        "plans", "inspections", "nonconformances", "reason-codes", "corrective-actions", "equipment",
     ];
 
     private string? CurrentSection => Section is null

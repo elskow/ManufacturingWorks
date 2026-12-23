@@ -247,6 +247,11 @@ internal static partial class InspectionEndpoints
             tenantId,
             inspectionIds,
             cancellationToken);
+        var equipmentCodes = await InspectionViews.EquipmentCodesAsync(
+            database,
+            tenantId,
+            results,
+            cancellationToken);
         var releaseContexts = await InspectionViews.ReleaseContextAsync(
             tenantId,
             inspections,
@@ -301,7 +306,11 @@ internal static partial class InspectionEndpoints
                 .Where(x => x.InspectionId == inspection.Id)
                 .ToList();
             var baseUom = releaseContexts.GetValueOrDefault(inspection.Id)?.BaseUom ?? inspection.Uom;
-            var inspectionView = InspectionViews.View(inspection, inspectionResults, baseUom: baseUom);
+            var inspectionView = InspectionViews.View(
+                inspection,
+                inspectionResults,
+                baseUom: baseUom,
+                equipmentCodes: equipmentCodes);
             revisions.TryGetValue(inspection.PlanRevisionId, out var revision);
             var linkedNonconformances = nonconformancesByInspection.GetValueOrDefault(inspection.Id) ?? [];
             var linkedNonconformanceIds = linkedNonconformances.Select(x => x.Id).ToHashSet();

@@ -86,6 +86,7 @@ public static class RejectionProblem
             or RejectionCodes.QUALITY_RESULT_ALREADY_RECORDED or RejectionCodes.QUALITY_INSPECTION_CLOSED
             or RejectionCodes.QUALITY_INSPECTION_ALREADY_RELEASED
             or RejectionCodes.QUALITY_CAPA_ALREADY_CLOSED
+            or RejectionCodes.QUALITY_EQUIPMENT_RETIRED
             or RejectionCodes.INVENTORY_ACCOUNTING_PENDING
             or RejectionCodes.SALES_ORDER_TRANSITION_INVALID or RejectionCodes.SALES_ORDER_HAS_DELIVERIES or RejectionCodes.SALES_QUOTATION_TRANSITION_INVALID
             or RejectionCodes.SALES_ORDER_NOT_CANCELLABLE or RejectionCodes.SALES_DELIVERY_POSTED or RejectionCodes.SALES_RETURN_POSTED

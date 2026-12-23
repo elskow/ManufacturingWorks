@@ -38,6 +38,29 @@ internal static class InspectionViews
             .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == inspectionId, cancellationToken);
     }
 
+    internal static async Task<IReadOnlyDictionary<Guid, string>> EquipmentCodesAsync(
+        QualityDbContext database,
+        Guid tenantId,
+        IReadOnlyCollection<InspectionResult> results,
+        CancellationToken cancellationToken)
+    {
+        var equipmentIds = results
+            .Where(x => x.EquipmentId is not null)
+            .Select(x => x.EquipmentId!.Value)
+            .Distinct()
+            .ToList();
+
+        if (equipmentIds.Count == 0)
+        {
+            return new Dictionary<Guid, string>();
+        }
+
+        return await database.MeasurementEquipment
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && equipmentIds.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, x => x.Code, cancellationToken);
+    }
+
     internal static Task<List<InspectionResult>> ResultsAsync(
         QualityDbContext database,
         Guid tenantId,
@@ -160,7 +183,8 @@ internal static class InspectionViews
         Inspection inspection,
         IReadOnlyList<InspectionResult> results,
         InspectionReleaseState? release = null,
-        string? baseUom = null) => new(
+        string? baseUom = null,
+        IReadOnlyDictionary<Guid, string>? equipmentCodes = null) => new(
         inspection.Id,
         inspection.InspectionNumber,
         inspection.InspectionPlanId,
@@ -189,7 +213,13 @@ internal static class InspectionViews
                 x.Uom,
                 x.Observation,
                 x.Passed,
-                x.RecordedAt))
+                x.RecordedAt,
+                x.EquipmentId,
+                x.EquipmentId is { } equipmentId
+                    && equipmentCodes is not null
+                    && equipmentCodes.TryGetValue(equipmentId, out var equipmentCode)
+                        ? equipmentCode
+                        : null))
             .ToList(),
         inspection.Version);
 }

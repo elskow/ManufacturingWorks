@@ -100,6 +100,7 @@ else
                     <th scope="col">Characteristic</th>
                     <th scope="col">Measured</th>
                     <th scope="col">Observation</th>
+                    <th scope="col">Equipment</th>
                     <th scope="col">Outcome</th>
                     <th scope="col">Recorded</th>
                 </tr>
@@ -111,6 +112,7 @@ else
                         <td class="font-mono">@result.CharacteristicCode</td>
                         <td>@QualitySupport.Text(result.MeasuredValue) @(string.IsNullOrWhiteSpace(result.MeasuredValue) ? "" : result.Uom)</td>
                         <td>@QualitySupport.Text(result.Observation)</td>
+                        <td class="font-mono">@QualitySupport.Text(result.EquipmentCode)</td>
                         <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(result.Passed ? "border-success-line bg-success-bg text-success before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1" : "border-danger-line bg-danger-bg text-danger-text before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1")">@(result.Passed ? "Pass" : "Fail")</span></td>
                         <td>@QualitySupport.Timestamp(result.RecordedAt, Timezone)</td>
                     </tr>

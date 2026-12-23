@@ -39,7 +39,35 @@ public sealed record InspectionResult(
     string Uom,
     string? Observation,
     bool Passed,
-    DateTimeOffset RecordedAt);
+    DateTimeOffset RecordedAt,
+    Guid? EquipmentId,
+    string? EquipmentCode);
+
+public sealed record MeasurementEquipment(
+    Guid Id,
+    Guid LegalEntityId,
+    string Code,
+    string Name,
+    string? SerialNumber,
+    string? Location,
+    string Status,
+    int CalibrationIntervalDays,
+    DateTimeOffset? LastCalibratedAt,
+    DateTimeOffset? NextCalibrationDueAt,
+    bool IsOverdue,
+    int Version);
+
+public sealed record CalibrationRecord(
+    Guid Id,
+    Guid EquipmentId,
+    DateTimeOffset PerformedAt,
+    Guid PerformedBy,
+    string Result,
+    string? CertificateReference,
+    string? Notes,
+    DateTimeOffset? NextDueAt,
+    int Version,
+    DateTimeOffset CreatedAt);
 
 public sealed record Inspection(
     Guid Id,

@@ -92,6 +92,31 @@ public static class QualityModule
             .WithIdempotencyKey()
             .WithETag();
 
+        group.MapGet("/quality/equipment", EquipmentEndpoints.List)
+            .Produces<PageView<MeasurementEquipmentView>>()
+            .WithPaging();
+        group.MapPost("/quality/equipment", EquipmentEndpoints.Create)
+            .Produces<MeasurementEquipmentView>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapGet("/quality/equipment/{equipmentId:guid}", EquipmentEndpoints.Get)
+            .Produces<MeasurementEquipmentView>()
+            .WithETag();
+        group.MapPut("/quality/equipment/{equipmentId:guid}", EquipmentEndpoints.Update)
+            .Produces<MeasurementEquipmentView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost(
+            "/quality/equipment/{equipmentId:guid}/calibrations",
+            EquipmentEndpoints.RecordCalibration)
+            .Produces<CalibrationRecordView>(StatusCodes.Status201Created)
+            .WithIfMatch()
+            .WithETag();
+        group.MapGet(
+            "/quality/equipment/{equipmentId:guid}/calibrations",
+            EquipmentEndpoints.ListCalibrations)
+            .Produces<PageView<CalibrationRecordView>>()
+            .WithPaging();
+
         group.MapGet("/quality-reason-codes", QualityReasonCodeEndpoints.List)
             .Produces<PageView<QualityReasonCodeView>>()
             .WithPaging();

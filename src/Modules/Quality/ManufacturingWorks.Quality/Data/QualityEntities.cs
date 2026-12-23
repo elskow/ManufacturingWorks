@@ -80,6 +80,7 @@ public sealed record InspectionResult
     public bool Passed { get; init; }
     public DateTimeOffset RecordedAt { get; init; }
     public Guid RecordedByUserId { get; init; }
+    public Guid? EquipmentId { get; init; }
 }
 
 public sealed record Nonconformance
@@ -112,6 +113,39 @@ public sealed record Nonconformance
     public int Version { get; init; }
     public Guid ActorUserId { get; init; }
     public string CorrelationId { get; init; } = "";
+}
+
+public sealed record MeasurementEquipment
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public string Code { get; init; } = "";
+    public string Name { get; init; } = "";
+    public string? SerialNumber { get; init; }
+    public string? Location { get; init; }
+    public string Status { get; init; } = "active";
+    public int CalibrationIntervalDays { get; init; }
+    public DateTimeOffset? LastCalibratedAt { get; init; }
+    public DateTimeOffset? NextCalibrationDueAt { get; init; }
+    public int Version { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset UpdatedAt { get; init; }
+}
+
+public sealed record CalibrationRecord
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid EquipmentId { get; init; }
+    public DateTimeOffset PerformedAt { get; init; }
+    public Guid PerformedBy { get; init; }
+    public string Result { get; init; } = "";
+    public string? CertificateReference { get; init; }
+    public string? Notes { get; init; }
+    public DateTimeOffset? NextDueAt { get; init; }
+    public int Version { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
 }
 
 public sealed record QualityReasonCode

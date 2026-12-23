@@ -10,6 +10,8 @@ public sealed class QualityDbContext(DbContextOptions<QualityDbContext> options)
     public DbSet<InspectionCharacteristic> InspectionCharacteristics => Set<InspectionCharacteristic>();
     public DbSet<Inspection> Inspections => Set<Inspection>();
     public DbSet<InspectionResult> InspectionResults => Set<InspectionResult>();
+    public DbSet<MeasurementEquipment> MeasurementEquipment => Set<MeasurementEquipment>();
+    public DbSet<CalibrationRecord> CalibrationRecords => Set<CalibrationRecord>();
     public DbSet<Nonconformance> Nonconformances => Set<Nonconformance>();
     public DbSet<QualityReasonCode> QualityReasonCodes => Set<QualityReasonCode>();
     public DbSet<Disposition> Dispositions => Set<Disposition>();
@@ -73,6 +75,7 @@ public sealed class QualityDbContext(DbContextOptions<QualityDbContext> options)
         {
             entity.HasIndex(x => new { x.TenantId, x.InspectionId, x.CharacteristicId }).IsUnique().HasDatabaseName("ix_inspection_results_inspection_characteristic");
             entity.HasIndex(x => new { x.TenantId, x.InspectionId }).HasDatabaseName("ix_inspection_results_inspection");
+            entity.HasIndex(x => new { x.TenantId, x.EquipmentId }).HasDatabaseName("ix_inspection_results_equipment");
             entity.Property(x => x.CharacteristicCode).HasMaxLength(32);
             entity.Property(x => x.Uom).HasMaxLength(16);
             entity.Property(x => x.Observation).HasMaxLength(512);
@@ -102,6 +105,28 @@ public sealed class QualityDbContext(DbContextOptions<QualityDbContext> options)
             entity.Property(x => x.VoidReason).HasMaxLength(512);
             entity.Property(x => x.Status).HasMaxLength(32);
             entity.Property(x => x.CorrelationId).HasMaxLength(128);
+        });
+
+        modelBuilder.Entity<MeasurementEquipment>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Code }).IsUnique().HasDatabaseName("ix_measurement_equipment_legal_entity_code");
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Status }).HasDatabaseName("ix_measurement_equipment_scope");
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.NextCalibrationDueAt }).HasDatabaseName("ix_measurement_equipment_due");
+            entity.HasIndex(x => new { x.TenantId, x.Id }).HasDatabaseName("ix_measurement_equipment_identity");
+            entity.Property(x => x.Code).HasMaxLength(64);
+            entity.Property(x => x.Name).HasMaxLength(256);
+            entity.Property(x => x.SerialNumber).HasMaxLength(128);
+            entity.Property(x => x.Location).HasMaxLength(256);
+            entity.Property(x => x.Status).HasMaxLength(32);
+        });
+
+        modelBuilder.Entity<CalibrationRecord>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.EquipmentId, x.Id }).HasDatabaseName("ix_calibration_records_equipment");
+            entity.HasIndex(x => new { x.TenantId, x.Id }).HasDatabaseName("ix_calibration_records_identity");
+            entity.Property(x => x.Result).HasMaxLength(16);
+            entity.Property(x => x.CertificateReference).HasMaxLength(128);
+            entity.Property(x => x.Notes).HasMaxLength(1024);
         });
 
         modelBuilder.Entity<QualityReasonCode>(entity =>
@@ -151,6 +176,9 @@ public sealed class QualityDbContext(DbContextOptions<QualityDbContext> options)
         });
 
         modelBuilder.Entity<CorrectiveAction>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<InspectionResult>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<MeasurementEquipment>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<CalibrationRecord>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<InspectionPlan>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<Inspection>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<Nonconformance>().HasIndex(x => new { x.TenantId, x.Id });

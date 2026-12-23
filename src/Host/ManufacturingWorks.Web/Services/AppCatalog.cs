@@ -169,6 +169,7 @@ public static class AppCatalog
                     new("Overview", "/quality", Exact: true),
                     new("Inspection plans", "/quality/plans"),
                     new("Inspections", "/quality/inspections"),
+                    new("Measuring equipment", "/quality/equipment"),
                     new("Quality gates", "/quality/gates", "quality.read")
                 ]),
                 new("Resolution", [
@@ -453,6 +454,7 @@ public static class AppCatalog
         "/quality/plans" => Lucide.ClipboardCheck,
         "/quality/inspections" => Lucide.SquareCheck,
         "/quality/playground" => Lucide.Workflow,
+        "/quality/equipment" => Lucide.Ruler,
         "/quality/gates" => Lucide.Workflow,
         "/quality/nonconformances" => Lucide.TriangleExclamationPoint,
         "/quality/reason-codes" => Lucide.List,

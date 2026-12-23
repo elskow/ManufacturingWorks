@@ -134,6 +134,7 @@ public static class RoleCatalog
                 "quality.read",
                 "quality.inspect",
                 "quality.inspection.record",
+                "quality.equipment.manage",
                 "quality.nonconformance.record",
                 "quality.history.read",
             ],
@@ -145,6 +146,7 @@ public static class RoleCatalog
                 "quality.nonconformance.record",
                 "quality.plan.manage",
                 "quality.disposition.decide",
+                "quality.equipment.manage",
                 "quality.capa.manage",
                 "quality.history.read",
             ],
@@ -231,6 +233,7 @@ public static class RoleCatalog
                 "procurement.match.override",
                 "quality.plan.manage",
                 "quality.disposition.decide",
+                "quality.equipment.manage",
                 "accounting.invoice.match.override",
             ])
             .Distinct(StringComparer.Ordinal)

@@ -89,6 +89,7 @@ public partial class Access
             ["accounting.subledger.manage"] = "Manage subledgers",
             ["quality.capa.manage"] = "Manage corrective actions",
             ["quality.disposition.decide"] = "Decide quality dispositions",
+            ["quality.equipment.manage"] = "Manage measuring equipment and calibrations",
             ["quality.history.read"] = "View quality history",
             ["quality.inspect"] = "Perform quality inspections",
             ["quality.inspection.record"] = "Record quality inspections",

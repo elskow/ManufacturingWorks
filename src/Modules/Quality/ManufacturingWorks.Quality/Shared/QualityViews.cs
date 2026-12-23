@@ -56,7 +56,9 @@ internal sealed record InspectionResultView(
     string Uom,
     string? Observation,
     bool Passed,
-    DateTimeOffset RecordedAt);
+    DateTimeOffset RecordedAt,
+    Guid? EquipmentId,
+    string? EquipmentCode);
 
 internal sealed record InspectionSourceEventView(
     Guid EventId,
@@ -150,7 +152,8 @@ internal sealed record CreateInspectionResultRequest(
     string? MeasuredValue,
     string? Uom,
     string? Observation,
-    bool Passed);
+    bool Passed,
+    Guid? EquipmentId = null);
 
 internal sealed record DispositionView(
     Guid Id,

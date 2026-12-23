@@ -19,6 +19,9 @@ internal static class CurrencyCatalog
         ("CNY", 2),
     ];
 
+    internal static bool IsDefault(string code) =>
+        Seeded.Any(entry => string.Equals(entry.Code, code, StringComparison.Ordinal));
+
     internal static async Task SeedAsync(
         MasterDataDbContext database,
         Guid tenantId,

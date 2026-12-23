@@ -39,6 +39,7 @@ public static class RejectionProblem
     public static int StatusFor(string code) => code switch
     {
         RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND or RejectionCodes.PLATFORM_USER_NOT_FOUND or RejectionCodes.MASTERDATA_CONVERSION_NOT_FOUND
+            or RejectionCodes.PLATFORM_IMPORT_KIND_UNKNOWN
             or RejectionCodes.PLATFORM_WEBHOOK_NOT_FOUND or RejectionCodes.PLATFORM_WEBHOOK_DELIVERY_NOT_FOUND
             or RejectionCodes.PLATFORM_ENDPOINT_NOT_FOUND or RejectionCodes.INVENTORY_WAREHOUSE_ENTITY_MISMATCH
             or RejectionCodes.SALES_WAREHOUSE_ENTITY_MISMATCH or RejectionCodes.QUALITY_SAMPLE_NOT_FOUND => StatusCodes.Status404NotFound,
@@ -139,11 +140,15 @@ public static class RejectionProblem
             or RejectionCodes.PLATFORM_WEBHOOK_DELIVERY_NOT_RETRYABLE
             or RejectionCodes.PLATFORM_WEBHOOK_SUBSCRIPTION_INACTIVE
             or RejectionCodes.PLATFORM_ATTACHMENT_NOT_DRAFT
+            or RejectionCodes.PLATFORM_IMPORT_ALREADY_COMMITTED
+            or RejectionCodes.PLATFORM_IMPORT_IN_PROGRESS
+            or RejectionCodes.PLATFORM_IMPORT_IDEMPOTENCY_KEY_REUSED
             or RejectionCodes.DOCUMENT_NOT_POSTED
             or RejectionCodes.PLATFORM_PERMISSION_CATALOG_READ_ONLY
             or RejectionCodes.WORKFLOW_APPROVAL_INSTANCE_NOT_PENDING => StatusCodes.Status409Conflict,
         RejectionCodes.PLATFORM_PRECONDITION_REQUIRED => StatusCodes.Status428PreconditionRequired,
-        RejectionCodes.PLATFORM_ATTACHMENT_TOO_LARGE => StatusCodes.Status413PayloadTooLarge,
+        RejectionCodes.PLATFORM_ATTACHMENT_TOO_LARGE
+            or RejectionCodes.PLATFORM_IMPORT_TOO_LARGE => StatusCodes.Status413PayloadTooLarge,
         RejectionCodes.PLATFORM_ATTACHMENT_TYPE_NOT_ALLOWED => StatusCodes.Status415UnsupportedMediaType,
         RejectionCodes.PLATFORM_METHOD_NOT_ALLOWED => StatusCodes.Status405MethodNotAllowed,
         RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING or RejectionCodes.PLATFORM_CODE_INVALID or RejectionCodes.PLATFORM_HIERARCHY_INVALID
@@ -168,6 +173,9 @@ public static class RejectionProblem
             or RejectionCodes.QUALITY_REWORK_ORDER_MISMATCH
             or RejectionCodes.MANUFACTURING_RETURN_EXCEEDS_ISSUED
             or RejectionCodes.QUALITY_PLAN_SAMPLE_SIZE_INVALID
+            or RejectionCodes.PLATFORM_IMPORT_FILE_INVALID
+            or RejectionCodes.PLATFORM_IMPORT_ROW_LIMIT
+            or RejectionCodes.PLATFORM_IMPORT_VALIDATION_FAILED
             or RejectionCodes.PLATFORM_CURRENCY_INVALID or RejectionCodes.MASTERDATA_CURRENCY_INVALID => StatusCodes.Status422UnprocessableEntity,
         RejectionCodes.SALES_CREDIT_CHECK_UNAVAILABLE or RejectionCodes.SALES_INVOICE_UNAVAILABLE or RejectionCodes.REPORTING_DATA_UNAVAILABLE
             or RejectionCodes.REPORTING_SOURCE_UNAVAILABLE => StatusCodes.Status503ServiceUnavailable,

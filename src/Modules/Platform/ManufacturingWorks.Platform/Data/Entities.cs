@@ -338,6 +338,27 @@ public sealed record ApprovalStep
     public int Version { get; init; }
 }
 
+public sealed record ImportJob
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public string Kind { get; init; } = "";
+    public string Status { get; init; } = "";
+    public string FileName { get; init; } = "";
+    public Guid? LegalEntityId { get; init; }
+    public string Payload { get; init; } = "";
+    public int RowCount { get; init; }
+    public int ValidRowCount { get; init; }
+    public int ErrorRowCount { get; init; }
+    public int ImportedCount { get; init; }
+    public string IssuesJson { get; init; } = "[]";
+    public Guid CreatedByUserId { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset UpdatedAt { get; init; }
+    public DateTimeOffset? CommittedAt { get; init; }
+    public string? CommitIdempotencyKey { get; init; }
+}
+
 public sealed record ApprovalInstance
 {
     public Guid Id { get; init; }

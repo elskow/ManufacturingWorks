@@ -31,7 +31,7 @@ Operators work from document lists, a flow board that groups documents by stage,
 - Inventory valuation defaults to moving weighted average per legal entity, item, ownership, and owner. FIFO is the next valuation policy; standard cost is a later finance-led capability.
 - The UI currently ships in English; Bahasa Indonesia and Indonesian number, date, and document formats are the next localisation deliverable. It is one responsive web surface; native apps and offline-first sync are not part of the product.
 - Integration is an active product surface: scoped service accounts/API keys, versioned endpoints, idempotency, external references, inbound document flows, and outbound webhooks with delivery visibility are being delivered as roadmap slices.
-- Imports and exports are active roadmap deliverables: bulk onboarding with validation/preview/commit, opening balances, and server-side finance/stock/report exports for exit and accountants.
+- Bulk onboarding is live for master data (units, items, partners, price lists, and price-list entries) with CSV preview, per-row issues, idempotent commit, audit, and domain events. Opening balances, chart-of-accounts, opening-stock, and BOM imports plus server-side finance/stock/report exports remain roadmap slices.
 - Compliance defaults serve Indonesia first: audit/financial retention configurable per tenant with a ten-year default; NPWP/NIK tax identity support, Indonesian tax documents, and an e-Faktur/Coretax export/integration boundary are roadmap deliverables. Singapore adapters are added later without changing entity isolation.
 
 ## Scope Boundaries

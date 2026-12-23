@@ -42,6 +42,7 @@ public sealed class PlatformDbContext(
     public DbSet<ApprovalConfiguration> ApprovalConfigurations => Set<ApprovalConfiguration>();
     public DbSet<ApprovalInstance> ApprovalInstances => Set<ApprovalInstance>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+    public DbSet<ImportJob> ImportJobs => Set<ImportJob>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -291,6 +292,20 @@ public sealed class PlatformDbContext(
             entity.Property(x => x.Status).HasMaxLength(16);
             entity.Property(x => x.Amount).HasPrecision(18, 4);
             entity.Property(x => x.Reason).HasMaxLength(512);
+        });
+
+        modelBuilder.Entity<ImportJob>(entity =>
+        {
+            entity.Property(x => x.Kind).HasMaxLength(64);
+            entity.Property(x => x.Status).HasMaxLength(16);
+            entity.Property(x => x.FileName).HasMaxLength(255);
+            entity.Property(x => x.CommitIdempotencyKey).HasMaxLength(200);
+            entity.Property(x => x.Payload).HasColumnType("text");
+            entity.Property(x => x.IssuesJson).HasColumnType("jsonb");
+            entity.HasIndex(x => new { x.TenantId, x.CreatedAt });
+            entity.HasIndex(x => new { x.TenantId, x.CommitIdempotencyKey })
+                .IsUnique()
+                .HasFilter("commit_idempotency_key IS NOT NULL");
         });
 
         modelBuilder.Entity<Department>().HasIndex(x => new { x.TenantId, x.Id });

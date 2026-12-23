@@ -1,4 +1,5 @@
 using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.Platform.Importing;
 using ManufacturingWorks.Platform.Integrations;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Builder;
@@ -89,6 +90,16 @@ public static class ControlModule
             .Produces<byte[]>(StatusCodes.Status200OK, "application/octet-stream");
         group.MapDelete("/attachments/{attachmentId:guid}", AttachmentEndpoints.Delete)
             .Produces(StatusCodes.Status204NoContent);
+        group.MapGet("/imports/kinds", ImportEndpoints.Kinds)
+            .Produces<IReadOnlyList<ImportKindView>>();
+        group.MapPost("/imports/{kind}/preview", ImportEndpoints.Preview)
+            .Produces<ImportPreviewResponse>(StatusCodes.Status201Created)
+            .WithQueryParameter("legalEntityId", format: "uuid");
+        group.MapGet("/imports/{jobId:guid}", ImportEndpoints.Get)
+            .Produces<ImportJobResponse>();
+        group.MapPost("/imports/{jobId:guid}/commit", ImportEndpoints.Commit)
+            .Produces<ImportCommitResponse>()
+            .WithIdempotencyKey();
         group.MapGet("/tenant-settings", TenantSettingsEndpoints.Get)
             .Produces<TenantSettingsEndpoints.SettingsView>()
             .WithETag();

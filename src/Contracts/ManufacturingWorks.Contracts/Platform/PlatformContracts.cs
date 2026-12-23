@@ -277,6 +277,8 @@ public sealed record AuditEntry(
 public interface IAuditTrail
 {
     Task Append(AuditEntry entry, CancellationToken cancellationToken);
+
+    Task AppendMany(IReadOnlyList<AuditEntry> entries, CancellationToken cancellationToken);
 }
 
 public interface IPostedJournalReader

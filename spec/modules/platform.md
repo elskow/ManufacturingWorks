@@ -2,7 +2,7 @@
 
 ## Scope
 
-Platform owns tenant boundary, provisioning, organizational hierarchy, identities and sessions, OIDC sign-in, invitations and memberships, roles and permission decisions. It also owns document series and numbering, approval configuration and workflow, tenant settings, attachments, audit log, and outbound webhooks. It owns no business document lifecycle, stock, accounting posting, or master data. Platform endpoints carry the `Platform` tag in the generated OpenAPI contract under `/api/v1`.
+Platform owns tenant boundary, provisioning, organizational hierarchy, identities and sessions, OIDC sign-in, invitations and memberships, roles and permission decisions. It also owns document series and numbering, approval configuration and workflow, tenant settings, attachments, audit log, outbound webhooks, and the bulk-import job framework. It owns no business document lifecycle, stock, accounting posting, or master data. Platform endpoints carry the `Platform` tag in the generated OpenAPI contract under `/api/v1`.
 
 ## Domain model
 
@@ -24,6 +24,7 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Attachment: tenant, entity type/id, file name, type, size, SHA-256, storage key, uploader, time.
 - Audit record: tenant, legal entity, actor, scope, action, entity, before/after JSON, correlation ID, timestamp.
 - Webhook subscription: name, URL, secret, event types, active flag, version, timestamps. Delivery: subscription/module/event, payload, status, attempts, retry times, response, error, completion. Dispatch mark: tenant/module/event, outcome, failure reason, evaluation time. Processed event: tenant, consumer, event id, payload hash, processed time; unique `(TenantId, Consumer, EventId)`. Outbox lease: tenant, module, event id, owner, lease times.
+- Bulk import job: tenant, handler kind, status, original file name, optional legal entity, raw CSV payload, row/valid/error/imported counts, JSON validation issues, creator, timestamps, optional commit time and commit idempotency key. Unique commit idempotency key per tenant while non-null.
 
 ### States
 
@@ -33,6 +34,7 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Password reset token is active while unconsumed and unexpired; consumption is terminal.
 - Approval configuration is active or inactive. Approval instance and steps are `pending`, `approved`, or `rejected`.
 - Webhook subscription is active or inactive. Delivery is `pending`, `succeeded`, or `failed`. Dispatch outcome is `delivered`, `existing`, `unmatched`, `unknown_event`, `invalid_payload`, or `failed`; a retrying delivery is `pending` with attempts above zero, and a disabled delivery is a non-succeeded delivery whose subscription is inactive or removed.
+- Bulk import job is `previewed`, `committing`, `committed`, or `failed`. Commit claims a previewed or failed job into `committing`, then sets it `committed` after the handler succeeds; validation or handler failure returns it to `failed`.
 
 ### Invariants
 
@@ -52,6 +54,7 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Integration events enter outbox in state-change transaction; request trace ID is correlation ID.
 - Provisioning consumer records `ProcessedEvent` and `AccountingProvisioningMark` before acknowledging an outbox row; replaying a processed event id returns success without re-applying, while conflicting payload for the same idempotency key returns 409 `PLATFORM_PROVISIONING_KEY_REUSED`.
 - Webhook dispatcher leases every fresh outbox event; expired leases are reclaimed after `Platform:OutboxLeaseSeconds`; every evaluated event has one dispatch mark.
+- Bulk import preview validates rows without creating imported records. Commit requires an idempotency key, claims the job before invoking the handler, and treats the same key on the same committed job as a replay while rejecting a key used by another import.
 
 ### Workflows
 
@@ -120,6 +123,13 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 2. Administrator -> create subscription -> version 1, secret.
 3. Administrator -> patch/rotate/test/list/retry -> state, audit.
 4. Dispatcher -> deliveries; worker signs, retries; attempt 8 fails.
+
+### Bulk import master data
+
+1. Caller -> `GET /api/v1/imports/kinds` -> registered handler kinds, titles, required permissions, columns, and required columns.
+2. Caller -> `POST /api/v1/imports/{kind}/preview` with CSV body or multipart file -> UTF-8 parse, header check, row limit, handler validation, stored job and per-row issues; returns 201 with job id and counts.
+3. Caller -> `GET /api/v1/imports/{jobId}` -> stored job status and issues while the caller holds the handler permission.
+4. Caller -> `POST /api/v1/imports/{jobId}/commit` with `Idempotency-Key` -> reparse and revalidate stored payload, claim commit key, invoke handler inside its module transaction, write `import.committed` audit, return commit response.
 
 ## Rules
 
@@ -352,6 +362,19 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Draft attachment deletion removes metadata and content, writes a `deleted` audit record with the attachment snapshot before deletion, returns 204, and logs content-removal failures after the metadata transaction commits.
 - `IAttachmentEntityValidator.ResolveAsync` reports `CanDelete` only for draft `accounting.journal_entry`, `accounting.supplier_invoice`, `accounting.customer_invoice`, `procurement.purchase_order`, `procurement.purchase_return`, `sales.quotation`, `sales.order`, `sales.return`, and `manufacturing.production_order` records.
 
+### Bulk imports
+
+- Bulk-import endpoints require a tenant session; platform sessions return 403 `PLATFORM_SCOPE_FORBIDDEN`. Each handler names a permission demanded at tenant scope; unknown kinds return 404 `PLATFORM_IMPORT_KIND_UNKNOWN`.
+- CSV arrives as raw `text/csv`, `application/csv`, or `text/plain` UTF-8 body, or as `multipart/form-data` with a `file` field or first file. Input is strict UTF-8; a leading BOM is stripped. Header names match handler columns case-insensitively, with no duplicates, unknown columns, or missing required columns; malformed rows return 422 `PLATFORM_IMPORT_FILE_INVALID`.
+- Limits default to `Import:MaxBytes` 10 MiB and `Import:MaxRows` 20,000 rows. Oversized input returns 413 `PLATFORM_IMPORT_TOO_LARGE`; excess rows return 422 `PLATFORM_IMPORT_ROW_LIMIT`.
+- Row numbers are CSV record numbers with the header on row 1; completely empty lines are skipped. Each handler returns `ImportIssue(rowNumber, field, code, message)` rows sorted by row, field, and code; preview stores the payload and issues without importing records.
+- Optional `legalEntityId` query UUID is stored on preview and passed in `ImportContext`; handlers use it for entity-scoped validation where relevant.
+- Preview returns 201 with `jobId`, counts, and issues. `GET /imports/{jobId}` returns the stored job; reading a job requires the handler's permission when the kind is still registered.
+- Commit needs `Idempotency-Key` and reparses the stored payload. Validation issues set the job `failed`, store counts/issues, and return 422 `PLATFORM_IMPORT_VALIDATION_FAILED`.
+- A valid commit session reserves the key by claiming a non-committed, unclaimed job into `committing`; a concurrent claim returns 409 `PLATFORM_IMPORT_IN_PROGRESS`, and a key already claimed by another job returns 409 `PLATFORM_IMPORT_IDEMPOTENCY_KEY_REUSED` before the handler runs.
+- Handler failure or cancellation releases the claim, stores the failure issue when available, marks the job `failed`, and rethrows. Success updates counts, sets `committed` with `committedAt`, and appends an `import.committed` tenant audit record in the same Platform transaction.
+- Replaying commit with the same key against a committed job returns the stored commit response; another key against a committed job returns 409 `PLATFORM_IMPORT_ALREADY_COMMITTED`. Handler-side audits and outbox events remain the owning module's responsibility.
+
 ### Audit and retention
 
 - Query/export need `platform.audit.read`; platform operator supplies `tenantId`, tenant session uses own tenant.
@@ -408,6 +431,7 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 | `IMembershipDirectory` | Outbound | Manufacturing | Finds active membership. |
 | `IUserDirectory` | Outbound | Accounting, Inventory | Emails for user ids. |
 | `IAuditTrail` | Outbound | Accounting, Inventory, Manufacturing, MasterData, Procurement, Quality, Sales | Appends audit entry. |
+| `IBulkImportHandler` | Inbound | Platform import framework | Registers an import kind, permission, columns, row validation, and transactional import. |
 | `IAttachmentDirectory` | Outbound | Inventory | Tenant-scoped attachment snapshot. |
 | `IAttachmentEntityValidator` | Inbound | Module validators | Resolves entity type/id to owning scope. |
 | `IOpenScopeTransactionReader` | Inbound | Inventory, Procurement, Manufacturing, Sales, Accounting, Quality | Open documents blocking deactivation. |

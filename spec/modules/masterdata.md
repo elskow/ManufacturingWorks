@@ -4,7 +4,7 @@
 
 Master Data owns tenant-scoped master definitions. It covers items, categories, units, conversions, item settings, partners, profiles, addresses, contacts, payment terms, tax registrations, currencies, exchange rates, price lists, entries, and supplier prices. OpenAPI tag: `MasterData`.
 
-Identity is tenant-scoped; settings, profiles, addresses, price lists, and supplier prices are entity-scoped. It owns no stock quantity, balance, posting, or journal amount. It queries Inventory, Procurement, and Sales. It does not own legal entities, warehouses, stock policy, tax codes, or accounting periods. It resolves prices through `IPriceResolver` and publishes outbox events.
+Identity is tenant-scoped; settings, profiles, addresses, price lists, and supplier prices are entity-scoped. It owns no stock quantity, balance, posting, or journal amount. It queries Inventory, Procurement, and Sales. It does not own legal entities, warehouses, stock policy, tax codes, or accounting periods. It resolves prices through `IPriceResolver` and publishes outbox events. Master Data registers bulk CSV import handlers for units, items, business partners, price lists, and price-list entries.
 
 ## Domain model
 
@@ -112,6 +112,11 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 2. Resolver tries the customer profile price list, then settings price list, then `BaseSalesPrice` with source `item_base`.
 3. For a matching entry, resolver converts the requested quantity to the entry unit and selects the highest break whose `minimumQuantity` is at or below that quantity, otherwise the entry `unitPrice`; it returns the price-list code and selected break minimum for audit.
 4. Procurement calls `ResolvePurchase`; supplier pricing ignores quantity breaks and tries the latest supplier price with source `supplier`, then `BasePurchasePrice` with source `item_default`.
+
+### Import master data in bulk
+1. Administrator previews `masterdata.uoms`, `masterdata.items`, `masterdata.partners`, `masterdata.price_lists`, or `masterdata.price_list_entries` through the Platform bulk-import framework.
+2. Each handler validates row values with the same rules as its create endpoint, batches reference lookups across the file, and reports per-row `ImportIssue` values without writing records.
+3. Commit repeats validation inside the Master Data transaction, inserts all valid rows, writes creation audits, and emits `ItemCreated` or `BusinessPartnerUpdated` outbox events where the create endpoint does.
 
 ## Rules
 
@@ -377,6 +382,15 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 - Without supplier price or base price, `ResolvePurchase` returns `PROCUREMENT_PRICE_NOT_FOUND`.
 - The resolver must not mutate master data or documents.
 
+### Bulk import handlers
+- `masterdata.uoms` requires `masterdata.uom.manage`; columns `code,name`; rejects duplicate codes within the file or tenant; creates active units and `uom.create` audits.
+- `masterdata.items` requires `masterdata.item.manage`; columns `code,name,itemType,baseUom,categoryCode,trackingPolicy,expiryRequired,shelfLifeDays,description`; required `code,name,itemType,baseUom`. It validates active base unit and category, file/tenant code uniqueness, tracking policy, expiry/lot compatibility, and shelf life 1-36500 days; creates active items, `item.create` audits, and `ItemCreated` events.
+- `masterdata.partners` requires `masterdata.partner.manage`; columns `code,name,countryCode,isCustomer,isSupplier,legalEntityId`; required `code,name,countryCode`. It validates the country code, existing legal entity link, and file/tenant code uniqueness; creates active partners, `business-partner.create` audits, and `BusinessPartnerUpdated` events.
+- `masterdata.price_lists` requires `masterdata.item.manage`; columns `legalEntityId,code,name,currencyCode`; required `legalEntityId,code,name`. It authorizes the legal entity, requires an active base-currency match (defaulting to the entity base currency), rejects duplicate code per legal entity, and creates active price lists with `price-list.create` audits.
+- `masterdata.price_list_entries` requires `masterdata.item.manage`; columns `legalEntityId,priceListCode,itemCode,uomCode,unitPrice,effectiveFrom,effectiveTo,isActive`; required `legalEntityId,priceListCode,itemCode,unitPrice,effectiveFrom`. It authorizes the entity, requires an active price list and item in matching base currency, normalizes alternate units to the base unit, rejects overlapping active file/existing ranges per list, item, and unit, and creates entries with `price-list.entry.create` audits.
+- Preview validation in these handlers is read-only; currency-catalog seeding occurs only when committing price-list or price-list-entry imports, matching the lazy catalog behavior of their create endpoints.
+- Handler import transactions add rows plus module outbox events atomically; audit entries append before committing the module transaction. A commit-time race on uniqueness or a price-window exclusion constraint surfaces as a handler rejection and fails the job.
+
 ### Events and outbox
 
 - Each event inserts one `OutboxMessage` with a new event id in the same transaction as the entity change.
@@ -415,3 +429,4 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 | `IOpenPurchaseOrderLineReader` | Inbound | Procurement | Open purchase-order line existence. |
 | `IOpenSalesOrderLineReader` | Inbound | Sales | Open sales-order line existence. |
 | `IAuditTrail` | Inbound | Platform | Audit entries for mutations. |
+| `IBulkImportHandler` | Inbound | Platform | Registers Master Data CSV import handlers. |

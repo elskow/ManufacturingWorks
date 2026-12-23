@@ -1,5 +1,6 @@
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.MasterData;
+using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
@@ -28,6 +29,11 @@ public static class MasterDataModule
         services.AddScoped<IPriceResolver, PriceResolver>();
         services.AddScoped<IExchangeRateReader, ExchangeRateReader>();
         services.AddScoped<ITaxCodeUsageReader, MasterDataTaxCodeUsageReader>();
+        services.AddScoped<IBulkImportHandler, UomImportHandler>();
+        services.AddScoped<IBulkImportHandler, ItemImportHandler>();
+        services.AddScoped<IBulkImportHandler, PartnerImportHandler>();
+        services.AddScoped<IBulkImportHandler, PriceListImportHandler>();
+        services.AddScoped<IBulkImportHandler, PriceListEntryImportHandler>();
         services.AddOutboxFeed<MasterDataDbContext, OutboxMessage>("MasterData");
 
         return services;

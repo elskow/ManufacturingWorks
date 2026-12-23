@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
+using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.Contracts.Procurement;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -15,6 +17,8 @@ internal static partial class NonconformanceEndpoints
         UpdateNonconformanceRequest body,
         QualityDbContext database,
         IScopeAuthorizer scopeAuthorizer,
+        IPurchaseOrderReferenceReader purchaseOrders,
+        IBusinessPartnerDirectory businessPartners,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         HttpRequest request,
@@ -62,6 +66,15 @@ internal static partial class NonconformanceEndpoints
             ? nonconformance.Containment ?? ""
             : Format.Text(body.Containment, "containment", 1024, false);
         var containment = containmentText.Length == 0 ? null : containmentText;
+        var attribution = await NonconformanceSupplierAttributionRules.ResolveUpdateAsync(
+            tenantId,
+            nonconformance.LegalEntityId,
+            nonconformance,
+            body.SupplierId,
+            body.PurchaseOrderId,
+            purchaseOrders,
+            businessPartners,
+            cancellationToken);
 
         var dispositions = await NonconformanceViews.DispositionsAsync(
             database,
@@ -72,7 +85,12 @@ internal static partial class NonconformanceEndpoints
         if (severity == nonconformance.Severity
             && ownerId == nonconformance.OwnerId
             && dueDate == nonconformance.DueDate
-            && containment == nonconformance.Containment)
+            && containment == nonconformance.Containment
+            && attribution.SupplierId == nonconformance.SupplierId
+            && attribution.PurchaseOrderId == nonconformance.PurchaseOrderId
+            && attribution.PurchaseOrderNumber == nonconformance.PurchaseOrderNumber
+            && attribution.SupplierCode == nonconformance.SupplierCode
+            && attribution.SupplierName == nonconformance.SupplierName)
         {
             await transaction.RollbackAsync(cancellationToken);
             context.SetVersionHeader(nonconformance.Version);
@@ -86,6 +104,11 @@ internal static partial class NonconformanceEndpoints
             OwnerId = ownerId,
             DueDate = dueDate,
             Containment = containment,
+            SupplierId = attribution.SupplierId,
+            PurchaseOrderId = attribution.PurchaseOrderId,
+            PurchaseOrderNumber = attribution.PurchaseOrderNumber,
+            SupplierCode = attribution.SupplierCode,
+            SupplierName = attribution.SupplierName,
             Version = nonconformance.Version + 1,
         };
 
@@ -105,6 +128,11 @@ internal static partial class NonconformanceEndpoints
                     nonconformance.OwnerId,
                     nonconformance.DueDate,
                     nonconformance.Containment,
+                    nonconformance.SupplierId,
+                    nonconformance.SupplierCode,
+                    nonconformance.SupplierName,
+                    nonconformance.PurchaseOrderId,
+                    nonconformance.PurchaseOrderNumber,
                     version = priorVersion,
                 },
                 new
@@ -113,6 +141,11 @@ internal static partial class NonconformanceEndpoints
                     updated.OwnerId,
                     updated.DueDate,
                     updated.Containment,
+                    updated.SupplierId,
+                    updated.SupplierCode,
+                    updated.SupplierName,
+                    updated.PurchaseOrderId,
+                    updated.PurchaseOrderNumber,
                     version = updated.Version,
                 }),
             cancellationToken);

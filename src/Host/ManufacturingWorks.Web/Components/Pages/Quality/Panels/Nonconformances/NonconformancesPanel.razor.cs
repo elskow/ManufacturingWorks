@@ -28,8 +28,12 @@ public partial class NonconformancesPanel
     private List<Nonconformance> _nonconformances = [];
     private List<QualityReasonCode> _reasonCodes = [];
     private List<Membership> _members = [];
+    private List<BusinessPartner> _suppliers = [];
+    private List<PurchaseOrder> _purchaseOrders = [];
     private string _nonconformanceFilter = "";
     private string? _nonconformanceStatusFilter;
+    private string _nonconformanceSupplierFilter = "";
+    private string _nonconformancePurchaseOrderFilter = "";
     private Nonconformance? _selectedNonconformance;
     private NonconformanceCreate? _nonconformanceCreate;
     private Guid? _appliedPreselect;
@@ -46,6 +50,8 @@ public partial class NonconformancesPanel
 
     private Nonconformance? _editingNonconformance;
     private string _editSeverity = "major";
+    private Guid? _editSupplierId;
+    private Guid? _editPurchaseOrderId;
     private Guid? _editOwnerId;
     private string _editDueDate = "";
     private string _editContainment = "";
@@ -82,6 +88,8 @@ public partial class NonconformancesPanel
             _appliedPreselect = null;
             _nonconformanceStatusFilter = null;
             _nonconformanceFilter = "";
+            _nonconformanceSupplierFilter = "";
+            _nonconformancePurchaseOrderFilter = "";
 
             if (EntityId is null)
             {
@@ -91,6 +99,8 @@ public partial class NonconformancesPanel
                 _nonconformances = [];
                 _reasonCodes = [];
                 _members = [];
+                _suppliers = [];
+                _purchaseOrders = [];
             }
             else
             {
@@ -116,6 +126,8 @@ public partial class NonconformancesPanel
         var nonconformances = await Api.GetAllAsync<Nonconformance>($"nonconformances?legalEntityId={entityId}");
         var reasonCodes = await Api.GetAllAsync<QualityReasonCode>("quality-reason-codes");
         var members = await Api.GetAllAsync<Membership>("memberships");
+        var suppliers = await Api.GetAllAsync<BusinessPartner>($"business-partners?legalEntityId={entityId}&supplier=true");
+        var purchaseOrders = await Api.GetAllAsync<PurchaseOrder>($"purchase-orders?legalEntityId={entityId}");
 
         if (EntityId != entityId)
         {
@@ -152,7 +164,50 @@ public partial class NonconformancesPanel
         _nonconformances = nonconformances.Value;
         _reasonCodes = reasonCodes.Value;
         _members = members.Ok && members.Value is not null ? members.Value : [];
+        _suppliers = suppliers.Ok && suppliers.Value is not null ? suppliers.Value : [];
+        _purchaseOrders = purchaseOrders.Ok && purchaseOrders.Value is not null ? purchaseOrders.Value : [];
     }
+
+    private IReadOnlyList<BusinessPartner> SupplierOptions =>
+        _suppliers
+            .Where(x => x.IsSupplier)
+            .OrderBy(x => x.Code, StringComparer.Ordinal)
+            .ToArray();
+
+    private IReadOnlyList<PurchaseOrder> PurchaseOrderOptions =>
+        _purchaseOrders
+            .OrderByDescending(x => x.DocumentNumber, StringComparer.Ordinal)
+            .ToArray();
+
+    private IReadOnlyList<BusinessPartner> EditSupplierOptions =>
+        _suppliers
+            .Where(x => x.IsSupplier && (x.IsActive || x.Id == _editSupplierId))
+            .OrderBy(x => x.Code, StringComparer.Ordinal)
+            .ToArray();
+
+    private string SupplierLabel(Nonconformance nonconformance)
+    {
+        var code = nonconformance.SupplierCode?.Trim() ?? "";
+        var name = nonconformance.SupplierName?.Trim() ?? "";
+
+        if (code.Length > 0 || name.Length > 0)
+        {
+            return code.Length == 0 ? name : name.Length == 0 ? code : $"{code} · {name}";
+        }
+
+        if (nonconformance.SupplierId is not { } supplierId)
+        {
+            return "—";
+        }
+
+        var supplier = _suppliers.FirstOrDefault(x => x.Id == supplierId);
+        return supplier is null ? QualitySupport.ShortId(supplierId) : $"{supplier.Code} · {supplier.Name}";
+    }
+
+    private static string PurchaseOrderLabel(Nonconformance nonconformance) =>
+        !string.IsNullOrWhiteSpace(nonconformance.PurchaseOrderNumber)
+            ? nonconformance.PurchaseOrderNumber
+            : QualitySupport.ShortId(nonconformance.PurchaseOrderId);
 
     private string OwnerLabel(Guid? ownerId) =>
         ownerId is not { } owner
@@ -342,6 +397,8 @@ public partial class NonconformancesPanel
         _voidingNonconformance = null;
         _editingNonconformance = nonconformance;
         _editSeverity = nonconformance.Severity;
+        _editSupplierId = nonconformance.SupplierId;
+        _editPurchaseOrderId = nonconformance.PurchaseOrderId;
         _editOwnerId = nonconformance.OwnerId;
         _editDueDate = nonconformance.DueDate?.ToString("yyyy-MM-dd") ?? "";
         _editContainment = nonconformance.Containment ?? "";
@@ -351,9 +408,37 @@ public partial class NonconformancesPanel
     {
         _editingNonconformance = null;
         _editSeverity = "major";
+        _editSupplierId = null;
+        _editPurchaseOrderId = null;
         _editOwnerId = null;
         _editDueDate = "";
         _editContainment = "";
+    }
+
+    private void EditPurchaseOrderChanged()
+    {
+        _actionProblem = null;
+
+        if (_editPurchaseOrderId is { } purchaseOrderId)
+        {
+            var purchaseOrder = _purchaseOrders.FirstOrDefault(x => x.Id == purchaseOrderId);
+
+            if (purchaseOrder is not null)
+            {
+                _editSupplierId = purchaseOrder.SupplierId;
+            }
+        }
+    }
+
+    private void EditSupplierChanged()
+    {
+        _actionProblem = null;
+
+        if (_editPurchaseOrderId is { } purchaseOrderId
+            && _editSupplierId != _purchaseOrders.FirstOrDefault(x => x.Id == purchaseOrderId)?.SupplierId)
+        {
+            _editPurchaseOrderId = null;
+        }
     }
 
     private async Task UpdateNonconformanceAsync()
@@ -393,6 +478,8 @@ public partial class NonconformancesPanel
             new
             {
                 severity = _editSeverity,
+                supplierId = _editSupplierId ?? Guid.Empty,
+                purchaseOrderId = _editPurchaseOrderId ?? Guid.Empty,
                 ownerId = _editOwnerId,
                 dueDate,
                 containment,
@@ -590,9 +677,20 @@ public partial class NonconformancesPanel
     {
         get
         {
-            var scoped = _nonconformanceStatusFilter is { } status
+            IEnumerable<Nonconformance> scoped = _nonconformanceStatusFilter is { } status
                 ? _nonconformances.Where(nonconformance => nonconformance.Status == status)
                 : _nonconformances;
+
+            if (Guid.TryParse(_nonconformanceSupplierFilter, out var supplierFilter))
+            {
+                scoped = scoped.Where(nonconformance => nonconformance.SupplierId == supplierFilter);
+            }
+
+            if (Guid.TryParse(_nonconformancePurchaseOrderFilter, out var purchaseOrderFilter))
+            {
+                scoped = scoped.Where(nonconformance => nonconformance.PurchaseOrderId == purchaseOrderFilter);
+            }
+
             var query = _nonconformanceFilter.Trim();
             return query.Length == 0
                 ? scoped.ToList()
@@ -610,6 +708,8 @@ public partial class NonconformancesPanel
         || nonconformance.ReasonCode.Contains(query, StringComparison.OrdinalIgnoreCase)
         || Display.Label(nonconformance.Severity).Contains(query, StringComparison.OrdinalIgnoreCase)
         || Display.Label(nonconformance.SourceType).Contains(query, StringComparison.OrdinalIgnoreCase)
+        || SupplierLabel(nonconformance).Contains(query, StringComparison.OrdinalIgnoreCase)
+        || PurchaseOrderLabel(nonconformance).Contains(query, StringComparison.OrdinalIgnoreCase)
         || OwnerLabel(nonconformance.OwnerId).Contains(query, StringComparison.OrdinalIgnoreCase)
         || (nonconformance.DueDate?.ToString("yyyy-MM-dd").Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
         || (nonconformance.Containment?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)

@@ -196,6 +196,11 @@ internal sealed record NonconformanceView(
     string ReasonCode,
     string Severity,
     string SourceType,
+    Guid? SupplierId,
+    string? SupplierCode,
+    string? SupplierName,
+    Guid? PurchaseOrderId,
+    string? PurchaseOrderNumber,
     Guid? OwnerId,
     DateOnly? DueDate,
     string? Containment,
@@ -244,13 +249,17 @@ internal sealed record CreateNonconformanceRequest(
     Guid? OwnerId = null,
     DateOnly? DueDate = null,
     string? Containment = null,
-    Guid? CharacteristicId = null);
+    Guid? CharacteristicId = null,
+    Guid? SupplierId = null,
+    Guid? PurchaseOrderId = null);
 
 internal sealed record UpdateNonconformanceRequest(
     string? Severity,
     Guid? OwnerId,
     DateOnly? DueDate,
-    string? Containment);
+    string? Containment,
+    Guid? SupplierId = null,
+    Guid? PurchaseOrderId = null);
 
 internal sealed record CreateDispositionRequest(
     string? Decision,

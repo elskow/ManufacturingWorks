@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.Contracts.Procurement;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -13,6 +14,8 @@ internal static partial class InspectionEndpoints
 
     private static async Task<(Nonconformance? Nonconformance, bool Created)> OpenFailureNonconformanceAsync(
         QualityDbContext database,
+        IPurchaseOrderReferenceReader purchaseOrders,
+        IBusinessPartnerDirectory businessPartners,
         IDocumentNumbering numbering,
         Inspection inspection,
         InspectionCharacteristic characteristic,
@@ -38,6 +41,16 @@ internal static partial class InspectionEndpoints
         {
             return (existing, false);
         }
+
+        var attribution = await NonconformanceSupplierAttributionRules.ResolveCreateAsync(
+            tenantId,
+            inspection.LegalEntityId,
+            null,
+            null,
+            inspection,
+            purchaseOrders,
+            businessPartners,
+            cancellationToken);
 
         var number = (await numbering.Allocate(
             new DocumentNumberRequest(
@@ -65,6 +78,11 @@ internal static partial class InspectionEndpoints
             ReasonCode = "CHARACTERISTIC_FAILED",
             Severity = QualityNonconformanceSeverities.Major,
             SourceType = QualityNonconformanceSourceTypes.Other,
+            SupplierId = attribution.SupplierId,
+            PurchaseOrderId = attribution.PurchaseOrderId,
+            PurchaseOrderNumber = attribution.PurchaseOrderNumber,
+            SupplierCode = attribution.SupplierCode,
+            SupplierName = attribution.SupplierName,
             OwnerId = null,
             DueDate = null,
             Containment = null,

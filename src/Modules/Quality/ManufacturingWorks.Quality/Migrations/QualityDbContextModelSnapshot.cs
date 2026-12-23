@@ -976,6 +976,15 @@ namespace ManufacturingWorks.Quality.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("owner_id");
 
+                    b.Property<Guid?>("PurchaseOrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("purchase_order_id");
+
+                    b.Property<string>("PurchaseOrderNumber")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("purchase_order_number");
+
                     b.Property<decimal>("QuantityAffected")
                         .HasPrecision(18, 6)
                         .HasColumnType("numeric(18,6)")
@@ -1020,6 +1029,20 @@ namespace ManufacturingWorks.Quality.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("successor_nonconformance_id");
 
+                    b.Property<string>("SupplierCode")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("supplier_code");
+
+                    b.Property<Guid?>("SupplierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_id");
+
+                    b.Property<string>("SupplierName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("supplier_name");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
@@ -1055,6 +1078,9 @@ namespace ManufacturingWorks.Quality.Migrations
                     b.HasIndex("TenantId", "OwnerId")
                         .HasDatabaseName("ix_nonconformances_owner");
 
+                    b.HasIndex("TenantId", "PurchaseOrderId")
+                        .HasDatabaseName("ix_nonconformances_purchase_order");
+
                     b.HasIndex("TenantId", "LegalEntityId", "NonconformanceNumber")
                         .IsUnique()
                         .HasDatabaseName("ix_nonconformances_legal_entity_number");
@@ -1069,6 +1095,9 @@ namespace ManufacturingWorks.Quality.Migrations
 
                     b.HasIndex("TenantId", "LegalEntityId", "Severity", "SourceType")
                         .HasDatabaseName("ix_nonconformances_lifecycle_filters");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "SupplierId", "DetectedAt")
+                        .HasDatabaseName("ix_nonconformances_supplier");
 
                     b.ToTable("nonconformances", "quality");
                 });

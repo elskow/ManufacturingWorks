@@ -360,9 +360,9 @@ Reporting can read module schemas, including `accounting`, by read-only SQL or r
 
 #### Supplier quality
 
-- Parameters: `legalEntityIds`, `from`, `to` required; `supplierId` optional. Nonconformances use `detected_at` in the entity-local period and exclude voided reports.
-- Supplier attribution comes from the purchase order linked to the goods receipt linked to the source inspection; rows require a supplier and filter by `supplierId` when supplied.
-- Rows group by supplier, item, and reporting unit, order by supplier code, item code, then unit, and carry supplier code/name, item code/name, unit, total and open nonconformance counts, critical/major/minor counts, affected quantity, and remaining quantity.
+- Parameters: `legalEntityIds`, `from`, `to` required; `supplierId` optional. Nonconformances use `detected_at` in the entity-local period and exclude voided reports. Counts include only nonconformances with a supplier identifier.
+- Supplier attribution uses the nonconformance's stored `supplierId`, `purchaseOrderId`, and captured supplier code/name and purchase order number snapshots; rows require `supplierId` and filter by `supplierId` when supplied. Attribution is never derived from the receipt at report time.
+- Rows group by supplier, item, and reporting unit, order by supplier code, item code, then unit, and carry supplier code/name from the nonconformance snapshots, item code/name from Master Data, unit, total and open nonconformance counts, critical/major/minor counts, affected quantity, and remaining quantity.
 - Report includes `from`, `to`, and `rows`; source is `Quality`.
 
 ### Financial reports

@@ -42,6 +42,27 @@ public partial class NonconformanceDetail
                 ?? (ownerId == Session.UserId ? Session.Email : null)
                 ?? QualitySupport.ShortId(ownerId);
 
+    private string SupplierLabel
+    {
+        get
+        {
+            var code = Nonconformance.SupplierCode?.Trim() ?? "";
+            var name = Nonconformance.SupplierName?.Trim() ?? "";
+
+            if (code.Length > 0 || name.Length > 0)
+            {
+                return code.Length == 0 ? name : name.Length == 0 ? code : $"{code} · {name}";
+            }
+
+            return Nonconformance.SupplierId is null ? "—" : QualitySupport.ShortId(Nonconformance.SupplierId);
+        }
+    }
+
+    private string PurchaseOrderLabel =>
+        !string.IsNullOrWhiteSpace(Nonconformance.PurchaseOrderNumber)
+            ? Nonconformance.PurchaseOrderNumber
+            : QualitySupport.ShortId(Nonconformance.PurchaseOrderId);
+
     private static readonly string[] NonconformanceProgressSteps = ["Open", "Closed"];
 
     private bool _canRecord => Session.HasPermission("quality.nonconformance.record");

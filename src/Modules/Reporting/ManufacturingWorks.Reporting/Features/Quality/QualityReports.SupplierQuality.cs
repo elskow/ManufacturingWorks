@@ -143,32 +143,21 @@ internal static partial class QualityReports
         var sql =
             """
             WITH prepared AS (
-                SELECT po.supplier_id, COALESCE(bp.code, '') AS supplier_code,
-                       COALESCE(bp.name, '') AS supplier_name,
+                SELECT nc.supplier_id,
+                       COALESCE(nc.supplier_code, '') AS supplier_code,
+                       COALESCE(nc.supplier_name, '') AS supplier_name,
                        nc.item_id, COALESCE(i.code, '') AS item_code, COALESCE(i.name, '') AS item_name,
                        COALESCE(NULLIF(BTRIM(nc.uom), ''), BTRIM(COALESCE(i.base_uom_code, ''))) AS uom,
                        nc.severity, nc.quantity_affected, nc.remaining_quantity, nc.closed_at
                 FROM quality.nonconformances nc
-                LEFT JOIN quality.inspections ins
-                    ON ins.id = nc.inspection_id AND ins.tenant_id = nc.tenant_id
-                LEFT JOIN procurement.goods_receipts gr
-                    ON gr.id = ins.source_document_id
-                    AND gr.tenant_id = ins.tenant_id
-                    AND gr.legal_entity_id = nc.legal_entity_id
-                LEFT JOIN procurement.purchase_orders po
-                    ON po.id = gr.purchase_order_id
-                    AND po.tenant_id = gr.tenant_id
-                    AND po.legal_entity_id = gr.legal_entity_id
-                LEFT JOIN masterdata.business_partners bp
-                    ON bp.id = po.supplier_id AND bp.tenant_id = po.tenant_id
                 LEFT JOIN masterdata.items i
                     ON i.id = nc.item_id AND i.tenant_id = nc.tenant_id
                 WHERE nc.tenant_id = @tenantId
                   AND nc.legal_entity_id = @legalEntityId
                   AND nc.voided_at IS NULL
+                  AND nc.supplier_id IS NOT NULL
                   AND nc.detected_at >= @fromInstant
                   AND nc.detected_at < @toInstant
-                  AND po.supplier_id IS NOT NULL
             """;
         var parameters = new List<ReportParameter>
         {
@@ -180,7 +169,7 @@ internal static partial class QualityReports
 
         if (supplierId is { } supplier)
         {
-            sql += Environment.NewLine + "  AND po.supplier_id = @supplierId";
+            sql += Environment.NewLine + "  AND nc.supplier_id = @supplierId";
             parameters.Add(new ReportParameter("@supplierId", supplier));
         }
 

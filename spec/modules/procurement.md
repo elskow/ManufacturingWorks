@@ -350,4 +350,6 @@ Money rounds to four decimals, quantities to six decimals, and rates to eight de
 | `IPurchaseRequisitionSuggester.Suggest(PurchaseSuggestionRequest)` | Inbound | Manufacturing | Create draft requisitions from planning suggestions with idempotent results. |
 | `IProcurementSupplyReader.ReadSupply` | Inbound | Manufacturing | Read issued and partially received order remaining quantities within a horizon. |
 | `IOpenPurchaseOrderLineReader.HasOpenLines` | Inbound | Master Data | Report whether an item has an open-status purchase order line. |
+| `IPurchaseOrderReferenceReader.FindByPurchaseOrder` | Outbound | Quality | Resolve a purchase order to its supplier, legal entity, and document number. |
+| `IPurchaseOrderReferenceReader.FindByGoodsReceipt` | Outbound | Quality | Resolve the purchase order behind a goods receipt to its supplier, legal entity, and document number. |
 | `IOpenScopeTransactionReader.FindOpenAsync` | Inbound | Platform | List open documents blocking scope deactivation. |

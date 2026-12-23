@@ -2,6 +2,7 @@ using ManufacturingWorks.Contracts;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.Contracts.Procurement;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -17,6 +18,8 @@ internal static partial class InspectionEndpoints
         QualityDbContext database,
         IScopeAuthorizer scopeAuthorizer,
         IItemCatalog items,
+        IPurchaseOrderReferenceReader purchaseOrders,
+        IBusinessPartnerDirectory businessPartners,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
@@ -204,6 +207,8 @@ internal static partial class InspectionEndpoints
         {
             (failureNonconformance, nonconformanceCreated) = await OpenFailureNonconformanceAsync(
                 database,
+                purchaseOrders,
+                businessPartners,
                 numbering,
                 inspection,
                 characteristic,
@@ -243,6 +248,11 @@ internal static partial class InspectionEndpoints
                         failureNonconformance.ReasonCode,
                         failureNonconformance.Severity,
                         failureNonconformance.SourceType,
+                        failureNonconformance.SupplierId,
+                        failureNonconformance.SupplierCode,
+                        failureNonconformance.SupplierName,
+                        failureNonconformance.PurchaseOrderId,
+                        failureNonconformance.PurchaseOrderNumber,
                         failureNonconformance.OwnerId,
                         failureNonconformance.DueDate,
                         failureNonconformance.Containment,

@@ -73,6 +73,28 @@
             </select>
         </div>
         <div class="min-w-0">
+            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-supplier">Supplier (optional)</label>
+            <select id="nonconformance-supplier" @bind="_supplierId" @bind:after="SupplierChanged">
+                <option value="">No supplier</option>
+                @foreach (var supplier in SelectableSuppliers)
+                {
+                    <option value="@supplier.Id">@supplier.Code · @supplier.Name</option>
+                }
+            </select>
+            <span class="text-muted text-xs">Used for supplier quality reporting.</span>
+        </div>
+        <div class="min-w-0">
+            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-purchase-order">Purchase order (optional)</label>
+            <select id="nonconformance-purchase-order" @bind="_purchaseOrderId" @bind:after="PurchaseOrderChanged">
+                <option value="">No purchase order</option>
+                @foreach (var purchaseOrder in SelectablePurchaseOrders)
+                {
+                    <option value="@purchaseOrder.Id">@purchaseOrder.DocumentNumber · @Display.Label(purchaseOrder.Status)</option>
+                }
+            </select>
+            <span class="text-muted text-xs">Selecting a purchase order uses its supplier.</span>
+        </div>
+        <div class="min-w-0">
             <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-owner">Owner</label>
             <select id="nonconformance-owner" @bind="_ownerId">
                 <option value="">Unassigned</option>

@@ -3,6 +3,7 @@ using System.Security.Claims;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.Contracts.Procurement;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -66,6 +67,11 @@ internal static class NonconformanceViews
         nonconformance.ReasonCode,
         string.IsNullOrWhiteSpace(nonconformance.Severity) ? QualityNonconformanceSeverities.Major : nonconformance.Severity,
         string.IsNullOrWhiteSpace(nonconformance.SourceType) ? QualityNonconformanceSourceTypes.Other : nonconformance.SourceType,
+        nonconformance.SupplierId,
+        nonconformance.SupplierCode,
+        nonconformance.SupplierName,
+        nonconformance.PurchaseOrderId,
+        nonconformance.PurchaseOrderNumber,
         nonconformance.OwnerId,
         nonconformance.DueDate,
         nonconformance.Containment,
@@ -93,6 +99,8 @@ internal static partial class NonconformanceEndpoints
         IItemCatalog items,
         ILegalEntityDirectory legalEntities,
         IStockAvailabilityReader stockAvailability,
+        IPurchaseOrderReferenceReader purchaseOrders,
+        IBusinessPartnerDirectory businessPartners,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
@@ -168,6 +176,16 @@ internal static partial class NonconformanceEndpoints
 
             effectiveLotId ??= linkedInspection.LotId;
         }
+
+        var supplierAttribution = await NonconformanceSupplierAttributionRules.ResolveCreateAsync(
+            tenantId,
+            body.LegalEntityId,
+            body.SupplierId,
+            body.PurchaseOrderId,
+            linkedInspection,
+            purchaseOrders,
+            businessPartners,
+            cancellationToken);
 
         Guid? characteristicId = null;
 
@@ -258,6 +276,11 @@ internal static partial class NonconformanceEndpoints
             ReasonCode = reasonCode,
             Severity = severity,
             SourceType = sourceType,
+            SupplierId = supplierAttribution.SupplierId,
+            PurchaseOrderId = supplierAttribution.PurchaseOrderId,
+            PurchaseOrderNumber = supplierAttribution.PurchaseOrderNumber,
+            SupplierCode = supplierAttribution.SupplierCode,
+            SupplierName = supplierAttribution.SupplierName,
             OwnerId = ownerId,
             DueDate = dueDate,
             Containment = containment,
@@ -302,6 +325,11 @@ internal static partial class NonconformanceEndpoints
                     nonconformance.ReasonCode,
                     nonconformance.Severity,
                     nonconformance.SourceType,
+                    nonconformance.SupplierId,
+                    nonconformance.SupplierCode,
+                    nonconformance.SupplierName,
+                    nonconformance.PurchaseOrderId,
+                    nonconformance.PurchaseOrderNumber,
                     nonconformance.OwnerId,
                     nonconformance.DueDate,
                     nonconformance.Containment,
@@ -332,6 +360,11 @@ internal static partial class NonconformanceEndpoints
                     nonconformance.ReasonCode,
                     nonconformance.Severity,
                     nonconformance.SourceType,
+                    nonconformance.SupplierId,
+                    nonconformance.SupplierCode,
+                    nonconformance.SupplierName,
+                    nonconformance.PurchaseOrderId,
+                    nonconformance.PurchaseOrderNumber,
                     nonconformance.OwnerId,
                     nonconformance.DueDate,
                 }),
@@ -355,6 +388,8 @@ internal static partial class NonconformanceEndpoints
         string? severity,
         string? sourceType,
         Guid? ownerId,
+        Guid? supplierId,
+        Guid? purchaseOrderId,
         DateOnly? fromDate,
         DateOnly? toDate,
         CancellationToken cancellationToken)
@@ -427,6 +462,16 @@ internal static partial class NonconformanceEndpoints
         if (ownerId is { } owner)
         {
             query = query.Where(x => x.OwnerId == owner);
+        }
+
+        if (supplierId is { } supplier)
+        {
+            query = query.Where(x => x.SupplierId == supplier);
+        }
+
+        if (purchaseOrderId is { } purchaseOrder)
+        {
+            query = query.Where(x => x.PurchaseOrderId == purchaseOrder);
         }
 
         if (!string.IsNullOrWhiteSpace(status))

@@ -96,7 +96,12 @@ public sealed class QualityDbContext(DbContextOptions<QualityDbContext> options)
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Severity, x.SourceType }).HasDatabaseName("ix_nonconformances_lifecycle_filters");
             entity.HasIndex(x => new { x.TenantId, x.OwnerId }).HasDatabaseName("ix_nonconformances_owner");
             entity.HasIndex(x => new { x.TenantId, x.LotId }).HasDatabaseName("ix_nonconformances_lot");
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.SupplierId, x.DetectedAt }).HasDatabaseName("ix_nonconformances_supplier");
+            entity.HasIndex(x => new { x.TenantId, x.PurchaseOrderId }).HasDatabaseName("ix_nonconformances_purchase_order");
             entity.Property(x => x.NonconformanceNumber).HasMaxLength(64);
+            entity.Property(x => x.PurchaseOrderNumber).HasMaxLength(64);
+            entity.Property(x => x.SupplierCode).HasMaxLength(32);
+            entity.Property(x => x.SupplierName).HasMaxLength(200);
             entity.Property(x => x.QuantityAffected).HasPrecision(18, 6);
             entity.Property(x => x.RemainingQuantity).HasPrecision(18, 6);
             entity.Property(x => x.Uom).HasMaxLength(16);

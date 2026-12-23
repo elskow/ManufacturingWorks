@@ -25,6 +25,7 @@ public static class ProcurementModule
         services.AddScoped<IPurchaseOrderInvoicing, PurchaseOrderInvoicing>();
         services.AddScoped<IProcurementMatching, ProcurementMatching>();
         services.AddScoped<IOpenPurchaseOrderLineReader, OpenPurchaseOrderLineReader>();
+        services.AddScoped<IPurchaseOrderReferenceReader, PurchaseOrderReferenceReader>();
         services.AddScoped<IUomUsageReader, ProcurementUomUsageReader>();
         services.AddScoped<IBusinessPartnerUsageReader, ProcurementBusinessPartnerUsageReader>();
         services.AddScoped<IProcurementSupplyReader, PurchaseOrderSupplyReader>();

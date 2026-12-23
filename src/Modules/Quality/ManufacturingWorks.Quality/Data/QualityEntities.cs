@@ -103,6 +103,11 @@ public sealed record Nonconformance
     public string ReasonCode { get; init; } = "";
     public string Severity { get; init; } = "major";
     public string SourceType { get; init; } = "other";
+    public Guid? SupplierId { get; init; }
+    public Guid? PurchaseOrderId { get; init; }
+    public string? PurchaseOrderNumber { get; init; }
+    public string? SupplierCode { get; init; }
+    public string? SupplierName { get; init; }
     public Guid? OwnerId { get; init; }
     public DateOnly? DueDate { get; init; }
     public string? Containment { get; init; }

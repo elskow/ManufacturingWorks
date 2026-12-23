@@ -19,6 +19,10 @@ public partial class NonconformanceCreate
 
     [Parameter] public IReadOnlyList<Membership> Members { get; set; } = [];
 
+    [Parameter] public IReadOnlyList<BusinessPartner> Suppliers { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<PurchaseOrder> PurchaseOrders { get; set; } = [];
+
     [Parameter] public bool Compact { get; set; }
 
     [Parameter] public EventCallback<Nonconformance> OnCreated { get; set; }
@@ -38,6 +42,8 @@ public partial class NonconformanceCreate
     private string _detectedAt = DefaultDetectedAt();
     private string _severity = "major";
     private string _sourceType = "other";
+    private Guid? _supplierId;
+    private Guid? _purchaseOrderId;
     private Guid? _ownerId;
     private string _dueDate = "";
     private string _containment = "";
@@ -51,6 +57,18 @@ public partial class NonconformanceCreate
         ReasonCodes
             .Where(x => x.IsActive)
             .OrderBy(x => x.Code, StringComparer.Ordinal)
+            .ToArray();
+
+    private IReadOnlyList<BusinessPartner> SelectableSuppliers =>
+        Suppliers
+            .Where(x => x.IsSupplier && x.IsActive)
+            .OrderBy(x => x.Code, StringComparer.Ordinal)
+            .ToArray();
+
+    private IReadOnlyList<PurchaseOrder> SelectablePurchaseOrders =>
+        PurchaseOrders
+            .Where(order => EntityId is null || order.LegalEntityId == EntityId)
+            .OrderByDescending(order => order.DocumentNumber, StringComparer.Ordinal)
             .ToArray();
 
     private IReadOnlyList<Inspection> MatchingInspections =>
@@ -113,6 +131,32 @@ public partial class NonconformanceCreate
             && Inspections.FirstOrDefault(x => x.Id == inspectionId)?.LotId is { } lotId)
         {
             _nonconformanceLotId = lotId;
+        }
+    }
+
+    private void PurchaseOrderChanged()
+    {
+        _problem = null;
+
+        if (_purchaseOrderId is { } purchaseOrderId)
+        {
+            var purchaseOrder = PurchaseOrders.FirstOrDefault(x => x.Id == purchaseOrderId);
+
+            if (purchaseOrder is not null)
+            {
+                _supplierId = purchaseOrder.SupplierId;
+            }
+        }
+    }
+
+    private void SupplierChanged()
+    {
+        _problem = null;
+
+        if (_purchaseOrderId is { } purchaseOrderId
+            && _supplierId != PurchaseOrders.FirstOrDefault(x => x.Id == purchaseOrderId)?.SupplierId)
+        {
+            _purchaseOrderId = null;
         }
     }
 
@@ -235,6 +279,8 @@ public partial class NonconformanceCreate
             detectedAt = detectedAtValue,
             severity = _severity,
             sourceType = _sourceType,
+            supplierId = _supplierId,
+            purchaseOrderId = _purchaseOrderId,
             ownerId = _ownerId,
             dueDate,
             containment = string.IsNullOrWhiteSpace(_containment) ? null : _containment.Trim(),
@@ -255,6 +301,8 @@ public partial class NonconformanceCreate
         _detectedAt = DefaultDetectedAt();
         _severity = "major";
         _sourceType = "other";
+        _supplierId = null;
+        _purchaseOrderId = null;
         _ownerId = null;
         _dueDate = "";
         _containment = "";

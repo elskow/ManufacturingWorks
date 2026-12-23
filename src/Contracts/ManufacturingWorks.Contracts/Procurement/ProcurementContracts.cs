@@ -77,6 +77,25 @@ public interface IOpenPurchaseOrderLineReader
     Task<bool> HasOpenLines(Guid tenantId, Guid itemId, CancellationToken cancellationToken);
 }
 
+public sealed record PurchaseOrderReference(
+    Guid PurchaseOrderId,
+    Guid SupplierId,
+    Guid LegalEntityId,
+    string DocumentNumber);
+
+public interface IPurchaseOrderReferenceReader
+{
+    Task<PurchaseOrderReference?> FindByPurchaseOrder(
+        Guid tenantId,
+        Guid purchaseOrderId,
+        CancellationToken cancellationToken);
+
+    Task<PurchaseOrderReference?> FindByGoodsReceipt(
+        Guid tenantId,
+        Guid goodsReceiptId,
+        CancellationToken cancellationToken);
+}
+
 public sealed record ProcurementSupplyLine(
     Guid PurchaseOrderId,
     string DocumentNumber,

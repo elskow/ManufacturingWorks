@@ -135,6 +135,51 @@ internal static class SalesOrdersEndpoints
         HttpContext context,
         CancellationToken cancellationToken)
     {
+        var (order, lines) = await CreateCoreAsync(
+            body,
+            database,
+            scopeAuthorizer,
+            legalEntities,
+            partners,
+            warehouses,
+            lotContexts,
+            items,
+            priceResolver,
+            uomConverter,
+            customerCreditSettings,
+            numbering,
+            auditTrail,
+            httpContextAccessor,
+            configuration,
+            principal,
+            context,
+            cancellationToken);
+
+        return Results.Created(
+            $"/api/v1/sales-orders/{order.Id}",
+            SalesOrderQueries.View(order, lines));
+    }
+
+    internal static async Task<(SalesOrder Order, List<SalesOrderLine> Lines)> CreateCoreAsync(
+        CreateSalesOrderRequest body,
+        SalesDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        ILegalEntityDirectory legalEntities,
+        IBusinessPartnerDirectory partners,
+        IWarehouseDirectory warehouses,
+        ILotContextReader lotContexts,
+        IItemCatalog items,
+        IPriceResolver priceResolver,
+        IUomConverter uomConverter,
+        ICustomerCreditSettings customerCreditSettings,
+        IDocumentNumbering numbering,
+        IAuditTrail auditTrail,
+        IHttpContextAccessor httpContextAccessor,
+        IConfiguration configuration,
+        ClaimsPrincipal principal,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
@@ -641,9 +686,7 @@ internal static class SalesOrdersEndpoints
             cancellationToken);
 
         context.SetVersionHeader(order.Version);
-        return Results.Created(
-            $"/api/v1/sales-orders/{order.Id}",
-            SalesOrderQueries.View(order, lines));
+        return (order, lines);
     }
 
     internal static async Task<IResult> LinkPurchaseOrder(

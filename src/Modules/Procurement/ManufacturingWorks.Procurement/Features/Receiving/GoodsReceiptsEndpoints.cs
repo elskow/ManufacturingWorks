@@ -46,6 +46,51 @@ internal static class GoodsReceiptsEndpoints
         IUomConverter uomConverter,
         CancellationToken cancellationToken)
     {
+        var (view, created) = await CreateCoreAsync(
+            database,
+            scopeAuthorizer,
+            items,
+            legalEntities,
+            warehouses,
+            fxRates,
+            stockMovements,
+            accounting,
+            tracking,
+            numbering,
+            auditTrail,
+            httpContextAccessor,
+            principal,
+            request,
+            context,
+            body,
+            uomConverter,
+            cancellationToken);
+
+        return created
+            ? Results.Created($"/api/v1/goods-receipts/{view.Id}", view)
+            : Results.Ok(view);
+    }
+
+    internal static async Task<(GoodsReceiptView View, bool Created)> CreateCoreAsync(
+        ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        IItemCatalog items,
+        ILegalEntityDirectory legalEntities,
+        IWarehouseDirectory warehouses,
+        IExchangeRateReader fxRates,
+        IStockMovementPostings stockMovements,
+        IAccountingPosting accounting,
+        ITrackingDirectory tracking,
+        IDocumentNumbering numbering,
+        IAuditTrail auditTrail,
+        IHttpContextAccessor httpContextAccessor,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        HttpContext context,
+        CreateGoodsReceiptRequest body,
+        IUomConverter uomConverter,
+        CancellationToken cancellationToken)
+    {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
@@ -100,7 +145,7 @@ internal static class GoodsReceiptsEndpoints
 
         if (replay is not null)
         {
-            return Results.Ok(await GoodsReceiptQueries.ViewAsync(database, tenantId, replay.ResourceId, cancellationToken));
+            return (await GoodsReceiptQueries.ViewAsync(database, tenantId, replay.ResourceId, cancellationToken), false);
         }
 
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
@@ -160,7 +205,7 @@ internal static class GoodsReceiptsEndpoints
         if (concurrentReplay is not null)
         {
             await transaction.RollbackAsync(cancellationToken);
-            return Results.Ok(await GoodsReceiptQueries.ViewAsync(database, tenantId, concurrentReplay.ResourceId, cancellationToken));
+            return (await GoodsReceiptQueries.ViewAsync(database, tenantId, concurrentReplay.ResourceId, cancellationToken), false);
         }
 
         var orderLines = await PurchaseOrderQueries.LockLinesAsync(database, tenantId, order.Id, cancellationToken);
@@ -639,7 +684,7 @@ internal static class GoodsReceiptsEndpoints
             }
 
             ProcurementRequest.EnsureIdempotencyFingerprint(existing, fingerprint);
-            return Results.Ok(await GoodsReceiptQueries.ViewAsync(database, tenantId, existing.ResourceId, cancellationToken));
+            return (await GoodsReceiptQueries.ViewAsync(database, tenantId, existing.ResourceId, cancellationToken), false);
         }
 
         var view = await PostReceiptAsync(
@@ -656,7 +701,7 @@ internal static class GoodsReceiptsEndpoints
             receiptId,
             cancellationToken);
 
-        return Results.Created($"/api/v1/goods-receipts/{receiptId}", view);
+        return (view, true);
     }
 
     internal static async Task<IResult> Post(

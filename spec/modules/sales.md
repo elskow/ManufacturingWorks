@@ -384,6 +384,12 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 - Sales documents are not tax invoices. Every rendered sales document includes an explicit notice that it is not a tax invoice, uses inline print CSS only, references no external styles, scripts, images, or other resources, escapes every rendered value, and formats dates, quantities, and money through shared invariant helpers.
 - Rendering documents writes no Sales, Inventory, Accounting, Quality, or audit rows.
 
+### Integration order intake
+
+- `POST /api/v1/integration/sales-orders` is the inbound customer-order adapter for a scoped service account. It requires `sales.order.manage` at the target legal entity, `Idempotency-Key`, and body `externalSystem` plus `externalId`.
+- Intake records the delivery in the Platform inbound inbox, maps the payload to the same sales-order domain creation rules (pricing, discounts, reservations, credit checks, numbering, audit, and `SalesOrderCreated` outbox event), links an external reference to the created `SalesOrder` under module `sales`, and marks the inbox message processed with the response view.
+- A duplicate with the same key and payload returns the stored view with HTTP 200 and `X-Integration-Replay: true`; a key reused with a different payload fails `PLATFORM_INTEGRATION_INBOX_CONFLICT`. A domain rejection marks the delivery failed and rethrows the original problem response. A valid delivery returns HTTP 201.
+
 ### Projections and scope controls
 
 - `ISalesOrderCommitmentReader.GetConfirmedCommitment` supplies rounded non-negative open order line amount minus invoiced amount to Accounting credit exposure.

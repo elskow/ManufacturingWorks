@@ -314,6 +314,12 @@ Money rounds to four decimals, quantities to six decimals, and rates to eight de
 - Completion retry resumes at credit when `stockPostingId` exists; a `completed` return returns unchanged. Concurrent completion rechecks cumulative returned quantity under row locks (`PROCUREMENT_RETURN_EXCEEDS`).
 - Repeated create `Idempotency-Key` with the same request fingerprint returns the original return or completes an existing draft; changed payload rejects `PROCUREMENT_IDEMPOTENCY_KEY_REUSED` (409).
 
+### Integration goods receipt intake
+
+- `POST /api/v1/integration/goods-receipts` accepts supplier ASN or receipt confirmation payloads for a scoped service account. It requires `procurement.receipt.post` at the target warehouse, `Idempotency-Key`, and body `externalSystem` plus `externalId`.
+- Intake records the Platform inbound inbox message, applies the same goods-receipt validation, over-receipt tolerance, document numbering, stock posting, accounting posting, and audit path as `POST /api/v1/goods-receipts`, links an external reference to the created `GoodsReceipt` under module `procurement`, and stores the response view on the inbox message.
+- Duplicate delivery with the same key and payload returns the stored view with HTTP 200 and `X-Integration-Replay: true`; conflicting reuse fails `PLATFORM_INTEGRATION_INBOX_CONFLICT`. Domain rejection marks the delivery failed and returns the original problem response. A new delivery returns HTTP 201.
+
 ### Procurement settings
 - `GET` and `PUT /api/v1/procurement/settings` require `procurement.match.override` at the legal entity and an active legal entity.
 - Missing settings return `priceTolerance` 0, `quantityTolerance` 0, `overReceiptTolerancePercent` 0, and version 0.

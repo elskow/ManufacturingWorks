@@ -151,6 +151,10 @@ public static class ProcurementModule
             .Produces<GoodsReceiptView>()
             .Produces<GoodsReceiptView>(StatusCodes.Status201Created)
             .WithIdempotencyKey();
+        group.MapPost("/integration/goods-receipts", GoodsReceiptIntakeEndpoint.Intake)
+            .Produces<GoodsReceiptView>(StatusCodes.Status201Created)
+            .Produces<GoodsReceiptView>()
+            .WithIdempotencyKey();
         group.MapGet("/goods-receipts/{goodsReceiptId:guid}", GoodsReceiptsEndpoints.Get)
             .Produces<GoodsReceiptView>();
         group.MapPost("/goods-receipts/{goodsReceiptId:guid}/post", GoodsReceiptsEndpoints.Post)

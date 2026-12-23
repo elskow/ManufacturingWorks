@@ -28,9 +28,9 @@ These rules bind every module and the `Platform` OpenAPI tag. Platform owns tena
 ### Tenant provisioning
 1. Operator (`platform.tenant.provision`) → submits legal name, country, zone, base currency, `Idempotency-Key`.
 2. Platform → commits tenant, `HQ` organization, `LE1` entity, `MAIN` facility/warehouse, default location, `tenant-admin`, settings, 27 series atomically.
-3. Failure → leaves no rows; Platform emits events; `ProvisioningConsumer` calls `ITenantAccountingProvisioning.Provision`.
+3. Failure → leaves no rows; Platform emits events; `ProvisioningConsumer` calls `ITenantAccountingProvisioning.Provision` only for events not in `platform.processed_events`.
 4. Accounting → adds chart, posting rules, 12 current-year periods.
-5. Replay same key/payload → returns IDs, re-enqueues; different payload rejects `PLATFORM_PROVISIONING_KEY_REUSED`; accounting failure keeps tenant, retries.
+5. Replay same key/payload or processed event id → returns IDs or skips without re-applying; different payload rejects `PLATFORM_PROVISIONING_KEY_REUSED`; accounting failure keeps tenant, retries.
 
 ### Session sign-in and refresh
 1. User → submits email, password, TOTP, tenant, scope → Platform checks lockout, membership, MFA → issues tokens.
@@ -61,6 +61,13 @@ These rules bind every module and the `Platform` OpenAPI tag. Platform owns tena
 - Warehouse reactivation must restore or create `{warehouseCode}-DEFAULT`.
 - `IOpenScopeTransactionReader` documents must reject deactivation with `PLATFORM_SCOPE_IN_USE`; `fields.documents` lists `Module:Type:Number`.
 - Structure changes must bump version, audit, emit `OrganizationStructureChanged`.
+
+### Outbox processing and webhooks
+- Platform must lease fresh outbox events in `platform.outbox_leases`; leases left by a crashed dispatcher must be reclaimed after `Platform:OutboxLeaseSeconds` (default 60).
+- Every evaluated outbox event must record one dispatch mark with outcome and failure reason; a failure in one event must not leave its source pending or stop other events in the batch.
+- Webhook event names must resolve through `WebhookCatalog`. Unknown names reject 422 `PLATFORM_WEBHOOK_EVENT_UNKNOWN` with the unknown entries and allowed catalog values; structurally invalid selections reject 400 `PLATFORM_WEBHOOK_EVENT_INVALID`.
+- Webhook deliveries must retry non-2xx responses, transport failures, and timeouts with bounded backoff up to `Platform:WebhookMaxAttempts` (default 8); permanent payload or URL failures fail on the first attempt. Failed deliveries are dead-lettered, visible in the admin view, and retryable only while their subscription is active.
+- Provisioning consumers must persist processed event ids and accounting completion marks; replays must not re-apply effects, and conflicting payloads for the same idempotency key reject 409 `PLATFORM_PROVISIONING_KEY_REUSED`.
 
 ### Tenant settings
 - Get, patch must require `platform.settings.manage` at tenant scope; patch needs current `If-Match`.

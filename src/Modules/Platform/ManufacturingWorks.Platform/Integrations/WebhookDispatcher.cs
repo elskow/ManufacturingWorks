@@ -1,3 +1,4 @@
+using System.Text.Json;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -13,6 +14,7 @@ public sealed class WebhookDispatcher(
     ILogger<WebhookDispatcher> logger) : BackgroundService
 {
     private const int BatchSize = 200;
+    private readonly string _owner = Guid.NewGuid().ToString("N");
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -86,7 +88,17 @@ public sealed class WebhookDispatcher(
             .GroupBy(item => (item.Module, item.Id))
             .Select(group => group.First())
             .ToArray();
+
+        if (events.Length == 0)
+        {
+            return;
+        }
+
         var tenantIds = events.Select(item => item.TenantId).Distinct().ToArray();
+        var eventIds = events.Select(item => item.Id).Distinct().ToArray();
+        var eventKeys = events
+            .Select(item => (item.TenantId, item.Module, item.Id))
+            .ToHashSet();
 
         var subscriptions = await database.WebhookSubscriptions
             .AsNoTracking()
@@ -97,103 +109,92 @@ public sealed class WebhookDispatcher(
             .GroupBy(subscription => subscription.TenantId)
             .ToDictionary(group => group.Key, group => group.ToArray());
 
-        var eventIds = events.Select(item => item.Id).Distinct().ToArray();
-        var existing = await database.WebhookDeliveries
+        var existingDeliveries = await database.WebhookDeliveries
             .AsNoTracking()
             .Where(delivery => tenantIds.Contains(delivery.TenantId) && eventIds.Contains(delivery.EventId))
-            .Select(delivery => new { delivery.SubscriptionId, delivery.Module, delivery.EventId })
+            .Select(delivery => new { delivery.TenantId, delivery.SubscriptionId, delivery.Module, delivery.EventId })
             .ToListAsync(cancellationToken);
 
-        var seen = existing
+        var seen = existingDeliveries
             .Select(delivery => (delivery.SubscriptionId, delivery.Module, delivery.EventId))
             .ToHashSet();
 
-        var now = DateTimeOffset.UtcNow;
-
-        var eventKeys = events
-            .Select(item => (item.TenantId, item.Module, item.Id))
+        var deliveredEvents = existingDeliveries
+            .Select(delivery => (delivery.TenantId, delivery.Module, delivery.EventId))
             .ToHashSet();
-        var existingMarks = await database.WebhookDispatchMarks
+
+        var marks = await database.WebhookDispatchMarks
             .AsNoTracking()
             .Where(mark => tenantIds.Contains(mark.TenantId) && eventIds.Contains(mark.EventId))
-            .Select(mark => new { mark.TenantId, mark.Module, mark.EventId })
             .ToListAsync(cancellationToken);
-        var evaluated = existingMarks
-            .Select(mark => (mark.TenantId, mark.Module, mark.EventId))
-            .Where(key => eventKeys.Contains(key))
-            .ToHashSet();
 
-        var deliveredEvents = existing
-            .Select(delivery => (delivery.Module, delivery.EventId))
-            .ToHashSet();
-        var created = new List<WebhookDelivery>();
-        var fresh = new List<OutboxEvent>();
+        var markByKey = marks
+            .Where(mark => eventKeys.Contains((mark.TenantId, mark.Module, mark.EventId)))
+            .ToDictionary(mark => (mark.TenantId, mark.Module, mark.EventId));
 
-        foreach (var item in events)
+        var now = DateTimeOffset.UtcNow;
+        var leaseSeconds = Math.Max(1, configuration.GetValue<int?>("Platform:OutboxLeaseSeconds") ?? 60);
+        var leaseUntil = now.AddSeconds(leaseSeconds);
+
+        await database.OutboxLeases
+            .Where(lease => lease.LeaseUntil <= now)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        var fresh = events
+            .Where(item => !markByKey.ContainsKey((item.TenantId, item.Module, item.Id)))
+            .ToArray();
+
+        var claimed = new HashSet<(Guid TenantId, string Module, Guid EventId)>();
+
+        foreach (var item in fresh)
         {
-            if (evaluated.Contains((item.TenantId, item.Module, item.Id)))
+            var affected = await database.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                INSERT INTO platform.outbox_leases (tenant_id, module, event_id, owner, leased_at, lease_until)
+                VALUES ({item.TenantId}, {item.Module}, {item.Id}, {_owner}, {now}, {leaseUntil})
+                ON CONFLICT (tenant_id, module, event_id) DO UPDATE
+                SET owner = EXCLUDED.owner, leased_at = EXCLUDED.leased_at, lease_until = EXCLUDED.lease_until
+                WHERE platform.outbox_leases.lease_until <= {now}
+                """,
+                cancellationToken);
+
+            if (affected == 1)
             {
-                continue;
-            }
-
-            fresh.Add(item);
-
-            if (!subscriptionsByTenant.TryGetValue(item.TenantId, out var tenantSubscriptions))
-            {
-                continue;
-            }
-
-            foreach (var subscription in tenantSubscriptions)
-            {
-                if (!WebhookCatalog.Matches(subscription.EventTypes, item.Module, item.Type)
-                    || !seen.Add((subscription.Id, item.Module, item.Id)))
-                {
-                    continue;
-                }
-
-                deliveredEvents.Add((item.Module, item.Id));
-                created.Add(new WebhookDelivery
-                {
-                    Id = Guid.NewGuid(),
-                    TenantId = item.TenantId,
-                    SubscriptionId = subscription.Id,
-                    Module = item.Module,
-                    EventId = item.Id,
-                    EventType = item.Type,
-                    Payload = item.Payload,
-                    OccurredAt = item.OccurredAt,
-                    CorrelationId = WebhookValidation.Truncate(item.CorrelationId, 128),
-                    Status = WebhookDeliveryStatus.Pending,
-                    Attempts = 0,
-                    NextAttemptAt = now,
-                    CreatedAt = now,
-                });
+                claimed.Add((item.TenantId, item.Module, item.Id));
             }
         }
 
-        var marks = fresh
-            .Select(item => new WebhookDispatchMark
-            {
-                TenantId = item.TenantId,
-                Module = item.Module,
-                EventId = item.Id,
-                EventType = item.Type,
-                EvaluatedAt = now,
-            })
-            .ToArray();
-
-        if (created.Count > 0 || marks.Length > 0)
+        foreach (var item in fresh)
         {
-            database.WebhookDeliveries.AddRange(created);
-            database.WebhookDispatchMarks.AddRange(marks);
-            await database.SaveChangesAsync(cancellationToken);
+            var key = (item.TenantId, item.Module, item.Id);
+
+            if (!claimed.Contains(key))
+            {
+                continue;
+            }
+
+            var mark = await EvaluateAsync(
+                database,
+                item,
+                subscriptionsByTenant,
+                seen,
+                deliveredEvents,
+                now,
+                cancellationToken);
+
+            if (mark is null)
+            {
+                continue;
+            }
+
+            markByKey[key] = mark;
+            await ReleaseLeaseAsync(database, item, cancellationToken);
         }
 
         foreach (var batch in batches)
         {
             var markable = batch.Events
-                .Where(item => deliveredEvents.Contains((item.Module, item.Id))
-                    || !WebhookCatalog.IsKnownForModule(item.Module, item.Type))
+                .Where(item => markByKey.ContainsKey((item.TenantId, item.Module, item.Id)))
                 .ToArray();
 
             if (markable.Length == 0)
@@ -216,6 +217,177 @@ public sealed class WebhookDispatcher(
                     "Outbox feed {Feed} could not be marked dispatched.",
                     batch.Feed.GetType().Name);
             }
+        }
+    }
+
+    private async Task<WebhookDispatchMark?> EvaluateAsync(
+        PlatformDbContext database,
+        OutboxEvent item,
+        IReadOnlyDictionary<Guid, WebhookSubscription[]> subscriptionsByTenant,
+        HashSet<(Guid SubscriptionId, string Module, Guid EventId)> seen,
+        HashSet<(Guid TenantId, string Module, Guid EventId)> deliveredEvents,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var validPayload = IsValidPayload(item.Payload);
+            var createdDeliveries = new List<WebhookDelivery>();
+            var createdCount = 0;
+
+            if (subscriptionsByTenant.TryGetValue(item.TenantId, out var tenantSubscriptions))
+            {
+                foreach (var subscription in tenantSubscriptions)
+                {
+                    if (!WebhookCatalog.Matches(subscription.EventTypes, item.Module, item.Type))
+                    {
+                        continue;
+                    }
+
+                    if (!seen.Add((subscription.Id, item.Module, item.Id)))
+                    {
+                        continue;
+                    }
+
+                    createdCount++;
+                    deliveredEvents.Add((item.TenantId, item.Module, item.Id));
+                    createdDeliveries.Add(CreateDelivery(item, subscription.Id, now));
+                }
+            }
+
+            var outcome = !WebhookCatalog.IsKnownForModule(item.Module, item.Type)
+                ? WebhookDispatchOutcome.UnknownEvent
+                : !validPayload
+                    ? WebhookDispatchOutcome.InvalidPayload
+                    : createdCount > 0
+                        ? WebhookDispatchOutcome.Delivered
+                        : deliveredEvents.Contains((item.TenantId, item.Module, item.Id))
+                            ? WebhookDispatchOutcome.Existing
+                            : WebhookDispatchOutcome.Unmatched;
+
+            var mark = new WebhookDispatchMark
+            {
+                TenantId = item.TenantId,
+                Module = item.Module,
+                EventId = item.Id,
+                EventType = item.Type,
+                Outcome = outcome,
+                FailureReason = validPayload ? null : "The event payload is not valid JSON.",
+                EvaluatedAt = now,
+            };
+
+            if (createdDeliveries.Count > 0)
+            {
+                database.WebhookDeliveries.AddRange(createdDeliveries);
+            }
+
+            database.WebhookDispatchMarks.Add(mark);
+            await database.SaveChangesAsync(cancellationToken);
+
+            return mark;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(
+                exception,
+                "Webhook event {Module}/{EventId} could not be evaluated.",
+                item.Module,
+                item.Id);
+            database.ChangeTracker.Clear();
+
+            try
+            {
+                var failure = new WebhookDispatchMark
+                {
+                    TenantId = item.TenantId,
+                    Module = item.Module,
+                    EventId = item.Id,
+                    EventType = item.Type,
+                    Outcome = WebhookDispatchOutcome.Failed,
+                    FailureReason = WebhookValidation.Truncate(exception.Message, 1000),
+                    EvaluatedAt = DateTimeOffset.UtcNow,
+                };
+
+                database.WebhookDispatchMarks.Add(failure);
+                await database.SaveChangesAsync(cancellationToken);
+                return failure;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception markException)
+            {
+                logger.LogWarning(
+                    markException,
+                    "Webhook event {Module}/{EventId} failure mark could not be stored.",
+                    item.Module,
+                    item.Id);
+                database.ChangeTracker.Clear();
+                return null;
+            }
+        }
+    }
+
+    private async Task ReleaseLeaseAsync(
+        PlatformDbContext database,
+        OutboxEvent item,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await database.OutboxLeases
+                .Where(lease => lease.TenantId == item.TenantId
+                    && lease.Module == item.Module
+                    && lease.EventId == item.Id
+                    && lease.Owner == _owner)
+                .ExecuteDeleteAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(
+                exception,
+                "Outbox lease for {Module}/{EventId} could not be released.",
+                item.Module,
+                item.Id);
+        }
+    }
+
+    private static WebhookDelivery CreateDelivery(OutboxEvent item, Guid subscriptionId, DateTimeOffset now) => new()
+    {
+        Id = Guid.NewGuid(),
+        TenantId = item.TenantId,
+        SubscriptionId = subscriptionId,
+        Module = item.Module,
+        EventId = item.Id,
+        EventType = item.Type,
+        Payload = item.Payload,
+        OccurredAt = item.OccurredAt,
+        CorrelationId = WebhookValidation.Truncate(item.CorrelationId, 128),
+        Status = WebhookDeliveryStatus.Pending,
+        Attempts = 0,
+        NextAttemptAt = now,
+        CreatedAt = now,
+    };
+
+    private static bool IsValidPayload(string payload)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(payload);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
         }
     }
 }

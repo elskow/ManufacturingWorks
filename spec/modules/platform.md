@@ -22,7 +22,7 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Tenant settings: version, MFA policy, time zone, session limits, MIME allowlist.
 - Attachment: tenant, entity type/id, file name, type, size, SHA-256, storage key, uploader, time.
 - Audit record: tenant, legal entity, actor, scope, action, entity, before/after JSON, correlation ID, timestamp.
-- Webhook subscription: name, URL, secret, event types, active flag, version, timestamps. Delivery: subscription/module/event, status, attempts, retry times, response, error, completion. Dispatch mark: tenant/module/event.
+- Webhook subscription: name, URL, secret, event types, active flag, version, timestamps. Delivery: subscription/module/event, payload, status, attempts, retry times, response, error, completion. Dispatch mark: tenant/module/event, outcome, failure reason, evaluation time. Processed event: tenant, consumer, event id, payload hash, processed time; unique `(TenantId, Consumer, EventId)`. Outbox lease: tenant, module, event id, owner, lease times.
 
 ### States
 
@@ -30,7 +30,7 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Membership is `active` or `suspended`. User is active or inactive. Session is active, revoked, or expired.
 - Invitation status is computed as `pending`, `expired`, `consumed`, or `revoked`; acceptance sets `ConsumedAt`; revocation sets `RevokedAt` on an unconsumed invitation and leaves a retained record.
 - Approval configuration is active or inactive. Approval instance and steps are `pending`, `approved`, or `rejected`.
-- Webhook subscription is active or inactive. Delivery is `pending`, `succeeded`, or `failed`.
+- Webhook subscription is active or inactive. Delivery is `pending`, `succeeded`, or `failed`. Dispatch outcome is `delivered`, `existing`, `unmatched`, `unknown_event`, `invalid_payload`, or `failed`; a retrying delivery is `pending` with attempts above zero, and a disabled delivery is a non-succeeded delivery whose subscription is inactive or removed.
 
 ### Invariants
 
@@ -47,13 +47,15 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Base currency changes only without posted journals; drafts do not lock it.
 - Audit is append-only and records actor, tenant, before/after values, correlation ID.
 - Integration events enter outbox in state-change transaction; request trace ID is correlation ID.
+- Provisioning consumer records `ProcessedEvent` and `AccountingProvisioningMark` before acknowledging an outbox row; replaying a processed event id returns success without re-applying, while conflicting payload for the same idempotency key returns 409 `PLATFORM_PROVISIONING_KEY_REUSED`.
+- Webhook dispatcher leases every fresh outbox event; expired leases are reclaimed after `Platform:OutboxLeaseSeconds`; every evaluated event has one dispatch mark.
 
 ### Workflows
 
 ### Provision a tenant
 
 1. Operator -> `POST /api/v1/tenants` with `Idempotency-Key` -> tenant, `HQ`, `LE1`, `MAIN` facility/warehouse, `MAIN-DEFAULT` location, `tenant-admin` assignment, settings, series, events, audits.
-2. Platform -> enqueues `TenantProvisioningRequested`; consumer -> `ITenantAccountingProvisioning` -> completion mark.
+2. Platform -> enqueues `TenantProvisioningRequested`; consumer -> processed event + `ITenantAccountingProvisioning` -> completion mark; replaying a processed event id returns success without re-applying.
 3. Operator -> attaches signed order.
 
 ### Configure the structure
@@ -139,7 +141,8 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Same-key replay with identical legal name, country, time zone, currency returns 200 with original ids and re-enqueues `TenantProvisioningRequested`.
 - Different payload returns 409 `PLATFORM_PROVISIONING_KEY_REUSED`; missing replay scope returns `PLATFORM_PROVISIONING_INCOMPLETE`.
 - Concurrent unique violation rolls back and replays by key; without key tenant, returns `PLATFORM_CODE_CONFLICT`.
-- Provisioning consumer processes both events in batches, retries failures.
+- Provisioning consumer selects unprocessed `TenantProvisioningRequested` and `LegalEntityProvisioningRequested` outbox events in batches, retries failures, and processes each under an advisory lock on the event.
+- Consumer persists `ProcessedEvent` keyed `(TenantId, Consumer, EventId)` with the event payload hash and `AccountingProvisioningMark` in the same Platform transaction as completion; replayed event ids return success without re-applying, and a conflicting payload for a processed event id or the same tenant `Idempotency-Key` returns 409 `PLATFORM_PROVISIONING_KEY_REUSED`.
 - Consumer calls `ITenantAccountingProvisioning` once per tenant and legal entity without `AccountingProvisioningMarks`; Accounting seeds accounts, rules, 12 monthly periods idempotently.
 - Tenant reads need `platform.tenant.read`; tenant sessions see own tenant, platform operators see all, non-operator requests for another tenant or without a tenant scope return `PLATFORM_RESOURCE_NOT_FOUND`; tenant list is cursor paginated.
 
@@ -336,23 +339,26 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - All endpoints need `platform.integration.manage` at tenant scope; tenant holds at most 20 subscriptions, twenty-first returns 409 `PLATFORM_WEBHOOK_LIMIT_REACHED` under advisory lock.
 - Name 1-80 chars else 400 `PLATFORM_WEBHOOK_NAME_INVALID`; URL absolute, 1-2048 chars, no userinfo/fragment else 400 `PLATFORM_WEBHOOK_URL_INVALID`.
 - HTTPS required outside Development; HTTP allowed only in Development for loopback/private addresses.
-- Event types: 1-64 trimmed unique entries; empty, unknown, or `*` with another type returns 400 `PLATFORM_WEBHOOK_EVENT_INVALID`.
-- `Module:Type` must exist in catalog; unqualified types expand per publishing module; stored unqualified values match sole owner.
+- Event types: 1-64 trimmed unique entries; empty, `*` combined with another type, or more than 64 returns 400 `PLATFORM_WEBHOOK_EVENT_INVALID`. Unknown names return 422 `PLATFORM_WEBHOOK_EVENT_UNKNOWN` with `fields.eventTypes` naming unknown entries and `fields.allowedEventTypes` listing the qualified catalog values.
+- `Module:Type` must exist in catalog; known unqualified types expand per publishing module; stored values are qualified, and stored unqualified values match sole owner.
 - Catalog groups Accounting, Inventory, Manufacturing, MasterData, Platform, Procurement, Quality, Sales; Platform lists nine domain events, two provisioning requests.
 - Create stores version 1, returns view and secret once, audits; active defaults true. Patch needs `If-Match`, updates fields/version, audits; no-op returns view.
 - Rotation generates secret, increments version/time, audits, returns secret once; no read returns secret; secrets are Data Protection encrypted.
 - List includes pending and failed counters.
 - Test creates `Platform` `WebhookTest` delivery with payload `{subscriptionId, test:true}`, sends immediately, returns `deliveryId`, `success`, `responseStatus`, `error`, updates last success/failure times, audits.
 - Delivery log filters optional `pending`, `succeeded`, `failed` else 400 `PLATFORM_WEBHOOK_STATUS_INVALID`; newest first, limited; missing subscription returns 404 `PLATFORM_WEBHOOK_NOT_FOUND`.
+- Delivery views and the admin view show pending/retrying, succeeded, failed/dead-lettered, and disabled (inactive or removed subscription) states; Retry is offered only for failed deliveries with an active subscription.
 - Retry accepts only `failed` else 409 `PLATFORM_WEBHOOK_DELIVERY_NOT_RETRYABLE`; missing/inactive subscription returns 409 `PLATFORM_WEBHOOK_SUBSCRIPTION_INACTIVE`; foreign delivery returns 404 `PLATFORM_WEBHOOK_DELIVERY_NOT_FOUND`.
 - Retry sets `pending`, attempts 0, next now, clears last attempt, error, completion.
-- Dispatcher reads pending module outbox events via `IOutboxFeed`, creates delivery per matching active subscription, writes dispatch mark per tenant/module/event; skips marked events/existing deliveries.
-- Source outbox is marked dispatched only when at least one delivery exists or type is absent from module catalog.
+- Dispatcher reads pending module outbox events via `IOutboxFeed` in batches of 200. It prunes expired leases and claims each fresh event in `platform.outbox_leases` with an owner and `LeaseUntil = now + Platform:OutboxLeaseSeconds` (default 60); unclaimed events wait, and leases left by a crashed dispatcher expire so another sweep reclaims them.
+- For each claimed event, dispatcher validates payload JSON, creates a pending delivery per matching active subscription, and writes one dispatch mark per tenant/module/event with outcome `delivered`, `existing`, `unmatched`, `unknown_event`, `invalid_payload`, or `failed` and an optional failure reason. Evaluation failures are isolated per event; a failed event still records its mark and does not stop other events in the batch.
+- Existing deliveries and dispatch marks are skipped on evaluation; invalid payloads create pending deliveries that fail permanently on attempt one, and unknown event types are marked without delivery unless a wildcard subscription matches.
+- Source outbox is marked dispatched for every event with a recorded dispatch mark, including known unmatched events, validation and evaluation failures, and events with existing deliveries; no evaluated event remains pending.
 - Inactive subscription produces no new delivery; pending delivery becomes `failed` with reason `The subscription is inactive.`.
 - Request JSON `{id, type, module, occurredAt, correlationId, data}`; headers `X-ManufacturingWorks-Event`, `-Event-Id`, `-Delivery`, `-Timestamp`, `-Signature`, optional `X-Correlation-Id`.
 - Signature `sha256=<lowercase hex HMAC-SHA256>` over exact body bytes under secret; client timeout 10s, no redirects/cookies/proxies.
 - Outside Development, host must resolve to public addresses; blocked resolution records transport error.
-- 2xx succeeds; other response, transport failure, timeout retries; delays after attempts 1-7: 1m, 5m, 15m, 1h, 6h, 12h, 24h; attempt 8 fails terminally.
+- 2xx succeeds; non-2xx responses, transport failures, and timeouts retry; delays after attempts 1-7 are 1m, 5m, 15m, 1h, 6h, 12h, and 24h; `Platform:WebhookMaxAttempts` (default 8) bounds attempts and reaching it fails terminally. Invalid JSON payloads and invalid subscription URLs fail permanently on the first attempt.
 - Delivery stores module, event id/type, status, attempts, next/last attempt, response status, last error ≤1000, created/completed time; at-least-once, receivers dedupe on event id.
 
 ## Contracts

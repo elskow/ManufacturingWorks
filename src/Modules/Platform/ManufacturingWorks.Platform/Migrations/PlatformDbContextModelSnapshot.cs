@@ -564,6 +564,40 @@ namespace ManufacturingWorks.Platform.Migrations
                     b.ToTable("accounting_provisioning_marks", "platform");
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.Platform.Control.ProcessedEvent", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Consumer")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("consumer");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("event_id");
+
+                    b.Property<string>("PayloadHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("payload_hash");
+
+                    b.Property<DateTimeOffset>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processed_at");
+
+                    b.HasKey("TenantId", "Consumer", "EventId")
+                        .HasName("pk_processed_events");
+
+                    b.HasIndex("ProcessedAt")
+                        .HasDatabaseName("ix_processed_events_processed_at");
+
+                    b.ToTable("processed_events", "platform");
+                });
+
             modelBuilder.Entity("ManufacturingWorks.Platform.Department", b =>
                 {
                     b.Property<Guid>("Id")
@@ -804,6 +838,44 @@ namespace ManufacturingWorks.Platform.Migrations
                     b.ToTable("facilities", "platform");
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.Platform.Integrations.OutboxLease", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Module")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("module");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("event_id");
+
+                    b.Property<DateTimeOffset>("LeaseUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("lease_until");
+
+                    b.Property<DateTimeOffset>("LeasedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("leased_at");
+
+                    b.Property<string>("Owner")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("owner");
+
+                    b.HasKey("TenantId", "Module", "EventId")
+                        .HasName("pk_outbox_leases");
+
+                    b.HasIndex("LeaseUntil")
+                        .HasDatabaseName("ix_outbox_leases_lease_until");
+
+                    b.ToTable("outbox_leases", "platform");
+                });
+
             modelBuilder.Entity("ManufacturingWorks.Platform.Integrations.WebhookDelivery", b =>
                 {
                     b.Property<Guid>("Id")
@@ -931,6 +1003,19 @@ namespace ManufacturingWorks.Platform.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)")
                         .HasColumnName("event_type");
+
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("failure_reason");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("evaluated")
+                        .HasColumnName("outcome");
 
                     b.HasKey("TenantId", "Module", "EventId")
                         .HasName("pk_webhook_dispatch_marks");

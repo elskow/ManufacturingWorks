@@ -1077,16 +1077,63 @@ public partial class Integrations
     private static bool IsAwaitingNextAttempt(string status) =>
         string.Equals(status, "pending", StringComparison.OrdinalIgnoreCase);
 
-    private static bool CanRetry(WebhookDelivery delivery) =>
-        string.Equals(delivery.Status, "failed", StringComparison.OrdinalIgnoreCase);
-
-    private static string DeliveryBadgeClass(string status) => status?.ToLowerInvariant() switch
+    private bool IsDeliveryDisabled(WebhookDelivery delivery)
     {
-        "succeeded" => Display.BadgeToneClass("ok"),
-        "pending" => Display.BadgeToneClass("warn"),
-        "failed" => Display.BadgeToneClass("danger"),
-        _ => Display.BadgeToneClass("muted")
-    };
+        if (string.Equals(delivery.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(delivery.LastError)
+            && (delivery.LastError.Contains("subscription is inactive", StringComparison.OrdinalIgnoreCase)
+                || delivery.LastError.Contains("subscription no longer exists", StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        if (_deliveriesId is { } subscriptionId && delivery.SubscriptionId == subscriptionId)
+        {
+            var subscription = _subscriptions.FirstOrDefault(x => x.Id == subscriptionId);
+
+            if (subscription is null || !subscription.Active)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool IsRetryingDelivery(WebhookDelivery delivery) =>
+        string.Equals(delivery.Status, "pending", StringComparison.OrdinalIgnoreCase)
+        && delivery.Attempts > 0;
+
+    private string DeliveryStatusLabel(WebhookDelivery delivery) =>
+        IsDeliveryDisabled(delivery)
+            ? "Disabled"
+            : IsRetryingDelivery(delivery)
+                ? "Retrying"
+                : Display.Label(delivery.Status);
+
+    private string DeliveryBadgeClass(WebhookDelivery delivery)
+    {
+        if (IsDeliveryDisabled(delivery))
+        {
+            return Display.BadgeToneClass("muted");
+        }
+
+        return delivery.Status?.ToLowerInvariant() switch
+        {
+            "succeeded" => Display.BadgeToneClass("ok"),
+            "pending" => Display.BadgeToneClass("warn"),
+            "failed" => Display.BadgeToneClass("danger"),
+            _ => Display.BadgeToneClass("muted")
+        };
+    }
+
+    private bool CanRetry(WebhookDelivery delivery) =>
+        string.Equals(delivery.Status, "failed", StringComparison.OrdinalIgnoreCase)
+        && !IsDeliveryDisabled(delivery);
 
     private static ApiProblem Missing(string field, string detail) =>
         new("WEB_VALIDATION_FAILED", detail, 0, new Dictionary<string, string> { [field] = detail });

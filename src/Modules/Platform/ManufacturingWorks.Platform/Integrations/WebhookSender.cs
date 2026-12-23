@@ -65,7 +65,7 @@ internal static class WebhookOutbound
     }
 }
 
-internal sealed record WebhookSendResult(bool Success, int? ResponseStatus, string? Error);
+internal sealed record WebhookSendResult(bool Success, int? ResponseStatus, string? Error, bool Retryable = true);
 
 internal sealed class WebhookSender(IHttpClientFactory clients)
 {
@@ -82,12 +82,12 @@ internal sealed class WebhookSender(IHttpClientFactory clients)
         }
         catch (JsonException)
         {
-            return new WebhookSendResult(false, null, "The event payload is not valid JSON.");
+            return new WebhookSendResult(false, null, "The event payload is not valid JSON.", false);
         }
 
         if (!Uri.TryCreate(subscription.Url, UriKind.Absolute, out var endpoint))
         {
-            return new WebhookSendResult(false, null, "The subscription URL is not valid.");
+            return new WebhookSendResult(false, null, "The subscription URL is not valid.", false);
         }
 
         var signature = Convert.ToHexString(

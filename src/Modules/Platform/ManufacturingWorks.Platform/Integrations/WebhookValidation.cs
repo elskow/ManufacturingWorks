@@ -102,13 +102,13 @@ internal static class WebhookValidation
                 continue;
             }
 
-            var modules = WebhookCatalog.ModulesOfType(entry);
-
-            if (modules.Length == 0)
+            if (!WebhookCatalog.IsKnown(entry))
             {
                 unknown.Add(entry);
                 continue;
             }
+
+            var modules = WebhookCatalog.ModulesOfType(entry);
 
             foreach (var module in modules)
             {
@@ -118,10 +118,17 @@ internal static class WebhookValidation
 
         if (unknown.Count > 0)
         {
+            var allowed = AllowedEventTypes();
+            var allowedValues = string.Join(", ", allowed);
+
             throw new Rejection(
-                RejectionCodes.PLATFORM_WEBHOOK_EVENT_INVALID,
-                $"Unknown event type: {string.Join(", ", unknown)}.",
-                new Dictionary<string, string> { ["eventTypes"] = string.Join(", ", unknown) });
+                RejectionCodes.PLATFORM_WEBHOOK_EVENT_UNKNOWN,
+                $"Unknown event type: {string.Join(", ", unknown)}. Allowed event types: {allowedValues}.",
+                new Dictionary<string, string>
+                {
+                    ["eventTypes"] = string.Join(", ", unknown),
+                    ["allowedEventTypes"] = allowedValues,
+                });
         }
 
         var qualified = expanded.Distinct(StringComparer.Ordinal).ToArray();
@@ -136,6 +143,13 @@ internal static class WebhookValidation
 
         return qualified;
     }
+
+    private static string[] AllowedEventTypes() =>
+        WebhookCatalog.Modules
+            .SelectMany(module => module.Types.Select(type => WebhookCatalog.Qualify(module.Module, type)))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(value => value, StringComparer.Ordinal)
+            .ToArray();
 
     internal static string NewSecret() =>
         Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))

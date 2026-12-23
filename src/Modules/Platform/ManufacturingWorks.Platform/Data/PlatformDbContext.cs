@@ -36,6 +36,8 @@ public sealed class PlatformDbContext(
     public DbSet<WebhookDelivery> WebhookDeliveries => Set<WebhookDelivery>();
     public DbSet<WebhookDispatchMark> WebhookDispatchMarks => Set<WebhookDispatchMark>();
     public DbSet<AccountingProvisioningMark> AccountingProvisioningMarks => Set<AccountingProvisioningMark>();
+    public DbSet<ProcessedEvent> ProcessedEvents => Set<ProcessedEvent>();
+    public DbSet<OutboxLease> OutboxLeases => Set<OutboxLease>();
     public DbSet<ApprovalConfiguration> ApprovalConfigurations => Set<ApprovalConfiguration>();
     public DbSet<ApprovalInstance> ApprovalInstances => Set<ApprovalInstance>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
@@ -194,11 +196,29 @@ public sealed class PlatformDbContext(
             entity.HasKey(x => new { x.TenantId, x.Module, x.EventId });
             entity.Property(x => x.Module).HasMaxLength(64);
             entity.Property(x => x.EventType).HasMaxLength(128);
+            entity.Property(x => x.Outcome).HasMaxLength(32).HasDefaultValue(WebhookDispatchOutcome.Evaluated);
+            entity.Property(x => x.FailureReason).HasMaxLength(1000);
         });
 
         modelBuilder.Entity<AccountingProvisioningMark>(entity =>
         {
             entity.HasKey(x => new { x.TenantId, x.LegalEntityId });
+        });
+
+        modelBuilder.Entity<ProcessedEvent>(entity =>
+        {
+            entity.HasKey(x => new { x.TenantId, x.Consumer, x.EventId });
+            entity.Property(x => x.Consumer).HasMaxLength(64);
+            entity.Property(x => x.PayloadHash).HasMaxLength(64);
+            entity.HasIndex(x => x.ProcessedAt);
+        });
+
+        modelBuilder.Entity<OutboxLease>(entity =>
+        {
+            entity.HasKey(x => new { x.TenantId, x.Module, x.EventId });
+            entity.Property(x => x.Module).HasMaxLength(64);
+            entity.Property(x => x.Owner).HasMaxLength(64);
+            entity.HasIndex(x => x.LeaseUntil);
         });
 
         modelBuilder.Entity<ApprovalConfiguration>(entity =>

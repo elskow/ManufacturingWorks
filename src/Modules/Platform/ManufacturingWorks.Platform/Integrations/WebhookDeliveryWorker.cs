@@ -12,7 +12,6 @@ public sealed class WebhookDeliveryWorker(
     ILogger<WebhookDeliveryWorker> logger) : BackgroundService
 {
     private const int BatchSize = 20;
-    private const int MaxAttempts = 8;
 
     private static readonly TimeSpan[] Backoff =
     [
@@ -58,6 +57,7 @@ public sealed class WebhookDeliveryWorker(
         await using var scope = scopeFactory.CreateAsyncScope();
         var database = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
         var sender = scope.ServiceProvider.GetRequiredService<WebhookSender>();
+        var maxAttempts = Math.Max(1, configuration.GetValue<int?>("Platform:WebhookMaxAttempts") ?? 8);
         var now = DateTimeOffset.UtcNow;
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -108,10 +108,24 @@ public sealed class WebhookDeliveryWorker(
                     continue;
                 }
 
-                var outcome = await sender.SendAsync(subscription, delivery, cancellationToken);
+                WebhookSendResult outcome;
+
+                try
+                {
+                    outcome = await sender.SendAsync(subscription, delivery, cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception exception)
+                {
+                    outcome = new WebhookSendResult(false, null, exception.Message);
+                }
+
                 var attemptedAt = DateTimeOffset.UtcNow;
                 var attempts = delivery.Attempts + 1;
-                var terminal = outcome.Success || attempts >= MaxAttempts;
+                var terminal = outcome.Success || !outcome.Retryable || attempts >= maxAttempts;
 
                 var updated = delivery with
                 {
@@ -124,7 +138,7 @@ public sealed class WebhookDeliveryWorker(
                     LastAttemptAt = attemptedAt,
                     ResponseStatus = outcome.ResponseStatus,
                     LastError = outcome.Success ? null : WebhookValidation.Truncate(outcome.Error, 1000),
-                    NextAttemptAt = terminal ? null : attemptedAt + Backoff[attempts - 1],
+                    NextAttemptAt = terminal ? null : attemptedAt + Backoff[Math.Min(attempts - 1, Backoff.Length - 1)],
                     CompletedAt = terminal ? attemptedAt : null,
                 };
 

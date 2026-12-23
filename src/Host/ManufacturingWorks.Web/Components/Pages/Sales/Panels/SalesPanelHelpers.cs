@@ -88,10 +88,28 @@ internal static class SalesPanelHelpers
             - line.DeliveredQuantity.Amount
             - line.CancelledQuantity.Amount);
 
-    public static string PriceSourceLabel(string source, Guid? referenceId) =>
-        referenceId is null
+    public static string PriceSourceLabel(
+        string source,
+        Guid? referenceId,
+        string? priceListCode = null,
+        QuantityValue? priceBreakMinimumQuantity = null)
+    {
+        var label = referenceId is null
             ? Display.Label(source)
             : $"{Display.Label(source)} · {ShortId(referenceId)}";
+
+        if (!string.IsNullOrWhiteSpace(priceListCode))
+        {
+            label = $"{label} · {priceListCode}";
+        }
+
+        if (priceBreakMinimumQuantity is not null)
+        {
+            label = $"{label} · break {priceBreakMinimumQuantity.Amount.ToString("0.######", CultureInfo.InvariantCulture)}+ {priceBreakMinimumQuantity.Uom}";
+        }
+
+        return label;
+    }
 
     public static void HandleRowKeyDown(KeyboardEventArgs e, Action select)
     {

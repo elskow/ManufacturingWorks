@@ -171,6 +171,8 @@ internal static class SalesOrderQueries
                 Format.Money(line.UnitPrice, line.Currency),
                 line.PriceSource,
                 line.PriceReferenceId,
+                line.PriceListCode,
+                line.PriceBreakMinimumQuantity is { } breakMinimum ? Format.Quantity(breakMinimum, line.Uom) : null,
                 line.DiscountPercent.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture),
                 line.AppliedMaxDiscountPercent.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture),
                 line.DiscountOverrideActorId,

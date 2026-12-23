@@ -24,6 +24,8 @@ public sealed record QuotationLine(
     MoneyValue UnitPrice,
     string PriceSource,
     Guid? PriceReferenceId,
+    string? PriceListCode,
+    QuantityValue? PriceBreakMinimumQuantity,
     string DiscountPercent,
     string AppliedMaxDiscountPercent,
     Guid? DiscountOverrideActorId,
@@ -95,6 +97,8 @@ public sealed record SalesOrderLine(
     MoneyValue UnitPrice,
     string PriceSource,
     Guid? PriceReferenceId,
+    string? PriceListCode,
+    QuantityValue? PriceBreakMinimumQuantity,
     string DiscountPercent,
     string AppliedMaxDiscountPercent,
     Guid? DiscountOverrideActorId,
@@ -142,6 +146,8 @@ public sealed record SalesOrderAmendmentLine(
     MoneyValue UnitPrice,
     string PriceSource,
     Guid? PriceReferenceId,
+    string? PriceListCode,
+    QuantityValue? PriceBreakMinimumQuantity,
     string DiscountPercent,
     string AppliedMaxDiscountPercent,
     Guid? DiscountOverrideActorId,
@@ -343,3 +349,19 @@ public sealed record SalesReturn(
     IReadOnlyList<SalesReturnLine> Lines,
     int Version);
 
+
+public sealed record SalesPricePreview(
+    MoneyValue UnitPrice,
+    string PriceSource,
+    Guid? PriceReferenceId,
+    string? PriceListCode,
+    QuantityValue? PriceBreakMinimumQuantity,
+    string Currency);
+
+public sealed record SalesPricePreviewRequest(
+    Guid LegalEntityId,
+    Guid CustomerId,
+    Guid ItemId,
+    QuantityValue Quantity,
+    string Uom,
+    DateOnly PricingDate);

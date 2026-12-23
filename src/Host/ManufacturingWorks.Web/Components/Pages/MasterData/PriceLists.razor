@@ -142,7 +142,7 @@ else
                         </div>
                     </div>
 
-                    <p class="mt-0 mb-3 text-xs text-muted">Entries apply per item base unit. Overlapping active periods for the same item are rejected, and prices use @(SelectedEntity?.BaseCurrency ?? "the legal entity currency").</p>
+                    <p class="mt-0 mb-3 text-xs text-muted">Entries apply per item base unit. Overlapping active periods for the same item are rejected, quantity breaks set lower unit prices at ascending minimum quantities, and prices use @(SelectedEntity?.BaseCurrency ?? "the legal entity currency").</p>
 
                     @if (_canManage && activeList.IsActive)
                     {
@@ -175,6 +175,39 @@ else
                                 <label class="block mb-1 text-xs font-semibold text-ink" for="price-entry-to">Effective to <span class="font-normal text-muted">optional</span></label>
                                 <input id="price-entry-to" type="date" value="@_entryEffectiveTo" @onchange="e => _entryEffectiveTo = e.Value?.ToString() ?? string.Empty" />
                             </div>
+                            <div class="min-w-0 col-span-full">
+                                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                                    <div>
+                                        <span class="block text-xs font-semibold text-ink">Quantity price breaks <span class="font-normal text-muted">(optional)</span></span>
+                                        <span class="block text-[0.6875rem] text-muted">Minimum quantities increase per entry unit; the highest break at or below the ordered quantity sets its base price.</span>
+                                    </div>
+                                    <button class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2" type="button" @onclick="AddBreakDraft" disabled="@_busy">Add price break</button>
+                                </div>
+                                @if (_entryBreaks.Count == 0)
+                                {
+                                    <p class="m-0 text-xs text-muted">No breaks; the unit price applies to every quantity.</p>
+                                }
+                                else
+                                {
+                                    <div class="flex flex-col gap-2">
+                                        @for (var index = 0; index < _entryBreaks.Count; index++)
+                                        {
+                                            var breakDraft = _entryBreaks[index];
+                                            <div class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] items-end gap-2" @key="breakDraft">
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="@($"price-break-min-{index}")">Minimum quantity @(index + 1)</label>
+                                                    <input id="@($"price-break-min-{index}")" inputmode="decimal" @bind="breakDraft.MinimumQuantity" placeholder="10" />
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="@($"price-break-price-{index}")">Unit price @(index + 1) (@activeList.CurrencyCode)</label>
+                                                    <input id="@($"price-break-price-{index}")" inputmode="decimal" @bind="breakDraft.UnitPrice" placeholder="9.0000" />
+                                                </div>
+                                                <button class="inline-flex items-center justify-center min-h-control rounded-control border border-line-strong bg-surface px-3 text-sm font-semibold text-danger-text hover:bg-danger-bg" type="button" @onclick="() => RemoveBreakDraft(breakDraft)" disabled="@_busy">Remove</button>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </div>
                             <div class="flex items-center gap-2">
                                 <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" type="submit" disabled="@_busy || _entryItemId is null">
                                     @(_busy ? "Saving…" : _editingEntryId is null ? "Add entry" : "Save entry")
@@ -205,6 +238,7 @@ else
                                         <th scope="col">Item</th>
                                         <th scope="col">Unit</th>
                                         <th scope="col" class="text-right">Unit price</th>
+                                        <th scope="col">Quantity breaks</th>
                                         <th scope="col">Effective from</th>
                                         <th scope="col">Effective to</th>
                                         <th scope="col">Status</th>
@@ -218,6 +252,7 @@ else
                                             <td>@ItemLabel(entry.ItemId)</td>
                                             <td>@entry.UomCode</td>
                                             <td class="text-right">@entry.UnitPrice.ToString("0.####", CultureInfo.InvariantCulture) @activeList.CurrencyCode</td>
+                                            <td>@BreaksLabel(entry.Breaks)</td>
                                             <td>@entry.EffectiveFrom.ToString("yyyy-MM-dd")</td>
                                             <td>@(entry.EffectiveTo is { } to ? to.ToString("yyyy-MM-dd") : "Open")</td>
                                             <td><span class="@StatusClass(entry.IsActive)">@StatusLabel(entry.IsActive)</span></td>

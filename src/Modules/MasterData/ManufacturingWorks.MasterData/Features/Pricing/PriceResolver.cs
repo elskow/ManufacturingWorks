@@ -7,7 +7,8 @@ namespace ManufacturingWorks.MasterData;
 
 public sealed class PriceResolver(
     MasterDataDbContext database,
-    ILegalEntityDirectory legalEntities) : IPriceResolver
+    ILegalEntityDirectory legalEntities,
+    IUomConverter uomConverter) : IPriceResolver
 {
     public async Task<ResolvedPrice> ResolveSales(PriceQuery query, CancellationToken cancellationToken)
     {
@@ -75,11 +76,30 @@ public sealed class PriceResolver(
 
             if (entry is not null)
             {
+                var quantity = await QuantityInEntryUomAsync(
+                    query,
+                    item,
+                    settings,
+                    entry.UomCode,
+                    cancellationToken);
+                var selectedBreak = quantity is { } requestedQuantity
+                    ? await database.PriceBreaks
+                        .AsNoTracking()
+                        .Where(x => x.TenantId == query.TenantId
+                            && x.PriceListEntryId == entry.Id
+                            && x.MinimumQuantity <= requestedQuantity)
+                        .OrderByDescending(x => x.MinimumQuantity)
+                        .ThenByDescending(x => x.Id)
+                        .FirstOrDefaultAsync(cancellationToken)
+                    : null;
+
                 return new ResolvedPrice(
-                    entry.UnitPrice,
+                    selectedBreak?.UnitPrice ?? entry.UnitPrice,
                     priceList.CurrencyCode,
                     PriceSources.PriceList,
-                    entry.Id);
+                    entry.Id,
+                    priceList.Code,
+                    selectedBreak?.MinimumQuantity);
             }
         }
 
@@ -180,6 +200,50 @@ public sealed class PriceResolver(
                     ["itemId"] = query.ItemId.ToString(),
                     ["legalEntityId"] = query.LegalEntityId.ToString(),
                 });
+    }
+
+    private async Task<decimal?> QuantityInEntryUomAsync(
+        PriceQuery query,
+        Item item,
+        ItemCompanySetting settings,
+        string entryUom,
+        CancellationToken cancellationToken)
+    {
+        if (query.Quantity is not { } quantity)
+        {
+            return null;
+        }
+
+        var requested = string.IsNullOrWhiteSpace(query.Uom)
+            ? string.IsNullOrWhiteSpace(settings.SalesUomCode)
+                ? item.BaseUomCode
+                : settings.SalesUomCode.Trim().ToUpperInvariant()
+            : query.Uom.Trim().ToUpperInvariant();
+        var entryUnit = entryUom.Trim().ToUpperInvariant();
+
+        if (requested == entryUnit)
+        {
+            return Amounts.RoundQuantity(quantity);
+        }
+
+        try
+        {
+            var converted = await uomConverter.Convert(
+                query.TenantId,
+                quantity,
+                requested,
+                entryUnit,
+                item.Id,
+                cancellationToken);
+            return Amounts.RoundQuantity(converted);
+        }
+        catch (Rejection rejection) when (rejection.Code == RejectionCodes.MASTERDATA_CONVERSION_NOT_FOUND)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_CONVERSION_MISSING,
+                $"The unit {requested} has no conversion to the price-list entry unit {entryUnit}.",
+                new Dictionary<string, string> { ["uom"] = "Requires a conversion to the price-list entry unit." });
+        }
     }
 
     private async Task EnsureQueryUomAsync(string? uom, PriceQuery query, Item item, CancellationToken cancellationToken)

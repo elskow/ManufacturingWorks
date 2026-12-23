@@ -203,6 +203,73 @@ public partial class OrderCreate
         line.Uom = item.BaseUom;
         await EnsureLineLocationsAsync(line);
         await LoadStockOptionsAsync(line);
+        await RefreshPreviewAsync(line);
+    }
+
+    private async Task RefreshAllPreviewsAsync()
+    {
+        foreach (var line in _lines)
+        {
+            await RefreshPreviewAsync(line);
+        }
+    }
+
+    private async Task UnitPriceChangedAsync(OrderLineDraft line)
+    {
+        if (string.IsNullOrWhiteSpace(line.UnitPrice))
+        {
+            await RefreshPreviewAsync(line);
+            return;
+        }
+
+        line.PreviewRequest++;
+        line.PricePreview = "";
+    }
+
+    private async Task RefreshPreviewAsync(OrderLineDraft line)
+    {
+        line.PreviewRequest++;
+        var requestVersion = line.PreviewRequest;
+        line.PricePreview = "";
+
+        if (IsQuotationDerived
+            || EntityId is not { } entityId
+            || _customerId is not { } customerId
+            || line.ItemId is not { } itemId
+            || !string.IsNullOrWhiteSpace(line.UnitPrice)
+            || !SalesPanelHelpers.TryPositive(line.Quantity, out _)
+            || !SalesPanelHelpers.TryDate(_date, out var pricingDate))
+        {
+            return;
+        }
+
+        var item = Items.FirstOrDefault(x => x.Id == itemId);
+
+        if (item is null)
+        {
+            return;
+        }
+
+        var uom = string.IsNullOrWhiteSpace(line.Uom) ? item.BaseUom : line.Uom;
+        var result = await Api.PreviewSalesPriceAsync(new SalesPricePreviewRequest(
+            entityId,
+            customerId,
+            itemId,
+            new QuantityValue(line.Quantity.Trim(), uom),
+            uom,
+            pricingDate));
+
+        if (requestVersion != line.PreviewRequest)
+        {
+            return;
+        }
+
+        if (!result.Ok || result.Value is null)
+        {
+            return;
+        }
+
+        line.PricePreview = $"{Display.Money(result.Value.UnitPrice)} · {SalesPanelHelpers.PriceSourceLabel(result.Value.PriceSource, result.Value.PriceReferenceId, result.Value.PriceListCode, result.Value.PriceBreakMinimumQuantity)}";
     }
 
     private async Task LineWarehouseChangedAsync(OrderLineDraft line, string? value)
@@ -547,5 +614,7 @@ public partial class OrderCreate
         public string UnitPrice { get; set; } = "";
         public string DiscountPercent { get; set; } = "";
         public string DiscountOverrideReason { get; set; } = "";
+        public int PreviewRequest { get; set; }
+        public string PricePreview { get; set; } = "";
     }
 }

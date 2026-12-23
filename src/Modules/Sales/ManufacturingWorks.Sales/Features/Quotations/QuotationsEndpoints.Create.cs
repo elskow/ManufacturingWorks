@@ -147,6 +147,8 @@ internal static partial class QuotationsEndpoints
                         x.UnitPrice,
                         x.PriceSource,
                         x.PriceReferenceId,
+                        x.PriceListCode,
+                        x.PriceBreakMinimumQuantity,
                         x.DiscountPercent,
                         x.LineAmount,
                     }),

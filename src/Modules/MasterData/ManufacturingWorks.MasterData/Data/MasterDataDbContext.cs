@@ -16,6 +16,7 @@ public sealed class MasterDataDbContext(
     public DbSet<ItemCompanySetting> ItemCompanySettings => Set<ItemCompanySetting>();
     public DbSet<PriceList> PriceLists => Set<PriceList>();
     public DbSet<PriceListEntry> PriceListEntries => Set<PriceListEntry>();
+    public DbSet<PriceBreak> PriceBreaks => Set<PriceBreak>();
     public DbSet<SupplierItemPrice> SupplierItemPrices => Set<SupplierItemPrice>();
     public DbSet<Currency> Currencies => Set<Currency>();
     public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
@@ -136,6 +137,20 @@ public sealed class MasterDataDbContext(
             entity.HasIndex(x => new { x.TenantId, x.PriceListId, x.ItemId, x.IsActive, x.EffectiveFrom });
             entity.HasOne<PriceList>().WithMany().HasForeignKey(x => x.PriceListId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<Item>().WithMany().HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PriceBreak>(entity =>
+        {
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("price_breaks_minimum_quantity_check", "minimum_quantity > 0");
+                table.HasCheckConstraint("price_breaks_unit_price_check", "unit_price >= 0");
+            });
+            entity.Property(x => x.MinimumQuantity).HasPrecision(18, 6);
+            entity.Property(x => x.UnitPrice).HasPrecision(18, 4);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+            entity.HasIndex(x => new { x.TenantId, x.PriceListEntryId, x.MinimumQuantity }).IsUnique();
+            entity.HasOne<PriceListEntry>().WithMany().HasForeignKey(x => x.PriceListEntryId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<SupplierItemPrice>(entity =>
@@ -300,6 +315,7 @@ public sealed class MasterDataDbContext(
         modelBuilder.Entity<PaymentTerm>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<PriceList>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<PriceListEntry>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<PriceBreak>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<SupplierItemPrice>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<TaxRegistration>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<Uom>().HasIndex(x => new { x.TenantId, x.Id });

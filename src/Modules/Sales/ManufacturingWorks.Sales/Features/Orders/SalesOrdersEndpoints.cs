@@ -336,6 +336,8 @@ internal static class SalesOrdersEndpoints
             decimal unitPrice;
             string priceSource;
             Guid? priceReferenceId;
+            string? priceListCode;
+            decimal? priceBreakMinimumQuantity;
             string currency;
             decimal discount;
             var appliedMaxDiscount = maxDiscount;
@@ -359,6 +361,8 @@ internal static class SalesOrdersEndpoints
                     : Amounts.RoundMoney(quoted.LineAmount / quoted.Quantity);
                 priceSource = quoted.PriceSource;
                 priceReferenceId = quoted.PriceReferenceId;
+                priceListCode = quoted.PriceListCode;
+                priceBreakMinimumQuantity = quoted.PriceBreakMinimumQuantity;
                 currency = quoted.Currency;
             }
             else
@@ -370,6 +374,8 @@ internal static class SalesOrdersEndpoints
                     currency = parsed.Currency;
                     priceSource = SalesSources.Manual;
                     priceReferenceId = null;
+                    priceListCode = null;
+                    priceBreakMinimumQuantity = null;
                 }
                 else
                 {
@@ -380,6 +386,7 @@ internal static class SalesOrdersEndpoints
                         body.CustomerId,
                         payload.ItemId,
                         orderDate,
+                        quantity.Value,
                         quantity.Uom,
                         entity.BaseCurrency,
                         $"{field}.unitPrice",
@@ -388,6 +395,8 @@ internal static class SalesOrdersEndpoints
                     currency = resolved.CurrencyCode;
                     priceSource = resolved.Source;
                     priceReferenceId = resolved.ReferenceId;
+                    priceListCode = resolved.PriceListCode;
+                    priceBreakMinimumQuantity = resolved.PriceBreakMinimumQuantity;
                 }
 
                 discount = SalesFormat.ParseDiscount(payload.DiscountPercent, $"{field}.discountPercent");
@@ -442,6 +451,8 @@ internal static class SalesOrdersEndpoints
                 UnitPrice = unitPrice,
                 PriceSource = priceSource,
                 PriceReferenceId = priceReferenceId,
+                PriceListCode = priceListCode,
+                PriceBreakMinimumQuantity = priceBreakMinimumQuantity,
                 DiscountPercent = discount,
                 AppliedMaxDiscountPercent = appliedMaxDiscount,
                 DiscountOverrideActorId = overrideActorId,
@@ -592,6 +603,8 @@ internal static class SalesOrdersEndpoints
                         x.UnitPrice,
                         x.PriceSource,
                         x.PriceReferenceId,
+                        x.PriceListCode,
+                        x.PriceBreakMinimumQuantity,
                         x.DiscountPercent,
                         x.RequiredDate,
                     }),

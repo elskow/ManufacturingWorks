@@ -32,6 +32,7 @@ public partial class PriceLists
     private string _entryUnitPrice = "";
     private string _entryEffectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private string _entryEffectiveTo = "";
+    private List<PriceBreakDraft> _entryBreaks = [];
     private Guid? _editingEntryId;
 
     private bool _canManage => Session.HasPermission("masterdata.item.manage");
@@ -217,6 +218,7 @@ public partial class PriceLists
         _entryItemId = null;
         _entryUnitPrice = "";
         _entryEffectiveTo = "";
+        _entryBreaks = [];
         await LoadEntriesAsync();
     }
 
@@ -229,6 +231,14 @@ public partial class PriceLists
         _entryUnitPrice = entry.UnitPrice.ToString("0.####", CultureInfo.InvariantCulture);
         _entryEffectiveFrom = entry.EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         _entryEffectiveTo = entry.EffectiveTo?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
+        _entryBreaks = entry.Breaks
+            .OrderBy(x => x.MinimumQuantity)
+            .Select(x => new PriceBreakDraft
+            {
+                MinimumQuantity = x.MinimumQuantity.ToString("0.######", CultureInfo.InvariantCulture),
+                UnitPrice = x.UnitPrice.ToString("0.####", CultureInfo.InvariantCulture),
+            })
+            .ToList();
     }
 
     private void CancelEditEntry()
@@ -238,13 +248,23 @@ public partial class PriceLists
         _entryUnitPrice = "";
         _entryEffectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         _entryEffectiveTo = "";
+        _entryBreaks = [];
         _actionProblem = null;
     }
+
+    private void AddBreakDraft()
+    {
+        _actionProblem = null;
+        _entryBreaks.Add(new PriceBreakDraft());
+    }
+
+    private void RemoveBreakDraft(PriceBreakDraft draft) => _entryBreaks.Remove(draft);
 
     private void CloseEntries()
     {
         _selectedList = null;
         _entries = [];
+        _entryBreaks = [];
         _actionProblem = null;
     }
 
@@ -316,6 +336,42 @@ public partial class PriceLists
             effectiveTo = parsedTo;
         }
 
+        var breaks = new List<object>();
+        var previousMinimum = 0m;
+
+        if (_entryBreaks.Count > 100)
+        {
+            _actionProblem = BreakProblem("breaks", "At most 100 price breaks are allowed.");
+            return;
+        }
+
+        for (var index = 0; index < _entryBreaks.Count; index++)
+        {
+            var draft = _entryBreaks[index];
+
+            if (!TryBreakQuantity(draft.MinimumQuantity, out var minimumQuantity)
+                || minimumQuantity <= previousMinimum)
+            {
+                _actionProblem = BreakProblem(
+                    $"breaks[{index}].minimumQuantity",
+                    index == 0
+                        ? "Enter a minimum quantity greater than zero."
+                        : "Each break minimum quantity must be greater than the previous break.");
+                return;
+            }
+
+            if (!TryBreakPrice(draft.UnitPrice, out var breakPrice))
+            {
+                _actionProblem = BreakProblem(
+                    $"breaks[{index}].unitPrice",
+                    "Enter a price zero or greater.");
+                return;
+            }
+
+            previousMinimum = minimumQuantity;
+            breaks.Add(new { minimumQuantity, unitPrice = breakPrice });
+        }
+
         _busy = true;
         object effectiveToValue = effectiveTo is { } endTo
             ? endTo.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
@@ -342,6 +398,7 @@ public partial class PriceLists
                     effectiveFrom = effectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                     effectiveTo = effectiveToValue,
                     isActive = existing.IsActive,
+                    breaks,
                 },
                 existing.Version);
         }
@@ -356,6 +413,7 @@ public partial class PriceLists
                     effectiveFrom = effectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                     effectiveTo = effectiveToValue,
                     isActive = true,
+                    breaks,
                 });
         }
 
@@ -374,6 +432,7 @@ public partial class PriceLists
         _entryItemId = null;
         _entryUnitPrice = "";
         _entryEffectiveTo = "";
+        _entryBreaks = [];
         await LoadEntriesAsync();
     }
 
@@ -442,6 +501,22 @@ public partial class PriceLists
     private string ItemUom(Guid itemId) =>
         _items.FirstOrDefault(x => x.Id == itemId)?.BaseUom ?? "";
 
+    private static bool TryBreakQuantity(string raw, out decimal value) =>
+        decimal.TryParse(raw.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value) && value > 0m;
+
+    private static bool TryBreakPrice(string raw, out decimal value) =>
+        decimal.TryParse(raw.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value) && value >= 0m;
+
+    private static string BreaksLabel(IReadOnlyList<PriceBreak> breaks) =>
+        breaks.Count == 0
+            ? "—"
+            : string.Join(", ", breaks
+                .OrderBy(x => x.MinimumQuantity)
+                .Select(x => $"{x.MinimumQuantity.ToString("0.######", CultureInfo.InvariantCulture)}+: {x.UnitPrice.ToString("0.####", CultureInfo.InvariantCulture)}"));
+
+    private static ApiProblem BreakProblem(string field, string detail) =>
+        new("MASTERDATA_PRICE_BREAK_INVALID", detail, 422, new Dictionary<string, string> { [field] = detail });
+
     private static string StatusLabel(bool active) => active ? "Active" : "Inactive";
 
     private static string StatusClass(bool active) =>
@@ -451,4 +526,10 @@ public partial class PriceLists
 
     private static ApiProblem FieldProblem(string field, string detail) =>
         new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+
+    private sealed class PriceBreakDraft
+    {
+        public string MinimumQuantity { get; set; } = "";
+        public string UnitPrice { get; set; } = "";
+    }
 }

@@ -57,6 +57,8 @@ public sealed record QuotationRevisionLine
     public decimal UnitPrice { get; init; }
     public string PriceSource { get; init; } = "";
     public Guid? PriceReferenceId { get; init; }
+    public string? PriceListCode { get; init; }
+    public decimal? PriceBreakMinimumQuantity { get; init; }
     public decimal DiscountPercent { get; init; }
     public decimal AppliedMaxDiscountPercent { get; init; }
     public Guid? DiscountOverrideActorId { get; init; }
@@ -133,6 +135,8 @@ public sealed record SalesOrderLine
     public decimal UnitPrice { get; init; }
     public string PriceSource { get; init; } = "";
     public Guid? PriceReferenceId { get; init; }
+    public string? PriceListCode { get; init; }
+    public decimal? PriceBreakMinimumQuantity { get; init; }
     public decimal DiscountPercent { get; init; }
     public decimal AppliedMaxDiscountPercent { get; init; }
     public Guid? DiscountOverrideActorId { get; init; }

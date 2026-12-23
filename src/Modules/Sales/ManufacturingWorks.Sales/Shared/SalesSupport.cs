@@ -557,13 +557,14 @@ internal static class SalesPricing
         Guid customerId,
         Guid itemId,
         DateOnly pricingDate,
+        decimal quantity,
         string pricingUom,
         string baseCurrency,
         string field,
         CancellationToken cancellationToken)
     {
         var resolved = await resolver.ResolveSales(
-            new PriceQuery(tenantId, legalEntityId, customerId, itemId, pricingDate, pricingUom),
+            new PriceQuery(tenantId, legalEntityId, customerId, itemId, pricingDate, pricingUom, quantity),
             cancellationToken);
         var currency = SalesFormat.EnsureBaseCurrency(resolved.CurrencyCode, baseCurrency, field);
 

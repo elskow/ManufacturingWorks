@@ -170,6 +170,12 @@ internal sealed record PriceListPageResponse(
     IReadOnlyList<PriceListResponse> Items,
     PageMetaView Page);
 
+internal sealed record PriceBreakResponse(
+    Guid Id,
+    decimal MinimumQuantity,
+    decimal UnitPrice,
+    int Version);
+
 internal sealed record PriceListEntryResponse(
     Guid Id,
     int Version,
@@ -179,7 +185,8 @@ internal sealed record PriceListEntryResponse(
     decimal UnitPrice,
     DateOnly EffectiveFrom,
     DateOnly? EffectiveTo,
-    bool IsActive);
+    bool IsActive,
+    IReadOnlyList<PriceBreakResponse> Breaks);
 
 internal sealed record PriceListEntryPageResponse(
     IReadOnlyList<PriceListEntryResponse> Items,

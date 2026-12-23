@@ -5,7 +5,7 @@
             <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
                 <div class="min-w-0">
                     <label class="block mb-1 text-xs font-semibold text-ink" for="quotation-customer">Customer</label>
-                    <select id="quotation-customer" @bind="_customerId" required>
+                    <select id="quotation-customer" @bind="_customerId" @bind:after="RefreshAllPreviewsAsync" required>
                         <option value="">Choose a customer</option>
                         @foreach (var customer in Customers)
                         {
@@ -54,7 +54,7 @@
                                     </select>
                                 </td>
                                 <td>
-                                    <select @bind="line.Uom" aria-label="@($"Quotation line {index + 1} unit of measure")" disabled="@(line.UomOptions.Count == 0)">
+                                    <select @bind="line.Uom" @bind:after="() => RefreshPreviewAsync(line)" aria-label="@($"Quotation line {index + 1} unit of measure")" disabled="@(line.UomOptions.Count == 0)">
                                         @if (line.UomOptions.Count == 0)
                                         {
                                             <option value="">Base UOM</option>
@@ -65,8 +65,14 @@
                                         }
                                     </select>
                                 </td>
-                                <td><input @bind="line.Quantity" @bind:event="oninput" inputmode="decimal" placeholder="1.000000" aria-label="@($"Quotation line {index + 1} quantity")" /></td>
-                                <td><input @bind="line.UnitPrice" @bind:event="oninput" inputmode="decimal" placeholder="Auto price" title="Leave blank to resolve from the customer's price list or item base price, or enter a manual price." aria-label="@($"Quotation line {index + 1} unit price")" /></td>
+                                <td><input @bind="line.Quantity" @bind:event="oninput" @onchange="() => RefreshPreviewAsync(line)" inputmode="decimal" placeholder="1.000000" aria-label="@($"Quotation line {index + 1} quantity")" /></td>
+                                <td>
+                                    <input @bind="line.UnitPrice" @bind:event="oninput" @onchange="() => UnitPriceChangedAsync(line)" inputmode="decimal" placeholder="Auto price" title="Leave blank to resolve from the customer's price list or item base price, or enter a manual price." aria-label="@($"Quotation line {index + 1} unit price")" />
+                                    @if (!string.IsNullOrWhiteSpace(line.PricePreview))
+                                    {
+                                        <span class="block mt-1 text-[0.6875rem] text-muted">Auto: @line.PricePreview</span>
+                                    }
+                                </td>
                                 <td><input @bind="line.DiscountPercent" @bind:event="oninput" inputmode="decimal" placeholder="0" title="Optional discount percentage." aria-label="@($"Quotation line {index + 1} discount percent")" /></td>
                                 <td>
                                     @if (CanDiscountOverride && SalesPanelHelpers.TryPositive(line.DiscountPercent, out _))
@@ -91,7 +97,7 @@
                 </table>
             </div>
 
-            <p class="mt-2 mb-0 text-xs text-muted">Leave unit price blank to resolve from the customer's price list or item base price. Enter an amount to set a manual price. A discount above the configured maximum requires <code>sales.discount.override</code> and an override reason.</p>
+            <p class="mt-2 mb-0 text-xs text-muted">Leave unit price blank to resolve from the customer's price list, quantity breaks, or item base price. The line shows a price preview when automatically priced. Enter an amount to set a manual price. A discount above the configured maximum requires <code>sales.discount.override</code> and an override reason.</p>
             @if (_problem?.Code == "SALES_DISCOUNT_OVERRIDE_REQUIRED")
             {
                 <p class="mt-1 mb-0 text-xs font-medium text-danger-text">

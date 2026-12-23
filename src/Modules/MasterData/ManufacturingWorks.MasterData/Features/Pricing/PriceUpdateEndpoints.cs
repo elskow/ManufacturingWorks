@@ -13,7 +13,8 @@ internal sealed record PriceListEntryUpdateRequest(
     decimal? UnitPrice,
     DateOnly? EffectiveFrom,
     JsonElement EffectiveTo,
-    bool? IsActive);
+    bool? IsActive,
+    JsonElement Breaks);
 
 internal sealed record SupplierItemPriceUpdateRequest(
     Guid? SupplierId,
@@ -62,13 +63,15 @@ internal static class PriceListEntriesUpdateEndpoint
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The price-list entry does not exist.");
 
         var (hasEffectiveTo, requestedEffectiveTo) = MasterDataSupport.OptionalDate(request.EffectiveTo, "effectiveTo");
+        var (hasBreaks, requestedBreaks) = MasterDataSupport.OptionalPriceBreaks(request.Breaks, "breaks");
 
         if (request.ItemId is null
             && request.UomCode is null
             && request.UnitPrice is null
             && request.EffectiveFrom is null
             && !hasEffectiveTo
-            && request.IsActive is null)
+            && request.IsActive is null
+            && !hasBreaks)
         {
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
@@ -77,6 +80,14 @@ internal static class PriceListEntriesUpdateEndpoint
         }
 
         var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, entry.Version);
+        var existingBreaks = await database.PriceBreaks
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.PriceListEntryId == entryId)
+            .OrderBy(x => x.MinimumQuantity)
+            .ToListAsync(cancellationToken);
+        var existingBreakValues = existingBreaks
+            .Select(x => new PriceBreakValue(x.MinimumQuantity, x.UnitPrice))
+            .ToList();
 
         if (!priceList.IsActive)
         {
@@ -166,15 +177,35 @@ internal static class PriceListEntriesUpdateEndpoint
             }
         }
 
+        var normalizedRequestedBreaks = hasBreaks
+            ? await MasterDataSupport.NormalizePriceBreaksForUnitAsync(
+                database,
+                tenantId,
+                item,
+                requestedUom,
+                requestedBreaks,
+                "breaks",
+                cancellationToken)
+            : null;
+        var finalBreaks = hasBreaks
+            ? normalizedRequestedBreaks ?? []
+            : existingBreakValues;
+        var breaksChanged = hasBreaks
+            && (finalBreaks.Count != existingBreakValues.Count
+                || finalBreaks.Where((value, index) =>
+                    value.MinimumQuantity != existingBreakValues[index].MinimumQuantity
+                    || value.UnitPrice != existingBreakValues[index].UnitPrice).Any());
+
         if (itemId == entry.ItemId
             && uomCode == entry.UomCode
             && unitPrice == entry.UnitPrice
             && effectiveFrom == entry.EffectiveFrom
             && effectiveTo == entry.EffectiveTo
-            && isActive == entry.IsActive)
+            && isActive == entry.IsActive
+            && !breaksChanged)
         {
             httpContext.SetVersionHeader(entry.Version);
-            return Results.Ok(MasterDataSupport.PriceListEntryView(entry));
+            return Results.Ok(MasterDataSupport.PriceListEntryView(entry, existingBreaks));
         }
 
         var after = entry with
@@ -187,6 +218,22 @@ internal static class PriceListEntriesUpdateEndpoint
             IsActive = isActive,
             Version = entry.Version + 1,
         };
+        var now = DateTimeOffset.UtcNow;
+        var afterBreakRows = breaksChanged
+            ? finalBreaks
+                .Select(value => new PriceBreak
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = tenantId,
+                    PriceListEntryId = entryId,
+                    MinimumQuantity = value.MinimumQuantity,
+                    UnitPrice = value.UnitPrice,
+                    Version = 1,
+                    CreatedAt = now,
+                    UpdatedAt = now,
+                })
+                .ToList()
+            : existingBreaks;
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
@@ -227,19 +274,28 @@ internal static class PriceListEntriesUpdateEndpoint
                 new Dictionary<string, string> { ["version"] = entry.Version.ToString() });
         }
 
+        if (breaksChanged)
+        {
+            await database.PriceBreaks
+                .Where(x => x.TenantId == tenantId && x.PriceListEntryId == entryId)
+                .ExecuteDeleteAsync(cancellationToken);
+            database.PriceBreaks.AddRange(afterBreakRows);
+            await database.SaveChangesAsync(cancellationToken);
+        }
+
         await auditTrail.Append(
             new AuditEntry(
                 "price-list.entry.update",
                 "price_list_entry",
                 entry.Id,
                 priceList.LegalEntityId,
-                MasterDataSupport.PriceListEntryView(entry),
-                MasterDataSupport.PriceListEntryView(after)),
+                MasterDataSupport.PriceListEntryView(entry, existingBreaks),
+                MasterDataSupport.PriceListEntryView(after, afterBreakRows)),
             cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         httpContext.SetVersionHeader(after.Version);
-        return Results.Ok(MasterDataSupport.PriceListEntryView(after));
+        return Results.Ok(MasterDataSupport.PriceListEntryView(after, afterBreakRows));
     }
 }
 

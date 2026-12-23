@@ -322,6 +322,8 @@ internal static class SalesOrderAmendmentEndpoints
             decimal unitPrice;
             string priceSource;
             Guid? priceReferenceId;
+            string? priceListCode;
+            decimal? priceBreakMinimumQuantity;
             string currency;
 
             if (existing is not null
@@ -332,6 +334,8 @@ internal static class SalesOrderAmendmentEndpoints
                 unitPrice = existing.UnitPrice;
                 priceSource = existing.PriceSource;
                 priceReferenceId = existing.PriceReferenceId;
+                priceListCode = existing.PriceListCode;
+                priceBreakMinimumQuantity = existing.PriceBreakMinimumQuantity;
                 currency = existing.Currency;
             }
             else if (payload.UnitPrice is not null)
@@ -347,6 +351,8 @@ internal static class SalesOrderAmendmentEndpoints
                     unitPrice = existing.UnitPrice;
                     priceSource = existing.PriceSource;
                     priceReferenceId = existing.PriceReferenceId;
+                    priceListCode = existing.PriceListCode;
+                    priceBreakMinimumQuantity = existing.PriceBreakMinimumQuantity;
                     currency = existing.Currency;
                 }
                 else
@@ -354,6 +360,8 @@ internal static class SalesOrderAmendmentEndpoints
                     unitPrice = converted;
                     priceSource = SalesSources.Manual;
                     priceReferenceId = null;
+                    priceListCode = null;
+                    priceBreakMinimumQuantity = null;
                     currency = parsed.Currency;
                 }
             }
@@ -366,6 +374,7 @@ internal static class SalesOrderAmendmentEndpoints
                     order.CustomerId,
                     itemId,
                     order.OrderDate,
+                    requestedQuantity,
                     requestedUom,
                     entity.BaseCurrency,
                     $"{field}.unitPrice",
@@ -373,6 +382,8 @@ internal static class SalesOrderAmendmentEndpoints
                 unitPrice = SalesItems.ConvertedUnitPrice(requestedQuantity, baseQuantity, resolved.UnitPrice);
                 priceSource = resolved.Source;
                 priceReferenceId = resolved.ReferenceId;
+                priceListCode = resolved.PriceListCode;
+                priceBreakMinimumQuantity = resolved.PriceBreakMinimumQuantity;
                 currency = resolved.CurrencyCode;
             }
 
@@ -445,6 +456,8 @@ internal static class SalesOrderAmendmentEndpoints
                 UnitPrice = unitPrice,
                 PriceSource = priceSource,
                 PriceReferenceId = priceReferenceId,
+                PriceListCode = priceListCode,
+                PriceBreakMinimumQuantity = priceBreakMinimumQuantity,
                 DiscountPercent = discount,
                 AppliedMaxDiscountPercent = maxDiscount,
                 DiscountOverrideActorId = overrideActorId,
@@ -731,6 +744,8 @@ internal static class SalesOrderAmendmentEndpoints
             Format.Money(line.UnitPrice, line.Currency),
             line.PriceSource,
             line.PriceReferenceId,
+            line.PriceListCode,
+            line.PriceBreakMinimumQuantity is { } breakMinimum ? Format.Quantity(breakMinimum, line.Uom) : null,
             line.DiscountPercent.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture),
             line.AppliedMaxDiscountPercent.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture),
             line.DiscountOverrideActorId,

@@ -419,7 +419,7 @@
                                 <td class="whitespace-nowrap border-b border-line px-2.5 py-2.5 text-right align-top max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-2">
                                     <span class="block font-semibold tabular-nums">@Display.Money(line.LineAmount)</span>
                                     <span class="mt-0.5 block text-[0.6875rem] tabular-nums text-muted">@Display.Money(line.UnitPrice) each</span>
-                                    <span class="block text-[0.6875rem] text-muted">@SalesPanelHelpers.PriceSourceLabel(line.PriceSource, line.PriceReferenceId)</span>
+                                    <span class="block text-[0.6875rem] text-muted">@SalesPanelHelpers.PriceSourceLabel(line.PriceSource, line.PriceReferenceId, line.PriceListCode, line.PriceBreakMinimumQuantity)</span>
                                     <span class="block text-[0.6875rem] text-muted">
                                         Discount @SalesPanelHelpers.DiscountLabel(line.DiscountPercent) · max @SalesPanelHelpers.MaxDiscountLabel(line.AppliedMaxDiscountPercent)
                                     </span>

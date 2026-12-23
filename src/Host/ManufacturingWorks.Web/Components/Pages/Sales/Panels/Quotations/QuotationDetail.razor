@@ -370,7 +370,7 @@
                             <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(line.Quantity)</td>
                             <td class="text-right tabular-nums whitespace-nowrap">
                                 <span class="block">@Display.Money(line.UnitPrice)</span>
-                                <span class="mt-0.5 block text-[0.6875rem] text-muted">@SalesPanelHelpers.PriceSourceLabel(line.PriceSource, line.PriceReferenceId)</span>
+                                <span class="mt-0.5 block text-[0.6875rem] text-muted">@SalesPanelHelpers.PriceSourceLabel(line.PriceSource, line.PriceReferenceId, line.PriceListCode, line.PriceBreakMinimumQuantity)</span>
                             </td>
                             <td class="text-right tabular-nums whitespace-nowrap text-muted">
                                 <span class="block">@DiscountLabel(line.DiscountPercent)</span>

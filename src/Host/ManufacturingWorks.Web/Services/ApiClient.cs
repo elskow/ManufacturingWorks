@@ -53,6 +53,11 @@ public sealed class ApiClient(HttpClient http, SessionStore session)
         return new ApiResponse(result.Ok, result.Status, result.Problem);
     }
 
+    public Task<ApiResponse<SalesPricePreview>> PreviewSalesPriceAsync(
+        SalesPricePreviewRequest request,
+        CancellationToken cancellationToken = default) =>
+        PostAsync<SalesPricePreview>("sales/pricing-preview", request, cancellationToken: cancellationToken);
+
     public async Task<ApiResponse<byte[]>> GetBytesAsync(string path, CancellationToken cancellationToken = default)
     {
         var token = session.AccessToken;

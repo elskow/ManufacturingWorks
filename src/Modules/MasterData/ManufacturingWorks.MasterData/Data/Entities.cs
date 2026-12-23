@@ -106,6 +106,18 @@ public sealed record PriceListEntry
     public bool IsActive { get; init; }
 }
 
+public sealed record PriceBreak
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid PriceListEntryId { get; init; }
+    public decimal MinimumQuantity { get; init; }
+    public decimal UnitPrice { get; init; }
+    public int Version { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset UpdatedAt { get; init; }
+}
+
 public sealed record SupplierItemPrice
 {
     public Guid Id { get; init; }

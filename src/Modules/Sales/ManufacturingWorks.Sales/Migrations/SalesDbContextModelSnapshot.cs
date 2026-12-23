@@ -1128,6 +1128,16 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("line_number");
 
+                    b.Property<decimal?>("PriceBreakMinimumQuantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("price_break_minimum_quantity");
+
+                    b.Property<string>("PriceListCode")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("price_list_code");
+
                     b.Property<Guid?>("PriceReferenceId")
                         .HasColumnType("uuid")
                         .HasColumnName("price_reference_id");
@@ -1600,6 +1610,16 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasPrecision(18, 6)
                         .HasColumnType("numeric(18,6)")
                         .HasColumnName("ordered_quantity");
+
+                    b.Property<decimal?>("PriceBreakMinimumQuantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("price_break_minimum_quantity");
+
+                    b.Property<string>("PriceListCode")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("price_list_code");
 
                     b.Property<Guid?>("PriceReferenceId")
                         .HasColumnType("uuid")

@@ -5,13 +5,16 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.MasterData;
 
+internal sealed record PriceBreakPayload(decimal? MinimumQuantity, decimal? UnitPrice);
+
 internal sealed record PriceListEntryCreateRequest(
     Guid ItemId,
     string? UomCode,
     decimal? UnitPrice,
     DateOnly? EffectiveFrom,
     DateOnly? EffectiveTo,
-    bool? IsActive);
+    bool? IsActive,
+    IReadOnlyList<PriceBreakPayload>? Breaks);
 
 internal static class PriceListEntriesListEndpoint
 {
@@ -56,7 +59,17 @@ internal static class PriceListEntriesListEndpoint
         }
 
         var (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id), limit, cancellationToken);
-        var items = rows.Select(MasterDataSupport.PriceListEntryView).ToList();
+        var entryIds = rows.Select(x => x.Id).ToList();
+        var breaks = entryIds.Count == 0
+            ? []
+            : await database.PriceBreaks
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId && entryIds.Contains(x.PriceListEntryId))
+                .ToListAsync(cancellationToken);
+        var breaksByEntry = breaks.GroupBy(x => x.PriceListEntryId).ToDictionary(x => x.Key, x => x.ToList());
+        var items = rows
+            .Select(row => MasterDataSupport.PriceListEntryView(row, breaksByEntry.GetValueOrDefault(row.Id, [])))
+            .ToList();
         var nextCursor = hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null;
 
         return Results.Ok(new PriceListEntryPageResponse(items, new PageMetaView(nextCursor, hasMore)));
@@ -144,6 +157,23 @@ internal static class PriceListEntriesCreateEndpoint
         var effectiveTo = request.EffectiveTo;
         MasterDataSupport.ValidateDateRange(effectiveFrom, effectiveTo);
         var isActive = request.IsActive ?? true;
+        var breaks = await MasterDataSupport.NormalizePriceBreaksForUnitAsync(
+            database,
+            tenantId,
+            item,
+            request.UomCode,
+            (request.Breaks ?? [])
+                .Select((payload, index) => payload.MinimumQuantity is { } minimumQuantity
+                    && payload.UnitPrice is { } breakUnitPrice
+                    ? new PriceBreakValue(minimumQuantity, breakUnitPrice)
+                    : throw new Rejection(
+                        RejectionCodes.MASTERDATA_PRICE_BREAK_INVALID,
+                        "Every price break requires numeric minimumQuantity and unitPrice.",
+                        new Dictionary<string, string> { [$"breaks[{index}]"] = "Each break requires minimumQuantity and unitPrice." }))
+                .ToList(),
+            "breaks",
+            cancellationToken);
+        var now = DateTimeOffset.UtcNow;
 
         if (isActive)
         {
@@ -185,10 +215,24 @@ internal static class PriceListEntriesCreateEndpoint
             EffectiveTo = effectiveTo,
             IsActive = isActive,
         };
+        var breakRows = breaks
+            .Select(priceBreak => new PriceBreak
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                PriceListEntryId = entry.Id,
+                MinimumQuantity = priceBreak.MinimumQuantity,
+                UnitPrice = priceBreak.UnitPrice,
+                Version = 1,
+                CreatedAt = now,
+                UpdatedAt = now,
+            })
+            .ToList();
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
         database.PriceListEntries.Add(entry);
+        database.PriceBreaks.AddRange(breakRows);
 
         try
         {
@@ -213,14 +257,14 @@ internal static class PriceListEntriesCreateEndpoint
                 entry.Id,
                 priceList.LegalEntityId,
                 null,
-                MasterDataSupport.PriceListEntryView(entry)),
+                MasterDataSupport.PriceListEntryView(entry, breakRows)),
             cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         httpContext.SetVersionHeader(entry.Version);
         return Results.Created(
             $"/api/v1/price-lists/{priceListId}/entries/{entry.Id}",
-            MasterDataSupport.PriceListEntryView(entry));
+            MasterDataSupport.PriceListEntryView(entry, breakRows));
     }
 }
 
@@ -259,11 +303,15 @@ internal static class PriceListEntriesDeactivateEndpoint
                 cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The price-list entry does not exist.");
         var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, entry.Version);
+        var breaks = await database.PriceBreaks
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.PriceListEntryId == entry.Id)
+            .ToListAsync(cancellationToken);
 
         if (!entry.IsActive)
         {
             httpContext.SetVersionHeader(entry.Version);
-            return Results.Ok(MasterDataSupport.PriceListEntryView(entry));
+            return Results.Ok(MasterDataSupport.PriceListEntryView(entry, breaks));
         }
 
         var after = entry with
@@ -296,12 +344,12 @@ internal static class PriceListEntriesDeactivateEndpoint
                 "price_list_entry",
                 entry.Id,
                 priceList.LegalEntityId,
-                MasterDataSupport.PriceListEntryView(entry),
-                MasterDataSupport.PriceListEntryView(after)),
+                MasterDataSupport.PriceListEntryView(entry, breaks),
+                MasterDataSupport.PriceListEntryView(after, breaks)),
             cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         httpContext.SetVersionHeader(after.Version);
-        return Results.Ok(MasterDataSupport.PriceListEntryView(after));
+        return Results.Ok(MasterDataSupport.PriceListEntryView(after, breaks));
     }
 }

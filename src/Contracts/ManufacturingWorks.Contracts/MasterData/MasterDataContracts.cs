@@ -155,13 +155,16 @@ public sealed record PriceQuery(
     Guid PartnerId,
     Guid ItemId,
     DateOnly Date,
-    string? Uom);
+    string? Uom,
+    decimal? Quantity = null);
 
 public sealed record ResolvedPrice(
     decimal UnitPrice,
     string CurrencyCode,
     string Source,
-    Guid? ReferenceId);
+    Guid? ReferenceId,
+    string? PriceListCode = null,
+    decimal? PriceBreakMinimumQuantity = null);
 
 public interface IPriceResolver
 {

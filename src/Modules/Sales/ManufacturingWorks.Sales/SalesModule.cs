@@ -95,6 +95,8 @@ public static class SalesModule
         group.MapPost("/sales-orders", SalesOrdersEndpoints.Create)
             .Produces<SalesOrderView>(StatusCodes.Status201Created)
             .WithETag();
+        group.MapPost("/sales/pricing-preview", SalesPricingPreviewEndpoint.Preview)
+            .Produces<SalesPricePreviewView>();
         group.MapGet("/sales-orders/{salesOrderId:guid}", SalesOrdersEndpoints.Get)
             .Produces<SalesOrderView>()
             .WithETag();

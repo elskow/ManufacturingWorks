@@ -11,6 +11,8 @@ using Npgsql;
 
 namespace ManufacturingWorks.MasterData;
 
+internal sealed record PriceBreakValue(decimal MinimumQuantity, decimal UnitPrice);
+
 internal static class MasterDataSupport
 {
     private static readonly JsonSerializerOptions EventSerializerOptions = new()
@@ -309,6 +311,182 @@ internal static class MasterDataSupport
         return date;
     }
 
+    internal static IReadOnlyList<PriceBreakValue> NormalizePriceBreaks(
+        IEnumerable<PriceBreakValue>? breaks,
+        string field)
+    {
+        var source = breaks?.ToList() ?? [];
+        var normalized = new List<PriceBreakValue>(source.Count);
+
+        if (source.Count > 100)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_PRICE_BREAK_INVALID,
+                "A price-list entry accepts at most 100 price breaks.",
+                new Dictionary<string, string> { [field] = "At most 100 price breaks." });
+        }
+
+        for (var index = 0; index < source.Count; index++)
+        {
+            var item = source[index];
+            var prefix = $"{field}[{index}]";
+
+            if (item.MinimumQuantity <= 0m || item.MinimumQuantity >= 100_000_000_000_000m)
+            {
+                throw new Rejection(
+                    RejectionCodes.MASTERDATA_PRICE_BREAK_INVALID,
+                    "A price-break minimum quantity is greater than zero with at most six decimals.",
+                    new Dictionary<string, string> { [$"{prefix}.minimumQuantity"] = "Greater than zero, at most six decimals." });
+            }
+
+            if (item.UnitPrice < 0m || item.UnitPrice >= 100_000_000_000_000m)
+            {
+                throw new Rejection(
+                    RejectionCodes.MASTERDATA_PRICE_BREAK_INVALID,
+                    "A price-break unit price is zero or greater with at most four decimals.",
+                    new Dictionary<string, string> { [$"{prefix}.unitPrice"] = "Zero or greater, at most four decimals." });
+            }
+
+            var minimumQuantity = Amounts.RoundQuantity(item.MinimumQuantity);
+            var unitPrice = Amounts.RoundMoney(item.UnitPrice);
+
+            if (minimumQuantity <= 0m)
+            {
+                throw new Rejection(
+                    RejectionCodes.MASTERDATA_PRICE_BREAK_INVALID,
+                    "A price-break minimum quantity is greater than zero with at most six decimals.",
+                    new Dictionary<string, string> { [$"{prefix}.minimumQuantity"] = "Greater than zero, at most six decimals." });
+            }
+
+            if (normalized.Count > 0 && minimumQuantity <= normalized[^1].MinimumQuantity)
+            {
+                throw new Rejection(
+                    RejectionCodes.MASTERDATA_PRICE_BREAK_INVALID,
+                    "Price-break minimum quantities must strictly increase without duplicates.",
+                    new Dictionary<string, string> { [$"{prefix}.minimumQuantity"] = "Must be greater than the previous break." });
+            }
+
+            normalized.Add(new PriceBreakValue(minimumQuantity, unitPrice));
+        }
+
+        return normalized;
+    }
+
+    internal static async Task<IReadOnlyList<PriceBreakValue>> NormalizePriceBreaksForUnitAsync(
+        MasterDataDbContext database,
+        Guid tenantId,
+        Item item,
+        string? requestedUom,
+        IReadOnlyList<PriceBreakValue>? breaks,
+        string field,
+        CancellationToken cancellationToken)
+    {
+        var source = breaks ?? [];
+
+        if (source.Count == 0)
+        {
+            return NormalizePriceBreaks(source, field);
+        }
+
+        var requested = string.IsNullOrWhiteSpace(requestedUom)
+            ? item.BaseUomCode
+            : Code(requestedUom, field);
+
+        if (requested == item.BaseUomCode)
+        {
+            return NormalizePriceBreaks(source, field);
+        }
+
+        await RequireUom(database, tenantId, requested, cancellationToken);
+        var factor = await database.ItemUomConversions
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ItemId == item.Id && x.UomCode == requested)
+            .Select(x => (decimal?)x.Factor)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (factor is null)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_CONVERSION_MISSING,
+                $"The unit {requested} has no conversion to the base unit {item.BaseUomCode}.",
+                new Dictionary<string, string> { [field] = "Requires a conversion to the item base unit." });
+        }
+
+        var converted = source
+            .Select(value => new PriceBreakValue(
+                Amounts.RoundQuantity(value.MinimumQuantity / factor.Value),
+                Amounts.RoundMoney(value.UnitPrice * factor.Value)))
+            .ToList();
+        return NormalizePriceBreaks(converted, field);
+    }
+
+    internal static (bool Present, IReadOnlyList<PriceBreakValue>? Value) OptionalPriceBreaks(
+        JsonElement value,
+        string field)
+    {
+        if (value.ValueKind == JsonValueKind.Undefined)
+        {
+            return (false, null);
+        }
+
+        if (value.ValueKind == JsonValueKind.Null)
+        {
+            return (true, []);
+        }
+
+        if (value.ValueKind != JsonValueKind.Array)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_PRICE_BREAK_INVALID,
+                "Price breaks must be an array of minimum quantity and unit price.",
+                new Dictionary<string, string> { [field] = "An array of price breaks." });
+        }
+
+        var raw = new List<PriceBreakValue>();
+
+        foreach (var item in value.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object
+                || !TryNumber(item, "minimumQuantity", out var minimumQuantity)
+                || !TryNumber(item, "unitPrice", out var unitPrice))
+            {
+                throw new Rejection(
+                    RejectionCodes.MASTERDATA_PRICE_BREAK_INVALID,
+                    "Every price break requires numeric minimumQuantity and unitPrice.",
+                    new Dictionary<string, string> { [field] = "Each break requires minimumQuantity and unitPrice." });
+            }
+
+            raw.Add(new PriceBreakValue(minimumQuantity, unitPrice));
+        }
+
+        return (true, NormalizePriceBreaks(raw, field));
+    }
+
+    private static bool TryNumber(JsonElement element, string property, out decimal value)
+    {
+        value = 0m;
+
+        if (!element.TryGetProperty(property, out var node))
+        {
+            foreach (var candidate in element.EnumerateObject())
+            {
+                if (string.Equals(candidate.Name, property, StringComparison.OrdinalIgnoreCase))
+                {
+                    node = candidate.Value;
+                    break;
+                }
+            }
+        }
+
+        if (node.ValueKind != JsonValueKind.Number || !node.TryGetDecimal(out value))
+        {
+            value = 0m;
+            return false;
+        }
+
+        return true;
+    }
+
     internal static void ValidateDateRange(DateOnly effectiveFrom, DateOnly? effectiveTo)
     {
         if (effectiveTo is { } end && end < effectiveFrom)
@@ -545,7 +723,9 @@ internal static class MasterDataSupport
         priceList.CurrencyCode,
         priceList.IsActive);
 
-    internal static PriceListEntryResponse PriceListEntryView(PriceListEntry entry) => new(
+    internal static PriceListEntryResponse PriceListEntryView(
+        PriceListEntry entry,
+        IEnumerable<PriceBreak>? breaks = null) => new(
         entry.Id,
         entry.Version,
         entry.PriceListId,
@@ -554,7 +734,11 @@ internal static class MasterDataSupport
         entry.UnitPrice,
         entry.EffectiveFrom,
         entry.EffectiveTo,
-        entry.IsActive);
+        entry.IsActive,
+        (breaks ?? [])
+            .OrderBy(x => x.MinimumQuantity)
+            .Select(x => new PriceBreakResponse(x.Id, x.MinimumQuantity, x.UnitPrice, x.Version))
+            .ToList());
 
     internal static SupplierItemPriceResponse SupplierItemPriceView(SupplierItemPrice price) => new(
         price.Id,

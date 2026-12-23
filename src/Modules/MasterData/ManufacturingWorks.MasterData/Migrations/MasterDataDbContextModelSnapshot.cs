@@ -855,6 +855,65 @@ namespace ManufacturingWorks.MasterData.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.MasterData.PriceBreak", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<decimal>("MinimumQuantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("minimum_quantity");
+
+                    b.Property<Guid>("PriceListEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("price_list_entry_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("unit_price");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_price_breaks");
+
+                    b.HasIndex("PriceListEntryId")
+                        .HasDatabaseName("ix_price_breaks_price_list_entry_id");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_price_breaks_tenant_id_id");
+
+                    b.HasIndex("TenantId", "PriceListEntryId", "MinimumQuantity")
+                        .IsUnique()
+                        .HasDatabaseName("ix_price_breaks_tenant_id_price_list_entry_id_minimum_quantity");
+
+                    b.ToTable("price_breaks", "masterdata", t =>
+                        {
+                            t.HasCheckConstraint("price_breaks_minimum_quantity_check", "minimum_quantity > 0");
+
+                            t.HasCheckConstraint("price_breaks_unit_price_check", "unit_price >= 0");
+                        });
+                });
+
             modelBuilder.Entity("ManufacturingWorks.MasterData.PriceList", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1315,6 +1374,16 @@ namespace ManufacturingWorks.MasterData.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_partner_contacts_business_partners_partner_id");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.MasterData.PriceBreak", b =>
+                {
+                    b.HasOne("ManufacturingWorks.MasterData.PriceListEntry", null)
+                        .WithMany()
+                        .HasForeignKey("PriceListEntryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_price_breaks_price_list_entries_price_list_entry_id");
                 });
 
             modelBuilder.Entity("ManufacturingWorks.MasterData.PriceListEntry", b =>

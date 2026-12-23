@@ -66,7 +66,9 @@ public sealed record SupplierProfile(Guid PartnerId, Guid LegalEntityId, Guid? P
 
 public sealed record PriceList(Guid Id, int Version, Guid LegalEntityId, string Code, string Name, string CurrencyCode, bool IsActive);
 
-public sealed record PriceListEntry(Guid Id, int Version, Guid PriceListId, Guid ItemId, string UomCode, decimal UnitPrice, DateOnly EffectiveFrom, DateOnly? EffectiveTo, bool IsActive);
+public sealed record PriceBreak(Guid Id, decimal MinimumQuantity, decimal UnitPrice, int Version);
+
+public sealed record PriceListEntry(Guid Id, int Version, Guid PriceListId, Guid ItemId, string UomCode, decimal UnitPrice, DateOnly EffectiveFrom, DateOnly? EffectiveTo, bool IsActive, IReadOnlyList<PriceBreak> Breaks);
 
 public sealed record SupplierItemPrice(Guid Id, int Version, Guid LegalEntityId, Guid SupplierId, Guid ItemId, string UomCode, decimal UnitPrice, string CurrencyCode, DateOnly EffectiveFrom, DateOnly? EffectiveTo, bool IsActive);
 

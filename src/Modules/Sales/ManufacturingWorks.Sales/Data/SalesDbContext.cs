@@ -63,6 +63,8 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
             entity.HasIndex(x => new { x.TenantId, x.RevisionId });
             entity.Property(x => x.Uom).HasMaxLength(16);
             entity.Property(x => x.PriceSource).HasMaxLength(32);
+            entity.Property(x => x.PriceListCode).HasMaxLength(32);
+            entity.Property(x => x.PriceBreakMinimumQuantity).HasPrecision(18, 6);
             entity.Property(x => x.Currency).HasMaxLength(3);
             entity.Property(x => x.Quantity).HasPrecision(18, 6);
             entity.Property(x => x.UnitPrice).HasPrecision(19, 4);
@@ -112,6 +114,8 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
             entity.HasIndex(x => new { x.TenantId, x.SourceQuotationLineId });
             entity.Property(x => x.Uom).HasMaxLength(16);
             entity.Property(x => x.PriceSource).HasMaxLength(32);
+            entity.Property(x => x.PriceListCode).HasMaxLength(32);
+            entity.Property(x => x.PriceBreakMinimumQuantity).HasPrecision(18, 6);
             entity.Property(x => x.Currency).HasMaxLength(3);
             entity.Property(x => x.DiscountOverrideReason).HasMaxLength(500);
             entity.Property(x => x.OrderedQuantity).HasPrecision(18, 6);

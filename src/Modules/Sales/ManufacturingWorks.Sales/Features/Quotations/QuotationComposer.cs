@@ -88,6 +88,8 @@ internal static class QuotationComposer
             decimal basePrice;
             string priceSource;
             Guid? priceReferenceId;
+            string? priceListCode;
+            decimal? priceBreakMinimumQuantity;
             string currency;
 
             if (payload.UnitPrice is not null)
@@ -96,6 +98,8 @@ internal static class QuotationComposer
                 basePrice = SalesItems.ConvertedUnitPrice(quantity.Value, baseQuantity, price.Amount);
                 priceSource = SalesSources.Manual;
                 priceReferenceId = null;
+                priceListCode = null;
+                priceBreakMinimumQuantity = null;
                 currency = price.Currency;
             }
             else
@@ -107,6 +111,7 @@ internal static class QuotationComposer
                     customerId,
                     payload.ItemId,
                     quotationDate,
+                    quantity.Value,
                     quantity.Uom,
                     entity.BaseCurrency,
                     $"{field}.unitPrice",
@@ -114,6 +119,8 @@ internal static class QuotationComposer
                 basePrice = SalesItems.ConvertedUnitPrice(quantity.Value, baseQuantity, resolved.UnitPrice);
                 priceSource = resolved.Source;
                 priceReferenceId = resolved.ReferenceId;
+                priceListCode = resolved.PriceListCode;
+                priceBreakMinimumQuantity = resolved.PriceBreakMinimumQuantity;
                 currency = resolved.CurrencyCode;
             }
 
@@ -147,6 +154,8 @@ internal static class QuotationComposer
                 UnitPrice = basePrice,
                 PriceSource = priceSource,
                 PriceReferenceId = priceReferenceId,
+                PriceListCode = priceListCode,
+                PriceBreakMinimumQuantity = priceBreakMinimumQuantity,
                 DiscountPercent = discount,
                 AppliedMaxDiscountPercent = maxDiscount,
                 DiscountOverrideActorId = overrideActorId,

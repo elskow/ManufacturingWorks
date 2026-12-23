@@ -168,6 +168,7 @@ public static class RejectionProblem
             or RejectionCodes.INVENTORY_OWNERSHIP_INVALID or RejectionCodes.INVENTORY_RESERVATION_EXCEEDS
             or RejectionCodes.PROCUREMENT_RETURN_EXCEEDS
             or RejectionCodes.MASTERDATA_CATEGORY_CYCLE or RejectionCodes.MASTERDATA_CURRENCY_UNKNOWN
+            or RejectionCodes.MASTERDATA_PRICE_BREAK_INVALID
             or RejectionCodes.MASTERDATA_PRICE_WINDOW_OVERLAP
             or RejectionCodes.MASTERDATA_CONVERSION_MISSING or RejectionCodes.MASTERDATA_TAX_REGISTRATION_MISMATCH
             or RejectionCodes.PROCUREMENT_ITEM_SETTINGS_MISSING

@@ -16,7 +16,8 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 - `ItemUomConversion`: item alternate unit with base-anchored eight-decimal `factor`.
 - `ItemCompanySetting`: item and entity settings with `purchasable`, `sellable`, `stockManaged`, `defaultTaxCode`, `purchasingUomCode`, `purchasingTaxCode`, `buyerGroup`, `salesUomCode`, `priceListId`, `salesTaxCode`, `defaultWarehouseId`, `defaultStorageLocationId`, `receiptStockStatus`, `baseSalesPrice`, `basePurchasePrice`, `safetyStockQuantity`, `minimumOrderQuantity`, and `lotMultipleQuantity`.
 - `PriceList`: legal-entity list with `code`, `name`, `currencyCode`, and `isActive`; unique code per entity.
-- `PriceListEntry`: entry with `itemId`, base-unit `uomCode`, `unitPrice`, `effectiveFrom`, optional `effectiveTo`, and `isActive`.
+- `PriceListEntry`: entry with `itemId`, base-unit `uomCode`, `unitPrice`, `effectiveFrom`, optional `effectiveTo`, and `isActive`; responses include its ordered quantity price breaks.
+- `PriceBreak`: entry-scoped quantity threshold with `minimumQuantity`, break `unitPrice`, `version`, and UTC timestamps. Minimum quantities strictly increase within an entry and break prices are zero or greater.
 - `SupplierItemPrice`: entity, supplier, and item price with base-unit `uomCode`, `unitPrice`, `currencyCode`, effective dates, and `isActive`.
 - `Currency`: tenant currency with `code`, `minorUnits`, and `isActive`.
 - `ExchangeRate`: tenant pair with `fromCurrency`, `toCurrency`, eight-decimal `rate`, and `effectiveFrom`.
@@ -48,6 +49,7 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 - An item has one settings row per entity; a partner has one profile of each type per entity.
 - A partner has one default address per entity and role.
 - Price-list entries and supplier prices use positive prices, base currency, and non-overlapping active ranges per item, base unit, and pricing identity.
+- Price breaks belong to one price-list entry, use at most 100 rows, ascending unique positive minimum quantities, and non-negative unit prices in the entry base unit.
 - Master-data writes never change stock, balances, or journal amounts.
 
 ## Workflows
@@ -92,14 +94,15 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 2. Administrator updates, reactivates, or deactivates with `If-Match`, and records or corrects exchange rates.
 
 ### Maintain price lists and supplier item prices
-1. Administrator creates a legal-entity price list in base currency and adds dated entries.
-2. System normalizes prices to the item base unit and rejects overlapping active ranges.
-3. Administrator records supplier prices and deactivates price-list rows with `If-Match`.
+1. Administrator creates a legal-entity price list in base currency and adds dated entries with optional quantity price breaks.
+2. System normalizes prices and breaks to the item base unit, persists breaks atomically with the entry, and rejects overlapping active ranges.
+3. Administrator records supplier prices and deactivates price-list rows with `If-Match`. Updating an entry with `breaks` replaces the set under the entry version check and increments the entry version.
 
 ### Resolve sales and purchase prices
-1. Sales calls `IPriceResolver.ResolveSales(PriceQuery)` with item, entity, partner, date, and optional unit.
+1. Sales calls `IPriceResolver.ResolveSales(PriceQuery)` with item, entity, partner, date, optional unit, and requested quantity.
 2. Resolver tries the customer profile price list, then settings price list, then `BaseSalesPrice` with source `item_base`.
-3. Procurement calls `ResolvePurchase`; resolver tries the latest supplier price with source `supplier`, then `BasePurchasePrice` with source `item_default`.
+3. For a matching entry, resolver converts the requested quantity to the entry unit and selects the highest break whose `minimumQuantity` is at or below that quantity, otherwise the entry `unitPrice`; it returns the price-list code and selected break minimum for audit.
+4. Procurement calls `ResolvePurchase`; supplier pricing ignores quantity breaks and tries the latest supplier price with source `supplier`, then `BasePurchasePrice` with source `item_default`.
 
 ## Rules
 
@@ -309,11 +312,13 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 - Entry `unitPrice` is a positive price rounded to four decimals.
 - Entry `uomCode` defaults to the item base unit; a different unit must be active and have an item conversion.
 - An absent unit returns `MASTERDATA_UOM_UNKNOWN`; a missing conversion returns `MASTERDATA_CONVERSION_MISSING`.
-- A non-base price multiplies by the conversion factor; the system stores base unit code and rounded base-unit price.
+- A non-base price multiplies by the conversion factor; the system stores base unit code and rounded base-unit price. Break unit prices and minimum quantities submitted with a non-base entry unit convert to the stored base unit with the same factor before validation.
 - `effectiveFrom` is required and `effectiveTo` must not precede it.
+- Optional entry `breaks` accepts at most 100 rows of `minimumQuantity` and `unitPrice`. Minimum quantities must be positive, rounded to six decimals, and strictly increasing without duplicates or overlaps; break prices are zero or greater, rounded to four decimals. Invalid break sets return `MASTERDATA_PRICE_BREAK_INVALID` (422) with fields.
+- Entry creation persists breaks atomically with the entry. Entry update treats an explicit `breaks` array or null as the replacement set (null or empty clears), requires `If-Match`, increments entry version, writes audit snapshots with breaks, and preserves stored breaks when `breaks` is omitted. A no-change update returns the current entry and version.
 - Active entries must not overlap another active entry for the same list, item, and base unit; overlap returns `MASTERDATA_PRICE_WINDOW_OVERLAP` (422). An inactive price row skips overlap checks.
 - A database exclusion constraint enforces non-overlapping active entry ranges per list, item, and base unit.
-- Entry update, deactivation, and reactivation need `If-Match`; update authorizes the list entity, validates dates, price, unit, and overlap, and increments version. Already inactive deactivation returns unchanged.
+- Entry update, deactivation, and reactivation need `If-Match`; update authorizes the list entity, validates dates, price, unit, overlap, and breaks, and increments version. Already inactive deactivation returns unchanged.
 
 ### Supplier item prices
 
@@ -331,7 +336,7 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 
 ### Price resolution
 
-- `PriceQuery` carries tenant, entity, partner, item, date, and optional unit. `ResolvedPrice` carries price, currency, source, and reference id.
+- `PriceQuery` carries tenant, entity, partner, item, date, optional unit, and optional quantity. `ResolvedPrice` carries price, currency, source, reference id, optional price-list code, and optional selected break minimum quantity.
 - Sources are `price_list`, `item_base`, `supplier`, and `item_default`.
 - Resolve methods need an existing tenant item and item settings for the entity; missing item returns `PLATFORM_RESOURCE_NOT_FOUND`, missing settings return `MASTERDATA_ITEM_SETTINGS_MISSING`.
 - The entity must belong to the tenant; a miss returns `MASTERDATA_SETTINGS_SCOPE_INVALID`.
@@ -339,9 +344,11 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 - `ResolvePurchase` validates only the query unit; a non-base unit needs a conversion or `MASTERDATA_CONVERSION_MISSING`.
 - Sales candidates are the active customer profile price list for the partner and entity, then settings `priceListId` when different.
 - A candidate price list must be active and match the entity; otherwise the resolver skips it.
-- The first candidate with a matching active entry covering the item and date returns its price, list currency, source `price_list`, and entry id.
+- The first candidate with a matching active entry covering the item and date returns its list currency, source `price_list`, entry id, and price-list code.
+- When the query carries a quantity, the resolver converts it from the requested unit (or the settings sales unit/item base unit) to the entry unit through item conversions; a missing conversion returns `MASTERDATA_CONVERSION_MISSING`. Without a quantity the entry `unitPrice` applies.
+- The selected price is the highest break whose `minimumQuantity` is at or below the converted quantity in the entry unit, returning its `unitPrice` and `minimumQuantity`; otherwise the entry `unitPrice` applies with no selected break.
 - The resolver selects the latest `effectiveFrom`, then the latest id.
-- Without an entry, non-null `baseSalesPrice` returns rounded price, entity base currency, source `item_base`, and settings id.
+- Without an entry, non-null `baseSalesPrice` returns rounded price, entity base currency, source `item_base`, settings id, and null price-list code and break minimum.
 - Without entry or base price, `ResolveSales` returns `SALES_PRICE_NOT_FOUND`.
 - `ResolvePurchase` selects the latest active effective supplier price covering the entity, partner as supplier, item, and date.
 - A match returns price, stored currency, source `supplier`, and price id; selection uses latest `effectiveFrom`, then latest id.

@@ -127,7 +127,7 @@ public sealed class MasterDataDbContext(
                 table.HasCheckConstraint(
                     "price_list_entries_date_range_check",
                     "effective_to IS NULL OR effective_to >= effective_from");
-                table.HasCheckConstraint("price_list_entries_unit_price_check", "unit_price >= 0");
+                table.HasCheckConstraint("price_list_entries_unit_price_check", "unit_price > 0");
             });
             entity.Property(x => x.UomCode).HasMaxLength(32);
             entity.Property(x => x.UnitPrice).HasPrecision(18, 4);
@@ -145,7 +145,7 @@ public sealed class MasterDataDbContext(
                 table.HasCheckConstraint(
                     "supplier_item_prices_date_range_check",
                     "effective_to IS NULL OR effective_to >= effective_from");
-                table.HasCheckConstraint("supplier_item_prices_unit_price_check", "unit_price >= 0");
+                table.HasCheckConstraint("supplier_item_prices_unit_price_check", "unit_price > 0");
             });
             entity.Property(x => x.UomCode).HasMaxLength(32);
             entity.Property(x => x.UnitPrice).HasPrecision(18, 4);
@@ -249,10 +249,10 @@ public sealed class MasterDataDbContext(
         {
             entity.ToTable(table =>
             {
-                table.HasCheckConstraint("payment_terms_net_days_check", "net_days BETWEEN 1 AND 365");
+                table.HasCheckConstraint("payment_terms_net_days_check", "net_days BETWEEN 0 AND 365");
                 table.HasCheckConstraint(
                     "payment_terms_discount_check",
-                    "(discount_days IS NULL AND discount_percent IS NULL) OR (discount_days IS NOT NULL AND discount_percent IS NOT NULL AND discount_days > 0 AND discount_days < net_days)");
+                    "(discount_days IS NULL AND discount_percent IS NULL) OR (discount_days IS NOT NULL AND discount_percent IS NOT NULL AND discount_days >= 0 AND discount_days <= net_days AND discount_percent >= 0 AND discount_percent <= 100)");
                 table.HasCheckConstraint(
                     "payment_terms_due_date_rule_check",
                     "due_date_rule IN ('invoice_date', 'end_of_month')");

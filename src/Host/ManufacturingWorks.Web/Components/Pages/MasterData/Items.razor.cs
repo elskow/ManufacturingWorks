@@ -24,6 +24,8 @@ public partial class Items
         "finished_good", "consumable", "service", "non_stock",
     ];
 
+    private bool _canManage => Session.HasPermission("masterdata.item.manage");
+
     private bool _createMode;
     private bool _loading = true;
     private bool _busy;

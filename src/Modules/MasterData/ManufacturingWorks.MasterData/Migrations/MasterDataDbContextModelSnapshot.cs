@@ -18,7 +18,7 @@ namespace ManufacturingWorks.MasterData.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("masterdata")
-                .HasAnnotation("ProductVersion", "9.0.4")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -847,11 +847,11 @@ namespace ManufacturingWorks.MasterData.Migrations
 
                     b.ToTable("payment_terms", "masterdata", t =>
                         {
-                            t.HasCheckConstraint("payment_terms_discount_check", "(discount_days IS NULL AND discount_percent IS NULL) OR (discount_days IS NOT NULL AND discount_percent IS NOT NULL AND discount_days > 0 AND discount_days < net_days)");
+                            t.HasCheckConstraint("payment_terms_discount_check", "(discount_days IS NULL AND discount_percent IS NULL) OR (discount_days IS NOT NULL AND discount_percent IS NOT NULL AND discount_days >= 0 AND discount_days <= net_days AND discount_percent >= 0 AND discount_percent <= 100)");
 
                             t.HasCheckConstraint("payment_terms_due_date_rule_check", "due_date_rule IN ('invoice_date', 'end_of_month')");
 
-                            t.HasCheckConstraint("payment_terms_net_days_check", "net_days BETWEEN 1 AND 365");
+                            t.HasCheckConstraint("payment_terms_net_days_check", "net_days BETWEEN 0 AND 365");
                         });
                 });
 
@@ -983,7 +983,7 @@ namespace ManufacturingWorks.MasterData.Migrations
                         {
                             t.HasCheckConstraint("price_list_entries_date_range_check", "effective_to IS NULL OR effective_to >= effective_from");
 
-                            t.HasCheckConstraint("price_list_entries_unit_price_check", "unit_price >= 0");
+                            t.HasCheckConstraint("price_list_entries_unit_price_check", "unit_price > 0");
                         });
                 });
 
@@ -1065,7 +1065,7 @@ namespace ManufacturingWorks.MasterData.Migrations
                         {
                             t.HasCheckConstraint("supplier_item_prices_date_range_check", "effective_to IS NULL OR effective_to >= effective_from");
 
-                            t.HasCheckConstraint("supplier_item_prices_unit_price_check", "unit_price >= 0");
+                            t.HasCheckConstraint("supplier_item_prices_unit_price_check", "unit_price > 0");
                         });
                 });
 

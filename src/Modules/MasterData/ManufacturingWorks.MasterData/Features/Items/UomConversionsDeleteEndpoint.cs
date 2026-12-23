@@ -51,13 +51,14 @@ internal static class UomConversionsDeleteEndpoint
                 RejectionCodes.MASTERDATA_CONVERSION_NOT_FOUND,
                 $"Item {item.Code} has no conversion for unit {alternateUom}.");
 
+        var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, conversion.Version);
         var now = DateTimeOffset.UtcNow;
         var eventId = Guid.NewGuid();
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
         var deleted = await database.ItemUomConversions
-            .Where(x => x.Id == conversion.Id && x.TenantId == tenantId)
+            .Where(x => x.Id == conversion.Id && x.TenantId == tenantId && x.Version == expectedVersion)
             .ExecuteDeleteAsync(cancellationToken);
 
         if (deleted == 0)

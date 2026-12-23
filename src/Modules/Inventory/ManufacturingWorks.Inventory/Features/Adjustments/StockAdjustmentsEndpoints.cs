@@ -85,12 +85,13 @@ internal static class StockAdjustmentsEndpoints
             body.StorageLocationId,
             cancellationToken);
 
-        var snapshot = await items.Get(body.ItemId, cancellationToken);
-        var settings = await items.GetCompanySettings(body.ItemId, body.LegalEntityId, cancellationToken);
+        var snapshot = await items.Get(tenantId, body.ItemId, cancellationToken);
+        var settings = await items.GetCompanySettings(tenantId, body.ItemId, body.LegalEntityId, cancellationToken);
         InventoryItems.EnsureStockManaged(snapshot, settings);
 
         var baseQuantity = await InventoryItems.BaseQuantityAsync(
             uomConverter,
+            tenantId,
             snapshot,
             quantity.Value,
             quantity.Uom,

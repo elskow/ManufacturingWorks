@@ -2159,12 +2159,12 @@ namespace ManufacturingWorks.Accounting.Migrations
                     b.HasKey("Id")
                         .HasName("pk_tax_codes");
 
+                    b.HasIndex("TenantId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_tax_codes_tenant_id_code");
+
                     b.HasIndex("TenantId", "Id")
                         .HasDatabaseName("ix_tax_codes_tenant_id_id");
-
-                    b.HasIndex("TenantId", "LegalEntityId", "Code")
-                        .IsUnique()
-                        .HasDatabaseName("ix_tax_codes_tenant_id_legal_entity_id_code");
 
                     b.HasIndex("TenantId", "LegalEntityId", "IsActive")
                         .HasDatabaseName("ix_tax_codes_tenant_id_legal_entity_id_is_active");

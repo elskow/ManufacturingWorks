@@ -1,3 +1,5 @@
+using System.Text.Json;
+using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -21,7 +23,7 @@ internal sealed record BusinessPartnerPatchRequest(
     bool? IsCustomer,
     bool? IsSupplier,
     bool? IsActive,
-    Guid? LegalEntityId);
+    JsonElement LegalEntityId);
 
 internal static class BusinessPartnersListEndpoint
 {
@@ -278,14 +280,16 @@ internal static class BusinessPartnersPatchEndpoint
         IAuditTrail auditTrail,
         ILegalEntityDirectory legalEntities,
         IScopeAuthorizer scopeAuthorizer,
+        IEnumerable<IBusinessPartnerUsageReader> usageReaders,
         CancellationToken cancellationToken)
     {
         var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
 
         var partner = await MasterDataSupport.RequirePartner(database, tenantId, partnerId, cancellationToken);
         var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, partner.Version);
+        var (hasLinkedEntity, requestedLinkedEntityId) = MasterDataSupport.OptionalGuid(request.LegalEntityId, "legalEntityId");
 
-        if (request.LegalEntityId is { } linkedEntityId)
+        if (hasLinkedEntity && requestedLinkedEntityId is { } linkedEntityId)
         {
             await MasterDataSupport.AuthorizeLegalEntity(
                 legalEntities,
@@ -301,7 +305,7 @@ internal static class BusinessPartnersPatchEndpoint
             && request.IsCustomer is null
             && request.IsSupplier is null
             && request.IsActive is null
-            && request.LegalEntityId is null)
+            && !hasLinkedEntity)
         {
             throw new Rejection(RejectionCodes.MASTERDATA_VALUE_INVALID, "A business partner update carries at least one field.");
         }
@@ -313,7 +317,21 @@ internal static class BusinessPartnersPatchEndpoint
         var isCustomer = request.IsCustomer ?? partner.IsCustomer;
         var isSupplier = request.IsSupplier ?? partner.IsSupplier;
         var isActive = request.IsActive ?? partner.IsActive;
-        var legalEntityId = request.LegalEntityId ?? partner.LegalEntityId;
+        var legalEntityId = hasLinkedEntity ? requestedLinkedEntityId : partner.LegalEntityId;
+
+        if (partner.IsActive && !isActive)
+        {
+            foreach (var usageReader in usageReaders)
+            {
+                if (await usageReader.HasOpenOrActiveDocumentsAsync(tenantId, partnerId, cancellationToken))
+                {
+                    throw new Rejection(
+                        RejectionCodes.MASTERDATA_PARTNER_IN_USE,
+                        "The business partner is referenced by open accounting balances or active documents.",
+                        new Dictionary<string, string> { ["partnerId"] = partnerId.ToString() });
+                }
+            }
+        }
 
         if (!isCustomer)
         {

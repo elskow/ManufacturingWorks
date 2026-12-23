@@ -65,7 +65,7 @@ internal static partial class CustomerReceiptsEndpoints
 
         var currency = AccountingFormat.Currency(body.Currency, "currency");
 
-        var partner = await partners.Get(body.CustomerId, cancellationToken);
+        var partner = await partners.Get(tenantId, body.CustomerId, cancellationToken);
 
         if (!partner.IsCustomer)
         {

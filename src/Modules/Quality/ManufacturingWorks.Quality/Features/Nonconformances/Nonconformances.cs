@@ -110,7 +110,7 @@ internal static partial class NonconformanceEndpoints
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
         QualityFormat.EnsureActive(entity);
 
-        var item = await items.Get(body.ItemId, cancellationToken);
+        var item = await items.Get(tenantId, body.ItemId, cancellationToken);
 
         if (!item.IsActive)
         {
@@ -120,7 +120,7 @@ internal static partial class NonconformanceEndpoints
                 new Dictionary<string, string> { ["itemId"] = body.ItemId.ToString() });
         }
 
-        await items.GetCompanySettings(body.ItemId, body.LegalEntityId, cancellationToken);
+        await items.GetCompanySettings(tenantId, body.ItemId, body.LegalEntityId, cancellationToken);
 
         if (body.InspectionId is null && body.LotId is null)
         {

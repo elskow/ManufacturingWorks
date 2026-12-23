@@ -112,7 +112,16 @@ else
                                             <label class="sr-only" for="edit-category-name-@category.Id">Category name</label>
                                             <input id="edit-category-name-@category.Id" @bind="_editName" maxlength="200" />
                                         </td>
-                                        <td>@ParentLabel(category.ParentCategoryId)</td>
+                                        <td>
+                                            <label class="sr-only" for="edit-category-parent-@category.Id">Parent category</label>
+                                            <select id="edit-category-parent-@category.Id" @bind="_editParentId">
+                                                <option value="">Top level</option>
+                                                @foreach (var parent in ParentOptions)
+                                                {
+                                                    <option value="@parent.Id">@parent.Code · @parent.Name</option>
+                                                }
+                                            </select>
+                                        </td>
                                         <td>
                                             <label class="sr-only" for="edit-category-tracking-@category.Id">Default tracking policy</label>
                                             <select id="edit-category-tracking-@category.Id" @bind="_editTracking">

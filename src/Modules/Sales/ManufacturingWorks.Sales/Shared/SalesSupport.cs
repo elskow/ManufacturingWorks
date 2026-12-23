@@ -586,6 +586,7 @@ internal static class SalesPartners
 
     internal static async Task EnsureIntercompanyAsync(
         IBusinessPartnerDirectory partners,
+        Guid tenantId,
         Guid customerId,
         Guid counterpartLegalEntityId,
         Guid legalEntityId,
@@ -599,7 +600,7 @@ internal static class SalesPartners
                 new Dictionary<string, string> { ["counterpartLegalEntityId"] = "Must differ from the order legal entity." });
         }
 
-        var partner = await partners.Get(customerId, cancellationToken);
+        var partner = await partners.Get(tenantId, customerId, cancellationToken);
 
         if (partner.LegalEntityId != counterpartLegalEntityId)
         {
@@ -613,13 +614,14 @@ internal static class SalesPartners
     internal static async Task EnsureCustomerAsync(
         IBusinessPartnerDirectory partners,
         ICustomerCreditSettings creditSettings,
+        Guid tenantId,
         Guid customerId,
         Guid legalEntityId,
         CancellationToken cancellationToken)
     {
         try
         {
-            var partner = await partners.Get(customerId, cancellationToken);
+            var partner = await partners.Get(tenantId, customerId, cancellationToken);
 
             if (!partner.IsCustomer || !partner.IsActive)
             {
@@ -631,7 +633,7 @@ internal static class SalesPartners
             throw Ineligible("The customer is inactive for the legal entity.");
         }
 
-        var settings = await creditSettings.Get(customerId, legalEntityId, cancellationToken);
+        var settings = await creditSettings.Get(tenantId, customerId, legalEntityId, cancellationToken);
 
         if (settings is null || !settings.IsActive)
         {
@@ -655,12 +657,13 @@ internal static class SalesItems
     internal static async Task<(ItemSnapshot Item, decimal Quantity, string Uom)> BaseAsync(
         IItemCatalog items,
         IUomConverter? converter,
+        Guid tenantId,
         Guid itemId,
         decimal quantity,
         string uom,
         CancellationToken cancellationToken)
     {
-        var item = await items.Get(itemId, cancellationToken);
+        var item = await items.Get(tenantId, itemId, cancellationToken);
 
         if (!item.IsActive)
         {
@@ -671,6 +674,7 @@ internal static class SalesItems
         }
 
         var baseQuantity = await QuantityConversion.ToBaseAsync(
+            tenantId,
             converter,
             item,
             quantity,
@@ -770,11 +774,12 @@ internal static class SalesItems
 
     internal static async Task<ItemCompanySettings> RequireSellableSettingsAsync(
         IItemCatalog items,
+        Guid tenantId,
         Guid itemId,
         Guid legalEntityId,
         CancellationToken cancellationToken)
     {
-        var settings = await items.GetCompanySettings(itemId, legalEntityId, cancellationToken);
+        var settings = await items.GetCompanySettings(tenantId, itemId, legalEntityId, cancellationToken);
 
         if (!settings.Sellable)
         {
@@ -793,11 +798,12 @@ internal static class SalesItems
 
     internal static async Task<ItemSnapshot> EnsureSellableAsync(
         IItemCatalog items,
+        Guid tenantId,
         Guid itemId,
         Guid legalEntityId,
         CancellationToken cancellationToken)
     {
-        var item = await items.Get(itemId, cancellationToken);
+        var item = await items.Get(tenantId, itemId, cancellationToken);
 
         if (!item.IsActive)
         {
@@ -809,7 +815,7 @@ internal static class SalesItems
 
         try
         {
-            var settings = await items.GetCompanySettings(itemId, legalEntityId, cancellationToken);
+            var settings = await items.GetCompanySettings(tenantId, itemId, legalEntityId, cancellationToken);
 
             if (!settings.Sellable)
             {

@@ -125,8 +125,8 @@ public sealed class StockStatusApplier(
 
         var dispositionId = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
-        var snapshots = await InventoryItems.SnapshotsAsync(items, lines.Select(x => x.ItemId), cancellationToken);
-        var settings = await InventoryItems.SettingsAsync(items, lines.Select(x => x.ItemId), legalEntityId, cancellationToken);
+        var snapshots = await InventoryItems.SnapshotsAsync(items, tenantId, lines.Select(x => x.ItemId), cancellationToken);
+        var settings = await InventoryItems.SettingsAsync(items, tenantId, lines.Select(x => x.ItemId), legalEntityId, cancellationToken);
         var lots = await InventoryItems.LotsAsync(database, tenantId, lines.Select(x => x.LotId), cancellationToken);
         var serials = await InventoryItems.SerialsAsync(database, tenantId, lines.Select(x => x.SerialId), cancellationToken);
 
@@ -142,7 +142,7 @@ public sealed class StockStatusApplier(
 
             if (!settings.TryGetValue(line.ItemId, out var company))
             {
-                company = await items.GetCompanySettings(line.ItemId, legalEntityId, cancellationToken);
+                company = await items.GetCompanySettings(tenantId, line.ItemId, legalEntityId, cancellationToken);
             }
 
             InventoryItems.EnsureStockManaged(item, company);
@@ -150,6 +150,7 @@ public sealed class StockStatusApplier(
 
             var quantity = await InventoryItems.BaseQuantityAsync(
                 uomConverter,
+                tenantId,
                 item,
                 line.Quantity,
                 line.Uom,

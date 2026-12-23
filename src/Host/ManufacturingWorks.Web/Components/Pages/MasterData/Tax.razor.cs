@@ -28,6 +28,14 @@ public partial class Tax
     private List<Account> _accounts = [];
     private List<TaxCode> _taxCodes = [];
     private TaxCode? _selectedTaxCode;
+    private Guid? _editingTaxId;
+    private string _editTaxRate = "";
+    private string _editTaxKind = "output";
+    private Guid? _editTaxAccountId;
+    private bool _editTaxRecoverable;
+    private bool _editTaxInclusive;
+    private string _editTaxJurisdiction = "";
+    private string _editTaxReportCode = "";
 
     private sealed record TaxCodeRow(string Label, IReadOnlyList<DistributionBar.Segment> Segments)
     {
@@ -90,9 +98,16 @@ public partial class Tax
 
     private string AccountRole => _newKind == "input" ? "tax_input" : "tax_output";
 
+    private string EditAccountRole => _editTaxKind == "input" ? "tax_input" : "tax_output";
+
     private IEnumerable<Account> SelectableAccounts =>
         _accounts
             .Where(x => x.Active && x.ControlRole == AccountRole)
+            .OrderBy(x => x.Code, StringComparer.Ordinal);
+
+    private IEnumerable<Account> EditSelectableAccounts =>
+        _accounts
+            .Where(x => x.Active && x.ControlRole == EditAccountRole)
             .OrderBy(x => x.Code, StringComparer.Ordinal);
 
     protected override async Task OnInitializedAsync()
@@ -176,6 +191,136 @@ public partial class Tax
     private void UppercaseCode() => _newCode = _newCode.Trim().ToUpperInvariant();
 
     private void KindChanged() => _newAccountId = null;
+
+    private void EditKindChanged() => _editTaxAccountId = null;
+
+    private void StartEditTaxCode(TaxCode taxCode)
+    {
+        _actionProblem = null;
+        _success = null;
+        _selectedTaxCode = taxCode;
+        _editingTaxId = taxCode.Id;
+        _editTaxRate = (taxCode.Rate * 100m).ToString("0.####", CultureInfo.InvariantCulture);
+        _editTaxKind = taxCode.Kind;
+        _editTaxAccountId = taxCode.AccountId;
+        _editTaxRecoverable = taxCode.Recoverable;
+        _editTaxInclusive = taxCode.IsInclusive;
+        _editTaxJurisdiction = taxCode.Jurisdiction;
+        _editTaxReportCode = taxCode.ReportCode;
+    }
+
+    private void CancelEditTaxCode()
+    {
+        _editingTaxId = null;
+        _actionProblem = null;
+    }
+
+    private async Task SaveTaxCodeAsync(TaxCode taxCode)
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_entityId is not { } entityId)
+        {
+            _actionProblem = Missing("legalEntityId", "Choose a legal entity.");
+            return;
+        }
+
+        if (!decimal.TryParse(_editTaxRate.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var percent)
+            || percent < 0 || percent > 100)
+        {
+            _actionProblem = Missing("rate", "Enter a rate between 0 and 100.");
+            return;
+        }
+
+        if (_editTaxAccountId is not { } accountId || _accounts.All(x => x.Id != accountId))
+        {
+            _actionProblem = Missing("accountId", "Choose an account.");
+            return;
+        }
+
+        var jurisdiction = string.IsNullOrWhiteSpace(_editTaxJurisdiction)
+            ? taxCode.Jurisdiction
+            : _editTaxJurisdiction.Trim().ToUpperInvariant();
+        var reportCode = string.IsNullOrWhiteSpace(_editTaxReportCode)
+            ? taxCode.ReportCode
+            : _editTaxReportCode.Trim().ToUpperInvariant();
+
+        _busy = true;
+        var result = await UpdateTaxCodeAsync(taxCode, percent / 100m, _editTaxKind, accountId, _editTaxRecoverable, _editTaxInclusive, jurisdiction, reportCode, taxCode.Active);
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _editingTaxId = null;
+        _selectedTaxCode = result.Value;
+        _success = $"Tax code {result.Value.Code} updated.";
+        await LoadTaxCodesAsync(entityId);
+    }
+
+    private async Task ToggleTaxCodeActiveAsync(TaxCode taxCode)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+        var result = await UpdateTaxCodeAsync(
+            taxCode,
+            taxCode.Rate,
+            taxCode.Kind,
+            null,
+            taxCode.Recoverable,
+            taxCode.IsInclusive,
+            taxCode.Jurisdiction,
+            taxCode.ReportCode,
+            !taxCode.Active);
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Tax code {result.Value.Code} {(result.Value.Active ? "reactivated" : "deactivated")}.";
+        if (_selectedTaxCode?.Id == result.Value.Id)
+        {
+            _selectedTaxCode = result.Value;
+        }
+
+        if (_entityId is { } entityId)
+        {
+            await LoadTaxCodesAsync(entityId);
+        }
+    }
+
+    private Task<ApiResponse<TaxCode>> UpdateTaxCodeAsync(
+        TaxCode taxCode,
+        decimal rate,
+        string kind,
+        Guid? accountId,
+        bool recoverable,
+        bool isInclusive,
+        string jurisdiction,
+        string reportCode,
+        bool isActive) =>
+        Api.PutAsync<TaxCode>(
+            $"tax-codes/{taxCode.Id}",
+            new
+            {
+                rate,
+                kind,
+                accountId,
+                recoverable,
+                isInclusive,
+                isActive,
+                jurisdiction,
+                reportCode,
+            },
+            taxCode.Version);
 
     private async Task CreateTaxCodeAsync()
     {

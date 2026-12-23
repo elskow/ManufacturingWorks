@@ -277,8 +277,8 @@ internal static partial class ProductionOrderLifecycle
 
                 try
                 {
-                    var item = await items.Get(line.ItemId, cancellationToken);
-                    var settings = await items.GetCompanySettings(line.ItemId, order.LegalEntityId, cancellationToken);
+                    var item = await items.Get(tenantId, line.ItemId, cancellationToken);
+                    var settings = await items.GetCompanySettings(tenantId, line.ItemId, order.LegalEntityId, cancellationToken);
                     itemSnapshots[line.ItemId] = item;
                     settingsByItem[line.ItemId] = settings;
 
@@ -322,8 +322,8 @@ internal static partial class ProductionOrderLifecycle
 
                 try
                 {
-                    var item = await items.Get(line.ItemId, cancellationToken);
-                    var settings = await items.GetCompanySettings(line.ItemId, order.LegalEntityId, cancellationToken);
+                    var item = await items.Get(tenantId, line.ItemId, cancellationToken);
+                    var settings = await items.GetCompanySettings(tenantId, line.ItemId, order.LegalEntityId, cancellationToken);
                     itemSnapshots[line.ItemId] = item;
                     settingsByItem[line.ItemId] = settings;
 
@@ -351,8 +351,8 @@ internal static partial class ProductionOrderLifecycle
 
         try
         {
-            var outputItem = await items.Get(order.OutputItemId, cancellationToken);
-            var outputSettings = await items.GetCompanySettings(order.OutputItemId, order.LegalEntityId, cancellationToken);
+            var outputItem = await items.Get(tenantId, order.OutputItemId, cancellationToken);
+            var outputSettings = await items.GetCompanySettings(tenantId, order.OutputItemId, order.LegalEntityId, cancellationToken);
 
             if (!outputItem.IsActive)
             {

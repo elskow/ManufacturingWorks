@@ -182,6 +182,15 @@ public interface ITaxCodeDirectory
         CancellationToken cancellationToken);
 }
 
+public interface ITaxCodeUsageReader
+{
+    Task<bool> HasActiveReferenceAsync(
+        Guid tenantId,
+        Guid legalEntityId,
+        string code,
+        CancellationToken cancellationToken);
+}
+
 public sealed record TrialBalanceQuery(
     Guid TenantId,
     Guid LegalEntityId,

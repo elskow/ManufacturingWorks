@@ -77,7 +77,7 @@ internal static partial class RfqsEndpoints
                 new Dictionary<string, string> { ["supplierId"] = body.SupplierId.ToString() });
         }
 
-        await ProcurementItems.EnsureSupplierAsync(partners, body.SupplierId, cancellationToken);
+        await ProcurementItems.EnsureSupplierAsync(partners, tenantId, body.SupplierId, cancellationToken);
 
         var rfqLine = await database.RfqLines
             .AsNoTracking()
@@ -211,7 +211,7 @@ internal static partial class RfqsEndpoints
             return;
         }
 
-        await ProcurementItems.EnsureSupplierAsync(partners, body.SupplierId, cancellationToken);
+        await ProcurementItems.EnsureSupplierAsync(partners, tenantId, body.SupplierId, cancellationToken);
 
         var rfqLine = await database.RfqLines
             .AsNoTracking()

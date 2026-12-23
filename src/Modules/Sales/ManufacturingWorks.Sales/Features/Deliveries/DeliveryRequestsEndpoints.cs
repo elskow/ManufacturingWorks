@@ -168,6 +168,7 @@ internal static class DeliveryRequestsEndpoints
 
         var orderLineById = orderLines.ToDictionary(x => x.Id);
         var itemSnapshots = (await items.GetMany(
+                tenantId,
                 orderLines.Select(x => x.ItemId).Distinct().ToArray(),
                 cancellationToken))
             .ToDictionary(x => x.ItemId);

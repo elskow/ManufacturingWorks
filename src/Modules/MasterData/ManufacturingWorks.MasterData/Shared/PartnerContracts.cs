@@ -1,18 +1,16 @@
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.SharedKernel;
-using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.MasterData;
 
-public sealed class BusinessPartnerDirectory(
-    MasterDataDbContext database,
-    IHttpContextAccessor httpContextAccessor) : IBusinessPartnerDirectory
+public sealed class BusinessPartnerDirectory(MasterDataDbContext database) : IBusinessPartnerDirectory
 {
-    public async Task<BusinessPartnerSnapshot> Get(Guid partnerId, CancellationToken cancellationToken)
+    public async Task<BusinessPartnerSnapshot> Get(
+        Guid tenantId,
+        Guid partnerId,
+        CancellationToken cancellationToken)
     {
-        var tenantId = MasterDataSupport.RequiredTenant(httpContextAccessor);
-
         var partner = await database.BusinessPartners
             .AsNoTracking()
             .SingleOrDefaultAsync(x => x.Id == partnerId && x.TenantId == tenantId, cancellationToken)
@@ -37,17 +35,14 @@ public sealed class BusinessPartnerDirectory(
     }
 }
 
-public sealed class CustomerCreditSettingsReader(
-    MasterDataDbContext database,
-    IHttpContextAccessor httpContextAccessor) : ICustomerCreditSettings
+public sealed class CustomerCreditSettingsReader(MasterDataDbContext database) : ICustomerCreditSettings
 {
     public async Task<CustomerCreditSettings?> Get(
+        Guid tenantId,
         Guid customerId,
         Guid legalEntityId,
         CancellationToken cancellationToken)
     {
-        var tenantId = MasterDataSupport.RequiredTenant(httpContextAccessor);
-
         var profile = await database.CustomerProfiles
             .AsNoTracking()
             .SingleOrDefaultAsync(

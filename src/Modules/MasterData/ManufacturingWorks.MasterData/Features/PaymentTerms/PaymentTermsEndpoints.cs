@@ -1,8 +1,9 @@
+using System.Globalization;
+using System.Text.Json;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using System.Globalization;
 
 namespace ManufacturingWorks.MasterData;
 
@@ -10,9 +11,9 @@ public static class PaymentTermsSupport
 {
     public static DateOnly DueDate(string rule, int netDays, DateOnly invoiceDate)
     {
-        if (netDays is < 1 or > 365)
+        if (netDays is < 0 or > 365)
         {
-            throw new ArgumentOutOfRangeException(nameof(netDays), netDays, "Net days must be between 1 and 365.");
+            throw new ArgumentOutOfRangeException(nameof(netDays), netDays, "Net days must be between 0 and 365.");
         }
 
         var shifted = invoiceDate.AddDays(netDays);
@@ -43,16 +44,16 @@ internal sealed record PaymentTermsUpdateRequest(
     string? Name,
     string? Description,
     int? NetDays,
-    int? DiscountDays,
-    decimal? DiscountPercent,
-    string? DiscountPercentage,
+    JsonElement DiscountDays,
+    JsonElement DiscountPercent,
+    JsonElement DiscountPercentage,
     string? DueDateRule);
 
 internal static class PaymentTermsWrite
 {
     internal static int NormalizeNetDays(int? value)
     {
-        if (value is not { } netDays || netDays is < 1 or > 365)
+        if (value is not { } netDays || netDays is < 0 or > 365)
         {
             throw InvalidNetDays();
         }
@@ -78,22 +79,30 @@ internal static class PaymentTermsWrite
                 new Dictionary<string, string> { ["discount"] = "Set both discountDays and discountPercent, or neither." });
         }
 
-        if (days < 1 || days >= netDays)
+        if (days < 0 || days > netDays)
         {
             throw new Rejection(
                 RejectionCodes.MASTERDATA_PAYMENT_TERMS_INVALID,
-                "The discount window is at least one day and shorter than the net days.",
-                new Dictionary<string, string> { ["discountDays"] = $"1 to {netDays - 1}." });
+                "The discount window must be between zero and the net days.",
+                new Dictionary<string, string> { ["discountDays"] = $"0 to {netDays}." });
+        }
+
+        if (percent < 0m || percent > 100m)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_PAYMENT_TERMS_INVALID,
+                "The discount percentage must be between zero and 100.",
+                new Dictionary<string, string> { ["discountPercent"] = "0 to 100." });
         }
 
         var rounded = Math.Round(percent, 4, MidpointRounding.AwayFromZero);
 
-        if (rounded <= 0 || rounded >= 100)
+        if (rounded < 0 || rounded > 100)
         {
             throw new Rejection(
                 RejectionCodes.MASTERDATA_PAYMENT_TERMS_INVALID,
-                "The discount percentage is greater than zero and below 100.",
-                new Dictionary<string, string> { ["discountPercent"] = "Greater than 0 and below 100." });
+                "The discount percentage must be between zero and 100.",
+                new Dictionary<string, string> { ["discountPercent"] = "0 to 100." });
         }
 
         return (days, rounded);
@@ -158,8 +167,122 @@ internal static class PaymentTermsWrite
 
     private static Rejection InvalidNetDays() => new(
         RejectionCodes.MASTERDATA_PAYMENT_TERMS_INVALID,
-        "Net days are between 1 and 365.",
-        new Dictionary<string, string> { ["netDays"] = "1 to 365." });
+        "Net days are between 0 and 365.",
+        new Dictionary<string, string> { ["netDays"] = "0 to 365." });
+
+    internal static (bool Present, int? Value) OptionalDiscountDays(JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.Undefined)
+        {
+            return (false, null);
+        }
+
+        if (value.ValueKind == JsonValueKind.Null)
+        {
+            return (true, null);
+        }
+
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var days))
+        {
+            return (true, days);
+        }
+
+        throw new Rejection(
+            RejectionCodes.MASTERDATA_PAYMENT_TERMS_INVALID,
+            "discountDays must be an integer or null.",
+            new Dictionary<string, string> { ["discountDays"] = "Integer or null." });
+    }
+
+    internal static (bool Present, decimal? Value) OptionalDiscountPercent(JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.Undefined)
+        {
+            return (false, null);
+        }
+
+        if (value.ValueKind == JsonValueKind.Null)
+        {
+            return (true, null);
+        }
+
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var percent))
+        {
+            return (true, percent);
+        }
+
+        if (value.ValueKind == JsonValueKind.String)
+        {
+            var text = value.GetString();
+
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return (true, null);
+            }
+
+            if (decimal.TryParse(text.Trim().TrimEnd('%'), NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed))
+            {
+                return (true, parsed);
+            }
+        }
+
+        throw new Rejection(
+            RejectionCodes.MASTERDATA_PAYMENT_TERMS_INVALID,
+            "discountPercent must be a decimal or null.",
+            new Dictionary<string, string> { ["discountPercent"] = "Decimal or null." });
+    }
+
+    internal static (bool Present, string? Value) OptionalDiscountPercentText(JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.Undefined)
+        {
+            return (false, null);
+        }
+
+        if (value.ValueKind == JsonValueKind.Null)
+        {
+            return (true, null);
+        }
+
+        if (value.ValueKind == JsonValueKind.String)
+        {
+            return (true, value.GetString());
+        }
+
+        throw new Rejection(
+            RejectionCodes.MASTERDATA_PAYMENT_TERMS_INVALID,
+            "discountPercentage must be a decimal string or null.",
+            new Dictionary<string, string> { ["discountPercentage"] = "Decimal string or null." });
+    }
+
+    internal static async Task<bool> IsInUseAsync(
+        MasterDataDbContext database,
+        Guid tenantId,
+        Guid paymentTermId,
+        CancellationToken cancellationToken)
+    {
+        var customer = await (from profile in database.CustomerProfiles.AsNoTracking()
+                              join partner in database.BusinessPartners.AsNoTracking() on profile.PartnerId equals partner.Id
+                              where profile.TenantId == tenantId
+                                  && profile.PaymentTermId == paymentTermId
+                                  && profile.IsActive
+                                  && partner.TenantId == tenantId
+                                  && partner.IsActive
+                              select profile.Id).AnyAsync(cancellationToken);
+
+        if (customer)
+        {
+            return true;
+        }
+
+        return await (from profile in database.SupplierProfiles.AsNoTracking()
+                      join partner in database.BusinessPartners.AsNoTracking() on profile.PartnerId equals partner.Id
+                      where profile.TenantId == tenantId
+                          && profile.PaymentTermId == paymentTermId
+                          && profile.IsActive
+                          && partner.TenantId == tenantId
+                          && partner.IsActive
+                      select profile.Id).AnyAsync(cancellationToken);
+    }
 }
 
 internal static class PaymentTermsListEndpoint
@@ -284,12 +407,15 @@ internal static class PaymentTermsUpdateEndpoint
             .SingleOrDefaultAsync(x => x.Id == paymentTermId && x.TenantId == tenantId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The payment term does not exist.");
 
+        var (hasDiscountDays, requestedDiscountDays) = PaymentTermsWrite.OptionalDiscountDays(request.DiscountDays);
+        var (hasDiscountPercent, requestedDiscountPercent) = PaymentTermsWrite.OptionalDiscountPercent(request.DiscountPercent);
+        var (hasDiscountPercentText, requestedDiscountPercentText) = PaymentTermsWrite.OptionalDiscountPercentText(request.DiscountPercentage);
+        var hasDiscountInput = hasDiscountDays || hasDiscountPercent || hasDiscountPercentText;
+
         if (request.Name is null
             && request.Description is null
             && request.NetDays is null
-            && request.DiscountDays is null
-            && request.DiscountPercent is null
-            && request.DiscountPercentage is null
+            && !hasDiscountInput
             && request.DueDateRule is null)
         {
             throw new Rejection(
@@ -305,13 +431,21 @@ internal static class PaymentTermsUpdateEndpoint
         var netDays = request.NetDays is null
             ? existing.NetDays
             : PaymentTermsWrite.NormalizeNetDays(request.NetDays);
-        var hasDiscountInput = request.DiscountDays is not null
-            || request.DiscountPercent is not null
-            || request.DiscountPercentage is not null;
-        var inputPercent = hasDiscountInput
-            ? PaymentTermsWrite.ParseDiscountPercent(request.DiscountPercent, request.DiscountPercentage)
-            : existing.DiscountPercent;
-        var inputDays = hasDiscountInput ? request.DiscountDays : existing.DiscountDays;
+        var inputDays = hasDiscountDays ? requestedDiscountDays : existing.DiscountDays;
+        var inputPercent = existing.DiscountPercent;
+
+        if (hasDiscountPercent)
+        {
+            inputPercent = requestedDiscountPercent;
+        }
+
+        if (hasDiscountPercentText)
+        {
+            inputPercent = string.IsNullOrWhiteSpace(requestedDiscountPercentText)
+                ? null
+                : PaymentTermsWrite.ParseDiscountPercent(inputPercent, requestedDiscountPercentText);
+        }
+
         var (discountDays, discountPercent) = hasDiscountInput || request.NetDays is not null
             ? PaymentTermsWrite.NormalizeDiscount(netDays, inputDays, inputPercent)
             : (existing.DiscountDays, existing.DiscountPercent);
@@ -411,6 +545,14 @@ internal static class PaymentTermsDeactivateEndpoint
         {
             httpContext.SetVersionHeader(existing.Version);
             return Results.Ok(MasterDataSupport.PaymentTermView(existing));
+        }
+
+        if (await PaymentTermsWrite.IsInUseAsync(database, tenantId, existing.Id, cancellationToken))
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_PAYMENT_TERM_IN_USE,
+                "The payment term is referenced by an active customer or supplier profile.",
+                new Dictionary<string, string> { ["paymentTermId"] = existing.Id.ToString() });
         }
 
         var after = existing with

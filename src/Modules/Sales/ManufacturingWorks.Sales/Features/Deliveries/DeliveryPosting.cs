@@ -190,6 +190,7 @@ internal static class DeliveryPosting
                 .GroupBy(x => x.SalesOrderLineId)
                 .ToDictionary(x => x.Key, x => Amounts.RoundQuantity(x.Sum(y => y.RequestedQuantity)));
             var itemSnapshots = (await items.GetMany(
+                    tenantId,
                     deliveryLines.Select(x => x.ItemId).Distinct().ToArray(),
                     cancellationToken))
                 .ToDictionary(x => x.ItemId);

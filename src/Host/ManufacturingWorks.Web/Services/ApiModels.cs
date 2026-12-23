@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace ManufacturingWorks.Web.Services;
@@ -59,5 +60,19 @@ public static class ApiJson
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
+}
+
+public static class ApiNull
+{
+    public static readonly JsonElement Value = JsonSerializer.SerializeToElement<object?>(null);
+
+    public static JsonElement Guid(Guid? value) =>
+        value is { } id ? JsonSerializer.SerializeToElement(id) : Value;
+
+    public static JsonElement Date(DateOnly? value) =>
+        value is { } date ? JsonSerializer.SerializeToElement(date) : Value;
+
+    public static JsonElement Text(string? value) =>
+        value is null ? Value : JsonSerializer.SerializeToElement(value);
 }
 

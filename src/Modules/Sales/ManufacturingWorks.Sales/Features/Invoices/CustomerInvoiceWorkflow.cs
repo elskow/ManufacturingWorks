@@ -72,7 +72,7 @@ internal static class CustomerInvoiceWorkflow
 
         try
         {
-            settingsByItem = (await items.GetCompanySettingsMany(itemIds, delivery.LegalEntityId, cancellationToken))
+            settingsByItem = (await items.GetCompanySettingsMany(tenantId, itemIds, delivery.LegalEntityId, cancellationToken))
                 .ToDictionary(x => x.ItemId);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -117,6 +117,7 @@ internal static class CustomerInvoiceWorkflow
         try
         {
             customerSettings = await creditSettings.Get(
+                tenantId,
                 order.CustomerId,
                 delivery.LegalEntityId,
                 cancellationToken);

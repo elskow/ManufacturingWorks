@@ -1,3 +1,4 @@
+using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Procurement;
 using ManufacturingWorks.SharedKernel;
@@ -24,6 +25,8 @@ public static class ProcurementModule
         services.AddScoped<IPurchaseOrderInvoicing, PurchaseOrderInvoicing>();
         services.AddScoped<IProcurementMatching, ProcurementMatching>();
         services.AddScoped<IOpenPurchaseOrderLineReader, OpenPurchaseOrderLineReader>();
+        services.AddScoped<IUomUsageReader, ProcurementUomUsageReader>();
+        services.AddScoped<IBusinessPartnerUsageReader, ProcurementBusinessPartnerUsageReader>();
         services.AddScoped<IProcurementSupplyReader, PurchaseOrderSupplyReader>();
         services.AddScoped<IPurchaseRequisitionSuggester, PurchaseRequisitionSuggester>();
         services.AddScoped<IOpenScopeTransactionReader, ProcurementScopeTransactionReader>();

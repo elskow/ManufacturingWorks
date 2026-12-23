@@ -1,4 +1,5 @@
 using ManufacturingWorks.Contracts.Inventory;
+using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Sales;
 using ManufacturingWorks.SharedKernel;
@@ -26,6 +27,8 @@ public static class SalesModule
         services.AddScoped<IReserveDemandSource, SalesReserveDemandSource>();
         services.AddScoped<ISalesOrderCommitmentReader, SalesOrderCommitmentReader>();
         services.AddScoped<IOpenSalesOrderLineReader, OpenSalesOrderLineReader>();
+        services.AddScoped<IUomUsageReader, SalesUomUsageReader>();
+        services.AddScoped<IBusinessPartnerUsageReader, SalesBusinessPartnerUsageReader>();
         services.AddScoped<ISalesDemandReader, SalesDemandReader>();
         services.AddScoped<IOpenScopeTransactionReader, SalesScopeTransactionReader>();
         services.AddHostedService<GoodsIssueInboxWorker>();

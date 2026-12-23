@@ -78,7 +78,7 @@ internal static partial class SupplierInvoicesEndpoints
 
         var currency = AccountingFormat.Currency(body.Currency, "currency");
 
-        var partner = await partners.Get(body.SupplierId, cancellationToken);
+        var partner = await partners.Get(tenantId, body.SupplierId, cancellationToken);
 
         if (!partner.IsSupplier)
         {

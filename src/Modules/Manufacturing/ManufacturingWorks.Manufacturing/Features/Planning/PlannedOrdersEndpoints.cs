@@ -96,7 +96,7 @@ internal static class PlannedOrdersEndpoints
                 new Dictionary<string, string> { ["facilityId"] = "An active facility of the legal entity." });
         }
 
-        var item = await ManufacturingItems.EnsureItemAsync(items, planned.ItemId, cancellationToken);
+        var item = await ManufacturingItems.EnsureItemAsync(items, tenantId, planned.ItemId, cancellationToken);
 
         if (!ManufacturingItems.IsProductionItem(item))
         {

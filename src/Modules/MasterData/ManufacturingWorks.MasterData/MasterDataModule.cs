@@ -1,3 +1,4 @@
+using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Builder;
@@ -19,7 +20,6 @@ public static class MasterDataModule
 
         services.AddDataProtection();
         services.AddDbContextPool<MasterDataDbContext>(options => options.UseNpgsql(connectionString), poolSize: 64);
-        services.AddHttpContextAccessor();
         services.AddScoped<IItemCatalog, ItemCatalog>();
         services.AddScoped<IUomConverter, UomConverter>();
         services.AddScoped<IBusinessPartnerDirectory, BusinessPartnerDirectory>();
@@ -27,6 +27,7 @@ public static class MasterDataModule
         services.AddScoped<IPaymentTermsDirectory, PaymentTermDirectory>();
         services.AddScoped<IPriceResolver, PriceResolver>();
         services.AddScoped<IExchangeRateReader, ExchangeRateReader>();
+        services.AddScoped<ITaxCodeUsageReader, MasterDataTaxCodeUsageReader>();
         services.AddOutboxFeed<MasterDataDbContext, OutboxMessage>("MasterData");
 
         return services;
@@ -103,6 +104,14 @@ public static class MasterDataModule
         group.MapPost("/price-lists/{priceListId:guid}/entries", PriceListEntriesCreateEndpoint.Handle)
             .Produces<PriceListEntryResponse>(StatusCodes.Status201Created)
             .WithETag();
+        group.MapPatch("/price-lists/{priceListId:guid}/entries/{entryId:guid}", PriceListEntriesUpdateEndpoint.Handle)
+            .Produces<PriceListEntryResponse>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPut("/price-lists/{priceListId:guid}/entries/{entryId:guid}", PriceListEntriesUpdateEndpoint.Handle)
+            .Produces<PriceListEntryResponse>()
+            .WithIfMatch()
+            .WithETag();
         group.MapPatch("/price-lists/{priceListId:guid}/entries/{entryId:guid}/deactivate", PriceListEntriesDeactivateEndpoint.Handle)
             .Produces<PriceListEntryResponse>()
             .WithIfMatch()
@@ -114,6 +123,14 @@ public static class MasterDataModule
         group.MapPost("/supplier-item-prices", SupplierItemPricesCreateEndpoint.Handle)
             .Produces<SupplierItemPriceResponse>(StatusCodes.Status201Created)
             .WithETag();
+        group.MapPatch("/supplier-item-prices/{supplierItemPriceId:guid}", SupplierItemPricesUpdateEndpoint.Handle)
+            .Produces<SupplierItemPriceResponse>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPut("/supplier-item-prices/{supplierItemPriceId:guid}", SupplierItemPricesUpdateEndpoint.Handle)
+            .Produces<SupplierItemPriceResponse>()
+            .WithIfMatch()
+            .WithETag();
         group.MapPatch("/supplier-item-prices/{supplierItemPriceId:guid}/deactivate", SupplierItemPricesDeactivateEndpoint.Handle)
             .Produces<SupplierItemPriceResponse>()
             .WithIfMatch()
@@ -123,16 +140,33 @@ public static class MasterDataModule
             .Produces<UomPageResponse>()
             .WithPaging();
         group.MapPost("/uoms", UomsCreateEndpoint.Handle)
-            .Produces<UomResponse>(StatusCodes.Status201Created);
+            .Produces<UomResponse>(StatusCodes.Status201Created)
+            .WithETag(StatusCodes.Status201Created);
+        group.MapPatch("/uoms/{uomCode}", UomsUpdateEndpoint.Handle)
+            .Produces<UomResponse>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/uoms/{uomCode}/deactivate", UomsDeactivateEndpoint.Handle)
+            .Produces<UomResponse>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/uoms/{uomCode}/reactivate", UomsReactivateEndpoint.Handle)
+            .Produces<UomResponse>()
+            .WithIfMatch()
+            .WithETag();
         group.MapGet("/uoms/{uomCode}/conversions", UomConversionsListEndpoint.Handle)
             .Produces<UomConversionPageResponse>()
             .WithPaging();
         group.MapPost("/uoms/{uomCode}/conversions", UomConversionsCreateEndpoint.Handle)
-            .Produces<UomConversionResponse>(StatusCodes.Status201Created);
+            .Produces<UomConversionResponse>(StatusCodes.Status201Created)
+            .WithETag(StatusCodes.Status201Created);
         group.MapPut("/uoms/{uomCode}/conversions", UomConversionsPutEndpoint.Handle)
-            .Produces<UomConversionResponse>();
+            .Produces<UomConversionResponse>()
+            .WithIfMatch()
+            .WithETag();
         group.MapDelete("/uoms/{uomCode}/conversions", UomConversionsDeleteEndpoint.Handle)
-            .Produces(StatusCodes.Status204NoContent);
+            .Produces(StatusCodes.Status204NoContent)
+            .WithIfMatch();
 
         group.MapPost("/currencies", CurrenciesCreateEndpoint.Handle)
             .Produces<CurrencyResponse>(StatusCodes.Status201Created)

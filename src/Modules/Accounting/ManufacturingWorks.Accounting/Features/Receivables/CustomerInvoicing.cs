@@ -98,7 +98,7 @@ public sealed class CustomerInvoicing(
         var currency = AccountingFormat.Currency(request.Currency, "currency");
         var fx = await Subledger.ResolveFxAsync(fxRates, tenantId, currency, entity.BaseCurrency, request.InvoiceDate, cancellationToken);
 
-        var partner = await partners.Get(request.CustomerId, cancellationToken);
+        var partner = await partners.Get(tenantId, request.CustomerId, cancellationToken);
 
         if (!partner.IsCustomer)
         {
@@ -106,7 +106,7 @@ public sealed class CustomerInvoicing(
         }
 
         var requestedTerms = CustomerInvoicePosting.Optional(request.PaymentTermsCode, "paymentTermsCode", 32);
-        var creditSettings = await customerCreditSettings.Get(request.CustomerId, request.LegalEntityId, cancellationToken);
+        var creditSettings = await customerCreditSettings.Get(tenantId, request.CustomerId, request.LegalEntityId, cancellationToken);
         var profileTerms = string.IsNullOrWhiteSpace(creditSettings?.PaymentTermCode)
             ? null
             : creditSettings!.PaymentTermCode!.Trim().ToUpperInvariant();

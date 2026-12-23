@@ -82,7 +82,7 @@ public sealed class QualitySourceEventReader(
             return [];
         }
 
-        var item = await items.Get(itemId, cancellationToken);
+        var item = await items.Get(tenantId, itemId, cancellationToken);
         var lotIds = rows
             .Where(x => x.LotId is not null)
             .Select(x => x.LotId!.Value)

@@ -75,7 +75,7 @@ internal static class ProductionRevisionBuilder
         foreach (var line in body.Lines)
         {
             var currentLineNumber = lineNumber;
-            var item = await ManufacturingItems.EnsureItemAsync(items, line.ItemId, cancellationToken);
+            var item = await ManufacturingItems.EnsureItemAsync(items, tenantId, line.ItemId, cancellationToken);
             var lineType = NormalizeLineType(line);
 
             if (string.Equals(lineType, DefinitionLineTypes.Output, StringComparison.Ordinal))
@@ -148,6 +148,7 @@ internal static class ProductionRevisionBuilder
             var quantity = ManufacturingFormat.ParseQuantity(line.Quantity, $"lines.{currentLineNumber - 1}.quantity");
             var baseQuantity = await ManufacturingItems.BaseQuantityAsync(
                 converter,
+                tenantId,
                 item,
                 quantity.Value,
                 quantity.Uom,

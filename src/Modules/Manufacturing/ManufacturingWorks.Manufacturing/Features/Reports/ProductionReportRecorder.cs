@@ -463,10 +463,11 @@ internal static class ProductionReportRecorder
                         });
                 }
 
-                var item = await ManufacturingItems.EnsureItemAsync(dependencies.Items, line.ItemId, cancellationToken);
+                var item = await ManufacturingItems.EnsureItemAsync(dependencies.Items, command.TenantId, line.ItemId, cancellationToken);
                 var quantity = ManufacturingFormat.ParseQuantity(line.Quantity, $"outputs.{index}.quantity");
                 var baseQuantity = await ManufacturingItems.BaseQuantityAsync(
                     dependencies.UomConverter,
+                    command.TenantId,
                     item,
                     quantity.Value,
                     quantity.Uom,
@@ -618,10 +619,11 @@ internal static class ProductionReportRecorder
                     });
             }
 
-            var scrapItem = await ManufacturingItems.EnsureItemAsync(dependencies.Items, payload.ItemId, cancellationToken);
+            var scrapItem = await ManufacturingItems.EnsureItemAsync(dependencies.Items, command.TenantId, payload.ItemId, cancellationToken);
             var quantity = ManufacturingFormat.ParseQuantity(payload.Quantity, $"{field}.{index}.quantity");
             var baseQuantity = await ManufacturingItems.BaseQuantityAsync(
                 dependencies.UomConverter,
+                command.TenantId,
                 scrapItem,
                 quantity.Value,
                 quantity.Uom,
@@ -739,9 +741,10 @@ internal static class ProductionReportRecorder
                 }
 
                 var quantity = ManufacturingFormat.ParseQuantity(payload.Quantity, $"{field}.quantity");
-                var item = await ManufacturingItems.EnsureItemAsync(dependencies.Items, material.ItemId, cancellationToken);
+                var item = await ManufacturingItems.EnsureItemAsync(dependencies.Items, command.TenantId, material.ItemId, cancellationToken);
                 var baseQuantity = await ManufacturingItems.BaseQuantityAsync(
                     dependencies.UomConverter,
+                    command.TenantId,
                     item,
                     quantity.Value,
                     quantity.Uom,

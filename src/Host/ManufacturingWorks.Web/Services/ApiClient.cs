@@ -41,10 +41,13 @@ public sealed class ApiClient(HttpClient http, SessionStore session)
             () => Build(HttpMethod.Patch, path, body, null, ifMatch),
             cancellationToken);
 
-    public async Task<ApiResponse> DeleteAsync(string path, CancellationToken cancellationToken = default)
+    public async Task<ApiResponse> DeleteAsync(
+        string path,
+        int? ifMatch = null,
+        CancellationToken cancellationToken = default)
     {
         var result = await SendWithRefreshAsync<JsonElement>(
-            () => new HttpRequestMessage(HttpMethod.Delete, path),
+            () => Build(HttpMethod.Delete, path, null, null, ifMatch),
             cancellationToken);
 
         return new ApiResponse(result.Ok, result.Status, result.Problem);

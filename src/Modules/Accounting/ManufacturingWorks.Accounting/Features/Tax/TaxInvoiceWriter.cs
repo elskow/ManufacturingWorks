@@ -36,8 +36,8 @@ internal static class TaxInvoiceWriter
                 new Dictionary<string, string> { ["legalEntityId"] = invoice.LegalEntityId.ToString() });
         }
 
-        var partner = await partners.Get(invoice.CustomerId, cancellationToken);
-        var creditSettings = await customerCreditSettings.Get(invoice.CustomerId, invoice.LegalEntityId, cancellationToken);
+        var partner = await partners.Get(tenantId, invoice.CustomerId, cancellationToken);
+        var creditSettings = await customerCreditSettings.Get(tenantId, invoice.CustomerId, invoice.LegalEntityId, cancellationToken);
         var buyerTaxRegistration = NormalizeText(invoice.TaxRegistration)
             ?? NormalizeText(creditSettings?.TaxRegistration);
         var sourceLines = await database.CustomerInvoiceLines

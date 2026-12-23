@@ -86,6 +86,7 @@ internal static class UomConversionsCreateEndpoint
 
         await transaction.CommitAsync(cancellationToken);
 
+        httpContext.SetVersionHeader(conversion.Version);
         return Results.Created(
             $"/api/v1/uoms/{resolved.BaseUom}/conversions",
             MasterDataSupport.ConversionView(conversion, resolved.BaseUom));

@@ -302,6 +302,7 @@ internal static class QualityQuantity
 {
     internal static async Task<decimal> ConvertAsync(
         IUomConverter? converter,
+        Guid tenantId,
         Guid itemId,
         decimal value,
         string fromUom,
@@ -321,7 +322,7 @@ internal static class QualityQuantity
                 new Dictionary<string, string> { ["quantity.uom"] = toUom });
         }
 
-        var converted = await converter.Convert(value, fromUom, toUom, itemId, cancellationToken);
+        var converted = await converter.Convert(tenantId, value, fromUom, toUom, itemId, cancellationToken);
         return Math.Round(converted, 6, MidpointRounding.AwayFromZero);
     }
 }

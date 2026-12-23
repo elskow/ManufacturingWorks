@@ -25,6 +25,7 @@ public partial class Categories
 
     private ItemCategory? _editing;
     private string _editName = "";
+    private Guid? _editParentId;
     private string _editTracking = "none";
     private string _editReceiptStatus = "available";
 
@@ -119,6 +120,7 @@ public partial class Categories
         _success = null;
         _editing = category;
         _editName = category.Name;
+        _editParentId = category.ParentCategoryId;
         _editTracking = category.DefaultTrackingPolicy;
         _editReceiptStatus = category.DefaultReceiptStockStatus;
     }
@@ -154,6 +156,7 @@ public partial class Categories
             new
             {
                 name,
+                parentCategoryId = ApiNull.Guid(_editParentId),
                 defaultTrackingPolicy = _editTracking,
                 defaultReceiptStockStatus = _editReceiptStatus,
             },

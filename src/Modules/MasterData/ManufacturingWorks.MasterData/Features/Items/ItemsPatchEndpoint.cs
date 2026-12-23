@@ -1,5 +1,8 @@
+using System.Text.Json;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.Contracts.Procurement;
+using ManufacturingWorks.Contracts.Sales;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -7,10 +10,10 @@ using Microsoft.EntityFrameworkCore;
 namespace ManufacturingWorks.MasterData;
 internal sealed record ItemPatchRequest(
     string? Name,
-    string? Description,
+    JsonElement Description,
     string? ItemType,
     string? BaseUom,
-    Guid? CategoryId,
+    JsonElement CategoryId,
     bool? ExpiryRequired);
 
 internal static class ItemsPatchEndpoint
@@ -22,31 +25,51 @@ internal static class ItemsPatchEndpoint
         HttpContext httpContext,
         IAuditTrail auditTrail,
         IItemStockMovementReader stockMovements,
+        IOpenPurchaseOrderLineReader openPurchaseOrders,
+        IOpenSalesOrderLineReader openSalesOrders,
         CancellationToken cancellationToken)
     {
         var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
 
         var item = await MasterDataSupport.RequireItem(database, tenantId, itemId, cancellationToken);
         var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, item.Version);
+        var (hasDescription, requestedDescription) = MasterDataSupport.OptionalString(request.Description, "description");
+        var (hasCategory, requestedCategoryId) = MasterDataSupport.OptionalGuid(request.CategoryId, "categoryId");
 
         if (request.Name is null
-            && request.Description is null
+            && !hasDescription
             && request.ItemType is null
             && request.BaseUom is null
-            && request.CategoryId is null
+            && !hasCategory
             && request.ExpiryRequired is null)
         {
             throw new Rejection(RejectionCodes.MASTERDATA_VALUE_INVALID, "An item update carries at least one field.");
         }
 
         var name = request.Name is null ? item.Name : MasterDataSupport.Name(request.Name, 200);
-        var description = request.Description is null ? item.Description : MasterDataSupport.Description(request.Description);
+        var description = hasDescription ? MasterDataSupport.Description(requestedDescription) : item.Description;
         var itemType = request.ItemType is null ? item.ItemType : MasterDataSupport.ItemType(request.ItemType);
-        var categoryId = request.CategoryId ?? item.CategoryId;
+        var categoryId = item.CategoryId;
 
-        if (request.CategoryId is { } requestedCategoryId && requestedCategoryId != item.CategoryId)
+        if (hasCategory)
         {
-            await MasterDataSupport.RequireCategory(database, tenantId, requestedCategoryId, cancellationToken);
+            if (requestedCategoryId is { } category && category != item.CategoryId)
+            {
+                await MasterDataSupport.RequireCategory(database, tenantId, category, cancellationToken);
+            }
+
+            categoryId = requestedCategoryId;
+        }
+
+        if (itemType != item.ItemType
+            && (await stockMovements.HasAny(tenantId, itemId, cancellationToken)
+                || await openPurchaseOrders.HasOpenLines(tenantId, itemId, cancellationToken)
+                || await openSalesOrders.HasOpenLines(tenantId, itemId, cancellationToken)))
+        {
+            throw new Rejection(
+                MasterDataRejections.ItemInUse,
+                "The item type cannot change while stock or active documents reference the item.",
+                new Dictionary<string, string> { ["itemType"] = "The item is referenced by stock or active documents." });
         }
 
         var baseUom = item.BaseUomCode;
@@ -78,10 +101,39 @@ internal static class ItemsPatchEndpoint
                         "The base unit cannot change while item conversions exist.",
                         new Dictionary<string, string> { ["baseUom"] = "Remove the item conversions first." });
                 }
+
+                if (await openPurchaseOrders.HasOpenLines(tenantId, itemId, cancellationToken)
+                    || await openSalesOrders.HasOpenLines(tenantId, itemId, cancellationToken))
+                {
+                    throw new Rejection(
+                        MasterDataRejections.ItemInUse,
+                        "The base unit cannot change while active documents reference the item.",
+                        new Dictionary<string, string> { ["baseUom"] = "The item is referenced by active documents." });
+                }
             }
         }
 
         var expiryRequired = request.ExpiryRequired ?? item.ExpiryRequired;
+
+        if (expiryRequired != item.ExpiryRequired)
+        {
+            if (await stockMovements.HasAny(tenantId, itemId, cancellationToken))
+            {
+                throw new Rejection(
+                    MasterDataRejections.TrackingPolicyLocked,
+                    "The expiry requirement cannot change once the item has stock movements.",
+                    new Dictionary<string, string> { ["expiryRequired"] = "The item has stock ledger entries." });
+            }
+
+            if (await openPurchaseOrders.HasOpenLines(tenantId, itemId, cancellationToken)
+                || await openSalesOrders.HasOpenLines(tenantId, itemId, cancellationToken))
+            {
+                throw new Rejection(
+                    MasterDataRejections.ItemInUse,
+                    "The expiry requirement cannot change while active documents reference the item.",
+                    new Dictionary<string, string> { ["expiryRequired"] = "The item is referenced by active documents." });
+            }
+        }
 
         if (expiryRequired && !item.LotTracked)
         {

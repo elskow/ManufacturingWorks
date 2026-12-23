@@ -234,7 +234,7 @@ public sealed class ProcurementMatching(
 
         var snapshots = distinctItems.Length == 0
             ? new Dictionary<Guid, ItemSnapshot>()
-            : (await items.GetMany(distinctItems, cancellationToken)).ToDictionary(x => x.ItemId);
+            : (await items.GetMany(request.TenantId, distinctItems, cancellationToken)).ToDictionary(x => x.ItemId);
 
         var invoiceInputs = new List<InvoiceInput>(request.Lines.Count);
         var orderUomByItem = orderLines
@@ -265,6 +265,7 @@ public sealed class ProcurementMatching(
             var baseQuantity = item is null
                 ? quantity
                 : Amounts.RoundQuantity(await QuantityConversion.ToBaseAsync(
+                    request.TenantId,
                     uomConverter,
                     item,
                     quantity,
@@ -374,6 +375,7 @@ public sealed class ProcurementMatching(
                 {
                     var availableBase = await ProcurementItems.BaseQuantityAsync(
                         uomConverter,
+                        request.TenantId,
                         item,
                         available,
                         orderLine.Uom,
@@ -392,6 +394,7 @@ public sealed class ProcurementMatching(
 
                     applied = await ProcurementItems.FromBaseAsync(
                         uomConverter,
+                        request.TenantId,
                         item,
                         appliedBase,
                         orderLine.Uom,
@@ -402,6 +405,7 @@ public sealed class ProcurementMatching(
                         applied = available;
                         appliedBase = await ProcurementItems.BaseQuantityAsync(
                             uomConverter,
+                            request.TenantId,
                             item,
                             applied,
                             orderLine.Uom,
@@ -415,6 +419,7 @@ public sealed class ProcurementMatching(
 
                     appliedBase = await ProcurementItems.BaseQuantityAsync(
                         uomConverter,
+                        request.TenantId,
                         item,
                         applied,
                         orderLine.Uom,

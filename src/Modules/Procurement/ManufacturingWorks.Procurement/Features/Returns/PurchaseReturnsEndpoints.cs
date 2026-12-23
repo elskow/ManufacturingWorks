@@ -103,18 +103,20 @@ internal static class PurchaseReturnsEndpoints
                 "The purchase order line does not belong to this purchase order.",
                 new Dictionary<string, string> { ["purchaseOrderLineId"] = body.PurchaseOrderLineId.ToString() });
 
-        await items.GetCompanySettings(orderLine.ItemId, order.LegalEntityId, cancellationToken);
-        var item = await items.Get(orderLine.ItemId, cancellationToken);
+        await items.GetCompanySettings(tenantId, orderLine.ItemId, order.LegalEntityId, cancellationToken);
+        var item = await items.Get(tenantId, orderLine.ItemId, cancellationToken);
         var converter = uomConverter;
 
         var baseQuantity = await ProcurementItems.BaseQuantityAsync(
             converter,
+            tenantId,
             item,
             quantity.Value,
             quantity.Uom,
             cancellationToken);
         var returnQuantity = await ProcurementItems.FromBaseAsync(
             converter,
+            tenantId,
             item,
             baseQuantity,
             orderLine.Uom,

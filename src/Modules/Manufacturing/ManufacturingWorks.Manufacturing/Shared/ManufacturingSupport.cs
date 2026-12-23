@@ -428,10 +428,11 @@ internal static class ManufacturingItems
 
     internal static async Task<ItemSnapshot> EnsureItemAsync(
         IItemCatalog items,
+        Guid tenantId,
         Guid itemId,
         CancellationToken cancellationToken)
     {
-        var item = await items.Get(itemId, cancellationToken);
+        var item = await items.Get(tenantId, itemId, cancellationToken);
 
         if (!item.IsActive)
         {
@@ -446,11 +447,13 @@ internal static class ManufacturingItems
 
     internal static Task<decimal> BaseQuantityAsync(
         IUomConverter? converter,
+        Guid tenantId,
         ItemSnapshot item,
         decimal quantity,
         string? uom,
         CancellationToken cancellationToken) =>
         QuantityConversion.ToBaseAsync(
+            tenantId,
             converter,
             item,
             quantity,

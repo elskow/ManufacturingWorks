@@ -1,4 +1,5 @@
 using ManufacturingWorks.Contracts;
+using ManufacturingWorks.Contracts.Accounting;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
@@ -100,6 +101,14 @@ internal static class TaxCodesEndpoints
 
         var code = Subledger.RequiredText(body.Code, "code", 32).ToUpperInvariant();
 
+        if (await database.TaxCodes.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Code == code, cancellationToken))
+        {
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_TAX_CODE_DUPLICATE,
+                $"Tax code {code} already exists for this tenant.",
+                new Dictionary<string, string> { ["code"] = code });
+        }
+
         if (body.Rate is not { } rate || rate < 0m || rate > 1m)
         {
             throw new Rejection(
@@ -167,7 +176,7 @@ internal static class TaxCodesEndpoints
         {
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_TAX_CODE_DUPLICATE,
-                $"Tax code {code} already exists for this tenant and legal entity.",
+                $"Tax code {code} already exists for this tenant.",
                 new Dictionary<string, string> { ["code"] = code });
         }
 
@@ -278,6 +287,7 @@ internal static class TaxCodesEndpoints
         AccountingDbContext database,
         IScopeAuthorizer scopeAuthorizer,
         IAuditTrail auditTrail,
+        ITaxCodeUsageReader taxCodeUsage,
         ClaimsPrincipal principal,
         HttpRequest request,
         HttpContext context,
@@ -360,6 +370,16 @@ internal static class TaxCodesEndpoints
         var isActive = body.IsActive ?? taxCode.IsActive;
         var jurisdiction = body.Jurisdiction is null ? taxCode.Jurisdiction : ParseJurisdiction(body.Jurisdiction);
         var reportCode = body.ReportCode is null ? taxCode.ReportCode : ParseReportCode(body.ReportCode);
+
+        if (taxCode.IsActive
+            && !isActive
+            && await taxCodeUsage.HasActiveReferenceAsync(tenantId, taxCode.LegalEntityId, taxCode.Code, cancellationToken))
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_TAX_CODE_IN_USE,
+                "The tax code is referenced by active items or customer profiles.",
+                new Dictionary<string, string> { ["taxCodeId"] = taxCode.Id.ToString() });
+        }
 
         if (rate == taxCode.Rate
             && kind == taxCode.Kind

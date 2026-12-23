@@ -277,10 +277,10 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 
 ### Tax and jurisdiction mapping
 
-- Create needs active entity, code 1–32, rate 0–1, kind `input`/`output`; code uppercase, unique per tenant/entity/code (`ACCOUNTING_TAX_CODE_DUPLICATE`). `recoverable` and `isInclusive` default false; account starts active.
+- Create needs active entity, code 1–32, rate 0–1, kind `input`/`output`; code uppercase, unique per tenant/code (`ACCOUNTING_TAX_CODE_DUPLICATE`). `recoverable` and `isInclusive` default false; account starts active.
 - `accountId` references active same-entity account (`ACCOUNTING_ACCOUNT_MISSING`); without it, use `tax_output`/`tax_input` (`ACCOUNTING_CONTROL_ACCOUNT_MISSING`).
 - `jurisdiction`: two uppercase country letters, default entity country; `reportCode`: ≤ 32 of `A-Z`, `0-9`, `.`, `_`, `-`, default code; invalid values fail `PLATFORM_SETTING_VALUE_INVALID`.
-- Update needs `If-Match`; changes rate, kind, routing, recoverable, inclusive, active flag, jurisdiction, report code; null keeps field. Empty `accountId` clears routing; version increments; no-op unchanged.
+- Update needs `If-Match`; changes rate, kind, routing, recoverable, inclusive, active flag, jurisdiction, report code; null keeps field. Empty `accountId` clears routing; version increments; no-op unchanged. Deactivation is rejected while active item settings or customer profiles reference the code with `MASTERDATA_TAX_CODE_IN_USE` (409).
 - Rates round to 8 decimal places; outside 0–1 fails `PLATFORM_SETTING_VALUE_INVALID`.
 - Exclusive: `net = round(quantity * price)`, `tax = round(net * rate)`, `gross = round(net + tax)`.
 - Inclusive: `gross = round(quantity * price)`, `net = round(gross / (1 + rate))`, `tax = round(gross - net)`.

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -14,7 +15,7 @@ internal sealed record ItemCategoryCreateRequest(
 
 internal sealed record ItemCategoryUpdateRequest(
     string? Name,
-    Guid? ParentCategoryId,
+    JsonElement ParentCategoryId,
     string? DefaultTrackingPolicy,
     string? DefaultReceiptStockStatus);
 
@@ -158,8 +159,10 @@ internal static class ItemCategoriesUpdateEndpoint
             .SingleOrDefaultAsync(x => x.Id == categoryId && x.TenantId == tenantId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The item category does not exist.");
 
+        var (hasParent, requestedParentId) = MasterDataSupport.OptionalGuid(request.ParentCategoryId, "parentCategoryId");
+
         if (request.Name is null
-            && request.ParentCategoryId is null
+            && !hasParent
             && request.DefaultTrackingPolicy is null
             && request.DefaultReceiptStockStatus is null)
         {
@@ -173,11 +176,18 @@ internal static class ItemCategoriesUpdateEndpoint
         var name = request.Name is null ? category.Name : MasterDataSupport.Name(request.Name, 200);
         var parentId = category.ParentId;
 
-        if (request.ParentCategoryId is { } newParentId)
+        if (hasParent)
         {
-            await MasterDataSupport.RequireCategory(database, tenantId, newParentId, cancellationToken);
-            await CategoryHierarchy.EnsureNoCycleAsync(database, tenantId, categoryId, newParentId, cancellationToken);
-            parentId = newParentId;
+            if (requestedParentId is { } newParentId)
+            {
+                await MasterDataSupport.RequireCategory(database, tenantId, newParentId, cancellationToken);
+                await CategoryHierarchy.EnsureNoCycleAsync(database, tenantId, categoryId, newParentId, cancellationToken);
+                parentId = newParentId;
+            }
+            else
+            {
+                parentId = null;
+            }
         }
 
         var defaultTrackingPolicy = request.DefaultTrackingPolicy is null

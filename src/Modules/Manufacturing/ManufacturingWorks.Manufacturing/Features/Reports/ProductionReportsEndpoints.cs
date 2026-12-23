@@ -121,10 +121,12 @@ internal static class ProductionReportsEndpoints
             var quantity = ManufacturingFormat.ParseQuantity(line.Quantity, $"lines.{index}.quantity");
             var item = await ManufacturingItems.EnsureItemAsync(
                 items,
+                tenantId,
                 material.ItemId,
                 cancellationToken);
             var baseQuantity = await ManufacturingItems.BaseQuantityAsync(
                 converter,
+                tenantId,
                 item,
                 quantity.Value,
                 quantity.Uom,

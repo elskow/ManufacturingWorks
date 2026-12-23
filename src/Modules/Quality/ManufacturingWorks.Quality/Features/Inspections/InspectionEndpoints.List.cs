@@ -89,7 +89,7 @@ internal static partial class InspectionEndpoints
             tenantId,
             rows.Select(x => x.Id).ToList(),
             cancellationToken);
-        var releaseContexts = await InspectionViews.ReleaseContextAsync(rows, items, uomConverter, cancellationToken);
+        var releaseContexts = await InspectionViews.ReleaseContextAsync(tenantId, rows, items, uomConverter, cancellationToken);
         var fullyReleased = releaseContexts
             .Where(x => x.Value.FullyReleased)
             .Select(x => x.Key)

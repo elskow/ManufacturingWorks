@@ -132,7 +132,7 @@ internal static class PickTaskEndpoints
                 new Dictionary<string, string> { ["quantity"] = "Greater than zero." });
         }
 
-        var catalog = await InventoryItems.SnapshotsAsync(items, [request.ItemId], cancellationToken);
+        var catalog = await InventoryItems.SnapshotsAsync(items, tenantId, [request.ItemId], cancellationToken);
         var item = catalog.GetValueOrDefault(request.ItemId)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No item matches the identifier.");
 
@@ -292,7 +292,7 @@ internal static class PickTaskEndpoints
                 "A completed pick task needs at least one picked line.");
         }
 
-        var catalog = await InventoryItems.SnapshotsAsync(items, [task.ItemId], cancellationToken);
+        var catalog = await InventoryItems.SnapshotsAsync(items, tenantId, [task.ItemId], cancellationToken);
         var itemSnapshot = catalog.GetValueOrDefault(task.ItemId);
         var uom = itemSnapshot?.BaseUom ?? "";
         movementLines = movementLines
@@ -561,7 +561,7 @@ internal static class PickTaskEndpoints
 
         if (items is not null)
         {
-            var catalog = await InventoryItems.SnapshotsAsync(items, [task.ItemId], cancellationToken);
+            var catalog = await InventoryItems.SnapshotsAsync(items, tenantId, [task.ItemId], cancellationToken);
             uom = catalog.GetValueOrDefault(task.ItemId)?.BaseUom ?? "";
         }
 

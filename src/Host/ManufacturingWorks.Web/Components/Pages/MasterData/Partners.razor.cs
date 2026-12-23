@@ -607,7 +607,7 @@ public partial class Partners
                 isCustomer = _editIsCustomer,
                 isSupplier = _editIsSupplier,
                 isActive = _editIsActive,
-                legalEntityId = _editLegalEntityId,
+                legalEntityId = ApiNull.Guid(_editLegalEntityId),
             },
             selected.Version);
 
@@ -929,9 +929,9 @@ public partial class Partners
         _actionProblem = null;
         _success = null;
 
-        if (_newTermNetDays is < 1 or > 365)
+        if (_newTermNetDays is < 0 or > 365)
         {
-            _actionProblem = Missing("netDays", "Net days must be between 1 and 365.");
+            _actionProblem = Missing("netDays", "Net days must be between 0 and 365.");
             return;
         }
 
@@ -949,14 +949,14 @@ public partial class Partners
         if (hasDays)
         {
             if (!int.TryParse(_newTermDiscountDays, NumberStyles.Integer, CultureInfo.InvariantCulture, out var days)
-                || days < 1 || days >= _newTermNetDays)
+                || days < 0 || days > _newTermNetDays)
             {
-                _actionProblem = Missing("discountDays", "Discount days must be at least one and shorter than net days.");
+                _actionProblem = Missing("discountDays", "Discount days must be between zero and net days.");
                 return;
             }
 
             if (!decimal.TryParse(_newTermDiscountPercent, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var percent)
-                || percent <= 0 || percent >= 100)
+                || percent < 0 || percent > 100)
             {
                 _actionProblem = Missing("discountPercent", "Discount percent must be between zero and 100.");
                 return;
@@ -1430,9 +1430,9 @@ public partial class Partners
             return;
         }
 
-        if (_editTermNetDays is < 1 or > 365)
+        if (_editTermNetDays is < 0 or > 365)
         {
-            _actionProblem = Missing("netDays", "Net days must be between 1 and 365.");
+            _actionProblem = Missing("netDays", "Net days must be between 0 and 365.");
             return;
         }
 
@@ -1450,14 +1450,14 @@ public partial class Partners
         if (hasDays)
         {
             if (!int.TryParse(_editTermDiscountDays, NumberStyles.Integer, CultureInfo.InvariantCulture, out var days)
-                || days < 1 || days >= _editTermNetDays)
+                || days < 0 || days > _editTermNetDays)
             {
-                _actionProblem = Missing("discountDays", "Discount days must be at least one and shorter than net days.");
+                _actionProblem = Missing("discountDays", "Discount days must be between zero and net days.");
                 return;
             }
 
             if (!decimal.TryParse(_editTermDiscountPercent, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var percent)
-                || percent <= 0 || percent >= 100)
+                || percent < 0 || percent > 100)
             {
                 _actionProblem = Missing("discountPercent", "Discount percent must be between zero and 100.");
                 return;
@@ -1466,14 +1466,11 @@ public partial class Partners
             discountDays = days;
             discountPercent = percent;
         }
-        else if (existing.DiscountDays is not null || existing.DiscountPercent is not null)
-        {
-            _actionProblem = Missing("discount", "Keep or replace the existing discount values; clearing a discount is not supported.");
-            return;
-        }
 
         _busy = true;
 
+        object discountDaysValue = discountDays is { } daysValue ? daysValue : ApiNull.Value;
+        object discountPercentValue = discountPercent is { } percentValue ? percentValue : ApiNull.Value;
         var result = await Api.PatchAsync<PaymentTerms>(
             $"payment-terms/{existing.Id}",
             new
@@ -1481,8 +1478,8 @@ public partial class Partners
                 name,
                 netDays = _editTermNetDays,
                 dueDateRule = _editTermRule,
-                discountDays,
-                discountPercent,
+                discountDays = discountDaysValue,
+                discountPercent = discountPercentValue,
             },
             existing.Version);
 

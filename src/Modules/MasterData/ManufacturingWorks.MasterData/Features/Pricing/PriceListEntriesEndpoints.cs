@@ -132,7 +132,7 @@ internal static class PriceListEntriesCreateEndpoint
                 new Dictionary<string, string> { ["itemId"] = "Inactive." });
         }
 
-        var price = MasterDataSupport.Price(request.UnitPrice, "unitPrice");
+        var price = MasterDataSupport.PositivePrice(request.UnitPrice, "unitPrice");
         var (uomCode, unitPrice) = await MasterDataSupport.NormalizePriceAsync(
             database,
             tenantId,
@@ -153,6 +153,7 @@ internal static class PriceListEntriesCreateEndpoint
                     x => x.TenantId == tenantId
                         && x.PriceListId == priceListId
                         && x.ItemId == request.ItemId
+                        && x.UomCode == uomCode
                         && x.IsActive
                         && (x.EffectiveTo == null || x.EffectiveTo >= effectiveFrom)
                         && (effectiveTo == null || x.EffectiveFrom <= effectiveTo.Value),
@@ -161,7 +162,7 @@ internal static class PriceListEntriesCreateEndpoint
             if (overlaps)
             {
                 throw new Rejection(
-                    RejectionCodes.MASTERDATA_VALUE_INVALID,
+                    RejectionCodes.MASTERDATA_PRICE_WINDOW_OVERLAP,
                     "An active price-list entry already covers this item and date range.",
                     new Dictionary<string, string>
                     {
@@ -196,7 +197,7 @@ internal static class PriceListEntriesCreateEndpoint
         catch (DbUpdateException exception) when (DatabaseErrors.IsExclusionViolation(exception, "price_list_entries_active_range_excl"))
         {
             throw new Rejection(
-                RejectionCodes.MASTERDATA_VALUE_INVALID,
+                RejectionCodes.MASTERDATA_PRICE_WINDOW_OVERLAP,
                 "An active price-list entry already covers this item and date range.",
                 new Dictionary<string, string>
                 {

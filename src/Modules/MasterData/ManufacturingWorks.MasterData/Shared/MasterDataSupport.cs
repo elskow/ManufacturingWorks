@@ -26,11 +26,116 @@ internal static class MasterDataSupport
         return (session, tenantId);
     }
 
-    internal static Guid RequiredTenant(IHttpContextAccessor accessor)
+    internal static (bool Present, Guid? Value) OptionalGuid(JsonElement value, string field)
     {
-        var context = accessor.HttpContext
-            ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "A tenant session is required.");
-        return context.User.Session().RequiredTenantId;
+        if (value.ValueKind == JsonValueKind.Undefined)
+        {
+            return (false, null);
+        }
+
+        if (value.ValueKind == JsonValueKind.Null)
+        {
+            return (true, null);
+        }
+
+        if (value.ValueKind == JsonValueKind.String)
+        {
+            var text = value.GetString();
+
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return (true, null);
+            }
+
+            if (!Guid.TryParse(text, out var id))
+            {
+                throw new Rejection(
+                    RejectionCodes.MASTERDATA_VALUE_INVALID,
+                    $"{field} must be a valid identifier or null.",
+                    new Dictionary<string, string> { [field] = "A valid identifier or null." });
+            }
+
+            return (true, id);
+        }
+
+        throw new Rejection(
+            RejectionCodes.MASTERDATA_VALUE_INVALID,
+            $"{field} must be a valid identifier or null.",
+            new Dictionary<string, string> { [field] = "A valid identifier or null." });
+    }
+
+    internal static (bool Present, DateOnly? Value) OptionalDate(JsonElement value, string field)
+    {
+        if (value.ValueKind == JsonValueKind.Undefined)
+        {
+            return (false, null);
+        }
+
+        if (value.ValueKind == JsonValueKind.Null)
+        {
+            return (true, null);
+        }
+
+        if (value.ValueKind == JsonValueKind.String)
+        {
+            var text = value.GetString();
+
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return (true, null);
+            }
+
+            if (DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+            {
+                return (true, date);
+            }
+        }
+
+        throw new Rejection(
+            RejectionCodes.MASTERDATA_VALUE_INVALID,
+            $"{field} must be a yyyy-MM-dd date or null.",
+            new Dictionary<string, string> { [field] = "yyyy-MM-dd or null." });
+    }
+
+    internal static (bool Present, string? Value) OptionalString(JsonElement value, string field)
+    {
+        if (value.ValueKind == JsonValueKind.Undefined)
+        {
+            return (false, null);
+        }
+
+        if (value.ValueKind == JsonValueKind.Null)
+        {
+            return (true, null);
+        }
+
+        if (value.ValueKind == JsonValueKind.String)
+        {
+            return (true, value.GetString());
+        }
+
+        throw new Rejection(
+            RejectionCodes.MASTERDATA_VALUE_INVALID,
+            $"{field} must be text or null.",
+            new Dictionary<string, string> { [field] = "Text or null." });
+    }
+
+    internal static decimal? OptionalPositivePrice(decimal? value, string field)
+    {
+        if (value is not { } price)
+        {
+            return null;
+        }
+
+        if (price <= 0m || price >= 100_000_000_000_000m)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_VALUE_INVALID,
+                "A price is greater than zero with at most four decimals.",
+                new Dictionary<string, string> { [field] = "Greater than zero, at most four decimals." });
+        }
+
+        return Amounts.RoundMoney(price);
     }
 
     internal static string Code(string? value, string field = "code")
@@ -175,6 +280,21 @@ internal static class MasterDataSupport
 
     internal static decimal? OptionalPrice(decimal? value, string field) =>
         value is null ? null : Price(value, field);
+
+    internal static decimal PositivePrice(decimal? value, string field)
+    {
+        var price = Price(value, field);
+
+        if (price <= 0m)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_VALUE_INVALID,
+                "A price is greater than zero with at most four decimals.",
+                new Dictionary<string, string> { [field] = "Greater than zero, at most four decimals." });
+        }
+
+        return price;
+    }
 
     internal static DateOnly Date(DateOnly? value, string field)
     {

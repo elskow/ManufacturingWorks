@@ -148,7 +148,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
 
         var finalLines = lines.Select(line => current[line.Id]).ToList();
 
-        var amendedSnapshots = await items.GetManyForTenant(
+        var amendedSnapshots = await items.GetMany(
             tenantId,
             finalLines.Select(x => x.ItemId).Distinct().ToArray(),
             cancellationToken);

@@ -166,7 +166,7 @@ public sealed class PurchaseOrderInvoicing(
         var itemIds = request.Lines.Select(x => x.ItemId).Distinct().ToArray();
         var snapshots = itemIds.Length == 0
             ? new Dictionary<Guid, ItemSnapshot>()
-            : (await items.GetMany(itemIds, cancellationToken)).ToDictionary(x => x.ItemId);
+            : (await items.GetMany(request.TenantId, itemIds, cancellationToken)).ToDictionary(x => x.ItemId);
         var state = lines.ToDictionary(
             x => x.Id,
             x => (Quantity: x.InvoicedQuantity, UnitPrice: x.InvoicedUnitPrice ?? x.UnitPrice));
@@ -225,6 +225,7 @@ public sealed class PurchaseOrderInvoicing(
 
                 var remaining = await ProcurementItems.BaseQuantityAsync(
                     uomConverter,
+                    request.TenantId,
                     item,
                     quantity,
                     invoiceLine.Uom,
@@ -268,6 +269,7 @@ public sealed class PurchaseOrderInvoicing(
 
                     var availableBase = await ProcurementItems.BaseQuantityAsync(
                         uomConverter,
+                        request.TenantId,
                         item,
                         available,
                         line.Uom,
@@ -286,6 +288,7 @@ public sealed class PurchaseOrderInvoicing(
 
                     var applied = await ProcurementItems.FromBaseAsync(
                         uomConverter,
+                        request.TenantId,
                         item,
                         appliedBase,
                         line.Uom,
@@ -296,6 +299,7 @@ public sealed class PurchaseOrderInvoicing(
                         applied = available;
                         appliedBase = await ProcurementItems.BaseQuantityAsync(
                             uomConverter,
+                            request.TenantId,
                             item,
                             applied,
                             line.Uom,
@@ -309,6 +313,7 @@ public sealed class PurchaseOrderInvoicing(
 
                     appliedBase = await ProcurementItems.BaseQuantityAsync(
                         uomConverter,
+                        request.TenantId,
                         item,
                         applied,
                         line.Uom,

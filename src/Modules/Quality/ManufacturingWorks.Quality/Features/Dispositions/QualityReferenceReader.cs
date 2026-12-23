@@ -37,7 +37,7 @@ public sealed class QualityReferenceReader(
 
         try
         {
-            item = await items.Get(reference.ItemId, cancellationToken);
+            item = await items.Get(tenantId, reference.ItemId, cancellationToken);
         }
         catch (Rejection rejection) when (rejection.Code == RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND)
         {
@@ -75,6 +75,7 @@ public sealed class QualityReferenceReader(
                 }
 
                 var inspectedBase = await ConvertOrDefaultAsync(
+                    tenantId,
                     inspectedQuantity,
                     inspection.Uom,
                     item,
@@ -150,6 +151,7 @@ public sealed class QualityReferenceReader(
             }
 
             var remainingBase = await ConvertOrDefaultAsync(
+                tenantId,
                 nonconformance.RemainingQuantity,
                 nonconformance.Uom,
                 item,
@@ -166,6 +168,7 @@ public sealed class QualityReferenceReader(
     }
 
     private async Task<decimal?> ConvertOrDefaultAsync(
+        Guid tenantId,
         decimal value,
         string fromUom,
         ItemSnapshot item,
@@ -181,7 +184,7 @@ public sealed class QualityReferenceReader(
         try
         {
             return Math.Round(
-                await uomConverter.Convert(value, sourceUom, item.BaseUom, item.ItemId, cancellationToken),
+                await uomConverter.Convert(tenantId, value, sourceUom, item.BaseUom, item.ItemId, cancellationToken),
                 6,
                 MidpointRounding.AwayFromZero);
         }

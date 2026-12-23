@@ -143,29 +143,6 @@ internal static class InventoryItems
 {
     internal static async Task<Dictionary<Guid, ItemSnapshot>> SnapshotsAsync(
         IItemCatalog catalog,
-        IEnumerable<Guid> itemIds,
-        CancellationToken cancellationToken)
-    {
-        var distinct = itemIds.Distinct().ToList();
-
-        if (distinct.Count == 0)
-        {
-            return [];
-        }
-
-        var snapshots = await catalog.GetMany(distinct, cancellationToken);
-        var map = snapshots.ToDictionary(x => x.ItemId);
-
-        foreach (var missing in distinct.Where(id => !map.ContainsKey(id)).ToList())
-        {
-            map[missing] = await catalog.Get(missing, cancellationToken);
-        }
-
-        return map;
-    }
-
-    internal static async Task<Dictionary<Guid, ItemSnapshot>> SnapshotsForTenantAsync(
-        IItemCatalog catalog,
         Guid tenantId,
         IEnumerable<Guid> itemIds,
         CancellationToken cancellationToken)
@@ -177,12 +154,12 @@ internal static class InventoryItems
             return [];
         }
 
-        var snapshots = await catalog.GetManyForTenant(tenantId, distinct, cancellationToken);
+        var snapshots = await catalog.GetMany(tenantId, distinct, cancellationToken);
         var map = snapshots.ToDictionary(x => x.ItemId);
 
         foreach (var missing in distinct.Where(id => !map.ContainsKey(id)).ToList())
         {
-            map[missing] = await catalog.GetForTenant(tenantId, missing, cancellationToken);
+            map[missing] = await catalog.Get(tenantId, missing, cancellationToken);
         }
 
         return map;
@@ -190,11 +167,13 @@ internal static class InventoryItems
 
     internal static async Task<Dictionary<Guid, ItemCompanySettings>> SettingsAsync(
         IItemCatalog catalog,
+        Guid tenantId,
         IEnumerable<Guid> itemIds,
         Guid legalEntityId,
         CancellationToken cancellationToken)
     {
         var settings = await catalog.GetCompanySettingsMany(
+            tenantId,
             itemIds.Distinct().ToArray(),
             legalEntityId,
             cancellationToken);
@@ -223,11 +202,13 @@ internal static class InventoryItems
 
     internal static Task<decimal> BaseQuantityAsync(
         IUomConverter? converter,
+        Guid tenantId,
         ItemSnapshot item,
         decimal quantity,
         string? uom,
         CancellationToken cancellationToken) =>
         QuantityConversion.ToBaseAsync(
+            tenantId,
             converter,
             item,
             quantity,

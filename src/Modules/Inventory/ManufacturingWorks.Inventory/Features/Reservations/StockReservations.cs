@@ -46,8 +46,8 @@ public sealed class StockReservations(
             return Result(existing);
         }
 
-        var snapshot = await items.Get(request.ItemId, cancellationToken);
-        var settings = await items.GetCompanySettings(request.ItemId, request.LegalEntityId, cancellationToken);
+        var snapshot = await items.Get(tenantId, request.ItemId, cancellationToken);
+        var settings = await items.GetCompanySettings(tenantId, request.ItemId, request.LegalEntityId, cancellationToken);
         var (lot, serial) = await LoadTrackingAsync(tenantId, request.LotId, request.SerialId, cancellationToken);
 
         return await ReserveCore(
@@ -84,13 +84,13 @@ public sealed class StockReservations(
         }
 
         var itemIds = requests.Select(x => x.ItemId).Distinct().ToArray();
-        var snapshots = (await items.GetMany(itemIds, cancellationToken)).ToDictionary(x => x.ItemId);
+        var snapshots = (await items.GetMany(tenantId, itemIds, cancellationToken)).ToDictionary(x => x.ItemId);
         var settingsByItem = new Dictionary<(Guid LegalEntityId, Guid ItemId), ItemCompanySettings>();
 
         foreach (var group in requests.GroupBy(x => x.LegalEntityId))
         {
             var groupItemIds = group.Select(x => x.ItemId).Distinct().ToArray();
-            var groupSettings = await items.GetCompanySettingsMany(groupItemIds, group.Key, cancellationToken);
+            var groupSettings = await items.GetCompanySettingsMany(tenantId, groupItemIds, group.Key, cancellationToken);
 
             foreach (var setting in groupSettings)
             {
@@ -215,6 +215,7 @@ public sealed class StockReservations(
 
         var quantity = await InventoryItems.BaseQuantityAsync(
             uomConverter,
+            tenantId,
             snapshot,
             request.Quantity,
             request.Uom,

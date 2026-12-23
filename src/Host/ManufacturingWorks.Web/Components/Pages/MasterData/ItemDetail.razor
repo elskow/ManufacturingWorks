@@ -24,12 +24,12 @@ else
     <AppPageHeader Eyebrow="Items" EyebrowHref="/items" Title="@(_item is null ? "Item" : _item.Code)" Subtitle="@(_item?.Name ?? "The item could not be loaded.")">
         <Actions>
             <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" href="/items">Back to items</a>
-            @if (_item is not null)
+            @if (_item is not null && _canManage)
             {
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border bg-surface border-line-strong px-2.5 text-xs font-semibold leading-[1.2] text-accent-hover transition-colors cursor-pointer hover:bg-surface-2 pointer-coarse:min-h-11 disabled:opacity-50 disabled:cursor-not-allowed" @onclick="StartEditIdentity" disabled="@_busy">Edit item</button>
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border bg-surface border-line-strong px-2.5 text-xs font-semibold leading-[1.2] text-accent-hover transition-colors cursor-pointer hover:bg-surface-2 pointer-coarse:min-h-11 disabled:opacity-50 disabled:cursor-not-allowed" @onclick="StartEditTracking" disabled="@_busy">Tracking policy</button>
             }
-            @if (_item is { IsActive: true })
+            @if (_item is { IsActive: true } && _canManage)
             {
                 <ConfirmAction Label="Deactivate"
                                Prompt="@($"Deactivate item {_item.Code} · {_item.Name}? It must hold no stock and no open documents.")"

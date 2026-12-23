@@ -100,7 +100,7 @@ internal static class StockLedgerEntriesEndpoint
         }
 
         var entity = await legalEntities.Get(legalEntityId.Value, cancellationToken);
-        var catalog = await InventoryItems.SnapshotsAsync(items, rows.Select(x => x.ItemId), cancellationToken);
+        var catalog = await InventoryItems.SnapshotsAsync(items, tenantId, rows.Select(x => x.ItemId), cancellationToken);
         var actorEmails = await users.GetEmails(
             tenantId,
             rows.Select(x => x.ActorUserId).Distinct().ToArray(),

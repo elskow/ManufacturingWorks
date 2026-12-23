@@ -248,6 +248,7 @@ internal static partial class InspectionEndpoints
             inspectionIds,
             cancellationToken);
         var releaseContexts = await InspectionViews.ReleaseContextAsync(
+            tenantId,
             inspections,
             items,
             uomConverter,

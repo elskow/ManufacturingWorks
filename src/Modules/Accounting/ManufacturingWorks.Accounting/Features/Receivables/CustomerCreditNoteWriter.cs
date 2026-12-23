@@ -71,7 +71,7 @@ internal static class CustomerCreditNoteWriter
 
         var reason = Subledger.RequiredText(command.Reason, "reason", 512);
 
-        var partner = await partners.Get(command.CustomerId, cancellationToken);
+        var partner = await partners.Get(tenantId, command.CustomerId, cancellationToken);
 
         if (!partner.IsCustomer)
         {

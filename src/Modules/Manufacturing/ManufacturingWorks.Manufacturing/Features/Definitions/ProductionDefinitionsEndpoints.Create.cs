@@ -48,7 +48,7 @@ internal static partial class ProductionDefinitionsEndpoints
                 new Dictionary<string, string> { ["itemId"] = "Required." });
         }
 
-        var item = await ManufacturingItems.EnsureItemAsync(items, body.ItemId, cancellationToken);
+        var item = await ManufacturingItems.EnsureItemAsync(items, tenantId, body.ItemId, cancellationToken);
 
         if (!ManufacturingItems.IsProductionItem(item))
         {

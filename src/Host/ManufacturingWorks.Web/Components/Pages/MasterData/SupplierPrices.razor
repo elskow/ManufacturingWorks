@@ -124,9 +124,15 @@ else
                             <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-price-to">Effective to <span class="font-normal text-muted">optional</span></label>
                             <input id="supplier-price-to" type="date" value="@_newEffectiveTo" @onchange="e => _newEffectiveTo = e.Value?.ToString() ?? string.Empty" />
                         </div>
-                        <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" type="submit" disabled="@_busy">
-                            @(_busy ? "Saving…" : "Add supplier price")
-                        </button>
+                        <div class="flex items-center gap-2">
+                            <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" type="submit" disabled="@_busy">
+                                @(_busy ? "Saving…" : _editingPriceId is null ? "Add supplier price" : "Save supplier price")
+                            </button>
+                            @if (_editingPriceId is not null)
+                            {
+                                <button class="inline-flex items-center justify-center min-h-control rounded-control border border-line-strong bg-surface px-3 text-sm font-semibold text-accent-hover" type="button" @onclick="CancelEditPrice">Cancel</button>
+                            }
+                        </div>
                     </form>
                 }
                 else
@@ -168,9 +174,17 @@ else
                                         <td><span class="@StatusClass(price.IsActive)">@StatusLabel(price.IsActive)</span></td>
                                         <td>
                                             <div class="flex flex-wrap items-center justify-end gap-1.5">
+                                                @if (_canManage)
+                                                {
+                                                    <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => StartEditPrice(price)" disabled="@_busy">Edit</button>
+                                                }
                                                 @if (_canManage && price.IsActive)
                                                 {
                                                     <ConfirmAction Label="Deactivate" Prompt="@($"Deactivate supplier price for {ItemLabel(price.ItemId)} effective {price.EffectiveFrom:yyyy-MM-dd}?")" ConfirmLabel="Deactivate" Disabled="@_busy" OnConfirm="() => DeactivatePriceAsync(price)" />
+                                                }
+                                                else if (_canManage)
+                                                {
+                                                    <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => ReactivatePriceAsync(price)" disabled="@_busy">Reactivate</button>
                                                 }
                                             </div>
                                         </td>

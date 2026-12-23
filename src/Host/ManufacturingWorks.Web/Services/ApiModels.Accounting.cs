@@ -104,7 +104,8 @@ public sealed record TaxCode(
     bool IsInclusive,
     bool Active,
     string Jurisdiction,
-    string ReportCode);
+    string ReportCode,
+    int Version);
 
 public sealed record TaxReportScope(
     Guid TenantId,

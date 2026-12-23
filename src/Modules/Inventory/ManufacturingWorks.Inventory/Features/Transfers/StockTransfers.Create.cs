@@ -89,13 +89,14 @@ internal static partial class StockTransfers
                 new Dictionary<string, string> { ["toStorageLocationId"] = toStorageLocationId.ToString() });
         }
 
-        var snapshot = await items.Get(body.ItemId, cancellationToken);
-        var itemSettings = await items.GetCompanySettings(body.ItemId, body.LegalEntityId, cancellationToken);
+        var snapshot = await items.Get(tenantId, body.ItemId, cancellationToken);
+        var itemSettings = await items.GetCompanySettings(tenantId, body.ItemId, body.LegalEntityId, cancellationToken);
         InventoryItems.EnsureStockManaged(snapshot, itemSettings);
         var transferTimeoutDays = (await inventorySettings.Get(tenantId, body.LegalEntityId, cancellationToken)).TransitTimeoutDays;
 
         var baseQuantity = await InventoryItems.BaseQuantityAsync(
             uomConverter,
+            tenantId,
             snapshot,
             quantity,
             parsedQuantity.Uom,

@@ -51,7 +51,7 @@ internal static class ReservationsEndpoints
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
         InventoryFormat.EnsureActive(entity);
 
-        var snapshot = await items.Get(body.ItemId, cancellationToken);
+        var snapshot = await items.Get(tenantId, body.ItemId, cancellationToken);
         var resolved = await InventoryTracking.ResolveAsync(
             tracking,
             snapshot,

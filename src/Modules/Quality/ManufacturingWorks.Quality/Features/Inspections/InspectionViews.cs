@@ -111,6 +111,7 @@ internal static class InspectionViews
     }
 
     internal static async Task<Dictionary<Guid, InspectionReleaseContext>> ReleaseContextAsync(
+        Guid tenantId,
         IReadOnlyList<Inspection> inspections,
         IItemCatalog items,
         IUomConverter? converter,
@@ -122,7 +123,7 @@ internal static class InspectionViews
         }
 
         var itemIds = inspections.Select(x => x.ItemId).Distinct().ToList();
-        var snapshots = (await items.GetMany(itemIds, cancellationToken)).ToDictionary(x => x.ItemId);
+        var snapshots = (await items.GetMany(tenantId, itemIds, cancellationToken)).ToDictionary(x => x.ItemId);
         var contexts = new Dictionary<Guid, InspectionReleaseContext>();
 
         foreach (var inspection in inspections)
@@ -139,6 +140,7 @@ internal static class InspectionViews
             {
                 var inspectedBase = await QualityQuantity.ConvertAsync(
                     converter,
+                    tenantId,
                     inspection.ItemId,
                     quantity,
                     inspection.Uom,

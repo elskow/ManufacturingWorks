@@ -32,6 +32,7 @@ public partial class PriceLists
     private string _entryUnitPrice = "";
     private string _entryEffectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private string _entryEffectiveTo = "";
+    private Guid? _editingEntryId;
 
     private bool _canManage => Session.HasPermission("masterdata.item.manage");
 
@@ -212,10 +213,32 @@ public partial class PriceLists
     {
         _actionProblem = null;
         _selectedList = list;
+        _editingEntryId = null;
         _entryItemId = null;
         _entryUnitPrice = "";
         _entryEffectiveTo = "";
         await LoadEntriesAsync();
+    }
+
+    private void StartEditEntry(PriceListEntry entry)
+    {
+        _actionProblem = null;
+        _success = null;
+        _editingEntryId = entry.Id;
+        _entryItemId = entry.ItemId;
+        _entryUnitPrice = entry.UnitPrice.ToString("0.####", CultureInfo.InvariantCulture);
+        _entryEffectiveFrom = entry.EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        _entryEffectiveTo = entry.EffectiveTo?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
+    }
+
+    private void CancelEditEntry()
+    {
+        _editingEntryId = null;
+        _entryItemId = null;
+        _entryUnitPrice = "";
+        _entryEffectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        _entryEffectiveTo = "";
+        _actionProblem = null;
     }
 
     private void CloseEntries()
@@ -268,9 +291,9 @@ public partial class PriceLists
         }
 
         if (!decimal.TryParse(_entryUnitPrice.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var unitPrice)
-            || unitPrice < 0m)
+            || unitPrice <= 0m)
         {
-            _actionProblem = FieldProblem("unitPrice", "Enter a unit price of zero or more.");
+            _actionProblem = FieldProblem("unitPrice", "Enter a unit price greater than zero.");
             return;
         }
 
@@ -294,17 +317,47 @@ public partial class PriceLists
         }
 
         _busy = true;
+        object effectiveToValue = effectiveTo is { } endTo
+            ? endTo.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+            : ApiNull.Value;
+        ApiResponse<PriceListEntry> result;
 
-        var result = await Api.PostAsync<PriceListEntry>(
-            $"price-lists/{list.Id}/entries",
-            new
+        if (_editingEntryId is { } editingId)
+        {
+            var existing = _entries.FirstOrDefault(x => x.Id == editingId);
+
+            if (existing is null)
             {
-                itemId,
-                unitPrice,
-                effectiveFrom = effectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                effectiveTo = effectiveTo?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                isActive = true,
-            });
+                _busy = false;
+                _actionProblem = FieldProblem("entryId", "The price-list entry no longer exists.");
+                return;
+            }
+
+            result = await Api.PatchAsync<PriceListEntry>(
+                $"price-lists/{list.Id}/entries/{editingId}",
+                new
+                {
+                    itemId,
+                    unitPrice,
+                    effectiveFrom = effectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    effectiveTo = effectiveToValue,
+                    isActive = existing.IsActive,
+                },
+                existing.Version);
+        }
+        else
+        {
+            result = await Api.PostAsync<PriceListEntry>(
+                $"price-lists/{list.Id}/entries",
+                new
+                {
+                    itemId,
+                    unitPrice,
+                    effectiveFrom = effectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    effectiveTo = effectiveToValue,
+                    isActive = true,
+                });
+        }
 
         _busy = false;
 
@@ -314,10 +367,41 @@ public partial class PriceLists
             return;
         }
 
-        _success = $"Entry created for {ItemLabel(result.Value.ItemId)} at {result.Value.UnitPrice.ToString("0.####", CultureInfo.InvariantCulture)} {SelectedEntity?.BaseCurrency ?? ""} per {result.Value.UomCode}.";
+        _success = _editingEntryId is null
+            ? $"Entry created for {ItemLabel(result.Value.ItemId)} at {result.Value.UnitPrice.ToString("0.####", CultureInfo.InvariantCulture)} {SelectedEntity?.BaseCurrency ?? ""} per {result.Value.UomCode}."
+            : $"Entry updated for {ItemLabel(result.Value.ItemId)} at {result.Value.UnitPrice.ToString("0.####", CultureInfo.InvariantCulture)} {SelectedEntity?.BaseCurrency ?? ""} per {result.Value.UomCode}.";
+        _editingEntryId = null;
         _entryItemId = null;
         _entryUnitPrice = "";
         _entryEffectiveTo = "";
+        await LoadEntriesAsync();
+    }
+
+    private async Task ReactivateEntryAsync(PriceListEntry entry)
+    {
+        if (_selectedList is not { } list)
+        {
+            return;
+        }
+
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PatchAsync<PriceListEntry>(
+            $"price-lists/{list.Id}/entries/{entry.Id}",
+            new { isActive = true },
+            entry.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Entry for {ItemLabel(result.Value.ItemId)} reactivated.";
         await LoadEntriesAsync();
     }
 

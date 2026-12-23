@@ -34,7 +34,7 @@ internal static partial class InspectionPlanEndpoints
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
         QualityFormat.EnsureActive(entity);
 
-        var item = await items.Get(body.ItemId, cancellationToken);
+        var item = await items.Get(tenantId, body.ItemId, cancellationToken);
 
         if (!item.IsActive)
         {
@@ -44,7 +44,7 @@ internal static partial class InspectionPlanEndpoints
                 new Dictionary<string, string> { ["itemId"] = body.ItemId.ToString() });
         }
 
-        await items.GetCompanySettings(body.ItemId, body.LegalEntityId, cancellationToken);
+        await items.GetCompanySettings(tenantId, body.ItemId, body.LegalEntityId, cancellationToken);
 
         var sourceType = QualitySourceTypes.EnsureKnown(body.SourceType, "QUALITY_PLAN_SOURCE_INVALID");
         var prepared = InspectionPlanRules.Prepare(body.SamplingRule, body.Characteristics);

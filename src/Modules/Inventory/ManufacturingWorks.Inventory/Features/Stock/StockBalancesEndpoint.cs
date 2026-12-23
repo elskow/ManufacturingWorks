@@ -80,7 +80,7 @@ internal static class StockBalancesEndpoint
             .ToDictionaryAsync(
                 x => new ValuationKey(x.ItemId, x.Ownership, x.OwnerPartyId),
                 cancellationToken);
-        var catalog = await InventoryItems.SnapshotsAsync(items, rows.Select(x => x.ItemId), cancellationToken);
+        var catalog = await InventoryItems.SnapshotsAsync(items, tenantId, rows.Select(x => x.ItemId), cancellationToken);
         var lots = await InventoryItems.LotsAsync(database, tenantId, rows.Select(x => x.LotId), cancellationToken);
         var serials = await InventoryItems.SerialsAsync(database, tenantId, rows.Select(x => x.SerialId), cancellationToken);
 

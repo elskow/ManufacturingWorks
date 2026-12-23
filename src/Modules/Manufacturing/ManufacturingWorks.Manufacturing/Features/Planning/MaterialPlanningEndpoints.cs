@@ -165,7 +165,7 @@ internal static partial class MaterialPlanningEndpoints
             for (var index = 0; index < body.Demand.Count; index++)
             {
                 var line = body.Demand[index];
-                await ManufacturingItems.EnsureItemAsync(items, line.ItemId, cancellationToken);
+                await ManufacturingItems.EnsureItemAsync(items, tenantId, line.ItemId, cancellationToken);
                 var quantity = ManufacturingFormat.ParseQuantity(line.Quantity, $"demand.{index}.quantity");
                 var needDate = line.NeedDate ?? horizonStart;
 
@@ -252,15 +252,17 @@ internal static partial class MaterialPlanningEndpoints
                     if (material.ReservationId is { } reservationId
                         && activeReservations.TryGetValue(reservationId, out var reservation))
                     {
-                        var item = await items.Get(material.ItemId, cancellationToken);
+                        var item = await items.Get(tenantId, material.ItemId, cancellationToken);
                         var remainingBase = await ManufacturingItems.BaseQuantityAsync(
                             uomConverter,
+                            tenantId,
                             item,
                             remaining,
                             material.Uom,
                             cancellationToken);
                         var reservedBase = await ManufacturingItems.BaseQuantityAsync(
                             uomConverter,
+                            tenantId,
                             item,
                             reservation.RemainingQuantity,
                             reservation.Uom,
@@ -323,7 +325,7 @@ internal static partial class MaterialPlanningEndpoints
             for (var index = 0; index < body.Supply.Count; index++)
             {
                 var line = body.Supply[index];
-                await ManufacturingItems.EnsureItemAsync(items, line.ItemId, cancellationToken);
+                await ManufacturingItems.EnsureItemAsync(items, tenantId, line.ItemId, cancellationToken);
                 var quantity = ManufacturingFormat.ParseQuantity(line.Quantity, $"supply.{index}.quantity");
                 var dueDate = line.DueDate ?? horizonStart;
 
@@ -460,7 +462,7 @@ internal static partial class MaterialPlanningEndpoints
         }
 
         var itemIdList = allItemIds.OrderBy(x => x).ToList();
-        var itemSnapshots = await items.GetMany(itemIdList, cancellationToken);
+        var itemSnapshots = await items.GetMany(tenantId, itemIdList, cancellationToken);
         var itemById = itemSnapshots.ToDictionary(x => x.ItemId);
 
         foreach (var itemId in itemIdList)
@@ -481,6 +483,7 @@ internal static partial class MaterialPlanningEndpoints
             var item = itemById[raw.ItemId];
             var baseQuantity = await ManufacturingItems.BaseQuantityAsync(
                 uomConverter,
+                tenantId,
                 item,
                 raw.Quantity,
                 raw.Uom,
@@ -501,6 +504,7 @@ internal static partial class MaterialPlanningEndpoints
             var item = itemById[raw.ItemId];
             var baseQuantity = await ManufacturingItems.BaseQuantityAsync(
                 uomConverter,
+                tenantId,
                 item,
                 raw.Quantity,
                 raw.Uom,
@@ -520,7 +524,7 @@ internal static partial class MaterialPlanningEndpoints
 
         try
         {
-            var settingsRows = await items.GetCompanySettingsMany(itemIdList, body.LegalEntityId, cancellationToken);
+            var settingsRows = await items.GetCompanySettingsMany(tenantId, itemIdList, body.LegalEntityId, cancellationToken);
 
             foreach (var settings in settingsRows)
             {
@@ -535,7 +539,7 @@ internal static partial class MaterialPlanningEndpoints
             {
                 try
                 {
-                    var settingsRows = await items.GetCompanySettingsMany([settingsItemId], body.LegalEntityId, cancellationToken);
+                    var settingsRows = await items.GetCompanySettingsMany(tenantId, [settingsItemId], body.LegalEntityId, cancellationToken);
 
                     foreach (var settings in settingsRows)
                     {

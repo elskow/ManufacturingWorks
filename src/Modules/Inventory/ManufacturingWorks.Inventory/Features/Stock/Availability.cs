@@ -28,7 +28,7 @@ public sealed class StockAvailabilityReader(
     {
         var tenantId = InventoryRequestContext.TenantId(httpContextAccessor);
         var rows = await QueryAsync(tenantId, query, null, null, cancellationToken);
-        var catalog = await CatalogAsync(rows, cancellationToken);
+        var catalog = await CatalogAsync(tenantId, rows, cancellationToken);
         var now = DateTimeOffset.UtcNow;
 
         return rows.Select(row => Map(row, catalog, now)).ToList();
@@ -56,7 +56,7 @@ public sealed class StockAvailabilityReader(
             null,
             null,
             cancellationToken);
-        var catalog = await CatalogAsync(rows, cancellationToken);
+        var catalog = await CatalogAsync(tenantId, rows, cancellationToken);
         var now = DateTimeOffset.UtcNow;
 
         return rows.Select(row => Map(row, catalog, now)).ToList();
@@ -77,7 +77,7 @@ public sealed class StockAvailabilityReader(
             rows.RemoveAt(limit);
         }
 
-        var catalog = await CatalogAsync(rows, cancellationToken);
+        var catalog = await CatalogAsync(tenantId, rows, cancellationToken);
         var now = DateTimeOffset.UtcNow;
         var nextCursor = rows.Count == 0 ? null : EncodeCursor(rows[^1]);
 
@@ -95,9 +95,10 @@ public sealed class StockAvailabilityReader(
                 row.SerialId?.ToString("N") ?? "-")));
 
     private async Task<Dictionary<Guid, ItemSnapshot>> CatalogAsync(
+        Guid tenantId,
         List<AvailabilityAggregate> rows,
         CancellationToken cancellationToken) =>
-        await InventoryItems.SnapshotsAsync(items, rows.Select(x => x.ItemId), cancellationToken);
+        await InventoryItems.SnapshotsAsync(items, tenantId, rows.Select(x => x.ItemId), cancellationToken);
 
     private static StockAvailability Map(
         AvailabilityAggregate row,

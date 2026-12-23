@@ -1,16 +1,12 @@
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.SharedKernel;
-using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.MasterData;
 
-public sealed class ItemCatalog(MasterDataDbContext database, IHttpContextAccessor httpContextAccessor) : IItemCatalog
+public sealed class ItemCatalog(MasterDataDbContext database) : IItemCatalog
 {
-    public Task<ItemSnapshot> Get(Guid itemId, CancellationToken cancellationToken) =>
-        GetForTenant(MasterDataSupport.RequiredTenant(httpContextAccessor), itemId, cancellationToken);
-
-    public async Task<ItemSnapshot> GetForTenant(Guid tenantId, Guid itemId, CancellationToken cancellationToken)
+    public async Task<ItemSnapshot> Get(Guid tenantId, Guid itemId, CancellationToken cancellationToken)
     {
         var item = await database.Items
             .AsNoTracking()
@@ -20,12 +16,7 @@ public sealed class ItemCatalog(MasterDataDbContext database, IHttpContextAccess
         return Snapshot(item);
     }
 
-    public Task<IReadOnlyList<ItemSnapshot>> GetMany(
-        IReadOnlyCollection<Guid> itemIds,
-        CancellationToken cancellationToken) =>
-        GetManyForTenant(MasterDataSupport.RequiredTenant(httpContextAccessor), itemIds, cancellationToken);
-
-    public async Task<IReadOnlyList<ItemSnapshot>> GetManyForTenant(
+    public async Task<IReadOnlyList<ItemSnapshot>> GetMany(
         Guid tenantId,
         IReadOnlyCollection<Guid> itemIds,
         CancellationToken cancellationToken)
@@ -46,15 +37,17 @@ public sealed class ItemCatalog(MasterDataDbContext database, IHttpContextAccess
     }
 
     public async Task<ItemCompanySettings> GetCompanySettings(
+        Guid tenantId,
         Guid itemId,
         Guid legalEntityId,
         CancellationToken cancellationToken)
     {
-        var settings = await GetCompanySettingsMany([itemId], legalEntityId, cancellationToken);
+        var settings = await GetCompanySettingsMany(tenantId, [itemId], legalEntityId, cancellationToken);
         return settings[0];
     }
 
     public async Task<IReadOnlyList<ItemCompanySettings>> GetCompanySettingsMany(
+        Guid tenantId,
         IReadOnlyCollection<Guid> itemIds,
         Guid legalEntityId,
         CancellationToken cancellationToken)
@@ -65,8 +58,6 @@ public sealed class ItemCatalog(MasterDataDbContext database, IHttpContextAccess
         {
             return [];
         }
-
-        var tenantId = MasterDataSupport.RequiredTenant(httpContextAccessor);
 
         var existing = await database.Items
             .AsNoTracking()
@@ -135,12 +126,13 @@ public sealed class ItemCatalog(MasterDataDbContext database, IHttpContextAccess
         new TrackingPolicy(item.LotTracked, item.SerialTracked, item.ExpiryRequired));
 }
 
-public sealed class UomConverter(MasterDataDbContext database, IHttpContextAccessor httpContextAccessor) : IUomConverter
+public sealed class UomConverter(MasterDataDbContext database) : IUomConverter
 {
-    private readonly Dictionary<Guid, string> _baseUoms = [];
-    private readonly Dictionary<(Guid ItemId, string Uom), decimal> _factors = [];
+    private readonly Dictionary<(Guid TenantId, Guid ItemId), string> _baseUoms = [];
+    private readonly Dictionary<(Guid TenantId, Guid ItemId, string Uom), decimal> _factors = [];
 
     public async Task<decimal> Convert(
+        Guid tenantId,
         decimal value,
         string fromUom,
         string toUom,
@@ -160,17 +152,17 @@ public sealed class UomConverter(MasterDataDbContext database, IHttpContextAcces
             throw new Rejection(RejectionCodes.MASTERDATA_CONVERSION_NOT_FOUND, "An item is required for a unit conversion.");
         }
 
-        if (!_baseUoms.TryGetValue(id, out var baseUom))
-        {
-            var tenantId = MasterDataSupport.RequiredTenant(httpContextAccessor);
+        var baseKey = (tenantId, id);
 
+        if (!_baseUoms.TryGetValue(baseKey, out var baseUom))
+        {
             var item = await database.Items
                 .AsNoTracking()
                 .SingleOrDefaultAsync(x => x.Id == id && x.TenantId == tenantId, cancellationToken)
                 ?? throw new Rejection(RejectionCodes.MASTERDATA_CONVERSION_NOT_FOUND, "The item does not exist.");
 
             baseUom = item.BaseUomCode.Trim().ToUpperInvariant();
-            _baseUoms[id] = baseUom;
+            _baseUoms[baseKey] = baseUom;
         }
 
         if (from != baseUom && to != baseUom)
@@ -181,12 +173,10 @@ public sealed class UomConverter(MasterDataDbContext database, IHttpContextAcces
         }
 
         var alternate = from == baseUom ? to : from;
-        var key = (id, alternate);
+        var key = (tenantId, id, alternate);
 
         if (!_factors.TryGetValue(key, out var factor))
         {
-            var tenantId = MasterDataSupport.RequiredTenant(httpContextAccessor);
-
             factor = await database.ItemUomConversions
                 .AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.ItemId == id && x.UomCode == alternate)

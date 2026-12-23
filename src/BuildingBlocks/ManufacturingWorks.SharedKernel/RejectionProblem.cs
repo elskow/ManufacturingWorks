@@ -58,6 +58,9 @@ public static class RejectionProblem
             or RejectionCodes.PLATFORM_INVITATION_REVOKED or RejectionCodes.PLATFORM_INVITATION_EXPIRED
             or RejectionCodes.MASTERDATA_CODE_DUPLICATE or RejectionCodes.MASTERDATA_CONVERSION_DUPLICATE
             or RejectionCodes.MASTERDATA_TAX_REGISTRATION_DUPLICATE
+            or RejectionCodes.MASTERDATA_ITEM_IN_USE or RejectionCodes.MASTERDATA_PARTNER_IN_USE
+            or RejectionCodes.MASTERDATA_PAYMENT_TERM_IN_USE or RejectionCodes.MASTERDATA_TAX_CODE_IN_USE
+            or RejectionCodes.MASTERDATA_UOM_IN_USE
             or RejectionCodes.INVENTORY_CONCURRENCY_CONFLICT or RejectionCodes.INVENTORY_TRANSFER_ALREADY_RECEIVED
             or RejectionCodes.INVENTORY_LEDGER_PROJECTION_MISMATCH
             or RejectionCodes.PROCUREMENT_PO_TRANSITION_INVALID or RejectionCodes.PROCUREMENT_OVER_RECEIPT
@@ -133,6 +136,7 @@ public static class RejectionProblem
             or RejectionCodes.REPORTING_SOURCE_UNAVAILABLE => StatusCodes.Status503ServiceUnavailable,
         RejectionCodes.INVENTORY_DEMAND_INVALID or RejectionCodes.INVENTORY_LOCATION_INVALID or RejectionCodes.INVENTORY_WAREHOUSE_ENTITY_MISMATCH
             or RejectionCodes.MASTERDATA_CATEGORY_CYCLE or RejectionCodes.MASTERDATA_CURRENCY_UNKNOWN
+            or RejectionCodes.MASTERDATA_PRICE_WINDOW_OVERLAP
             or RejectionCodes.MASTERDATA_CONVERSION_MISSING or RejectionCodes.MASTERDATA_TAX_REGISTRATION_MISMATCH
             or RejectionCodes.PROCUREMENT_ITEM_SETTINGS_MISSING
             or RejectionCodes.PROCUREMENT_MATCH_OVERRIDE_REASON_REQUIRED => StatusCodes.Status422UnprocessableEntity,

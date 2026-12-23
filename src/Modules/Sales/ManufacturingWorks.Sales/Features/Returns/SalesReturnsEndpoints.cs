@@ -208,6 +208,7 @@ internal static class SalesReturnsEndpoints
         var deliveryLineById = deliveryLines.ToDictionary(x => x.Id);
         var deliveryLineIds = deliveryLines.Select(x => x.Id).ToList();
         var itemSnapshots = (await items.GetMany(
+                tenantId,
                 deliveryLines.Select(x => x.ItemId).Distinct().ToArray(),
                 cancellationToken))
             .ToDictionary(x => x.ItemId);

@@ -1,5 +1,7 @@
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.Contracts.Procurement;
+using ManufacturingWorks.Contracts.Sales;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +18,8 @@ internal static class ItemsTrackingPolicyEndpoint
         HttpContext httpContext,
         IAuditTrail auditTrail,
         IItemStockMovementReader stockMovements,
+        IOpenPurchaseOrderLineReader openPurchaseOrders,
+        IOpenSalesOrderLineReader openSalesOrders,
         CancellationToken cancellationToken)
     {
         var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
@@ -51,6 +55,15 @@ internal static class ItemsTrackingPolicyEndpoint
                 MasterDataRejections.TrackingPolicyLocked,
                 "The tracking policy cannot change once the item has stock movements.",
                 new Dictionary<string, string> { ["trackingPolicy"] = "The item has stock ledger entries." });
+        }
+
+        if (await openPurchaseOrders.HasOpenLines(tenantId, itemId, cancellationToken)
+            || await openSalesOrders.HasOpenLines(tenantId, itemId, cancellationToken))
+        {
+            throw new Rejection(
+                MasterDataRejections.ItemInUse,
+                "The tracking policy cannot change while active documents reference the item.",
+                new Dictionary<string, string> { ["trackingPolicy"] = "The item is referenced by active documents." });
         }
 
         var now = DateTimeOffset.UtcNow;

@@ -51,6 +51,7 @@ internal static class UomsCreateEndpoint
 
         await transaction.CommitAsync(cancellationToken);
 
+        httpContext.SetVersionHeader(uom.Version);
         return Results.Created($"/api/v1/uoms/{uom.Id}", MasterDataSupport.UomView(uom));
     }
 }

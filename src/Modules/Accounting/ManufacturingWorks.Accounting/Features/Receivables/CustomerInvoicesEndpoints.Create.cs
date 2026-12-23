@@ -77,7 +77,7 @@ internal static partial class CustomerInvoicesEndpoints
 
         var currency = AccountingFormat.Currency(body.Currency, "currency");
 
-        var partner = await partners.Get(body.CustomerId, cancellationToken);
+        var partner = await partners.Get(tenantId, body.CustomerId, cancellationToken);
 
         if (!partner.IsCustomer)
         {
@@ -85,7 +85,7 @@ internal static partial class CustomerInvoicesEndpoints
         }
 
         var requestedTerms = CustomerInvoicePosting.Optional(body.PaymentTerms, "paymentTerms", 32);
-        var creditSettings = await customerCreditSettings.Get(body.CustomerId, body.LegalEntityId, cancellationToken);
+        var creditSettings = await customerCreditSettings.Get(tenantId, body.CustomerId, body.LegalEntityId, cancellationToken);
         var profileTerms = string.IsNullOrWhiteSpace(creditSettings?.PaymentTermCode)
             ? null
             : creditSettings!.PaymentTermCode!.Trim().ToUpperInvariant();

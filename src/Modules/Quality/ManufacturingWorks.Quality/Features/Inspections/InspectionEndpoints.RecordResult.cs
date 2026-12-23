@@ -259,7 +259,7 @@ internal static partial class InspectionEndpoints
                 cancellationToken);
         }
 
-        var item = await items.Get(updated.ItemId, cancellationToken);
+        var item = await items.Get(tenantId, updated.ItemId, cancellationToken);
         context.SetVersionHeader(updated.Version);
 
         return Results.Ok(InspectionViews.View(updated, [ ..existing, result ], baseUom: item.BaseUom));

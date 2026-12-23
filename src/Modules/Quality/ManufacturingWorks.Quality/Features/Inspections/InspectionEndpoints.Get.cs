@@ -29,7 +29,7 @@ internal static partial class InspectionEndpoints
         await scopeAuthorizer.Demand(QualityPermissions.Read, inspection.LegalEntityId, cancellationToken);
 
         var results = await InspectionViews.ResultsAsync(database, tenantId, [inspection.Id], cancellationToken);
-        var releaseContexts = await InspectionViews.ReleaseContextAsync([inspection], items, uomConverter, cancellationToken);
+        var releaseContexts = await InspectionViews.ReleaseContextAsync(tenantId, [inspection], items, uomConverter, cancellationToken);
         var releaseContext = releaseContexts.GetValueOrDefault(inspection.Id);
         IReadOnlySet<Guid> fullyReleased = releaseContext?.FullyReleased == true
             ? new HashSet<Guid> { inspection.Id }

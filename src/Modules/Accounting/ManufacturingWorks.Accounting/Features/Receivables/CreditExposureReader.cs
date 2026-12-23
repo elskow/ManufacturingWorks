@@ -26,7 +26,7 @@ public sealed class CreditExposureReader(
         }
 
         var entity = await legalEntities.Get(legalEntityId, cancellationToken);
-        var settings = await customerCreditSettings.Get(customerId, legalEntityId, cancellationToken);
+        var settings = await customerCreditSettings.Get(tenantId, customerId, legalEntityId, cancellationToken);
         var baseCurrency = entity.BaseCurrency;
 
         var invoices = await database.CustomerInvoices

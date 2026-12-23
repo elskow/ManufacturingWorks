@@ -190,7 +190,7 @@ internal static class SupplierItemPricesCreateEndpoint
                 new Dictionary<string, string> { ["currencyCode"] = $"Must equal {entity.BaseCurrency}." });
         }
 
-        var price = MasterDataSupport.Price(request.UnitPrice, "unitPrice");
+        var price = MasterDataSupport.PositivePrice(request.UnitPrice, "unitPrice");
         var (uomCode, unitPrice) = await MasterDataSupport.NormalizePriceAsync(
             database,
             tenantId,
@@ -212,6 +212,7 @@ internal static class SupplierItemPricesCreateEndpoint
                         && x.LegalEntityId == request.LegalEntityId
                         && x.SupplierId == request.SupplierId
                         && x.ItemId == request.ItemId
+                        && x.UomCode == uomCode
                         && x.IsActive
                         && (x.EffectiveTo == null || x.EffectiveTo >= effectiveFrom)
                         && (effectiveTo == null || x.EffectiveFrom <= effectiveTo.Value),
@@ -220,7 +221,7 @@ internal static class SupplierItemPricesCreateEndpoint
             if (overlaps)
             {
                 throw new Rejection(
-                    RejectionCodes.MASTERDATA_VALUE_INVALID,
+                    RejectionCodes.MASTERDATA_PRICE_WINDOW_OVERLAP,
                     "An active supplier price already covers this item and date range.",
                     new Dictionary<string, string>
                     {
@@ -257,7 +258,7 @@ internal static class SupplierItemPricesCreateEndpoint
         catch (DbUpdateException exception) when (DatabaseErrors.IsExclusionViolation(exception, "supplier_item_prices_active_range_excl"))
         {
             throw new Rejection(
-                RejectionCodes.MASTERDATA_VALUE_INVALID,
+                RejectionCodes.MASTERDATA_PRICE_WINDOW_OVERLAP,
                 "An active supplier price already covers this item and date range.",
                 new Dictionary<string, string>
                 {

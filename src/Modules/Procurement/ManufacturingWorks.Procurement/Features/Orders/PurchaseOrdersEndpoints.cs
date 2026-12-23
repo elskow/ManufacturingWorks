@@ -339,7 +339,7 @@ internal static class PurchaseOrdersEndpoints
                 new Dictionary<string, string> { ["supplierId"] = "Required." });
         }
 
-        var supplier = await ProcurementItems.EnsureSupplierAsync(partners, body.SupplierId, cancellationToken);
+        var supplier = await ProcurementItems.EnsureSupplierAsync(partners, tenantId, body.SupplierId, cancellationToken);
 
         ProcurementItems.EnsureIntercompanyPair(
             body.CounterpartLegalEntityId,
@@ -362,7 +362,7 @@ internal static class PurchaseOrdersEndpoints
         var headerPromised = Format.EnsureDate(body.PromisedDate, "promisedDate");
         var itemIds = body.Lines.Select(x => x.ItemId).Distinct().ToArray();
 
-        var purchasable = await ProcurementItems.LoadPurchasableAsync(items, body.LegalEntityId, itemIds, cancellationToken);
+        var purchasable = await ProcurementItems.LoadPurchasableAsync(items, tenantId, body.LegalEntityId, itemIds, cancellationToken);
         var resolvedLines = new List<(CreatePurchaseOrderLinePayload Line, ItemSnapshot Item, ItemCompanySettings Settings, SerialQuantity BaseQuantity)>(body.Lines.Count);
 
         foreach (var line in body.Lines)
@@ -399,6 +399,7 @@ internal static class PurchaseOrdersEndpoints
                 : settings.PurchasingUomCode.Trim();
             var lineQuantity = await ProcurementItems.FromBaseAsync(
                 converter,
+                tenantId,
                 item,
                 baseQuantity.Value,
                 purchasingUom,
@@ -683,7 +684,7 @@ internal static class PurchaseOrdersEndpoints
                 new Dictionary<string, string> { ["salesOrderId"] = existing.ToString() });
         }
 
-        var supplier = await ProcurementItems.EnsureSupplierAsync(partners, order.SupplierId, cancellationToken);
+        var supplier = await ProcurementItems.EnsureSupplierAsync(partners, tenantId, order.SupplierId, cancellationToken);
         ProcurementItems.EnsureIntercompanyLink(supplier, counterpartEntityId, order.LegalEntityId);
 
         var updated = order with

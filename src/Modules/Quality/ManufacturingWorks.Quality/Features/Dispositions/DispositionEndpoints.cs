@@ -129,7 +129,7 @@ internal static class DispositionEndpoints
             }
         }
 
-        var item = await items.Get(nonconformance.ItemId, cancellationToken);
+        var item = await items.Get(tenantId, nonconformance.ItemId, cancellationToken);
 
         if (item.Tracking.LotTracked
             && (nonconformance.LotId is null
@@ -141,8 +141,8 @@ internal static class DispositionEndpoints
                 new Dictionary<string, string> { ["lotId"] = nonconformance.LotId?.ToString() ?? "missing" });
         }
         var converter = uomConverter;
-        var baseQuantity = await QualityQuantity.ConvertAsync(converter, item.ItemId, quantity, uom, item.BaseUom, cancellationToken);
-        var deduction = await QualityQuantity.ConvertAsync(converter, item.ItemId, baseQuantity, item.BaseUom, nonconformance.Uom, cancellationToken);
+        var baseQuantity = await QualityQuantity.ConvertAsync(converter, tenantId, item.ItemId, quantity, uom, item.BaseUom, cancellationToken);
+        var deduction = await QualityQuantity.ConvertAsync(converter, tenantId, item.ItemId, baseQuantity, item.BaseUom, nonconformance.Uom, cancellationToken);
 
         if (deduction > nonconformance.RemainingQuantity)
         {
@@ -367,7 +367,7 @@ internal static class DispositionEndpoints
                 new Dictionary<string, string> { ["status"] = inspection.Status });
         }
 
-        var item = await items.Get(inspection.ItemId, cancellationToken);
+        var item = await items.Get(tenantId, inspection.ItemId, cancellationToken);
 
         if (item.Tracking.LotTracked && inspection.LotId is null)
         {
@@ -386,7 +386,7 @@ internal static class DispositionEndpoints
         }
 
         var converter = uomConverter;
-        var inspectedBase = await QualityQuantity.ConvertAsync(converter, item.ItemId, inspectedQuantity, inspection.Uom, item.BaseUom, cancellationToken);
+        var inspectedBase = await QualityQuantity.ConvertAsync(converter, tenantId, item.ItemId, inspectedQuantity, inspection.Uom, item.BaseUom, cancellationToken);
         var remainingBase = Math.Round(inspectedBase - inspection.ReleasedQuantity, 6, MidpointRounding.AwayFromZero);
 
         if (remainingBase <= 0)
@@ -406,7 +406,7 @@ internal static class DispositionEndpoints
         else
         {
             var (quantity, uom) = QualityFormat.ParsePositiveQuantity(body.Quantity, "quantity");
-            baseQuantity = await QualityQuantity.ConvertAsync(converter, item.ItemId, quantity, uom, item.BaseUom, cancellationToken);
+            baseQuantity = await QualityQuantity.ConvertAsync(converter, tenantId, item.ItemId, quantity, uom, item.BaseUom, cancellationToken);
         }
 
         if (baseQuantity > remainingBase)
@@ -602,7 +602,7 @@ internal static class DispositionEndpoints
                 "The inspection has no active release to reverse.",
                 new Dictionary<string, string> { ["inspectionId"] = inspection.Id.ToString() });
 
-        var item = await items.Get(inspection.ItemId, cancellationToken);
+        var item = await items.Get(tenantId, inspection.ItemId, cancellationToken);
 
         if (item.Tracking.LotTracked && inspection.LotId is null)
         {
@@ -614,6 +614,7 @@ internal static class DispositionEndpoints
 
         var releasedBase = await QualityQuantity.ConvertAsync(
             uomConverter,
+            tenantId,
             item.ItemId,
             release.Quantity,
             release.Uom,

@@ -36,6 +36,10 @@ public partial class Units
 
     private string _newUomCode = "";
     private string _newUomName = "";
+    private string? _editingUomCode;
+    private string _editUomName = "";
+
+    private bool _canManageUoms => Session.HasPermission("masterdata.uom.manage");
 
     private string _selectedBaseUom = "";
     private Guid? _selectedItemId;
@@ -283,7 +287,8 @@ public partial class Units
                 toUom = conversion.ToUom,
                 factor = _editConversionFactor.Trim(),
                 itemId = conversion.ItemId,
-            });
+            },
+            conversion.Version);
 
         _busy = false;
 
@@ -306,7 +311,8 @@ public partial class Units
         _success = null;
 
         var result = await Api.DeleteAsync(
-            $"uoms/{Uri.EscapeDataString(_selectedBaseUom)}/conversions?itemId={conversion.ItemId}&toUom={Uri.EscapeDataString(conversion.ToUom)}");
+            $"uoms/{Uri.EscapeDataString(_selectedBaseUom)}/conversions?itemId={conversion.ItemId}&toUom={Uri.EscapeDataString(conversion.ToUom)}",
+            conversion.Version);
 
         _busy = false;
 
@@ -343,6 +349,68 @@ public partial class Units
         {
             _actionProblem = result.Problem;
         }
+    }
+
+    private void StartEditUom(Uom uom)
+    {
+        _actionProblem = null;
+        _success = null;
+        _editingUomCode = uom.Code;
+        _editUomName = uom.Name;
+    }
+
+    private void CancelEditUom()
+    {
+        _editingUomCode = null;
+        _editUomName = "";
+    }
+
+    private async Task SaveUomAsync(Uom uom)
+    {
+        _busy = true;
+        _actionProblem = null;
+        _success = null;
+
+        var result = await Api.PatchAsync<Uom>(
+            $"uoms/{Uri.EscapeDataString(uom.Code)}",
+            new { name = _editUomName.Trim() },
+            uom.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _editingUomCode = null;
+        _editUomName = "";
+        _success = $"Unit {result.Value.Code} updated.";
+        await LoadAsync();
+    }
+
+    private async Task ToggleUomActiveAsync(Uom uom)
+    {
+        _busy = true;
+        _actionProblem = null;
+        _success = null;
+
+        var action = uom.IsActive ? "deactivate" : "reactivate";
+        var result = await Api.PostAsync<Uom>(
+            $"uoms/{Uri.EscapeDataString(uom.Code)}/{action}",
+            ifMatch: uom.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Unit {result.Value.Code} {(result.Value.IsActive ? "reactivated" : "deactivated")}.";
+        await LoadAsync();
     }
 
     private string ItemCode(Guid id) =>

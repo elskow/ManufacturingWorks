@@ -36,7 +36,7 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 - Tracking policies are `none`, `lot`, and `serial`; expiry needs `lot`; lot and serial are exclusive.
 - Receipt stock statuses are `available` and `quality_hold`. Address roles are `billing`, `shipping`, and `registered`.
 - Tax types are `VAT`, `EXCISE`, and `OTHER`. Due-date rules are `invoice_date` and `end_of_month`.
-- No reactivation route exists for items, categories, payment terms, price lists, entries, or supplier prices.
+- Units reactivate through a dedicated route; price-list entries and supplier prices reactivate through their update routes.
 - Partners, addresses, contacts, tax registrations, currencies, and profiles reactivate through update routes.
 
 ### Invariants
@@ -47,14 +47,14 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 - An item has one base unit and one conversion per alternate unit.
 - An item has one settings row per entity; a partner has one profile of each type per entity.
 - A partner has one default address per entity and role.
-- Price-list entries and supplier prices use base currency and non-overlapping active ranges.
+- Price-list entries and supplier prices use positive prices, base currency, and non-overlapping active ranges per item, base unit, and pricing identity.
 - Master-data writes never change stock, balances, or journal amounts.
 
 ## Workflows
 
 ### Create and maintain an item
 1. Administrator creates an item; system validates, stores active version 1, and publishes `ItemCreated`.
-2. Administrator updates fields or tracking policy with `If-Match`; system validates and publishes `ItemUpdated`.
+2. Administrator updates fields or tracking policy with `If-Match`; base unit, item type, tracking policy, and expiry requirement cannot change while stock movements or active purchase/sales documents reference the item.
 3. Administrator deactivates with `If-Match`; system checks stock and open orders, then publishes `ItemDeactivated`.
 
 ### Maintain item categories
@@ -62,9 +62,9 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 2. Administrator updates or deactivates with `If-Match`; update rejects parent cycles.
 
 ### Maintain units and conversions
-1. Administrator creates a unit; system stores it active and unique.
+1. Administrator creates a unit; system stores it active and unique. Update, deactivate, and reactivate use `If-Match` and return `ETag`.
 2. Administrator sends item, base unit path, alternate unit, and factor; system validates and stores one conversion.
-3. System publishes `UomConversionChanged`; administrator replaces or deletes the conversion.
+3. System publishes `UomConversionChanged`; administrator replaces or deletes the conversion with `If-Match`.
 
 ### Maintain item company settings
 1. Administrator supplies settings for an item and entity in scope.
@@ -72,7 +72,7 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 
 ### Maintain business partners, addresses, and contacts
 1. Administrator creates a partner with optional addresses and contacts; system stores one identity row.
-2. Administrator patches the partner with `If-Match`; system guards role flags against active profiles.
+2. Administrator patches the partner with `If-Match`; system guards role flags against active profiles and blocks deactivation while open AR/AP or active documents reference the partner.
 3. Administrator adds, updates, or deactivates addresses and contacts.
 
 ### Maintain customer and supplier profiles
@@ -81,7 +81,7 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 
 ### Maintain payment terms
 1. Administrator enters terms; system validates code, days, discount, and rule.
-2. Administrator updates or deactivates with `If-Match`; system publishes `PaymentTermsChanged`.
+2. Administrator updates or deactivates with `If-Match`; deactivation is blocked while active profiles reference the term, and the update publishes `PaymentTermsChanged`.
 
 ### Maintain tax registrations
 1. Administrator enters partner, country, tax type, and number; system validates and stores it.
@@ -125,7 +125,7 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 - A name is non-empty after trim and at most 200 characters unless a smaller limit applies; invalid names return `MASTERDATA_VALUE_INVALID`.
 - A description trims empty text to null and must not exceed 2000 characters.
 - A country code has two ASCII letters and stores uppercase; invalid codes return `MASTERDATA_VALUE_INVALID`.
-- A price is non-negative, below 100,000,000,000,000, and rounded to four decimals away from zero; invalid prices return `MASTERDATA_VALUE_INVALID`.
+- Item settings prices are non-negative, price-list and supplier prices are positive, all are below 100,000,000,000,000 and rounded to four decimals away from zero; invalid prices return `MASTERDATA_VALUE_INVALID`.
 - A date range has `effectiveTo` on or after `effectiveFrom`; invalid ranges return `MASTERDATA_VALUE_INVALID`.
 
 ### Items
@@ -137,11 +137,11 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 - `expiryRequired=true` needs policy `lot`; other combinations return `MASTERDATA_TRACKING_POLICY_INVALID`.
 - Creation stores `isActive=true`, version 1, and publishes `ItemCreated` in the same transaction.
 - Item update needs `If-Match` and one mutable field; an empty patch returns `MASTERDATA_VALUE_INVALID`.
-- Item update validates item type and expiry; no change returns the current item without an event.
-- A base-unit change needs an active unit and returns `MASTERDATA_BASE_UOM_LOCKED` while stock movements or conversions exist.
+- Item update validates active base units, item type, and expiry; explicit null clears `description` and `categoryId`; no change returns the current item without an event.
+- A base-unit change needs an active unit and returns `MASTERDATA_BASE_UOM_LOCKED` while stock movements or conversions exist; active documents also return `MASTERDATA_ITEM_IN_USE`.
 - Item update increments version and publishes `ItemUpdated` with the before snapshot when a field changes.
 - Tracking-policy change needs `If-Match` and validates policy and expiry; no change returns the current item.
-- Tracking-policy change with any stock ledger entry returns `MASTERDATA_TRACKING_POLICY_LOCKED`; success increments version and publishes `ItemUpdated`.
+- Tracking-policy or expiry-requirement change with any stock ledger entry returns `MASTERDATA_TRACKING_POLICY_LOCKED`, and active documents return `MASTERDATA_ITEM_IN_USE`; success increments version and publishes `ItemUpdated`.
 - Item deactivation needs `If-Match`; an already inactive item returns unchanged.
 - Deactivation returns `MASTERDATA_ITEM_IN_USE` for non-zero on-hand or in-transit stock in any settings entity, or any open purchase-order or sales-order line.
 - Deactivation clears `isActive`, increments version, and publishes `ItemDeactivated` with the before snapshot.
@@ -154,13 +154,14 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 
 - Omitted defaults are `defaultTrackingPolicy=none` and `defaultReceiptStockStatus=available`.
 - A category parent must be active; a missing parent returns `MASTERDATA_CATEGORY_NOT_FOUND`.
-- Category update and deactivation need `If-Match`; update needs at least one field.
+- Category update and deactivation need `If-Match`; update needs at least one field. An explicit null `parentCategoryId` clears the parent.
 - A self-parent or descendant parent returns `MASTERDATA_CATEGORY_CYCLE`.
 - Items without tracking policy inherit the category default. Item settings without receipt status inherit the category default.
 
 ### Units and conversions
 
-- Unit creation needs valid code and name of 1 to 80 characters; a duplicate code returns `MASTERDATA_CODE_DUPLICATE`.
+- Unit creation needs valid code and name of 1 to 80 characters; a duplicate code returns `MASTERDATA_CODE_DUPLICATE`. Update, deactivate, and reactivate require `If-Match`; update validates code uniqueness and active references.
+- Deactivation rejects units referenced by any item base unit, item company setting, item conversion, or active purchase/sales document line with `MASTERDATA_UOM_IN_USE`; reactivation changes only `isActive`.
 - Conversion writes need an active base unit and a tenant item; the path unit must equal the item base unit.
 - A missing base unit, item, or specified conversion returns `MASTERDATA_CONVERSION_NOT_FOUND`.
 - Conversion units must differ and include the base unit; other pairs return `MASTERDATA_CONVERSION_CHAIN_UNSUPPORTED`.
@@ -180,7 +181,7 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 
 - Settings GET by query returns the item and entity settings or null; a missing query returns `MASTERDATA_SETTINGS_SCOPE_INVALID`.
 - Settings GET by path returns the row only; an absent row returns `PLATFORM_RESOURCE_NOT_FOUND`.
-- Settings PUT needs `purchasable`, `sellable`, and `stockManaged`; other fields are optional.
+- Settings PUT needs `purchasable`, `sellable`, and `stockManaged`; other fields are optional and omitted or null values clear stored optional fields. Negative base prices return `MASTERDATA_VALUE_INVALID`.
 - Tax codes must be active in the entity tax-code catalog; a miss returns `MASTERDATA_SETTINGS_SCOPE_INVALID`.
 - Purchasing and sales units must be active tenant units; a missing unit returns `MASTERDATA_UOM_UNKNOWN`.
 - A unit different from the item base unit needs an item conversion; a missing conversion returns `MASTERDATA_CONVERSION_MISSING`.
@@ -201,7 +202,8 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 - Nested addresses and contacts follow their rules; a duplicate request default address returns `MASTERDATA_ADDRESS_DEFAULT_CONFLICT`.
 - Partner creation stores one identity row and publishes `BusinessPartnerUpdated` in the same transaction.
 - Partner responses include `isCustomer`, `isSupplier`, `hasCustomerProfile`, `hasSupplierProfile`, `createdAt`, `updatedAt`, `version`, and `legalEntityId`.
-- Partner patch needs `If-Match`, at least one field, and authorizes a newly supplied linked entity.
+- Partner patch needs `If-Match`, at least one field, and authorizes a newly supplied linked entity; explicit null `legalEntityId` clears the link. Partner codes are unique per tenant.
+- Partner deactivation is blocked with `MASTERDATA_PARTNER_IN_USE` (409) while open receivable/payable balances or active procurement/sales documents reference the partner.
 - Clearing `isCustomer` while an active customer profile exists returns `MASTERDATA_PARTNER_PROFILE_REQUIRED`.
 - Clearing `isSupplier` while an active supplier profile exists returns `MASTERDATA_PARTNER_PROFILE_REQUIRED`; inactive profiles do not block clearing.
 - Partner patch increments version and publishes `BusinessPartnerUpdated` with the before snapshot when a field changes.
@@ -246,14 +248,15 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 
 ### Payment terms
 
-- Payment-term creation needs valid unique code, non-empty name, net days from 1 to 365, and rule `invoice_date` or `end_of_month`.
+- Payment-term creation needs valid unique code, non-empty name, net days from 0 to 365, and rule `invoice_date` or `end_of_month`.
 - A net-day or rule failure returns `MASTERDATA_PAYMENT_TERMS_INVALID`; a missing name returns `MASTERDATA_VALUE_INVALID`.
 - Discount days and percent must both exist or both be omitted; a partial pair returns `MASTERDATA_PAYMENT_TERMS_INVALID`.
-- Discount days are at least 1 and below net days; percent rounds to four decimals and is above 0 and below 100.
+- Discount days are 0 to net days inclusive; percent rounds to four decimals and is 0 to 100 inclusive.
 - A bad discount pair returns `MASTERDATA_PAYMENT_TERMS_INVALID`.
 - `discountPercentage` is a text alias for `discountPercent`, parsing a decimal number with optional trailing `%`.
 - Conflicting percent fields return `MASTERDATA_PAYMENT_TERMS_INVALID`.
-- Payment-term update needs `If-Match` and at least one field; any discount input needs both discount fields.
+- Payment-term update needs `If-Match` and at least one field; any discount input needs both discount fields, and explicit null on both clears the discount.
+- Payment-term deactivation is blocked while active customer or supplier profiles reference the term with `MASTERDATA_PAYMENT_TERM_IN_USE`.
 - Payment-term deactivation needs `If-Match`; an already inactive term returns unchanged.
 - Create, update, and deactivation publish `PaymentTermsChanged` in the same transaction.
 - Inactive terms remain readable but must not be selectable for new profile saves.
@@ -303,14 +306,14 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 - Entries need an existing active list and entity in scope; an inactive list returns `MASTERDATA_VALUE_INVALID`.
 - The list currency must be active and equal the entity base currency at entry creation.
 - Entry item must exist and be active; a missing or inactive item returns `MASTERDATA_VALUE_INVALID`.
-- Entry `unitPrice` is a valid non-negative price rounded to four decimals.
+- Entry `unitPrice` is a positive price rounded to four decimals.
 - Entry `uomCode` defaults to the item base unit; a different unit must be active and have an item conversion.
 - An absent unit returns `MASTERDATA_UOM_UNKNOWN`; a missing conversion returns `MASTERDATA_CONVERSION_MISSING`.
 - A non-base price multiplies by the conversion factor; the system stores base unit code and rounded base-unit price.
 - `effectiveFrom` is required and `effectiveTo` must not precede it.
-- Active entries must not overlap another active entry for the same list and item; overlap returns `MASTERDATA_VALUE_INVALID`. An inactive price row skips overlap checks.
-- A database exclusion constraint enforces non-overlapping active entry ranges.
-- Entry deactivation needs `If-Match`, authorizes the list entity, clears `isActive`, and increments version; already inactive entries return unchanged.
+- Active entries must not overlap another active entry for the same list, item, and base unit; overlap returns `MASTERDATA_PRICE_WINDOW_OVERLAP` (422). An inactive price row skips overlap checks.
+- A database exclusion constraint enforces non-overlapping active entry ranges per list, item, and base unit.
+- Entry update, deactivation, and reactivation need `If-Match`; update authorizes the list entity, validates dates, price, unit, and overlap, and increments version. Already inactive deactivation returns unchanged.
 
 ### Supplier item prices
 
@@ -321,9 +324,9 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 - Currency defaults to the entity base currency, must be active, and must equal that base currency.
 - Inactive or absent currency returns `MASTERDATA_CURRENCY_UNKNOWN`; a different currency returns `MASTERDATA_VALUE_INVALID`.
 - Price and unit normalization follows entry rules, including base-unit storage and conversion errors.
-- Active supplier prices must not overlap another active price for the tenant, entity, supplier, and item; overlap returns `MASTERDATA_VALUE_INVALID`. An inactive price row skips overlap checks.
+- Active supplier prices must not overlap another active price for the tenant, entity, supplier, item, base unit, and currency; overlap returns `MASTERDATA_PRICE_WINDOW_OVERLAP` (422). An inactive price row skips overlap checks.
 - A database exclusion constraint enforces non-overlapping active supplier price ranges.
-- Supplier price deactivation needs `If-Match`, authorizes the entity, clears `isActive`, and increments version; already inactive rows return unchanged.
+- Supplier price update, deactivation, and reactivation need `If-Match`; update authorizes the entity and validates price, dates, units, currency, and overlap. Already inactive deactivation returns unchanged.
 - Supplier price list supports optional `legalEntityId`, `supplierId`, and `itemId` filters; without `legalEntityId` it hides rows outside caller scope.
 
 ### Price resolution
@@ -336,11 +339,11 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 - `ResolvePurchase` validates only the query unit; a non-base unit needs a conversion or `MASTERDATA_CONVERSION_MISSING`.
 - Sales candidates are the active customer profile price list for the partner and entity, then settings `priceListId` when different.
 - A candidate price list must be active and match the entity; otherwise the resolver skips it.
-- The first candidate with a matching active entry for the item and date returns its price, list currency, source `price_list`, and entry id.
+- The first candidate with a matching active entry covering the item and date returns its price, list currency, source `price_list`, and entry id.
 - The resolver selects the latest `effectiveFrom`, then the latest id.
 - Without an entry, non-null `baseSalesPrice` returns rounded price, entity base currency, source `item_base`, and settings id.
 - Without entry or base price, `ResolveSales` returns `SALES_PRICE_NOT_FOUND`.
-- `ResolvePurchase` selects the latest active effective supplier price for the entity, partner as supplier, item, and date.
+- `ResolvePurchase` selects the latest active effective supplier price covering the entity, partner as supplier, item, and date.
 - A match returns price, stored currency, source `supplier`, and price id; selection uses latest `effectiveFrom`, then latest id.
 - Without a supplier price, non-null `basePurchasePrice` returns rounded price, entity base currency, source `item_default`, and settings id.
 - Without supplier price or base price, `ResolvePurchase` returns `PROCUREMENT_PRICE_NOT_FOUND`.
@@ -373,9 +376,12 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 | `IBusinessPartnerDirectory` | Outbound | Accounting, Procurement, Sales | Active partner snapshot; inactive returns `MASTERDATA_PARTNER_INACTIVE`. |
 | `IExchangeRateReader` | Outbound | Accounting, Procurement, Reporting | Latest rate on or before a date; equal currencies return 1. |
 | `ITaxCodeDirectory` | Inbound | Accounting | Active tax code for tenant and entity. |
+| `ITaxCodeUsageReader` | Outbound | Accounting | Active item-setting or customer-profile reference check for tax-code deactivation. |
 | `ILegalEntityDirectory` | Inbound | Platform | Entity country, base currency, timezone, active status. |
 | `IWarehouseDirectory` | Inbound | Platform | Warehouse and location ownership and active status. |
 | `IScopeAuthorizer` | Inbound | Platform | Entity-scope permission and visibility checks. |
+| `IUomUsageReader` | Inbound | Procurement, Sales | Active procurement or sales document line reference check for unit deactivation. |
+| `IBusinessPartnerUsageReader` | Inbound | Accounting, Procurement, Sales | Open balance or active document reference check for partner deactivation. |
 | `IStockAvailabilityReader` | Inbound | Inventory | On-hand and in-transit quantities for deactivation. |
 | `IItemStockMovementReader` | Inbound | Inventory | Any stock ledger entry for locks. |
 | `IOpenPurchaseOrderLineReader` | Inbound | Procurement | Open purchase-order line existence. |

@@ -161,12 +161,13 @@ internal static class GoodsReceiptsEndpoints
                     new Dictionary<string, string> { ["purchaseOrderLineId"] = line.PurchaseOrderLineId.ToString() });
             }
 
-            await items.GetCompanySettings(orderLine.ItemId, body.LegalEntityId, cancellationToken);
-            var item = await items.Get(orderLine.ItemId, cancellationToken);
+            await items.GetCompanySettings(tenantId, orderLine.ItemId, body.LegalEntityId, cancellationToken);
+            var item = await items.Get(tenantId, orderLine.ItemId, cancellationToken);
 
             var quantity = ProcurementFormat.ParseQuantity(line.Quantity, "lines.quantity");
             var baseQuantity = await ProcurementItems.BaseQuantityAsync(
                 uomConverter,
+                tenantId,
                 item,
                 quantity.Value,
                 quantity.Uom,
@@ -180,6 +181,7 @@ internal static class GoodsReceiptsEndpoints
                     "lines.rejectedQuantity");
                 rejectedBase = await ProcurementItems.BaseQuantityAsync(
                     uomConverter,
+                    tenantId,
                     item,
                     rejectedQuantity.Value,
                     rejectedQuantity.Uom,
@@ -200,6 +202,7 @@ internal static class GoodsReceiptsEndpoints
 
             var orderedQuantity = await ProcurementItems.FromBaseAsync(
                 uomConverter,
+                tenantId,
                 item,
                 baseQuantity,
                 orderLine.Uom,
@@ -207,6 +210,7 @@ internal static class GoodsReceiptsEndpoints
             var rejectedOrdered = rejectedBase > 0m
                 ? await ProcurementItems.FromBaseAsync(
                     uomConverter,
+                    tenantId,
                     item,
                     rejectedBase,
                     orderLine.Uom,

@@ -79,6 +79,7 @@ internal static class CycleCounts
         var keys = new HashSet<StockKey>();
         var snapshots = await InventoryItems.SnapshotsAsync(
             items,
+            tenantId,
             body.Lines.Select(x => x.ItemId),
             cancellationToken);
 
@@ -86,12 +87,13 @@ internal static class CycleCounts
         {
             var status = StockStatusTransitions.EnsureKnown(line.StockStatus);
             var snapshot = snapshots[line.ItemId];
-            var company = await items.GetCompanySettings(line.ItemId, body.LegalEntityId, cancellationToken);
+            var company = await items.GetCompanySettings(tenantId, line.ItemId, body.LegalEntityId, cancellationToken);
             InventoryItems.EnsureStockManaged(snapshot, company);
 
             var counted = InventoryFormat.ParseQuantity(line.CountedQuantity, "countedQuantity");
             var quantity = await InventoryItems.BaseQuantityAsync(
                 uomConverter,
+                tenantId,
                 snapshot,
                 counted.Value,
                 counted.Uom,

@@ -66,6 +66,7 @@ internal static partial class QuotationsEndpoints
         await SalesPartners.EnsureCustomerAsync(
             partners,
             customerCreditSettings,
+            tenantId,
             body.CustomerId,
             body.LegalEntityId,
             cancellationToken);
@@ -89,11 +90,12 @@ internal static partial class QuotationsEndpoints
                     new Dictionary<string, string> { [$"{field}.itemId"] = "Required." });
             }
 
-            var settings = await SalesItems.RequireSellableSettingsAsync(items, payload.ItemId, body.LegalEntityId, cancellationToken);
+            var settings = await SalesItems.RequireSellableSettingsAsync(items, tenantId, payload.ItemId, body.LegalEntityId, cancellationToken);
             var quantity = SalesFormat.ParseQuantity(payload.Quantity, payload.Uom ?? settings.SalesUomCode, $"{field}.quantity");
             var (_, baseQuantity, baseUom) = await SalesItems.BaseAsync(
                 items,
                 uomConverter,
+                tenantId,
                 payload.ItemId,
                 quantity.Value,
                 quantity.Uom,

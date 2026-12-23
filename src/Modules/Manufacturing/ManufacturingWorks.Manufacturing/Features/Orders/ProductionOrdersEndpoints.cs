@@ -76,12 +76,13 @@ internal static class ProductionOrdersEndpoints
                 new Dictionary<string, string> { ["departmentId"] = "An active department of the legal entity is required." });
         }
 
-        var item = await ManufacturingItems.EnsureItemAsync(items, body.OutputItemId, cancellationToken);
+        var item = await ManufacturingItems.EnsureItemAsync(items, tenantId, body.OutputItemId, cancellationToken);
         var productionModel = ProductionDefinitionsEndpoints.NormalizeProductionModel(body.ProductionModel);
 
         var planned = ManufacturingFormat.ParseQuantity(body.PlannedQuantity, "plannedQuantity");
         var plannedQuantity = await ManufacturingItems.BaseQuantityAsync(
             uomConverter,
+            tenantId,
             item,
             planned.Value,
             planned.Uom,

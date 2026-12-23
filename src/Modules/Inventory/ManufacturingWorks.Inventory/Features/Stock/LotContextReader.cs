@@ -39,7 +39,7 @@ public sealed class LotContextReader(
             return null;
         }
 
-        var item = await items.Get(lot.ItemId, cancellationToken);
+        var item = await items.Get(tenantId, lot.ItemId, cancellationToken);
 
         return new LotContext(
             lotId,

@@ -505,7 +505,7 @@ public sealed class AccountingReporting(
 
             try
             {
-                counterpart = (await partners.Get(partnerId, cancellationToken)).LegalEntityId;
+                counterpart = (await partners.Get(query.TenantId, partnerId, cancellationToken)).LegalEntityId;
             }
             catch (Rejection)
             {

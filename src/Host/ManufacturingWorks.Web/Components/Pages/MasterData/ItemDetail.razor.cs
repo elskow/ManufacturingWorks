@@ -27,6 +27,8 @@ public partial class ItemDetail
 
     private sealed record SettingsRow(LegalEntity Entity, ItemCompanySettings? Settings);
 
+    private bool _canManage => Session.HasPermission("masterdata.item.manage");
+
     private bool _loading = true;
     private bool _busy;
     private ApiProblem? _problem;
@@ -235,7 +237,7 @@ public partial class ItemDetail
                 description = _editDescription.Trim(),
                 itemType = _editItemType,
                 baseUom = _editBaseUom.Trim(),
-                categoryId = _editCategoryId ?? _item.CategoryId,
+                categoryId = ApiNull.Guid(_editCategoryId),
             },
             _item.Version);
 

@@ -37,7 +37,7 @@ internal static class InspectionOpener
         var entity = await legalEntities.Get(command.LegalEntityId, cancellationToken);
         QualityFormat.EnsureActive(entity);
 
-        var item = await items.Get(command.ItemId, cancellationToken);
+        var item = await items.Get(tenantId, command.ItemId, cancellationToken);
 
         if (!item.IsActive)
         {
@@ -47,7 +47,7 @@ internal static class InspectionOpener
                 new Dictionary<string, string> { ["itemId"] = command.ItemId.ToString() });
         }
 
-        await items.GetCompanySettings(command.ItemId, command.LegalEntityId, cancellationToken);
+        await items.GetCompanySettings(tenantId, command.ItemId, command.LegalEntityId, cancellationToken);
 
         var quantityPayload = command.Quantity;
 

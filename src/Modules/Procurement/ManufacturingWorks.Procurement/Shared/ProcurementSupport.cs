@@ -316,10 +316,11 @@ internal static class ProcurementItems
 
     internal static async Task<BusinessPartnerSnapshot> EnsureSupplierAsync(
         IBusinessPartnerDirectory partners,
+        Guid tenantId,
         Guid supplierId,
         CancellationToken cancellationToken)
     {
-        var partner = await partners.Get(supplierId, cancellationToken);
+        var partner = await partners.Get(tenantId, supplierId, cancellationToken);
 
         if (!partner.IsSupplier || !partner.IsActive)
         {
@@ -334,6 +335,7 @@ internal static class ProcurementItems
 
     internal static async Task<PurchasableCatalog> LoadPurchasableAsync(
         IItemCatalog items,
+        Guid tenantId,
         Guid legalEntityId,
         IEnumerable<Guid> itemIds,
         CancellationToken cancellationToken)
@@ -343,7 +345,7 @@ internal static class ProcurementItems
 
         try
         {
-            settings = await items.GetCompanySettingsMany(ids, legalEntityId, cancellationToken);
+            settings = await items.GetCompanySettingsMany(tenantId, ids, legalEntityId, cancellationToken);
         }
         catch (Rejection rejection) when (rejection.Code == RejectionCodes.MASTERDATA_ITEM_SETTINGS_MISSING)
         {
@@ -353,14 +355,16 @@ internal static class ProcurementItems
                 rejection.Fields);
         }
 
-        var snapshots = await items.GetMany(ids, cancellationToken);
+        var snapshots = await items.GetMany(tenantId, ids, cancellationToken);
 
         return new PurchasableCatalog(
+            tenantId,
             snapshots.ToDictionary(x => x.ItemId),
             settings.ToDictionary(x => x.ItemId));
     }
 
     internal sealed class PurchasableCatalog(
+        Guid tenantId,
         IReadOnlyDictionary<Guid, ItemSnapshot> items,
         IReadOnlyDictionary<Guid, ItemCompanySettings> settings)
     {
@@ -403,18 +407,20 @@ internal static class ProcurementItems
                     new Dictionary<string, string> { ["itemId"] = itemId.ToString() });
             }
 
-            var value = await BaseQuantityAsync(converter, item, quantity, uom, cancellationToken);
+            var value = await BaseQuantityAsync(converter, tenantId, item, quantity, uom, cancellationToken);
             return (item, companySettings, new SerialQuantity(value, item.BaseUom));
         }
     }
 
     internal static Task<decimal> BaseQuantityAsync(
         IUomConverter? converter,
+        Guid tenantId,
         ItemSnapshot item,
         decimal quantity,
         string? uom,
         CancellationToken cancellationToken) =>
         QuantityConversion.ToBaseAsync(
+            tenantId,
             converter,
             item,
             quantity,
@@ -424,6 +430,7 @@ internal static class ProcurementItems
 
     internal static async Task<decimal> FromBaseAsync(
         IUomConverter? converter,
+        Guid tenantId,
         ItemSnapshot item,
         decimal baseQuantity,
         string targetUom,
@@ -445,6 +452,7 @@ internal static class ProcurementItems
         }
 
         return Amounts.RoundQuantity(await converter.Convert(
+            tenantId,
             baseQuantity,
             item.BaseUom,
             target,

@@ -33,6 +33,7 @@ public partial class SupplierPrices
     private string _newUnitPrice = "";
     private string _newEffectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private string _newEffectiveTo = "";
+    private Guid? _editingPriceId;
 
     private bool _canManage => Session.HasPermission("masterdata.item.manage");
 
@@ -177,12 +178,39 @@ public partial class SupplierPrices
     {
         _success = null;
         _actionProblem = null;
+        _editingPriceId = null;
         _newSupplierId = null;
         _newItemId = null;
         _newUomCode = "";
         _newCurrencyCode = SelectedEntity?.BaseCurrency ?? "";
         Scope.Remember(_entityId);
         await LoadEntityDataAsync();
+    }
+
+    private void StartEditPrice(SupplierItemPrice price)
+    {
+        _actionProblem = null;
+        _success = null;
+        _editingPriceId = price.Id;
+        _newSupplierId = price.SupplierId;
+        _newItemId = price.ItemId;
+        _newUomCode = price.UomCode;
+        _newCurrencyCode = price.CurrencyCode;
+        _newUnitPrice = price.UnitPrice.ToString("0.####", CultureInfo.InvariantCulture);
+        _newEffectiveFrom = price.EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        _newEffectiveTo = price.EffectiveTo?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
+    }
+
+    private void CancelEditPrice()
+    {
+        _editingPriceId = null;
+        _newSupplierId = null;
+        _newItemId = null;
+        _newUomCode = "";
+        _newCurrencyCode = SelectedEntity?.BaseCurrency ?? "";
+        _newUnitPrice = "";
+        _newEffectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        _newEffectiveTo = "";
     }
 
     private async Task CreatePriceAsync()
@@ -215,9 +243,9 @@ public partial class SupplierPrices
         }
 
         if (!decimal.TryParse(_newUnitPrice.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var unitPrice)
-            || unitPrice < 0m)
+            || unitPrice <= 0m)
         {
-            _actionProblem = FieldProblem("unitPrice", "Enter a unit price of zero or more.");
+            _actionProblem = FieldProblem("unitPrice", "Enter a unit price greater than zero.");
             return;
         }
 
@@ -248,20 +276,54 @@ public partial class SupplierPrices
 
         _busy = true;
 
-        var result = await Api.PostAsync<SupplierItemPrice>(
-            "supplier-item-prices",
-            new
+        object effectiveToValue = effectiveTo is { } endTo
+            ? endTo.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+            : ApiNull.Value;
+        ApiResponse<SupplierItemPrice> result;
+
+        if (_editingPriceId is { } editingId)
+        {
+            var existing = _prices.FirstOrDefault(x => x.Id == editingId);
+
+            if (existing is null)
             {
-                legalEntityId = entityId,
-                supplierId,
-                itemId,
-                uomCode = string.IsNullOrWhiteSpace(_newUomCode) ? null : _newUomCode,
-                unitPrice,
-                currencyCode = _newCurrencyCode,
-                effectiveFrom = effectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                effectiveTo = effectiveTo?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                isActive = true,
-            });
+                _busy = false;
+                _actionProblem = FieldProblem("supplierItemPriceId", "The supplier price no longer exists.");
+                return;
+            }
+
+            result = await Api.PatchAsync<SupplierItemPrice>(
+                $"supplier-item-prices/{editingId}",
+                new
+                {
+                    supplierId,
+                    itemId,
+                    uomCode = string.IsNullOrWhiteSpace(_newUomCode) ? null : _newUomCode,
+                    unitPrice,
+                    currencyCode = _newCurrencyCode,
+                    effectiveFrom = effectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    effectiveTo = effectiveToValue,
+                    isActive = existing.IsActive,
+                },
+                existing.Version);
+        }
+        else
+        {
+            result = await Api.PostAsync<SupplierItemPrice>(
+                "supplier-item-prices",
+                new
+                {
+                    legalEntityId = entityId,
+                    supplierId,
+                    itemId,
+                    uomCode = string.IsNullOrWhiteSpace(_newUomCode) ? null : _newUomCode,
+                    unitPrice,
+                    currencyCode = _newCurrencyCode,
+                    effectiveFrom = effectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    effectiveTo = effectiveToValue,
+                    isActive = true,
+                });
+        }
 
         _busy = false;
 
@@ -271,12 +333,38 @@ public partial class SupplierPrices
             return;
         }
 
-        _success = $"Supplier price created for {ItemLabel(result.Value.ItemId)} at {result.Value.UnitPrice.ToString("0.####", CultureInfo.InvariantCulture)} {result.Value.CurrencyCode} per {result.Value.UomCode}.";
+        _success = _editingPriceId is null
+            ? $"Supplier price created for {ItemLabel(result.Value.ItemId)} at {result.Value.UnitPrice.ToString("0.####", CultureInfo.InvariantCulture)} {result.Value.CurrencyCode} per {result.Value.UomCode}."
+            : $"Supplier price updated for {ItemLabel(result.Value.ItemId)} at {result.Value.UnitPrice.ToString("0.####", CultureInfo.InvariantCulture)} {result.Value.CurrencyCode} per {result.Value.UomCode}.";
+        _editingPriceId = null;
         _newSupplierId = null;
         _newItemId = null;
         _newUomCode = "";
         _newUnitPrice = "";
         _newEffectiveTo = "";
+        await LoadEntityDataAsync();
+    }
+
+    private async Task ReactivatePriceAsync(SupplierItemPrice price)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PatchAsync<SupplierItemPrice>(
+            $"supplier-item-prices/{price.Id}",
+            new { isActive = true },
+            price.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Supplier price for {ItemLabel(result.Value.ItemId)} reactivated.";
         await LoadEntityDataAsync();
     }
 

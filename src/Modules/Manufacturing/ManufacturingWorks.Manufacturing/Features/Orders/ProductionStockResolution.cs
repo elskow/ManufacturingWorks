@@ -282,7 +282,7 @@ internal static class ProductionStockResolution
 
             if (resolvedWarehouseId == Guid.Empty || resolvedLocationId == Guid.Empty)
             {
-                var itemSettings = await items.GetCompanySettings(material.ItemId, order.LegalEntityId, cancellationToken);
+                var itemSettings = await items.GetCompanySettings(order.TenantId, material.ItemId, order.LegalEntityId, cancellationToken);
 
                 if (resolvedWarehouseId == Guid.Empty)
                 {

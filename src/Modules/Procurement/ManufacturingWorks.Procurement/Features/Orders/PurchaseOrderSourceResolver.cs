@@ -255,7 +255,7 @@ internal static class PurchaseOrderSourceResolver
 
         foreach (var line in finalLines)
         {
-            requested.Add((line.ItemId, await ToBaseAsync(converter, line.OrderedQuantity, line.Uom, baseUoms[line.ItemId], line.ItemId, cancellationToken)));
+            requested.Add((line.ItemId, await ToBaseAsync(tenantId, converter, line.OrderedQuantity, line.Uom, baseUoms[line.ItemId], line.ItemId, cancellationToken)));
         }
 
         var sourceQuantities = await LoadSourceQuantitiesAsync(
@@ -302,7 +302,7 @@ internal static class PurchaseOrderSourceResolver
 
             foreach (var requisitionLine in requisitionLines)
             {
-                var quantity = await ToBaseAsync(converter, requisitionLine.Quantity, requisitionLine.Uom, baseUoms[requisitionLine.ItemId], requisitionLine.ItemId, cancellationToken);
+                var quantity = await ToBaseAsync(tenantId, converter, requisitionLine.Quantity, requisitionLine.Uom, baseUoms[requisitionLine.ItemId], requisitionLine.ItemId, cancellationToken);
                 totals[requisitionLine.ItemId] = totals.GetValueOrDefault(requisitionLine.ItemId) + quantity;
             }
 
@@ -327,7 +327,7 @@ internal static class PurchaseOrderSourceResolver
 
         foreach (var rfqLine in rfqLines.Where(x => quotedLineIds.Contains(x.Id)))
         {
-            var quantity = await ToBaseAsync(converter, rfqLine.Quantity, rfqLine.Uom, baseUoms[rfqLine.ItemId], rfqLine.ItemId, cancellationToken);
+            var quantity = await ToBaseAsync(tenantId, converter, rfqLine.Quantity, rfqLine.Uom, baseUoms[rfqLine.ItemId], rfqLine.ItemId, cancellationToken);
             totals[rfqLine.ItemId] = totals.GetValueOrDefault(rfqLine.ItemId) + quantity;
         }
 
@@ -373,6 +373,7 @@ internal static class PurchaseOrderSourceResolver
             foreach (var existingLine in existingLines)
             {
                 var baseQuantity = await ToBaseAsync(
+                    tenantId,
                     converter,
                     existingLine.OrderedQuantity,
                     existingLine.Uom,
@@ -403,6 +404,7 @@ internal static class PurchaseOrderSourceResolver
     }
 
     private static async Task<decimal> ToBaseAsync(
+        Guid tenantId,
         IUomConverter converter,
         decimal quantity,
         string? fromUom,
@@ -418,6 +420,6 @@ internal static class PurchaseOrderSourceResolver
         }
 
         return Amounts.RoundQuantity(
-            await converter.Convert(quantity, from, baseUom, itemId, cancellationToken));
+            await converter.Convert(tenantId, quantity, from, baseUom, itemId, cancellationToken));
     }
 }

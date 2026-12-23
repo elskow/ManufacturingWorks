@@ -125,11 +125,12 @@ internal static partial class ProductionOrderLifecycle
         ManufacturingFormat.EnsureActive(entity);
 
         var reworkItemId = parentOutput.ItemId;
-        var item = await ManufacturingItems.EnsureItemAsync(items, reworkItemId, cancellationToken);
+        var item = await ManufacturingItems.EnsureItemAsync(items, tenantId, reworkItemId, cancellationToken);
 
         var requestedQuantity = ManufacturingFormat.ParseQuantity(body.ReworkQuantity, "reworkQuantity");
         var reworkQuantity = await ManufacturingItems.BaseQuantityAsync(
             uomConverter,
+            tenantId,
             item,
             requestedQuantity.Value,
             requestedQuantity.Uom,

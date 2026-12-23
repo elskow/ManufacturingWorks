@@ -41,25 +41,21 @@ public sealed record ItemCompanySettings(
 
 public interface IItemCatalog
 {
-    Task<ItemSnapshot> Get(Guid itemId, CancellationToken cancellationToken);
-
-    Task<ItemSnapshot> GetForTenant(Guid tenantId, Guid itemId, CancellationToken cancellationToken);
+    Task<ItemSnapshot> Get(Guid tenantId, Guid itemId, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<ItemSnapshot>> GetMany(
-        IReadOnlyCollection<Guid> itemIds,
-        CancellationToken cancellationToken);
-
-    Task<IReadOnlyList<ItemSnapshot>> GetManyForTenant(
         Guid tenantId,
         IReadOnlyCollection<Guid> itemIds,
         CancellationToken cancellationToken);
 
     Task<ItemCompanySettings> GetCompanySettings(
+        Guid tenantId,
         Guid itemId,
         Guid legalEntityId,
         CancellationToken cancellationToken);
 
     Task<IReadOnlyList<ItemCompanySettings>> GetCompanySettingsMany(
+        Guid tenantId,
         IReadOnlyCollection<Guid> itemIds,
         Guid legalEntityId,
         CancellationToken cancellationToken);
@@ -68,6 +64,7 @@ public interface IItemCatalog
 public interface IUomConverter
 {
     Task<decimal> Convert(
+        Guid tenantId,
         decimal value,
         string fromUom,
         string toUom,
@@ -78,6 +75,7 @@ public interface IUomConverter
 public static class QuantityConversion
 {
     public static async Task<decimal> ToBaseAsync(
+        Guid tenantId,
         IUomConverter? converter,
         ItemSnapshot item,
         decimal quantity,
@@ -101,7 +99,7 @@ public static class QuantityConversion
         }
 
         return Amounts.RoundQuantity(
-            await converter.Convert(quantity, requested, item.BaseUom, item.ItemId, cancellationToken));
+            await converter.Convert(tenantId, quantity, requested, item.BaseUom, item.ItemId, cancellationToken));
     }
 }
 
@@ -116,7 +114,7 @@ public sealed record BusinessPartnerSnapshot(
 
 public interface IBusinessPartnerDirectory
 {
-    Task<BusinessPartnerSnapshot> Get(Guid partnerId, CancellationToken cancellationToken);
+    Task<BusinessPartnerSnapshot> Get(Guid tenantId, Guid partnerId, CancellationToken cancellationToken);
 }
 
 public sealed record CustomerCreditSettings(
@@ -127,7 +125,11 @@ public sealed record CustomerCreditSettings(
 
 public interface ICustomerCreditSettings
 {
-    Task<CustomerCreditSettings?> Get(Guid customerId, Guid legalEntityId, CancellationToken cancellationToken);
+    Task<CustomerCreditSettings?> Get(
+        Guid tenantId,
+        Guid customerId,
+        Guid legalEntityId,
+        CancellationToken cancellationToken);
 }
 
 public sealed record PaymentTermSnapshot(Guid Id, string Code, int NetDays, string DueDateRule, bool IsActive)
@@ -166,6 +168,22 @@ public interface IPriceResolver
     Task<ResolvedPrice> ResolveSales(PriceQuery query, CancellationToken cancellationToken);
 
     Task<ResolvedPrice> ResolvePurchase(PriceQuery query, CancellationToken cancellationToken);
+}
+
+public interface IUomUsageReader
+{
+    Task<bool> HasActiveDocumentLinesAsync(
+        Guid tenantId,
+        string uomCode,
+        CancellationToken cancellationToken);
+}
+
+public interface IBusinessPartnerUsageReader
+{
+    Task<bool> HasOpenOrActiveDocumentsAsync(
+        Guid tenantId,
+        Guid partnerId,
+        CancellationToken cancellationToken);
 }
 
 public interface IExchangeRateReader

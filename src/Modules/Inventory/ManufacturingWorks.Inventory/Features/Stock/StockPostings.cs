@@ -268,11 +268,13 @@ public sealed class StockMovementPostings(
 
         var snapshots = await InventoryItems.SnapshotsAsync(
             items,
+            tenantId,
             request.Lines.Select(x => x.ItemId),
             cancellationToken);
 
         var settings = await InventoryItems.SettingsAsync(
             items,
+            tenantId,
             request.Lines.Select(x => x.ItemId),
             request.LegalEntityId,
             cancellationToken);
@@ -302,6 +304,7 @@ public sealed class StockMovementPostings(
 
             var quantity = await InventoryItems.BaseQuantityAsync(
                 uomConverter,
+                tenantId,
                 item,
                 line.Quantity,
                 line.Uom,
@@ -318,6 +321,7 @@ public sealed class StockMovementPostings(
             var rejectedQuantity = line.RejectedQuantity is { } rejectedRequest
                 ? await InventoryItems.BaseQuantityAsync(
                     uomConverter,
+                    tenantId,
                     item,
                     rejectedRequest,
                     line.Uom,
@@ -483,6 +487,7 @@ public sealed class StockMovementPostings(
                 }
             }
             var resultAcceptedQuantity = await FromBaseAsync(
+                tenantId,
                 item,
                 acceptedQuantity,
                 line.Uom,
@@ -490,6 +495,7 @@ public sealed class StockMovementPostings(
             var resultRejectedQuantity = rejectedQuantity == 0m
                 ? 0m
                 : await FromBaseAsync(
+                    tenantId,
                     item,
                     rejectedQuantity,
                     line.Uom,
@@ -1176,6 +1182,7 @@ public sealed class StockMovementPostings(
     }
 
     private async Task<decimal> FromBaseAsync(
+        Guid tenantId,
         ItemSnapshot item,
         decimal baseQuantity,
         string requestedUom,
@@ -1189,6 +1196,7 @@ public sealed class StockMovementPostings(
         }
 
         return Amounts.RoundQuantity(await uomConverter.Convert(
+            tenantId,
             baseQuantity,
             item.BaseUom,
             uom,

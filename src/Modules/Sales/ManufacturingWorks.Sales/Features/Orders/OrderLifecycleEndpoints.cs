@@ -81,6 +81,7 @@ internal static class OrderLifecycleEndpoints
         await SalesPartners.EnsureCustomerAsync(
             partners,
             customerCreditSettings,
+            tenantId,
             order.CustomerId,
             order.LegalEntityId,
             cancellationToken);
@@ -89,7 +90,7 @@ internal static class OrderLifecycleEndpoints
         {
             var line = lines[index];
             var field = $"lines[{index}]";
-            var item = await SalesItems.EnsureSellableAsync(items, line.ItemId, order.LegalEntityId, cancellationToken);
+            var item = await SalesItems.EnsureSellableAsync(items, tenantId, line.ItemId, order.LegalEntityId, cancellationToken);
             SalesItems.EnsureTrackingShape(
                 item,
                 line.OrderedQuantity,
@@ -336,7 +337,7 @@ internal static class OrderLifecycleEndpoints
 
         if (candidateItemIds.Length > 0)
         {
-            foreach (var item in await items.GetMany(candidateItemIds, cancellationToken))
+            foreach (var item in await items.GetMany(tenantId, candidateItemIds, cancellationToken))
             {
                 itemSnapshots[item.ItemId] = item;
             }
@@ -386,7 +387,7 @@ internal static class OrderLifecycleEndpoints
                     available = converter is null
                         ? candidate.Quantity
                         : Amounts.RoundQuantity(
-                            await converter.Convert(available, item.BaseUom, candidate.Line.Uom, item.ItemId, cancellationToken));
+                            await converter.Convert(tenantId, available, item.BaseUom, candidate.Line.Uom, item.ItemId, cancellationToken));
                 }
 
                 var allocationKey = (

@@ -617,7 +617,7 @@ internal static class PurchaseRequisitionsEndpoints
         }
 
         var itemIds = lines.Select(x => x.ItemId).Distinct().ToArray();
-        var purchasable = await ProcurementItems.LoadPurchasableAsync(items, legalEntityId, itemIds, cancellationToken);
+        var purchasable = await ProcurementItems.LoadPurchasableAsync(items, tenantId, legalEntityId, itemIds, cancellationToken);
         var prepared = new List<PurchaseRequisitionLine>(lines.Count);
         var lineNumber = 1;
 

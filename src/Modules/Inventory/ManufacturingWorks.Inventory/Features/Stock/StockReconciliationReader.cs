@@ -135,7 +135,7 @@ internal sealed class StockReconciliationReader(
             .ThenBy(x => x.Ownership)
             .ThenBy(x => x.OwnerPartyId?.ToString("N") ?? "")
             .ToList();
-        var itemSnapshots = await InventoryItems.SnapshotsForTenantAsync(
+        var itemSnapshots = await InventoryItems.SnapshotsAsync(
             items,
             tenantId,
             keys.Select(x => x.ItemId).Concat(valuationItems.Select(x => x.ItemId)).Distinct(),

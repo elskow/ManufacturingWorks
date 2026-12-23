@@ -33,8 +33,11 @@ internal static class UomConversionsPutEndpoint
 
         if (existing is not null)
         {
+            var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, existing.Version);
+
             if (existing.Factor == resolved.Factor)
             {
+                httpContext.SetVersionHeader(existing.Version);
                 return Results.Ok(MasterDataSupport.ConversionView(existing, resolved.BaseUom));
             }
 
@@ -49,7 +52,7 @@ internal static class UomConversionsPutEndpoint
             await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
             var updated = await database.ItemUomConversions
-                .Where(x => x.Id == existing.Id && x.TenantId == tenantId && x.Version == existing.Version)
+                    .Where(x => x.Id == existing.Id && x.TenantId == tenantId && x.Version == expectedVersion)
                 .ExecuteUpdateAsync(
                     setters => setters
                         .SetProperty(x => x.Factor, after.Factor)
@@ -85,6 +88,7 @@ internal static class UomConversionsPutEndpoint
                 cancellationToken);
             await transaction.CommitAsync(cancellationToken);
 
+            httpContext.SetVersionHeader(after.Version);
             return Results.Ok(MasterDataSupport.ConversionView(after, resolved.BaseUom));
         }
 
@@ -135,6 +139,7 @@ internal static class UomConversionsPutEndpoint
 
         await createTransaction.CommitAsync(cancellationToken);
 
+        httpContext.SetVersionHeader(conversion.Version);
         return Results.Ok(MasterDataSupport.ConversionView(conversion, resolved.BaseUom));
     }
 }

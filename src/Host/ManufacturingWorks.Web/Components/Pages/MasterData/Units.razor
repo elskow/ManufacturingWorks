@@ -130,7 +130,8 @@ else
                                     <th scope="col">Code</th>
                                     <th scope="col">Name</th>
                                     <th scope="col">Items</th>
-                                    <th scope="col" class="text-right">Status</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col" class="text-right">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -143,7 +144,16 @@ else
                                                 @uom.Code
                                             </span>
                                         </td>
-                                        <td class="font-semibold text-ink">@uom.Name</td>
+                                        <td class="font-semibold text-ink">
+                                            @if (_editingUomCode == uom.Code)
+                                            {
+                                                <input aria-label="Unit name" @bind="_editUomName" maxlength="80" />
+                                            }
+                                            else
+                                            {
+                                                @uom.Name
+                                            }
+                                        </td>
                                         <td class="text-muted">
                                             @if (itemCount > 0)
                                             {
@@ -154,10 +164,34 @@ else
                                                 <span>—</span>
                                             }
                                         </td>
-                                        <td class="text-right">
+                                        <td>
                                             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1 @(uom.IsActive ? "border-success-line bg-success-bg text-success" : "border-line-strong bg-surface-2 text-muted")">
                                                 @(uom.IsActive ? "Active" : "Inactive")
                                             </span>
+                                        </td>
+                                        <td class="text-right">
+                                            @if (_canManageUoms)
+                                            {
+                                                <div class="flex flex-wrap items-center justify-end gap-1.5">
+                                                    @if (_editingUomCode == uom.Code)
+                                                    {
+                                                        <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-transparent bg-accent px-2.5 text-xs font-semibold text-accent-ink disabled:opacity-50" @onclick="() => SaveUomAsync(uom)" disabled="@_busy">Save</button>
+                                                        <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover" @onclick="CancelEditUom">Cancel</button>
+                                                    }
+                                                    else
+                                                    {
+                                                        <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => StartEditUom(uom)" disabled="@_busy">Edit</button>
+                                                        @if (uom.IsActive)
+                                                        {
+                                                            <ConfirmAction Label="Deactivate" Prompt="@($"Deactivate unit {uom.Code}?")" ConfirmLabel="Deactivate" Disabled="@_busy" OnConfirm="() => ToggleUomActiveAsync(uom)" />
+                                                        }
+                                                        else
+                                                        {
+                                                            <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => ToggleUomActiveAsync(uom)" disabled="@_busy">Reactivate</button>
+                                                        }
+                                                    }
+                                                </div>
+                                            }
                                         </td>
                                     </tr>
                                 }

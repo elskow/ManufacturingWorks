@@ -67,7 +67,7 @@ internal static partial class StockTransfers
                 new Dictionary<string, string> { ["stockTransferId"] = stockTransferId.ToString() });
         }
 
-        var item = await items.Get(document.Line.ItemId, cancellationToken);
+        var item = await items.Get(tenantId, document.Line.ItemId, cancellationToken);
         var lot = document.Line.LotId is { } lotId
             ? await database.Lots
                 .AsNoTracking()

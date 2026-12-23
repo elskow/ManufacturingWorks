@@ -111,6 +111,7 @@ public sealed class PurchaseRequisitionSuggester(
 
         var purchasable = await ProcurementItems.LoadPurchasableAsync(
             items,
+            request.TenantId,
             request.LegalEntityId,
             pending.Select(suggestion => suggestion.ItemId).Distinct().ToArray(),
             cancellationToken);

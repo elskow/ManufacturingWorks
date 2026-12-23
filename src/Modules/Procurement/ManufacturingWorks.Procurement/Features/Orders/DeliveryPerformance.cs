@@ -34,7 +34,7 @@ internal static class DeliveryPerformanceEndpoint
                 new Dictionary<string, string> { ["from"] = "Not after to." });
         }
 
-        await ProcurementItems.EnsureSupplierAsync(partners, supplierId, cancellationToken);
+        await ProcurementItems.EnsureSupplierAsync(partners, tenantId, supplierId, cancellationToken);
 
         if (legalEntityId is { } targetEntityId)
         {

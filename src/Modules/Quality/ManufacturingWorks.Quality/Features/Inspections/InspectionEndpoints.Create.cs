@@ -168,7 +168,7 @@ internal static partial class InspectionEndpoints
                 body.InspectionPlanId),
             cancellationToken);
 
-        var item = await items.Get(inspection.ItemId, cancellationToken);
+        var item = await items.Get(tenantId, inspection.ItemId, cancellationToken);
         context.SetVersionHeader(inspection.Version);
         return Results.Created(
             $"/api/v1/inspections/{inspection.Id}",

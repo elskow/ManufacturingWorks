@@ -53,7 +53,7 @@ internal static partial class RfqsEndpoints
 
         foreach (var supplierId in invited)
         {
-            await ProcurementItems.EnsureSupplierAsync(partners, supplierId, cancellationToken);
+            await ProcurementItems.EnsureSupplierAsync(partners, tenantId, supplierId, cancellationToken);
         }
 
         if (body.Lines is not { Count: > 0 })
@@ -79,6 +79,7 @@ internal static partial class RfqsEndpoints
         var requisitionsById = requisitions.ToDictionary(x => x.Id);
         var purchasable = await ProcurementItems.LoadPurchasableAsync(
             items,
+            tenantId,
             body.LegalEntityId,
             body.Lines.Select(x => x.ItemId),
             cancellationToken);

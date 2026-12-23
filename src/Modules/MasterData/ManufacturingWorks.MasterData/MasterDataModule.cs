@@ -65,6 +65,15 @@ public static class MasterDataModule
             .Produces<ItemResponse>()
             .WithIfMatch()
             .WithETag();
+        group.MapGet("/items/{itemId:guid}/barcodes", ItemBarcodesEndpoints.List)
+            .Produces<List<ItemBarcodeView>>();
+        group.MapPost("/items/{itemId:guid}/barcodes", ItemBarcodesEndpoints.Create)
+            .Produces<ItemBarcodeView>(StatusCodes.Status201Created);
+        group.MapDelete("/items/{itemId:guid}/barcodes/{barcodeId:guid}", ItemBarcodesEndpoints.Delete)
+            .Produces(StatusCodes.Status204NoContent);
+        group.MapGet("/item-scan", ItemBarcodesEndpoints.Scan)
+            .Produces<ItemScanResponse>()
+            .WithQueryParameter("code", required: true);
 
         group.MapGet("/items/{itemId:guid}/company-settings", ItemCompanySettingsGetEndpoint.Handle)
             .Produces<ItemReadResponse>()

@@ -10,6 +10,7 @@ public sealed class MasterDataDbContext(
     IDataProtectionProvider? dataProtectionProvider = null) : DbContext(options)
 {
     public DbSet<Item> Items => Set<Item>();
+    public DbSet<ItemBarcode> ItemBarcodes => Set<ItemBarcode>();
     public DbSet<ItemCategory> ItemCategories => Set<ItemCategory>();
     public DbSet<Uom> Uoms => Set<Uom>();
     public DbSet<ItemUomConversion> ItemUomConversions => Set<ItemUomConversion>();
@@ -85,6 +86,20 @@ public sealed class MasterDataDbContext(
             entity.Property(x => x.Name).HasMaxLength(80);
             entity.Property(x => x.Version).IsConcurrencyToken();
             entity.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+        });
+
+        modelBuilder.Entity<ItemBarcode>(entity =>
+        {
+            entity.ToTable(table => table.HasCheckConstraint(
+                "item_barcodes_type_check",
+                "type IN ('gtin-8', 'gtin-12', 'gtin-13', 'gtin-14', 'barcode')"));
+            entity.Property(x => x.Type).HasMaxLength(16);
+            entity.Property(x => x.Value).HasMaxLength(64);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+            entity.HasIndex(x => new { x.TenantId, x.Value }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.ItemId });
+            entity.HasIndex(x => new { x.ItemId, x.IsPrimary }).IsUnique().HasFilter("is_primary");
+            entity.HasOne<Item>().WithMany().HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<ItemUomConversion>(entity =>
@@ -338,6 +353,7 @@ public sealed class MasterDataDbContext(
         modelBuilder.Entity<Currency>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<ItemCategory>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<Item>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<ItemBarcode>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<PartnerContact>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<PaymentTerm>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<PriceList>().HasIndex(x => new { x.TenantId, x.Id });

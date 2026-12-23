@@ -1,0 +1,88 @@
+@using ManufacturingWorks.Web.Services
+
+<div class="min-w-0 @Class">
+    @if (!string.IsNullOrWhiteSpace(Label))
+    {
+        <label class="block mb-1 text-xs font-semibold text-ink" for="@_inputId">@Label</label>
+    }
+    <div class="flex items-stretch gap-1.5">
+        <input id="@_inputId"
+               data-scan-input
+               @bind="_code"
+               @bind:event="oninput"
+               @onkeydown="OnKeyDown"
+               maxlength="128"
+               autocomplete="off"
+               spellcheck="false"
+               placeholder="@Placeholder"
+               disabled="@Disabled"
+               class="min-w-0 flex-1 font-mono" />
+        <button type="button"
+                class="inline-flex items-center justify-center min-h-control rounded-control border px-3 text-xs font-semibold leading-[1.2] border-line-strong bg-surface text-accent-hover hover:bg-surface-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                @onclick="ResolveAsync"
+                disabled="@(Disabled || _busy || string.IsNullOrWhiteSpace(_code))">
+            <span>@(_busy ? "Scanning…" : ScanLabel)</span>
+        </button>
+    </div>
+    @if (_problem is not null)
+    {
+        <p class="m-0 mt-1 text-xs text-danger" role="alert">@_problem</p>
+    }
+</div>
+
+@code {
+    private readonly string _inputId = $"scan-{Guid.NewGuid():N}";
+    private string _code = "";
+    private bool _busy;
+    private string? _problem;
+
+    [Inject] private ApiClient Api { get; set; } = default!;
+
+    [Parameter] public string Label { get; set; } = "Scan barcode";
+
+    [Parameter] public string Placeholder { get; set; } = "Scan or type item barcode / code";
+
+    [Parameter] public string ScanLabel { get; set; } = "Find";
+
+    [Parameter] public string? Class { get; set; }
+
+    [Parameter] public bool Disabled { get; set; }
+
+    [Parameter] public EventCallback<ItemScanMatch> OnResolved { get; set; }
+
+    private async Task OnKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await ResolveAsync();
+        }
+    }
+
+    private async Task ResolveAsync()
+    {
+        var code = _code.Trim();
+
+        if (code.Length == 0 || _busy || Disabled)
+        {
+            return;
+        }
+
+        _busy = true;
+        _problem = null;
+
+        var result = await Api.GetAsync<ItemScanMatch>($"item-scan?code={Uri.EscapeDataString(code)}");
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _problem = result.Problem?.Detail ?? "No active item matches that barcode or code.";
+            return;
+        }
+
+        _code = "";
+        await OnResolved.InvokeAsync(result.Value);
+    }
+
+    public void ClearProblem() => _problem = null;
+}

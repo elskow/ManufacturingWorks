@@ -39,6 +39,11 @@ public partial class ItemDetail
     private List<Warehouse> _warehouses = [];
     private List<Uom> _uoms = [];
     private List<ItemCategory> _categories = [];
+    private List<ItemBarcode> _barcodes = [];
+    private string _barcodeType = "gtin-13";
+    private string _barcodeValue = "";
+    private bool _barcodePrimary;
+    private bool _barcodeBusy;
 
     private bool _editingIdentity;
     private string _editName = "";
@@ -137,6 +142,13 @@ public partial class ItemDetail
         if (categories.Ok && categories.Value is not null)
         {
             _categories = categories.Value;
+        }
+
+        var barcodes = await Api.GetAsync<List<ItemBarcode>>($"items/{ItemId}/barcodes");
+
+        if (barcodes.Ok && barcodes.Value is not null)
+        {
+            _barcodes = barcodes.Value;
         }
 
         var uoms = await Api.GetAllAsync<Uom>("uoms");
@@ -307,6 +319,66 @@ public partial class ItemDetail
 
         _editingTracking = false;
         _success = $"Tracking policy for {result.Value.Code} updated.";
+        await LoadAsync();
+    }
+
+    private async Task AddBarcodeAsync()
+    {
+        if (_item is null || string.IsNullOrWhiteSpace(_barcodeValue))
+        {
+            _problem = new ApiProblem("WEB_BARCODE_REQUIRED", "Enter or scan a barcode value.", 400, new Dictionary<string, string> { ["value"] = "Required." });
+            return;
+        }
+
+        _barcodeBusy = true;
+        _problem = null;
+        _success = null;
+
+        var result = await Api.PostAsync<ItemBarcode>(
+            $"items/{_item.Id}/barcodes",
+            new
+            {
+                type = _barcodeType,
+                value = _barcodeValue.Trim(),
+                isPrimary = _barcodePrimary,
+            });
+
+        _barcodeBusy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _problem = result.Problem;
+            return;
+        }
+
+        _success = $"Barcode {result.Value.Value} added to {_item.Code}.";
+        _barcodeValue = "";
+        _barcodePrimary = false;
+        await LoadAsync();
+    }
+
+    private async Task RemoveBarcodeAsync(ItemBarcode barcode)
+    {
+        if (_item is null)
+        {
+            return;
+        }
+
+        _barcodeBusy = true;
+        _problem = null;
+        _success = null;
+
+        var result = await Api.DeleteAsync($"items/{_item.Id}/barcodes/{barcode.Id}");
+
+        _barcodeBusy = false;
+
+        if (!result.Ok)
+        {
+            _problem = result.Problem;
+            return;
+        }
+
+        _success = $"Barcode {barcode.Value} removed.";
         await LoadAsync();
     }
 

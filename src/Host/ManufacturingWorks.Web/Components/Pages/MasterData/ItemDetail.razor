@@ -156,6 +156,82 @@ else
             </section>
         }
 
+        <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
+            <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+                <div>
+                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Floor execution</p>
+                    <h2>Barcodes and GTINs</h2>
+                </div>
+                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_barcodes.Count identifiers</span>
+            </div>
+            <p class="mt-0 mb-3 text-xs text-muted">Scanning a barcode resolves this item in receiving, picking, cycle counts, and production reporting. GTIN check digits are validated; barcodes are stored uppercase.</p>
+            @if (_barcodes.Count > 0)
+            {
+                <div class="mb-3 w-full overflow-auto rounded-control border border-line">
+                    <table class="w-full border-collapse text-[0.8125rem] [&_thead_th]:h-9 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_td]:h-9 [&_td]:px-3 [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0">
+                        <caption class="sr-only">Item barcodes</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">Type</th>
+                                <th scope="col">Value</th>
+                                <th scope="col">Primary</th>
+                                <th scope="col">Added</th>
+                                @if (_canManage)
+                                {
+                                    <th scope="col"><span class="sr-only">Actions</span></th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var barcode in _barcodes)
+                            {
+                                <tr @key="barcode.Id">
+                                    <td>@barcode.Type.ToUpperInvariant()</td>
+                                    <td class="font-mono text-[0.82em]">@barcode.Value</td>
+                                    <td>@(barcode.IsPrimary ? "Yes" : "No")</td>
+                                    <td class="text-muted">@Display.Timestamp(barcode.CreatedAt)</td>
+                                    @if (_canManage)
+                                    {
+                                        <td class="text-right">
+                                            <button type="button" class="inline-flex items-center justify-center rounded-control border border-line-strong bg-surface px-2.5 min-h-7 text-xs font-semibold text-danger-text hover:bg-danger-bg cursor-pointer disabled:opacity-50" @onclick="() => RemoveBarcodeAsync(barcode)" disabled="@_barcodeBusy">Remove</button>
+                                        </td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <p class="mt-0 mb-3 text-sm text-muted">No barcode or GTIN is assigned yet.</p>
+            }
+            @if (_canManage)
+            {
+                <form class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] items-end gap-3" @onsubmit="AddBarcodeAsync" @onsubmit:preventDefault>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="new-barcode-type">Type</label>
+                        <select id="new-barcode-type" @bind="_barcodeType">
+                            <option value="gtin-13">GTIN-13 / EAN-13</option>
+                            <option value="gtin-12">GTIN-12 / UPC-A</option>
+                            <option value="gtin-8">GTIN-8 / EAN-8</option>
+                            <option value="gtin-14">GTIN-14 / ITF-14</option>
+                            <option value="barcode">Custom barcode</option>
+                        </select>
+                    </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="new-barcode-value">Scan or type value</label>
+                        <input id="new-barcode-value" @bind="_barcodeValue" maxlength="64" autocomplete="off" placeholder="Scan barcode here" required />
+                    </div>
+                    <label class="flex items-center gap-2 min-h-control text-xs font-semibold text-ink cursor-pointer">
+                        <input type="checkbox" @bind="_barcodePrimary" class="size-4 accent-accent" />
+                        Primary barcode
+                    </label>
+                    <button type="submit" class="inline-flex items-center justify-center min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold text-accent-ink hover:bg-accent-hover cursor-pointer disabled:opacity-50" disabled="@_barcodeBusy">@(_barcodeBusy ? "Adding…" : "Add barcode")</button>
+                </form>
+            }
+        </section>
+
         @if (StockByWarehouse.Count > 0)
         {
             <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">

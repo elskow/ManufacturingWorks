@@ -455,6 +455,70 @@ namespace ManufacturingWorks.MasterData.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.MasterData.ItemBarcode", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsPrimary")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_primary");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("type");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("value");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_item_barcodes");
+
+                    b.HasIndex("ItemId", "IsPrimary")
+                        .IsUnique()
+                        .HasDatabaseName("ix_item_barcodes_item_id_is_primary")
+                        .HasFilter("is_primary");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_item_barcodes_tenant_id_id");
+
+                    b.HasIndex("TenantId", "ItemId")
+                        .HasDatabaseName("ix_item_barcodes_tenant_id_item_id");
+
+                    b.HasIndex("TenantId", "Value")
+                        .IsUnique()
+                        .HasDatabaseName("ix_item_barcodes_tenant_id_value");
+
+                    b.ToTable("item_barcodes", "masterdata", t =>
+                        {
+                            t.HasCheckConstraint("item_barcodes_type_check", "type IN ('gtin-8', 'gtin-12', 'gtin-13', 'gtin-14', 'barcode')");
+                        });
+                });
+
             modelBuilder.Entity("ManufacturingWorks.MasterData.ItemCategory", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1431,6 +1495,16 @@ namespace ManufacturingWorks.MasterData.Migrations
                         .HasForeignKey("CategoryId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_items_item_categories_category_id");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.MasterData.ItemBarcode", b =>
+                {
+                    b.HasOne("ManufacturingWorks.MasterData.Item", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_item_barcodes_items_item_id");
                 });
 
             modelBuilder.Entity("ManufacturingWorks.MasterData.ItemCategory", b =>

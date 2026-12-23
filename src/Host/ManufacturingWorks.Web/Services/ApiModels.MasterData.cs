@@ -43,6 +43,10 @@ public sealed record ItemCompanySettings(
 
 public sealed record ItemRead(Item Item, ItemCompanySettings? Settings);
 
+public sealed record ItemBarcode(Guid Id, int Version, Guid ItemId, string Type, string Value, bool IsPrimary, DateTimeOffset CreatedAt);
+
+public sealed record ItemScanMatch(Item Item, string MatchedBy, string MatchedValue, string? BarcodeType, Guid? BarcodeId);
+
 public sealed record Uom(Guid Id, int Version, string Code, string Name, bool IsActive);
 
 public sealed record UomConversion(Guid Id, Guid ItemId, string FromUom, string ToUom, string Factor, int Version);

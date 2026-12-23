@@ -812,6 +812,28 @@ public partial class Stock : IDisposable
         _pickTasks = result.Value.ToList();
     }
 
+    private Task ApplyPickScanAsync(ItemScanMatch match)
+    {
+        _actionProblem = null;
+        _pickItemId = match.Item.Id;
+        return Task.CompletedTask;
+    }
+
+    private async Task ApplyCountScanAsync(ItemScanMatch match)
+    {
+        _actionProblem = null;
+        var line = _countLines.FirstOrDefault(candidate => candidate.ItemId is null);
+
+        if (line is null)
+        {
+            line = new CountLineDraft { Ownership = DefaultFormOwnership(), OwnerPartyId = DefaultFormOwnerPartyId() };
+            _countLines.Add(line);
+        }
+
+        line.ItemId = match.Item.Id;
+        await CountLineItemChangedAsync(line);
+    }
+
     private async Task CreatePickTaskAsync()
     {
         _actionProblem = null;

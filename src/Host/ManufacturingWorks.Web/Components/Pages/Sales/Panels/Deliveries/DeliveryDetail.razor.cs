@@ -72,6 +72,74 @@ public partial class DeliveryDetail
 
     private bool IsPickActive => _pickTask?.Status is "open" or "in_progress";
 
+    private Task ApplyPickScanAsync(ItemScanMatch match)
+    {
+        _localProblem = null;
+        _success = null;
+
+        var line = _pickTask?.Lines.FirstOrDefault(candidate => candidate.ItemId == match.Item.Id);
+
+        if (line is null)
+        {
+            _localProblem = new ApiProblem(
+                "WEB_SCAN_NOT_ON_PICK_TASK",
+                $"{match.Item.Code} {match.Item.Name} is not on this pick task.",
+                409,
+                new Dictionary<string, string> { ["itemId"] = match.Item.Code });
+            return Task.CompletedTask;
+        }
+
+        var remaining = ParseDecimal(line.Quantity.Value) - ParseDecimal(line.PickedQuantity.Value);
+
+        if (remaining <= 0)
+        {
+            _localProblem = new ApiProblem(
+                "WEB_SCAN_PICK_COMPLETE",
+                $"{match.Item.Code} {match.Item.Name} is already fully picked.",
+                409,
+                new Dictionary<string, string> { ["itemId"] = match.Item.Code });
+            return Task.CompletedTask;
+        }
+
+        _pickInputs[line.Id] = remaining.ToString("0.######", CultureInfo.InvariantCulture);
+        _success = $"Scanned {match.Item.Code} · pick quantity set to {remaining.ToString("0.######", CultureInfo.InvariantCulture)}.";
+        return Task.CompletedTask;
+    }
+
+    private Task ApplyPackScanAsync(ItemScanMatch match)
+    {
+        _localProblem = null;
+        _success = null;
+
+        var line = _packing?.Lines.FirstOrDefault(candidate => candidate.ItemId == match.Item.Id);
+
+        if (line is null)
+        {
+            _localProblem = new ApiProblem(
+                "WEB_SCAN_NOT_ON_PACKING_LIST",
+                $"{match.Item.Code} {match.Item.Name} is not on this delivery's packing list.",
+                409,
+                new Dictionary<string, string> { ["itemId"] = match.Item.Code });
+            return Task.CompletedTask;
+        }
+
+        var remaining = ParseDecimal(line.RemainingQuantity.Value);
+
+        if (remaining <= 0)
+        {
+            _localProblem = new ApiProblem(
+                "WEB_SCAN_PACKING_COMPLETE",
+                $"{match.Item.Code} {match.Item.Name} is already fully packed.",
+                409,
+                new Dictionary<string, string> { ["itemId"] = match.Item.Code });
+            return Task.CompletedTask;
+        }
+
+        _packContentInputs[line.DeliveryRequestLineId] = remaining.ToString("0.######", CultureInfo.InvariantCulture);
+        _success = $"Scanned {match.Item.Code} · pack quantity set to {remaining.ToString("0.######", CultureInfo.InvariantCulture)}.";
+        return Task.CompletedTask;
+    }
+
     private bool CanEditInstructions => _canDelivery && Delivery.Status is "open" or "packed_ready" or "packed";
 
     private bool CanPack => _canDelivery

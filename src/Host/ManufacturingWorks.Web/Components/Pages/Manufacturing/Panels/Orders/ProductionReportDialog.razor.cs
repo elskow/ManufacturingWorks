@@ -41,6 +41,8 @@ public partial class ProductionReportDialog
     private string _machineMinutes = "";
     private List<OutputDraft> _outputs = [];
     private string _scrapKind = "scrap";
+    private string? _scanNotice;
+    private string? _scanProblem;
     private string _scrapQuantity = "";
     private string _scrapReasonCode = "";
     private string _scrapNote = "";
@@ -154,6 +156,27 @@ public partial class ProductionReportDialog
         }
 
         return drafts;
+    }
+
+    private Task ApplyScanAsync(ItemScanMatch match)
+    {
+        _scanNotice = null;
+        _scanProblem = null;
+
+        if (_consumptions.Any(line => line.ItemId == match.Item.Id))
+        {
+            _scanNotice = $"Material {match.Item.Code} · {match.Item.Name} confirmed.";
+            return Task.CompletedTask;
+        }
+
+        if (_outputs.Any(line => line.ItemId == match.Item.Id))
+        {
+            _scanNotice = $"Output {match.Item.Code} · {match.Item.Name} confirmed.";
+            return Task.CompletedTask;
+        }
+
+        _scanProblem = $"{match.Item.Code} · {match.Item.Name} is not a material or output on this production order.";
+        return Task.CompletedTask;
     }
 
     private void SequenceChanged()

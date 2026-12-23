@@ -1146,6 +1146,12 @@ else
                 {
                     <form @onsubmit="PrepareCountReviewAsync" @onsubmit:preventDefault novalidate>
                         <p class="text-muted text-sm">This is the location count sheet. Add a line for each stock key you counted; lot and serial selectors identify the exact key.</p>
+                        <div class="mb-3 max-w-md">
+                            <ScanInput Label="Scan counted item"
+                                       Placeholder="Scan barcode or item code"
+                                       Disabled="@_busy"
+                                       OnResolved="ApplyCountScanAsync" />
+                        </div>
                         @for (var index = 0; index < _countLines.Count; index++)
                         {
                             var line = _countLines[index];
@@ -1926,6 +1932,10 @@ else
         @if (CanPick)
         {
             <form class="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] items-end gap-3 mb-4" @onsubmit="CreatePickTaskAsync" @onsubmit:preventDefault>
+                <ScanInput Label="Scan item"
+                           Placeholder="Scan barcode or item code"
+                           Disabled="@_pickBusy"
+                           OnResolved="ApplyPickScanAsync" />
                 <div class="min-w-0">
                     <label class="block mb-1 text-xs font-semibold text-ink" for="pick-item">Item</label>
                     <select id="pick-item" @bind="_pickItemId">

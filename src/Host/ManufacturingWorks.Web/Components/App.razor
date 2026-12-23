@@ -210,6 +210,13 @@
                 window.mwDevWatching = true;
             }
         };
+        document.addEventListener("keydown", event => {
+            if (event.key === "Enter"
+                && event.target instanceof HTMLElement
+                && event.target.hasAttribute("data-scan-input")) {
+                event.preventDefault();
+            }
+        }, true);
         window.mwShell = {
             submitSignOut: () => {
                 document.getElementById("signout-form")?.requestSubmit();

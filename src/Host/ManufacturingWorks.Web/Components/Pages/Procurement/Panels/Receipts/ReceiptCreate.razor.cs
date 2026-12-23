@@ -191,6 +191,35 @@ public partial class ReceiptCreate
         }
     }
 
+    private async Task ApplyScanAsync(ItemScanMatch match)
+    {
+        _actionProblem = null;
+
+        var line = ReceiptLines.FirstOrDefault(candidate =>
+            candidate.ItemId == match.Item.Id
+            && _drafts.All(draft => draft.LineId != candidate.Id));
+
+        if (line is null)
+        {
+            _actionProblem = new ApiProblem(
+                "WEB_SCAN_NO_OPEN_LINE",
+                $"No open PO line needs {match.Item.Code} {match.Item.Name}.",
+                409,
+                new Dictionary<string, string> { ["itemId"] = match.Item.Code });
+            return;
+        }
+
+        var draft = _drafts.FirstOrDefault(candidate => candidate.LineId is null);
+
+        if (draft is null)
+        {
+            draft = new ReceiptLineDraft();
+            _drafts.Add(draft);
+        }
+
+        await SelectDraftLineAsync(draft, line);
+    }
+
     private async Task AddDraftLineAsync()
     {
         var next = ReceiptLines.FirstOrDefault(line => _drafts.All(draft => draft.LineId != line.Id));

@@ -11,6 +11,7 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 ### Aggregates
 
 - `Item`: tenant identity with `code`, `name`, optional `description`, `itemType`, `baseUomCode`, optional `categoryId`, `lotTracked`, `serialTracked`, `expiryRequired`, optional `shelfLifeDays`, `isActive`, `createdAt`, and `updatedAt`. Response exposes `trackingPolicy`.
+- `ItemBarcode`: item identifier with `type` (`gtin-8`, `gtin-12`, `gtin-13`, `gtin-14`, or `barcode`), normalized `value`, `isPrimary`, `version`, and `createdAt`. Values are unique per tenant; an item has at most one primary barcode.
 - `ItemCategory`: `code`, `name`, optional `parentId`, `defaultTrackingPolicy`, `defaultReceiptStockStatus`, and `isActive`.
 - `Uom`: `code`, `name`, and `isActive`.
 - `ItemUomConversion`: item alternate unit with base-anchored eight-decimal `factor`.
@@ -62,6 +63,12 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 1. Administrator creates an item; system validates, stores active version 1, and publishes `ItemCreated`.
 2. Administrator updates fields or tracking policy with `If-Match`; base unit, item type, tracking policy, and expiry requirement cannot change while stock movements or active purchase/sales documents reference the item.
 3. Administrator deactivates with `If-Match`; system checks stock and open orders, then publishes `ItemDeactivated`.
+
+ ### Maintain item barcodes and scan lookup
+1. Administrator adds a barcode or GTIN to an active item; GTIN values are validated for length and GS1 check digit, custom barcodes are trimmed uppercase printable ASCII, and a duplicate tenant value returns `MASTERDATA_CODE_DUPLICATE`.
+2. Setting a barcode primary clears the previous primary on the same item. Removing a barcode deletes the identifier and writes an audit entry.
+3. Scanning calls `GET /api/v1/item-scan?code=...`; the lookup checks tenant barcodes first, then active item codes, and returns the active item plus match source. Unknown or inactive matches return 404 `PLATFORM_RESOURCE_NOT_FOUND`.
+4. Receiving, picking, packing, cycle counts, and production reporting accept scan-or-type item input through the shared scanner and resolve to an item before applying the execution action.
 
 ### Maintain item categories
 1. Administrator creates a category; system validates uniqueness, parent, and defaults.

@@ -39,6 +39,13 @@
             </div>
         </div>
 
+        <div class="mb-3 max-w-md">
+            <ScanInput Label="Scan item to add a receipt line"
+                       Placeholder="Scan barcode or type item code"
+                       Disabled="@(_receiptOrderId is null || _busy)"
+                       OnResolved="ApplyScanAsync" />
+        </div>
+
         <div class="grid gap-3 mb-3">
             @for (var index = 0; index < _drafts.Count; index++)
             {

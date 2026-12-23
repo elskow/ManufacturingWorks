@@ -54,6 +54,18 @@ public sealed record ItemUomConversion
     public int Version { get; init; }
 }
 
+public sealed record ItemBarcode
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid ItemId { get; init; }
+    public int Version { get; init; }
+    public string Type { get; init; } = "";
+    public string Value { get; init; } = "";
+    public bool IsPrimary { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+}
+
 public sealed record ItemCompanySetting
 {
     public Guid Id { get; init; }

@@ -24,9 +24,16 @@ RUN dotnet publish src/Host/ManufacturingWorks.Api/ManufacturingWorks.Api.csproj
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY --from=build /app ./
 
 ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
+
+HEALTHCHECK --interval=10s --timeout=3s --start-period=30s --retries=3 \
+    CMD curl -fsS http://localhost:8080/health/live || exit 1
 
 ENTRYPOINT ["dotnet", "ManufacturingWorks.Api.dll"]

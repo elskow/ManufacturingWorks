@@ -5,6 +5,7 @@ using ManufacturingWorks.MasterData;
 using ManufacturingWorks.Platform;
 using ManufacturingWorks.Procurement;
 using ManufacturingWorks.Quality;
+using ManufacturingWorks.Reporting;
 using ManufacturingWorks.Sales;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,10 +17,21 @@ internal static class HealthEndpoints
 
     internal static IEndpointRouteBuilder MapHealthEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/health/live", () => Results.Ok(new { status = "ok" }));
+        app.MapGet("/health/live", Live);
         app.MapGet("/health/ready", ReadyAsync);
+        app.MapGet("/health/startup", ReadyAsync);
         app.MapGet("/health", ReadyAsync);
         return app;
+    }
+
+    private static IResult Live()
+    {
+        return Results.Ok(new
+        {
+            status = "ok",
+            checkedAt = DateTimeOffset.UtcNow,
+            processId = Environment.ProcessId,
+        });
     }
 
     private static async Task<IResult> ReadyAsync(
@@ -31,6 +43,7 @@ internal static class HealthEndpoints
         AccountingDbContext accounting,
         SalesDbContext sales,
         QualityDbContext quality,
+        ReportingDbContext reporting,
         CancellationToken cancellationToken) =>
         await EvaluateAsync(
             cancellationToken,
@@ -41,7 +54,8 @@ internal static class HealthEndpoints
             ("manufacturing", manufacturing),
             ("accounting", accounting),
             ("sales", sales),
-            ("quality", quality));
+            ("quality", quality),
+            ("reporting", reporting));
 
     private static async Task<IResult> EvaluateAsync(
         CancellationToken cancellationToken,

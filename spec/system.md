@@ -6,7 +6,7 @@ These rules bind every module and the `Platform` OpenAPI tag. Platform owns tena
 ## Domain model
 ### Aggregates
 - `Tenant`, `Organization`, `LegalEntity`, `Facility`, `Warehouse`, `StorageLocation`, `Department`.
-- `AppUser`, `Membership`, `Invitation`, `PasswordResetToken`, `RoleAssignment`, `UserSession`, `ExternalIdentity`, `OidcLoginCode`.
+- `AppUser`, `Membership`, `Invitation`, `PasswordResetToken`, `RoleAssignment`, `UserSession`, `ExternalIdentity`, `OidcLoginCode`, `ServiceAccount`, `ApiKey`, append-only `IntegrationRequestLog`.
 - `TenantSettings`, `DocumentSeries`, `ApprovalConfiguration`, `ApprovalBand`, `ApprovalBandStep`, `ApprovalInstance`, `ApprovalStep`.
 - `Attachment`, append-only `AuditRecord`, `Money`, `Quantity`; scope chain `tenant` → `organization` → `legal_entity` → `facility` → `warehouse` → `storage_location`.
 
@@ -14,13 +14,14 @@ These rules bind every module and the `Platform` OpenAPI tag. Platform owns tena
 - Structure nodes, `AppUser`, `ApprovalConfiguration` are `active` or `inactive`.
 - `Membership` is `active`/`suspended`; `Invitation` pending, consumed, revoked.
 - `PasswordResetToken` active while unconsumed and unexpired; consumption terminal.
-- `UserSession` active, expired, revoked; expiry/revocation terminal.
+- `UserSession` active, expired, revoked; expiry/revocation terminal. `ServiceAccount` active or revoked; `ApiKey` active while unrevoked and unexpired, revoked or expired otherwise; both revocations terminal.
 - `ApprovalInstance`, `ApprovalStep` are `pending`/`approved`/`rejected`.
 - Module documents define states locally.
 
 ### Invariants
 - Every transaction must belong to one tenant, legal entity; references must match its legal entity unless authorized cross-entity.
 - Users must hold scope permission and derive tenant identity only from the authenticated session.
+- Service-account API keys store only a SHA-256 secret hash, authenticate without user-session JWT validation, and derive tenant and legal-entity restrictions only from server-side account state.
 - Scoped reads and reports must intersect requested scope with permitted scope; unpermitted or unknown identifiers reject with the owning module's forbidden problem, never appear in results, and missing claims never default to all scope.
 - Documents must follow permitted transitions; approvals must be authorized and segregation-compliant.
 - Cancellation must respect downstream receipts, deliveries, invoices, payments, postings.
@@ -37,6 +38,11 @@ These rules bind every module and the `Platform` OpenAPI tag. Platform owns tena
 ### Session sign-in and refresh
 1. User → submits email, password, TOTP, tenant, scope → Platform checks lockout, membership, MFA → issues tokens.
 2. User → refreshes → Platform verifies session/policy expiry → rotates refresh, issues access.
+
+### API-key authentication
+1. Client → presents `Authorization: Bearer mwk_<keyId>.<secret>` or `X-API-Key` → middleware parses key id, verifies SHA-256 secret hash in constant time, checks active key, active account and tenant, expiry, revocation, IP allowlist, and per-key fixed-window limit.
+2. Success → principal with service-account, tenant, scope, permission, and optional legal-entity restriction claims → permission evaluator reads account permissions directly and enforces the legal-entity restriction.
+3. Response → best-effort update of `LastUsedAt` and insertion of one integration request log row; authentication rejections return 401, 403, or 429 problem JSON.
 
 ### Password recovery and session administration
 1. Anonymous caller → requests reset by email → Platform always answers 202 with no body; an active account gets a one-hour hashed token and prior unconsumed tokens are consumed; mail sends the token or logs it when SMTP is unset.
@@ -112,6 +118,7 @@ These rules bind every module and the `Platform` OpenAPI tag. Platform owns tena
 - Access tokens must be HMAC-SHA256 JWTs (user, scope, session, optional tenant/membership, permission claims); refresh tokens store SHA-256 hashes.
 - Defaults must be 15-minute access, 8-hour refresh, 30-minute idle; platform uses deployment, tenant uses tenant settings.
 - Requests must verify stored/policy expiries and active user, tenant, membership.
+- API-key requests must bypass user-session validation, carry `sub`/`sa` equal to the service account, `tenant`, `scope=tenant`, `perm` claims, and `le` claims only when legal entities are restricted; they must never receive platform scope.
 - Absent or expired sessions must return 401 `PLATFORM_SESSION_EXPIRED`; revoked rejects `PLATFORM_SESSION_REVOKED`.
 - Requests must update `last_activity_at`, `idle_expires_at` to now plus current idle limit.
 - Refresh must rotate token, use earlier stored/current expiry; revoke sets `revoked_at` idempotently (204).
@@ -306,6 +313,7 @@ These rules bind every module and the `Platform` OpenAPI tag. Platform owns tena
 - Three API instances must serve without session affinity or migration; instance loss fails only in-flight requests; p95 reads within 10 percent.
 - One tenant must use ≤30 percent shared capacity and database pool.
 - Requests must rate-limit by tenant claim or anonymous client IP via `RateLimit:PermitLimitPerMinute` (default 600/minute); excess returns 429 `Retry-After: 60`.
+- API-key requests must also rate-limit per key by fixed minute window via `RateLimit:ApiKeyPermitLimitPerMinute` (default 120/minute); excess returns 429 `PLATFORM_API_KEY_RATE_LIMITED` with `Retry-After` seconds.
 
 ### Security and data protection
 - Authentication, sessions, access control, input validation must meet OWASP ASVS Level 2.
@@ -315,8 +323,8 @@ These rules bind every module and the `Platform` OpenAPI tag. Platform owns tena
 - Intra-module references must use database constraints; cross-module references validate by contract at write; nightly orphan check reports zero.
 
 ### Availability and recovery
-- Monthly availability must be ≥99.5 percent, excluding maintenance ≤4 hours per month announced ≥72 hours ahead.
-- Recovery point objective must be ≤15 minutes; recovery time objective ≤4 hours.
+- Monthly availability target is ≥99.99999 percent for the production topology of multi-replica stateless hosts, PostgreSQL synchronous replication with automated failover, and rolling zero-downtime deployments. The single-node Compose development profile is excluded from this target.
+- Recovery point objective must be ≤5 minutes; recovery time objective ≤15 minutes.
 
 ### Accessibility and usability
 - Core workflows must work keyboard-only with visual-order focus, no hover step, modal focus containment.
@@ -325,7 +333,7 @@ These rules bind every module and the `Platform` OpenAPI tag. Platform owns tena
 
 ### Operations
 - API and Web must emit JSON logs with correlation/tenant scopes, exclude secrets/personal data, retain 30 days searchable.
-- `/health/live` must return 200 without dependencies; `/health/ready`, `/health` must probe eight contexts within 3 seconds.
+- `/health/live` must return 200 without dependencies; `/health/ready`, `/health/startup`, and `/health` must probe all nine module contexts within 3 seconds.
 - Readiness must return 200 `ready` only when dependencies are `ok`, else 503 `not_ready` with dependency statuses.
 - Migrations must be forward-only, recorded per module; readiness reports pending.
 - Rolling deployment must add no 5xx or dropped requests.

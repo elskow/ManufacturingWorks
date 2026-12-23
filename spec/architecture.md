@@ -13,7 +13,14 @@ This file defines the ManufacturingWorks runtime, module ownership, dependency r
 - `ManufacturingWorks.Api` is the HTTP host. It references all nine modules and registers module services with `Add*Module`. It maps module endpoints with `Map*Module`, JWT bearer authentication, authorization, rate limiting, correlation IDs, problem responses, and module background workers.
 - In Development, `ManufacturingWorks.Api` applies migrations for all nine DbContexts, ensures the bootstrap operator, and can run the demo seeder.
 - `ManufacturingWorks.Web` is the Blazor Server UI host. It references no module or contract project. It uses the `mw_auth` cookie, Ant Design components, and `ApiClient` HTTP calls to `Api:BaseUrl` under `/api/v1/` with a 30-second timeout.
-- Docker Compose runs the `web`, `api`, and PostgreSQL 17 services as separate containers.
+- Docker Compose runs the `web`, `api`, and PostgreSQL 17 services as separate containers for development; it is not the production availability topology.
+- Production topology target is 99.99999% monthly availability: stateless API and Web replicas behind health-checked load balancing, PostgreSQL HA with synchronous replication and automated failover, encrypted backups with point-in-time recovery (RPO ≤ 5 minutes), and rolling expand/contract migrations. A single-node Compose deployment does not claim this target.
+
+### Availability and production readiness
+- `/health/live` is database-independent and returns process liveness; `/health/ready` and `/health/startup` probe every module database, return 503 until all contexts connect and no pending migrations remain, and must be used by load balancers and orchestrators.
+- API and Web images declare container health checks; production orchestrators run at least two replicas of each and replace failed instances automatically.
+- Hosts drain in-flight requests with a bounded shutdown timeout. Deployments must roll replicas without taking the service offline; schema migrations follow expand/contract so old and new replicas can coexist during rollout.
+- Production requires synchronous replicated PostgreSQL, automated failover, encrypted off-site backups, periodic restore drills, structured JSON logs with correlation IDs, and alerting on readiness, error rate, latency, replication lag, and backup freshness.
 
 ## Module ownership
 | Module | Owns | Must not own |
@@ -149,6 +156,7 @@ This file defines the ManufacturingWorks runtime, module ownership, dependency r
 | `IPermissionEvaluator`, `IScopeAuthorizer` | Outbound | Platform, Reporting, business modules | Permission and scope authorization |
 | `ILegalEntityDirectory`, `IFacilityDirectory`, `IWarehouseDirectory`, `IDepartmentDirectory`, `IUserDirectory`, `IMembershipDirectory` | Outbound | Platform, business modules, Reporting | Organization, facility, warehouse, department, and user directories |
 | `IDocumentNumbering`, `IApprovalWorkflow`, `IAttachmentDirectory`, `IAttachmentEntityValidator`, `IAuditTrail`, `IPostedJournalReader` | Outbound | Platform, business modules | Numbering, approvals, attachments, audit, and posted-journal checks |
+| `IInboundIntegrationInbox`, `IExternalReferenceRegistry` | Outbound | Platform, business modules | Idempotent inbound delivery tracking and external-to-internal document mapping |
 | `IOpenScopeTransactionReader` | Inbound | Accounting, Inventory, Procurement, Manufacturing, Quality, Sales | Open scope transaction checks implemented by modules |
 | `IProcurementMatching`, `IPurchaseOrderInvoicing`, `IOpenPurchaseOrderLineReader`, `IProcurementSupplyReader`, `IPurchaseRequisitionSuggester` | Outbound | Accounting, MasterData, Manufacturing | Supplier invoice matching, invoicing, supply, and requisition suggestions |
 | `IInspectionGate`, `IQualityReferenceReader` | Outbound | Inventory, Manufacturing | Inspection requirement and disposition verification |

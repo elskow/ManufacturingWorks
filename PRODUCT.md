@@ -20,25 +20,28 @@ Two claims hold together: the manufacturing flow is native and visible end to en
 
 ## Operating Context
 
-Operators work from document lists, a flow board that groups documents by stage, and drag-or-click actions that post the next step. Quality gates hold received and produced stock until a human records results and releases it. Approvals are separate from creation, and the API refuses self-approval. Posting dates follow the legal entity's time zone. The responsive web surface is being extended with barcode scan-or-type floor execution.
+Operators work from document lists, a flow board that groups documents by stage, and drag-or-click actions that post the next step. Quality gates hold received and produced stock until a human records results and releases it. Approvals are separate from creation, and the API refuses self-approval. Posting dates follow the legal entity's time zone. The responsive web surface includes barcode/GTIN scan-or-type floor execution for receiving, picking, packing, cycle counts, and production reporting.
 
 ## Capabilities and Constraints
+
+- Availability target for the managed service is 99.99999% monthly. This is a production-topology commitment: multi-replica stateless API and Web hosts behind health-checked load balancing, PostgreSQL high availability with synchronous replication and automated failover, point-in-time recovery with RPO ≤ 5 minutes, zero-downtime rolling migrations, and multi-zone failure domains. The single-node Docker Compose file is a development profile and does not satisfy that target.
+- Readiness probes check every module schema and refuse traffic while migrations are pending; liveness probes stay database-independent so a database incident does not trigger a restart storm. Production deployments drain requests with a bounded shutdown timeout.
 
 - Modular monolith: .NET 10 API, Blazor Server web app, PostgreSQL, migrations per module.
 - Tenancy is per legal entity; a record from another tenant answers 404.
 - Money and quantity are decimal; timestamps are UTC; dates are per-entity local.
 - Document numbering is per entity and year with an eight-digit sequence; approvals, posting, and reversals are explicit endpoints.
-- Inventory valuation defaults to moving weighted average per legal entity, item, ownership, and owner. FIFO is the next valuation policy; standard cost is a later finance-led capability.
+- Inventory valuation defaults to moving weighted average per legal entity, item, ownership, and owner; FIFO cost layers are available as the alternative per-entity policy, with immutable ledger values, landed-cost capitalization, and layer reconciliation. Standard cost is a later finance-led capability.
 - The UI ships in Bahasa Indonesia (`id-ID`, default) and English (`en-US`), with a language switch in sign-in and the authenticated shell. Numbers and quantities follow the active locale through `Display`, while dates stay ISO `yyyy-MM-dd` and money uses currency-specific symbols and separators. It is one responsive web surface; native apps and offline-first sync are not part of the product.
-- Integration is an active product surface: scoped service accounts/API keys, versioned endpoints, idempotency, external references, inbound document flows, and outbound webhooks with delivery visibility are being delivered as roadmap slices.
-- Bulk onboarding is live for master data (units, items, partners, price lists, and price-list entries), opening balances, chart-of-accounts, opening stock, and BOMs with CSV preview, per-row issues, idempotent commit, audit, and domain events. Server-side CSV/JSON exports cover every report plus general ledger and tax reports.
-- Compliance defaults serve Indonesia first: audit/financial retention configurable per tenant with a ten-year default; NPWP/NIK tax identities are normalized on master data and legal entities; tax invoices snapshot seller/buyer identity types and print Indonesian documents; and an export-only e-Faktur/Coretax boundary emits JSON or CSV payloads for adapter import without claiming automatic submission. Singapore adapters are added later without changing entity isolation.
+- Integration is a live product surface: scoped service accounts and API keys, idempotent versioned endpoints, external-reference mapping, inbound sales-order, goods-receipt, and bank-statement flows, plus outbound webhooks with replay, sandbox delivery, and tenant-visible logs.
+- Bulk onboarding is live for master data (units, items, partners, price lists, and price-list entries), opening balances, chart-of-accounts, opening stock, and BOMs with CSV preview, per-row issues, idempotent commit, audit, and domain events. Server-side CSV/JSON exports cover every report plus general ledger and tax reports. Item barcodes and GTINs validate check digits and resolve through scan lookup in floor execution.
+- Compliance defaults serve Indonesia first: audit/financial retention configurable per tenant with a ten-year default; NPWP/NIK tax identities are normalized on master data and legal entities; tax invoices snapshot seller/buyer identity types and print Indonesian documents; and an export-only e-Faktur/Coretax boundary emits JSON or CSV payloads for adapter import without claiming automatic submission. Singapore export adapters provide InvoiceNow JSON and UBL 2.1 PINT SG XML, PayNow instruction references, and SGD GST return reports without automatic IRAS/access-point submission or payment collection; entities remain isolated.
 
 ## Scope Boundaries
 
 ### Current release boundaries
 
-- Subcontracting, marketplace connectors beyond the documented intake flows, automated Coretax submission, and Singapore-specific e-invoicing/payment adapters are roadmap items until their owning slices ship; the e-Faktur/Coretax boundary is export-only.
+- Automated Coretax, IRAS, and access-point submission and automatic PayNow collection are out of scope; the e-Faktur/Coretax, InvoiceNow, GST, and PayNow surfaces are export or instruction boundaries for adapters. Marketplace connectors beyond the documented intake flows are roadmap items. Subcontracting is explicitly out of scope for the current release rather than silently omitted; outsourced operations require a future owned subcontract order, material issue, return, and settlement model.
 - Reporting uses live module read models and read-only SQL under the documented Reporting exception; projections are added only where measured performance requires them.
 
 ### Explicit non-goals
@@ -50,6 +53,12 @@ Operators work from document lists, a flow board that groups documents by stage,
 - Customer/supplier portals and EDI as a first release requirement.
 - A proprietary payment gateway; payment providers and bank feeds integrate through adapters and reconciliation.
 - Native mobile applications.
+
+## Operations Commitment
+
+- API and Web containers expose health checks and restart policies; API readiness verifies all module databases and pending migrations.
+- Production requires at least two API replicas, two Web replicas, database replication with automated failover, encrypted off-site backups with restore drills, and rolling deployment that runs expand/contract migrations before code rollout.
+- Incidents are visible through `/health/live`, `/health/ready`, structured JSON logs with correlation IDs, and module audit trails.
 
 ## Evidence on Hand
 

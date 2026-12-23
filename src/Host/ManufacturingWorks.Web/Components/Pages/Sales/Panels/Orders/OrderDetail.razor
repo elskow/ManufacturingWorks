@@ -67,8 +67,19 @@
                 <span>Amend order</span>
             </button>
         }
+        <button type="button"
+                class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-8 px-3 text-xs"
+                disabled="@(_printBusy || Busy)"
+                @onclick="PrintAsync">
+            <Blazicon Svg="@(Lucide.FileText.WithSize("13px"))" aria-hidden="true" focusable="false" />
+            <span>@(_printBusy ? "Preparing…" : "Print / Download")</span>
+        </button>
     </Actions>
     <ChildContent>
+        @if (_printProblem is not null)
+        {
+            <div class="mb-3"><ProblemAlert Problem="@_printProblem" /></div>
+        }
         <div class="mb-4 rounded-panel border border-line bg-surface-2/40 p-4">
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div class="min-w-0">

@@ -116,6 +116,8 @@ public sealed record BusinessPartnerSnapshot(
 public interface IBusinessPartnerDirectory
 {
     Task<BusinessPartnerSnapshot> Get(Guid tenantId, Guid partnerId, CancellationToken cancellationToken);
+
+    Task<BusinessPartnerSnapshot?> Find(Guid tenantId, Guid partnerId, CancellationToken cancellationToken);
 }
 
 public sealed record CustomerCreditSettings(

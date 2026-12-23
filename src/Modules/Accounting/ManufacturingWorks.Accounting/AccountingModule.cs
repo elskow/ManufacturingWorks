@@ -167,6 +167,9 @@ public static class AccountingModule
             .WithIfMatch()
             .WithIdempotencyKey()
             .WithETag();
+        group.MapGet("/supplier-invoices/{supplierInvoiceId:guid}/document", AccountingDocumentEndpoints.SupplierInvoiceDocument)
+            .Produces<string>(StatusCodes.Status200OK, "text/html")
+            .WithETag();
 
         group.MapGet("/supplier-notes", SupplierNotesEndpoints.List)
             .Produces<PageView<SupplierNoteView>>()
@@ -211,6 +214,9 @@ public static class AccountingModule
             .WithIfMatch()
             .WithIdempotencyKey()
             .WithETag();
+        group.MapGet("/customer-invoices/{customerInvoiceId:guid}/document", AccountingDocumentEndpoints.CustomerInvoiceDocument)
+            .Produces<string>(StatusCodes.Status200OK, "text/html")
+            .WithETag();
 
         group.MapGet("/customer-credit-notes", CustomerCreditNotesEndpoints.List)
             .Produces<PageView<CustomerCreditNoteView>>()
@@ -222,6 +228,9 @@ public static class AccountingModule
             .WithETag(StatusCodes.Status201Created);
         group.MapGet("/customer-credit-notes/{customerCreditNoteId:guid}", CustomerCreditNotesEndpoints.Get)
             .Produces<CustomerCreditNoteView>();
+        group.MapGet("/customer-credit-notes/{customerCreditNoteId:guid}/document", AccountingDocumentEndpoints.CustomerCreditNoteDocument)
+            .Produces<string>(StatusCodes.Status200OK, "text/html")
+            .WithETag();
 
         group.MapGet("/customer-receipts", CustomerReceiptsEndpoints.List)
             .Produces<PageView<CustomerReceiptView>>()

@@ -416,6 +416,28 @@ public partial class DeliveryDetail
         await RefreshAsync();
     }
 
+    private async Task PrintDocumentAsync()
+    {
+        if (_localBusy)
+        {
+            return;
+        }
+
+        _localProblem = null;
+        _success = null;
+        _localBusy = true;
+
+        try
+        {
+            _localProblem = await DocumentPrinter.PrintAsync(Api, JS, $"deliveries/{Delivery.Id}/document");
+            _success = _localProblem is null ? "Opened printable delivery note." : null;
+        }
+        finally
+        {
+            _localBusy = false;
+        }
+    }
+
     private async Task PrintPickListAsync()
     {
         _localProblem = null;

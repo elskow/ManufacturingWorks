@@ -153,6 +153,13 @@
             </div>
             <p class="m-0 mt-3 text-xs"><span class="font-semibold text-ink">Reason</span> · @selectedNote.Reason</p>
 
+            <div class="mt-3 flex flex-wrap items-center gap-2">
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => PrintNoteAsync(selectedNote)" disabled="@_printBusy">
+                    <Blazicon Svg="@(Lucide.Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <span>@(_printBusy ? "Preparing…" : "Print / Download")</span>
+                </button>
+            </div>
+
             <p class="m-0 mt-4 mb-2 text-[0.6875rem] font-semibold uppercase tracking-[0.04em] text-muted">Credit note lines</p>
             @if (selectedNote.Lines.Count == 0)
             {
@@ -208,6 +215,7 @@
     private List<TaxCode> _taxCodes = [];
     private CustomerCreditNote? _selectedNote;
     private bool _preselectApplied;
+    private bool _printBusy;
     private bool _exporting;
     private string _filter = "";
     private string? _statusFilter;
@@ -398,6 +406,32 @@
     {
         _statusFilter = status;
         await Task.CompletedTask;
+    }
+
+    private async Task PrintNoteAsync(CustomerCreditNote note)
+    {
+        if (_printBusy)
+        {
+            return;
+        }
+
+        _printBusy = true;
+        _actionProblem = null;
+        _success = null;
+
+        try
+        {
+            _actionProblem = await DocumentPrinter.PrintAsync(Api, JS, $"customer-credit-notes/{note.Id}/document");
+
+            if (_actionProblem is null)
+            {
+                _success = $"Opened printable document for {note.DocumentNumber}.";
+            }
+        }
+        finally
+        {
+            _printBusy = false;
+        }
     }
 
     private async Task ExportAsync()

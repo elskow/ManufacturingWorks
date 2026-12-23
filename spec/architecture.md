@@ -131,7 +131,8 @@ This file defines the ManufacturingWorks runtime, module ownership, dependency r
 - Versioned aggregates expose `version` and require `If-Match` on mutation. A mismatch answers 409 with the current version. Collections use cursor pagination with `limit` at most 200.
 - The Web host must use the API through `ApiClient`. It must not reference module projects or read module databases.
 - Web requests must use the `mw_auth` cookie. The Web host forwards the bearer token and required headers to the API.
-
+- Printable document endpoints return self-contained `text/html; charset=utf-8` with inline print CSS, no external styles, scripts, images, or other resources, HTML-escaped data, and an `ETag` from the source aggregate. Each endpoint reads through its owning module's context and contracts; no module queries another module's tables to render a document. Missing, foreign-tenant, or out-of-scope legal-entity document targets answer 404; a session lacking the read permission answers 403. The Web host fetches documents through `ApiClient` with authentication and displays API problem responses when printing fails.
+ 
 ## Contracts
 | Contract or event | Direction | Counterpart | Meaning |
 |---|---|---|---|

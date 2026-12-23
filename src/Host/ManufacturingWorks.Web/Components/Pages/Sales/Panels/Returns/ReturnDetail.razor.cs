@@ -2,6 +2,7 @@ using Blazicons;
 using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using static Blazicons.Lucide;
 
 namespace ManufacturingWorks.Web.Components.Pages.Sales.Panels.Returns;
@@ -9,6 +10,10 @@ namespace ManufacturingWorks.Web.Components.Pages.Sales.Panels.Returns;
 public partial class ReturnDetail
 {
     [Inject] private SessionStore Session { get; set; } = default!;
+
+    [Inject] private ApiClient Api { get; set; } = default!;
+
+    [Inject] private IJSRuntime JS { get; set; } = default!;
 
     [Parameter, EditorRequired] public SalesReturn Return { get; set; } = default!;
 
@@ -31,6 +36,8 @@ public partial class ReturnDetail
     [Parameter] public EventCallback OnClose { get; set; }
 
     private static readonly string[] ReturnProgressSteps = ["Draft", "Authorized"];
+    private bool _printBusy;
+    private ApiProblem? _printProblem;
 
     private bool _canReturn => Session.HasPermission("sales.return.manage");
 
@@ -50,6 +57,26 @@ public partial class ReturnDetail
     private string ItemLabel(Guid itemId) => SalesPanelHelpers.ItemLabel(Items, itemId);
 
     private string LocationLabel(Guid locationId) => SalesPanelHelpers.LocationLabel(Locations, locationId);
+
+    private async Task PrintAsync()
+    {
+        if (_printBusy)
+        {
+            return;
+        }
+
+        _printBusy = true;
+        _printProblem = null;
+
+        try
+        {
+            _printProblem = await DocumentPrinter.PrintAsync(Api, JS, $"sales-returns/{Return.Id}/document");
+        }
+        finally
+        {
+            _printBusy = false;
+        }
+    }
 
     private IReadOnlyList<DocumentFlow.Step> ReturnFlow(SalesReturn salesReturn)
     {

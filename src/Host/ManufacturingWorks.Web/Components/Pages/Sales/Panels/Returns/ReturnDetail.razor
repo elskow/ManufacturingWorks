@@ -16,8 +16,19 @@
                            Disabled="@Busy"
                            OnConfirm="@(() => OnCancel.InvokeAsync(Return))" />
         }
+        <button type="button"
+                class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-8 px-3 text-xs"
+                disabled="@(_printBusy || Busy)"
+                @onclick="PrintAsync">
+            <Blazicon Svg="@(Lucide.FileText.WithSize("13px"))" aria-hidden="true" focusable="false" />
+            <span>@(_printBusy ? "Preparing…" : "Print / Download")</span>
+        </button>
     </Actions>
     <ChildContent>
+        @if (_printProblem is not null)
+        {
+            <div class="mb-3"><ProblemAlert Problem="@_printProblem" /></div>
+        }
         <dl class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3 m-0 mb-3 text-[0.8125rem]">
             <div>
                 <dt class="text-[0.6875rem] font-semibold text-muted">Sales order</dt>

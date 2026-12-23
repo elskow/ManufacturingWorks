@@ -3,6 +3,7 @@ using System.Globalization;
 using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using static Blazicons.Lucide;
 
 namespace ManufacturingWorks.Web.Components.Pages.Sales.Panels.Orders;
@@ -12,6 +13,8 @@ public partial class OrderDetail
     [Inject] private ApiClient Api { get; set; } = default!;
 
     [Inject] private SessionStore Session { get; set; } = default!;
+
+    [Inject] private IJSRuntime JS { get; set; } = default!;
 
     [Parameter, EditorRequired] public SalesOrder Order { get; set; } = default!;
 
@@ -77,6 +80,8 @@ public partial class OrderDetail
     private string _amendCreditOverrideReason = "";
     private ApiProblem? _amendProblem;
     private List<AmendLineDraft> _amendLines = [];
+    private bool _printBusy;
+    private ApiProblem? _printProblem;
 
     private sealed record AmendQuantityPayload(string Value, string Uom);
 
@@ -344,6 +349,26 @@ public partial class OrderDetail
     private bool IsSerialLine(ReserveLineState state) => SalesPanelHelpers.IsSerialTracked(ItemFor(state.Line.ItemId));
 
     private Item? ItemFor(Guid itemId) => Items.FirstOrDefault(x => x.Id == itemId);
+
+    private async Task PrintAsync()
+    {
+        if (_printBusy)
+        {
+            return;
+        }
+
+        _printBusy = true;
+        _printProblem = null;
+
+        try
+        {
+            _printProblem = await DocumentPrinter.PrintAsync(Api, JS, $"sales-orders/{Order.Id}/document");
+        }
+        finally
+        {
+            _printBusy = false;
+        }
+    }
 
     private async Task ConfirmWithOverrideAsync()
     {

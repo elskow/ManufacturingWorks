@@ -11,9 +11,7 @@ public sealed class BusinessPartnerDirectory(MasterDataDbContext database) : IBu
         Guid partnerId,
         CancellationToken cancellationToken)
     {
-        var partner = await database.BusinessPartners
-            .AsNoTracking()
-            .SingleOrDefaultAsync(x => x.Id == partnerId && x.TenantId == tenantId, cancellationToken)
+        var partner = await Find(tenantId, partnerId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The business partner does not exist.");
 
         if (!partner.IsActive)
@@ -24,14 +22,28 @@ public sealed class BusinessPartnerDirectory(MasterDataDbContext database) : IBu
                 new Dictionary<string, string> { ["partnerId"] = partnerId.ToString() });
         }
 
-        return new BusinessPartnerSnapshot(
-            partner.Id,
-            partner.Code,
-            partner.Name,
-            partner.IsCustomer,
-            partner.IsSupplier,
-            partner.IsActive,
-            partner.LegalEntityId);
+        return partner;
+    }
+
+    public async Task<BusinessPartnerSnapshot?> Find(
+        Guid tenantId,
+        Guid partnerId,
+        CancellationToken cancellationToken)
+    {
+        var partner = await database.BusinessPartners
+            .AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == partnerId && x.TenantId == tenantId, cancellationToken);
+
+        return partner is null
+            ? null
+            : new BusinessPartnerSnapshot(
+                partner.Id,
+                partner.Code,
+                partner.Name,
+                partner.IsCustomer,
+                partner.IsSupplier,
+                partner.IsActive,
+                partner.LegalEntityId);
     }
 }
 

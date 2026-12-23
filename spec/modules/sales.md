@@ -355,6 +355,13 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 - Linking requires `sales.order.manage` at order legal entity and matching version. Both `purchaseOrderId` and `counterpartLegalEntityId` must be non-empty. Otherwise, reject with `PLATFORM_SETTING_VALUE_INVALID`.
 - Cancelled or rejected orders cannot link. Existing links to another order or counterpart reject. Counterpart must differ from order legal entity and equal customer partner legal entity. Invalid links reject with `PLATFORM_SETTING_VALUE_INVALID`.
 - Valid link stores both fields, increments version, and appends audit.
+ 
+### Document output
+- `GET /api/v1/quotations/{quotationId}/document`, `GET /api/v1/sales-orders/{salesOrderId}/document`, `GET /api/v1/deliveries/{deliveryRequestId}/document`, and `GET /api/v1/sales-returns/{salesReturnId}/document` require entity `sales.read` and return self-contained printable HTML with content type `text/html; charset=utf-8` and an `ETag` from the record version. Missing, foreign-tenant, or out-of-scope legal-entity records answer `PLATFORM_RESOURCE_NOT_FOUND` (404); a session without `sales.read` answers `PLATFORM_PERMISSION_DENIED` (403).
+- Quotation and sales order documents show document number, status, version, legal entity name, address, and tax registration, customer code and name, dates, revision or customer purchase order and ship-to details where applicable, and lines with item code and name, UOM, quantities, unit prices, discounts, line amounts, tax where present, and order totals. Sales orders include ordered, delivered, returned, and reserved quantities; quotation documents include the selected current or historical revision.
+- Delivery notes show document number, status, version, legal entity and customer identity, sales order reference, planned and actual ship dates, goods issue date, shipping instructions, carrier, tracking number, special handling, lines with ordered, requested, delivered quantities and prices, and signature blocks. Return notes show document number, status, version, legal entity and customer identity, original order and delivery references, return reason, lines with ordered, delivered, and returned quantities and prices, stock status, disposition reference, credit note reference, and signature blocks.
+- Sales documents are not tax invoices. Every rendered sales document includes an explicit notice that it is not a tax invoice, uses inline print CSS only, references no external styles, scripts, images, or other resources, escapes every rendered value, and formats dates, quantities, and money through shared invariant helpers.
+- Rendering documents writes no Sales, Inventory, Accounting, Quality, or audit rows.
 
 ### Projections and scope controls
 

@@ -257,6 +257,12 @@
                 {
                     <p class="m-0 mt-3 text-xs text-muted">Three-way matching is evaluated when the invoice posts. Clear any open match exception in Procurement matching with an override reason before posting.</p>
                 }
+                <div class="mt-3 flex flex-wrap items-center gap-2">
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => PrintInvoiceAsync(selectedInvoice)" disabled="@_printBusy">
+                        <Blazicon Svg="@(Lucide.Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                        <span>@(_printBusy ? "Preparing…" : "Print / Download")</span>
+                    </button>
+                </div>
                 <div class="grid grid-cols-2 gap-3 rounded-control border border-line bg-field p-3 text-xs sm:grid-cols-4">
                     <div><p class="m-0 text-muted">Net</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(selectedInvoice.NetAmount)</p></div>
                     <div><p class="m-0 text-muted">Tax</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(selectedInvoice.TaxAmount)</p></div>
@@ -333,6 +339,7 @@
     private string _filter = "";
     private string? _statusFilter;
     private bool _busy;
+    private bool _printBusy;
     private bool _exporting;
     private bool _preselectApplied;
     private ApiProblem? _pageProblem;
@@ -680,6 +687,32 @@
         _matchResult = null;
         _matchProblem = null;
         _matchLoading = false;
+    }
+
+    private async Task PrintInvoiceAsync(SupplierInvoice invoice)
+    {
+        if (_printBusy)
+        {
+            return;
+        }
+
+        _printBusy = true;
+        _actionProblem = null;
+        _success = null;
+
+        try
+        {
+            _actionProblem = await DocumentPrinter.PrintAsync(Api, JS, $"supplier-invoices/{invoice.Id}/document");
+
+            if (_actionProblem is null)
+            {
+                _success = $"Opened printable document for {invoice.DocumentNumber}.";
+            }
+        }
+        finally
+        {
+            _printBusy = false;
+        }
     }
 
     private async Task PostSupplierInvoiceAsync(SupplierInvoice invoice)

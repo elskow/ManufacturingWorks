@@ -3,6 +3,7 @@ using System.Globalization;
 using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 
 namespace ManufacturingWorks.Web.Components.Pages.Sales.Panels.Quotations;
 
@@ -13,6 +14,8 @@ public partial class QuotationDetail
     [Inject] private NavigationManager Nav { get; set; } = default!;
 
     [Inject] private ApiClient Api { get; set; } = default!;
+
+    [Inject] private IJSRuntime JS { get; set; } = default!;
 
     [Parameter, EditorRequired] public Quotation Quotation { get; set; } = default!;
 
@@ -46,6 +49,8 @@ public partial class QuotationDetail
     private Guid? _loadedRevisionQuotationId;
     private Guid _loadedRevisionCurrentId;
     private int _loadedRevisionVersion;
+    private bool _printBusy;
+    private ApiProblem? _printProblem;
 
     private bool _canOrderManage => Session.HasPermission("sales.order.manage");
 
@@ -103,6 +108,26 @@ public partial class QuotationDetail
 
     private void SelectRevision(ChangeEventArgs args) =>
         _selectedRevisionId = Guid.TryParse(args.Value?.ToString(), out var revisionId) ? revisionId : null;
+
+    private async Task PrintAsync()
+    {
+        if (_printBusy)
+        {
+            return;
+        }
+
+        _printBusy = true;
+        _printProblem = null;
+
+        try
+        {
+            _printProblem = await DocumentPrinter.PrintAsync(Api, JS, $"quotations/{Quotation.Id}/document");
+        }
+        finally
+        {
+            _printBusy = false;
+        }
+    }
 
     private BusinessPartner? CustomerPartner =>
         Partners.FirstOrDefault(x => x.Id == Quotation.CustomerId);

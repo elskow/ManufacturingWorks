@@ -50,6 +50,9 @@ public static class SalesModule
         group.MapGet("/quotations/{quotationId:guid}", QuotationsEndpoints.Get)
             .Produces<QuotationView>()
             .WithETag();
+        group.MapGet("/quotations/{quotationId:guid}/document", SalesDocumentEndpoints.Quotation)
+            .Produces<string>(StatusCodes.Status200OK, "text/html")
+            .WithETag();
         group.MapPost("/quotations/{quotationId:guid}/issue", QuotationsEndpoints.Issue)
             .Produces<QuotationView>()
             .WithIfMatch()
@@ -100,6 +103,9 @@ public static class SalesModule
         group.MapGet("/sales-orders/{salesOrderId:guid}", SalesOrdersEndpoints.Get)
             .Produces<SalesOrderView>()
             .WithETag();
+        group.MapGet("/sales-orders/{salesOrderId:guid}/document", SalesDocumentEndpoints.SalesOrder)
+            .Produces<string>(StatusCodes.Status200OK, "text/html")
+            .WithETag();
         group.MapPost("/sales-orders/{salesOrderId:guid}/link-purchase-order", SalesOrdersEndpoints.LinkPurchaseOrder)
             .Produces<SalesOrderView>()
             .WithIfMatch()
@@ -142,6 +148,9 @@ public static class SalesModule
             .WithETag();
         group.MapGet("/delivery-requests/{deliveryRequestId:guid}", DeliveryRequestsEndpoints.Get)
             .Produces<DeliveryRequestView>()
+            .WithETag();
+        group.MapGet("/deliveries/{deliveryRequestId:guid}/document", SalesDocumentEndpoints.Delivery)
+            .Produces<string>(StatusCodes.Status200OK, "text/html")
             .WithETag();
         group.MapPost("/delivery-requests/{deliveryRequestId:guid}/confirm", DeliveryPosting.Confirm)
             .Produces<DeliveryRequestView>()
@@ -213,6 +222,9 @@ public static class SalesModule
             .WithPaging();
         group.MapGet("/sales-returns/{salesReturnId:guid}", SalesReturnsEndpoints.Get)
             .Produces<SalesReturnView>()
+            .WithETag();
+        group.MapGet("/sales-returns/{salesReturnId:guid}/document", SalesDocumentEndpoints.Return)
+            .Produces<string>(StatusCodes.Status200OK, "text/html")
             .WithETag();
         group.MapPost("/sales-returns", SalesReturnsEndpoints.Create)
             .Produces<SalesReturnView>(StatusCodes.Status201Created)

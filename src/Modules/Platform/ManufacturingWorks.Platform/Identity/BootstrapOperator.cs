@@ -19,9 +19,12 @@ public static class BootstrapOperator
 
         await using var scope = services.CreateAsyncScope();
         var database = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        await using var transaction = await database.Database.BeginTransactionAsync();
+        await database.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtextextended('platform.bootstrap.operator', 0))");
 
         if (await database.Users.AnyAsync())
         {
+            await transaction.CommitAsync();
             return;
         }
 
@@ -49,5 +52,6 @@ public static class BootstrapOperator
         });
 
         await database.SaveChangesAsync();
+        await transaction.CommitAsync();
     }
 }

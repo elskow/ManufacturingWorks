@@ -42,13 +42,25 @@ builder.Services
     .AddAuthorization()
     .AddApiOpenApi();
 
+if (!builder.Configuration.GetValue("BackgroundWorkers:Enabled", true))
+{
+    foreach (var descriptor in builder.Services
+        .Where(x => x.ServiceType == typeof(IHostedService)
+            && x.ImplementationType is { } implementation
+            && typeof(BackgroundService).IsAssignableFrom(implementation))
+        .ToArray())
+    {
+        builder.Services.Remove(descriptor);
+    }
+}
+
 var dataProtectionKeysPath = builder.Configuration["DataProtection:KeysPath"];
+var dataProtection = builder.Services.AddDataProtection()
+    .SetApplicationName("ManufacturingWorks");
 
 if (!string.IsNullOrWhiteSpace(dataProtectionKeysPath))
 {
-    builder.Services.AddDataProtection()
-        .PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeysPath))
-        .SetApplicationName("ManufacturingWorks");
+    dataProtection.PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeysPath));
 }
 
 builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(30));
@@ -62,6 +74,12 @@ if (isDocumentGeneration)
 }
 
 var app = builder.Build();
+
+if (!isDocumentGeneration && args.Contains("--migrate-only", StringComparer.Ordinal))
+{
+    await app.Services.MigrateDatabasesAsync();
+    return;
+}
 
 app.UseApiPipeline()
     .MapModules();

@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "mw.fullname" . }}-config
+  labels:
+    {{- include "mw.labels" . | nindent 4 }}
+data:
+  ASPNETCORE_ENVIRONMENT: {{ .Values.configuration.aspnetcoreEnvironment | quote }}
+  ASPNETCORE_URLS: "http://+:8080"
+  Demo__Enabled: {{ .Values.configuration.demoEnabled | quote }}
+  RateLimit__PermitLimitPerMinute: {{ .Values.configuration.rateLimitPermitPerMinute | quote }}
+  Platform__WebhookDispatchSeconds: {{ .Values.configuration.platformWebhookDispatchSeconds | quote }}
+  Platform__WebhookMaxAttempts: {{ .Values.configuration.platformWebhookMaxAttempts | quote }}
+  Platform__OutboxLeaseSeconds: {{ .Values.configuration.platformOutboxLeaseSeconds | quote }}
+  Inventory__AccountingRetryMinutes: {{ .Values.configuration.inventoryAccountingRetryMinutes | quote }}
+  Api__BaseUrl: {{ printf "http://%s-api:8080" (include "mw.fullname" .) | quote }}
+  Storage__AttachmentRoot: "/data/attachments"
+  DataProtection__KeysPath: "/data/dp-keys"
+  {{- range $key, $value := .Values.configuration.extra }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}

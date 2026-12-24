@@ -334,6 +334,8 @@ These rules bind every module and the `Platform` OpenAPI tag. Platform owns tena
 ### Operations
 - API and Web must emit JSON logs with correlation/tenant scopes, exclude secrets/personal data, retain 30 days searchable.
 - `/health/live` must return 200 without dependencies; `/health/ready`, `/health/startup`, and `/health` must probe all nine module contexts within 3 seconds.
+- Production runs API and Web with at least three replicas and a single worker replica; API replicas set `BackgroundWorkers:Enabled=false` and the worker sets it `true`, because periodic workers do not hold a cross-instance leader lock.
+- Production migrations run in a pre-deploy Job using `--migrate-only`; production API replicas do not auto-migrate. Host Data Protection keys persist under `DataProtection:KeysPath`, shared by API and worker and separately for Web; the Web key ring mounts on shared storage.
 - Readiness must return 200 `ready` only when dependencies are `ok`, else 503 `not_ready` with dependency statuses.
 - Migrations must be forward-only, recorded per module; readiness reports pending.
 - Rolling deployment must add no 5xx or dropped requests.

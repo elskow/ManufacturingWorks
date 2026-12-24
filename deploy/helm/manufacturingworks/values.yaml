@@ -1,0 +1,135 @@
+nameOverride: ""
+fullnameOverride: ""
+
+imagePullSecrets: []
+
+images:
+  api:
+    repository: ghcr.io/example/manufacturingworks-api
+    tag: "1.0.0"
+    pullPolicy: IfNotPresent
+  web:
+    repository: ghcr.io/example/manufacturingworks-web
+    tag: "1.0.0"
+    pullPolicy: IfNotPresent
+  backup:
+    postgresRepository: postgres
+    postgresTag: "17"
+    awsRepository: amazon/aws-cli
+    awsTag: "2.15.0"
+    pullPolicy: IfNotPresent
+
+replicaCount:
+  api: 3
+  web: 3
+  worker: 1
+
+autoscaling:
+  api:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 12
+    targetCPUUtilizationPercentage: 70
+  web:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 12
+    targetCPUUtilizationPercentage: 70
+
+configuration:
+  aspnetcoreEnvironment: Production
+  demoEnabled: false
+  rateLimitPermitPerMinute: 600
+  platformWebhookDispatchSeconds: 10
+  platformWebhookMaxAttempts: 8
+  platformOutboxLeaseSeconds: 60
+  inventoryAccountingRetryMinutes: 2
+  extra: {}
+
+existingSecret: manufacturingworks-secrets
+secretKeys:
+  connectionStringPlatform: ConnectionStrings__Platform
+  authSigningKey: Auth__SigningKey
+  bootstrapEmail: Bootstrap__Email
+  bootstrapPassword: Bootstrap__Password
+
+persistence:
+  accessModes:
+    - ReadWriteMany
+  attachments:
+    existingClaim: ""
+    storageClass: ""
+    size: 50Gi
+  apiDataProtection:
+    existingClaim: ""
+    storageClass: ""
+    size: 1Gi
+  webDataProtection:
+    existingClaim: ""
+    storageClass: ""
+    size: 1Gi
+
+resources:
+  api:
+    requests:
+      cpu: 250m
+      memory: 384Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  web:
+    requests:
+      cpu: 200m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
+  worker:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+podDisruptionBudget:
+  api:
+    minAvailable: 2
+  web:
+    minAvailable: 2
+
+topologySpread:
+  zone:
+    enabled: true
+    topologyKey: topology.kubernetes.io/zone
+  hostname:
+    enabled: true
+    topologyKey: kubernetes.io/hostname
+
+terminationGracePeriodSeconds: 60
+preStopSleepSeconds: 10
+
+ingress:
+  enabled: true
+  className: nginx
+  apiHost: api.manufacturingworks.example
+  webHost: app.manufacturingworks.example
+  tlsSecretName: manufacturingworks-tls
+  annotations: {}
+  webProxyReadTimeoutSeconds: 3600
+
+monitoring:
+  enabled: false
+  release: kube-prometheus-stack
+  replicationLagMetric: pg_replication_lag_seconds
+  backupAgeMetric: manufacturingworks_backup_last_success_timestamp_seconds
+
+backup:
+  enabled: true
+  schedule: "0 2 * * *"
+  existingSecret: manufacturingworks-backup-secrets
+  s3Uri: s3://manufacturingworks-backups/database/manufacturingworks.dump
+  kmsKeyId: ""
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  startingDeadlineSeconds: 3600

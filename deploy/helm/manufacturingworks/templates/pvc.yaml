@@ -1,0 +1,53 @@
+{{- if not .Values.persistence.attachments.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "mw.attachmentsClaim" . }}
+  labels:
+    {{- include "mw.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    {{- toYaml .Values.persistence.accessModes | nindent 4 }}
+  {{- with .Values.persistence.attachments.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.attachments.size }}
+---
+{{- end }}
+{{- if not .Values.persistence.apiDataProtection.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "mw.apiDataProtectionClaim" . }}
+  labels:
+    {{- include "mw.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    {{- toYaml .Values.persistence.accessModes | nindent 4 }}
+  {{- with .Values.persistence.apiDataProtection.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.apiDataProtection.size }}
+---
+{{- end }}
+{{- if not .Values.persistence.webDataProtection.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "mw.webDataProtectionClaim" . }}
+  labels:
+    {{- include "mw.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    {{- toYaml .Values.persistence.accessModes | nindent 4 }}
+  {{- with .Values.persistence.webDataProtection.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.webDataProtection.size }}
+{{- end }}

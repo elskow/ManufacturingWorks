@@ -1,0 +1,112 @@
+{{- if .Values.backup.enabled }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "mw.fullname" . }}-postgres-backup
+  labels:
+    {{- include "mw.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: {{ .Values.backup.startingDeadlineSeconds }}
+  successfulJobsHistoryLimit: {{ .Values.backup.successfulJobsHistoryLimit }}
+  failedJobsHistoryLimit: {{ .Values.backup.failedJobsHistoryLimit }}
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels:
+            {{- include "mw.labels" . | nindent 12 }}
+            app.kubernetes.io/component: backup
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            fsGroup: 999
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            - name: dump
+              image: {{ printf "%s:%s" .Values.images.backup.postgresRepository .Values.images.backup.postgresTag }}
+              imagePullPolicy: {{ .Values.images.backup.pullPolicy }}
+              command:
+                - /bin/sh
+                - -ec
+              args:
+                - pg_dump --format=custom --no-owner --dbname="$DATABASE_URL" > /backup/manufacturingworks.dump
+              envFrom:
+                - secretRef:
+                    name: {{ .Values.backup.existingSecret }}
+              env:
+                - name: HOME
+                  value: /tmp
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 128Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+                - name: tmp
+                  mountPath: /tmp
+          containers:
+            - name: upload
+              image: {{ printf "%s:%s" .Values.images.backup.awsRepository .Values.images.backup.awsTag }}
+              imagePullPolicy: {{ .Values.images.backup.pullPolicy }}
+              command:
+                - /bin/sh
+                - -ec
+              args:
+                - aws s3 cp /backup/manufacturingworks.dump "$BACKUP_S3_URI" --only-show-errors {{ if .Values.backup.kmsKeyId }}--sse aws:kms --sse-kms-key-id "{{ .Values.backup.kmsKeyId }}"{{ else }}--sse AES256{{ end }}
+              envFrom:
+                - secretRef:
+                    name: {{ .Values.backup.existingSecret }}
+              env:
+                - name: HOME
+                  value: /tmp
+                - name: BACKUP_S3_URI
+                  value: {{ .Values.backup.s3Uri | quote }}
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 250m
+                  memory: 128Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: backup
+              emptyDir: {}
+            - name: tmp
+              emptyDir: {}
+{{- end }}

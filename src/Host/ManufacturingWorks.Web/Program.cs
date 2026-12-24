@@ -5,6 +5,7 @@ using ManufacturingWorks.Web.Components;
 using ManufacturingWorks.Web.Identity;
 using ManufacturingWorks.Web.Services;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -14,13 +15,27 @@ builder.Logging.AddJsonConsole(options => options.IncludeScopes = true);
 builder.Services
     .AddWebUi()
     .AddApiClients(builder.Configuration)
-    .AddCookieAuth()
+    .AddCookieAuth(builder.Environment)
     .AddAuthorization();
+
+var dataProtectionKeysPath = builder.Configuration["DataProtection:KeysPath"];
+var dataProtection = builder.Services.AddDataProtection()
+    .SetApplicationName("ManufacturingWorks.Web");
+
+if (!string.IsNullOrWhiteSpace(dataProtectionKeysPath))
+{
+    dataProtection.PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeysPath));
+}
 
 var app = builder.Build();
 
 app.UseWebPipeline()
     .MapWebEndpoints();
+
+app.MapGet("/health/live", () => Results.Ok(new { status = "ok", checkedAt = DateTimeOffset.UtcNow }))
+    .AllowAnonymous();
+app.MapGet("/health/ready", () => Results.Ok(new { status = "ready" }))
+    .AllowAnonymous();
 
 app.Run();
 
@@ -62,7 +77,7 @@ file static class ProgramSetup
             .Services;
     }
 
-    public static IServiceCollection AddCookieAuth(this IServiceCollection services) =>
+    public static IServiceCollection AddCookieAuth(this IServiceCollection services, IHostEnvironment environment) =>
         services
             .AddAuthentication(AuthScheme)
             .AddCookie(AuthScheme, options =>
@@ -70,7 +85,9 @@ file static class ProgramSetup
                 options.Cookie.Name = "mw_auth";
                 options.Cookie.HttpOnly = true;
                 options.Cookie.SameSite = SameSiteMode.Lax;
-                options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+                options.Cookie.SecurePolicy = environment.IsDevelopment()
+                    ? CookieSecurePolicy.SameAsRequest
+                    : CookieSecurePolicy.Always;
                 options.Cookie.IsEssential = true;
                 options.ExpireTimeSpan = TimeSpan.FromDays(7);
                 options.SlidingExpiration = true;

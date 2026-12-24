@@ -1,0 +1,73 @@
+{{- if .Values.monitoring.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "mw.fullname" . }}
+  labels:
+    {{- include "mw.labels" . | nindent 4 }}
+    release: {{ .Values.monitoring.release }}
+spec:
+  groups:
+    - name: manufacturingworks-availability
+      rules:
+        - alert: ManufacturingWorksApiUnavailable
+          expr: kube_deployment_status_replicas_available{namespace="{{ .Release.Namespace }}",deployment="{{ include "mw.fullname" . }}-api"} < 2
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "ManufacturingWorks API has fewer than two available replicas"
+            description: "The API deployment has {{ "{{ $value }}" }} available replicas; the availability target requires at least two healthy replicas."
+        - alert: ManufacturingWorksWebUnavailable
+          expr: kube_deployment_status_replicas_available{namespace="{{ .Release.Namespace }}",deployment="{{ include "mw.fullname" . }}-web"} < 2
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "ManufacturingWorks Web has fewer than two available replicas"
+            description: "The Web deployment has {{ "{{ $value }}" }} available replicas; users may lose Blazor circuits during disruption."
+        - alert: ManufacturingWorksPodRestarting
+          expr: increase(kube_pod_container_status_restarts_total{namespace="{{ .Release.Namespace }}",pod=~"{{ include "mw.fullname" . }}-(api|web|worker)-.*"}[15m]) > 3
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "A ManufacturingWorks pod is restarting repeatedly"
+            description: "Pod {{ "{{ $labels.pod }}" }} restarted {{ "{{ $value }}" }} times in the last 15 minutes."
+    - name: manufacturingworks-traffic
+      rules:
+        - alert: ManufacturingWorksHighErrorRate
+          expr: sum(rate(nginx_ingress_controller_requests{status=~"5.."}[5m])) / clamp_min(sum(rate(nginx_ingress_controller_requests[5m])), 1) > 0.01
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "ManufacturingWorks ingress 5xx ratio exceeds 1%"
+            description: "More than 1% of ingress requests returned 5xx over the last 5 minutes."
+        - alert: ManufacturingWorksHighLatency
+          expr: histogram_quantile(0.95, sum(rate(nginx_ingress_controller_request_duration_seconds_bucket[5m])) by (le)) > 1
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "ManufacturingWorks ingress p95 latency exceeds 1 second"
+            description: "The p95 request duration has exceeded 1 second for 10 minutes."
+    - name: manufacturingworks-data
+      rules:
+        - alert: ManufacturingWorksReplicationLag
+          expr: {{ .Values.monitoring.replicationLagMetric }} > 60
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "PostgreSQL replication lag exceeds 60 seconds"
+            description: "Replication lag jeopardizes the 5-minute RPO; verify the standby and failover tooling."
+        - alert: ManufacturingWorksBackupStale
+          expr: time() - max({{ .Values.monitoring.backupAgeMetric }}) > 86400
+          for: 30m
+          labels:
+            severity: critical
+          annotations:
+            summary: "ManufacturingWorks database backup is older than 24 hours"
+            description: "No successful base backup has been recorded in the last 24 hours; the daily logical backup and PITR WAL archive must be checked."
+{{- end }}

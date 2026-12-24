@@ -19,16 +19,3 @@
         <div class="mt-1 flex flex-wrap items-center justify-center gap-2">@Actions</div>
     }
 </div>
-
-@code {
-    [Parameter] public RenderFragment? Actions { get; set; }
-    [Parameter] public SvgIcon Icon { get; set; } = Lucide.Inbox;
-
-    [Parameter, EditorRequired] public string Title { get; set; } = "";
-
-    [Parameter] public string? Description { get; set; }
-
-    [Parameter] public string? Href { get; set; }
-
-    [Parameter] public string? LinkLabel { get; set; }
-}

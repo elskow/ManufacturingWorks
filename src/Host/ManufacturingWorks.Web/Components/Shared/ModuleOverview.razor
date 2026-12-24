@@ -55,10 +55,3 @@
         }
     </section>
 }
-
-@code {
-    [Parameter, EditorRequired] public string AppKey { get; set; } = "";
-
-    private WorkspaceApp? App =>
-        AppCatalog.All.FirstOrDefault(app => string.Equals(app.Key, AppKey, StringComparison.OrdinalIgnoreCase));
-}

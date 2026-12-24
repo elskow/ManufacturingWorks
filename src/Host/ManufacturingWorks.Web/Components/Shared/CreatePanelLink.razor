@@ -2,11 +2,3 @@
     <Blazicon Svg="@(Icon.WithSize("13px"))" aria-hidden="true" focusable="false" />
     <span>@Label</span>
 </a>
-
-@code {
-    [Parameter, EditorRequired] public string PanelId { get; set; } = "";
-
-    [Parameter, EditorRequired] public string Label { get; set; } = UiText.T("New");
-
-    [Parameter] public SvgIcon Icon { get; set; } = Lucide.Plus;
-}

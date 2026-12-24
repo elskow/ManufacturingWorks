@@ -12,23 +12,3 @@
         <div class="mt-4 flex flex-wrap justify-center gap-2">@Actions</div>
     }
 </section>
-
-@code {
-    [Parameter] public SvgIcon Icon { get; set; } = Lucide.TriangleExclamationPoint;
-
-    [Parameter, EditorRequired] public string Title { get; set; } = "";
-
-    [Parameter] public string? Text { get; set; }
-
-    [Parameter] public string Tone { get; set; } = "error";
-
-    [Parameter] public RenderFragment? Actions { get; set; }
-
-    private string ToneClass => Tone switch
-    {
-        "error" => "bg-danger-bg text-danger",
-        "warning" => "bg-warn-bg text-warn",
-        "info" => "bg-accent-soft text-accent",
-        _ => "bg-surface-2 text-muted"
-    };
-}

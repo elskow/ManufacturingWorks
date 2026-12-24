@@ -1,0 +1,201 @@
+@inject ApiClient Api
+
+@if (SubscriptionId is not null)
+{
+    <div role="dialog" aria-modal="true" aria-labelledby="webhook-deliveries-title" tabindex="-1"
+         class="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px] max-sm:items-end max-sm:p-0"
+         @onclick="Close">
+        <div class="max-h-[min(46rem,calc(100dvh-2rem))] w-full max-w-4xl flex flex-col overflow-hidden rounded-panel border border-line bg-surface shadow-popover max-sm:max-h-[92dvh] max-sm:rounded-b-none"
+             @onclick:stopPropagation="true">
+            <header class="flex shrink-0 items-start justify-between gap-3 border-b border-line px-5 py-4 max-sm:px-4">
+                <div class="min-w-0">
+                    <p class="m-0 mb-0.5 text-[0.6875rem] font-bold uppercase tracking-[0.06em] text-muted">@UiText.T("Delivery log")</p>
+                    <h2 id="webhook-deliveries-title" class="m-0 truncate text-base font-semibold leading-[1.3] text-ink">@SubscriptionName</h2>
+                </div>
+                <button type="button" data-modal-dismiss aria-label="@UiText.T("Close delivery log")" class="inline-grid size-8 shrink-0 place-items-center rounded-control border border-line bg-surface text-muted transition-colors hover:bg-surface-2 hover:text-ink cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" @onclick="Close" disabled="@IsBusyNow">
+                    <Blazicon Svg="@(Lucide.X.WithSize("15px"))" aria-hidden="true" focusable="false" />
+                </button>
+            </header>
+            <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3 max-sm:px-4">
+                <div class="flex flex-wrap items-center gap-2">
+                    <label class="text-xs font-semibold text-ink" for="delivery-status-filter">@UiText.T("Status")</label>
+                    <select id="delivery-status-filter" class="w-auto" @bind="_deliveryStatus" @bind:after="DeliveryStatusChangedAsync" disabled="@(_deliveriesLoading || IsBusyNow)">
+                        <option value="">@UiText.T("All statuses")</option>
+                        <option value="pending">@UiText.T("Pending / retrying")</option>
+                        <option value="succeeded">@UiText.T("Succeeded")</option>
+                        <option value="failed">@UiText.T("Failed / disabled")</option>
+                    </select>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 max-sm:min-h-11 rounded-control border bg-surface border-line-strong px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="RefreshDeliveriesAsync" disabled="@(_deliveriesLoading || IsBusyNow)">
+                        <Blazicon Svg="@(Lucide.RefreshCw.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                        <span>@(_deliveriesLoading ? UiText.T("Refreshing…") : UiText.T("Refresh"))</span>
+                    </button>
+                </div>
+                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted tabular-nums">@_deliveries.Count</span>
+            </div>
+            <div class="min-h-0 flex-auto overflow-y-auto px-5 py-4 max-sm:px-4">
+                <p class="m-0 mb-3 text-xs text-muted">@UiText.T("The last 50 delivery attempts for this subscription, newest first. Retrying a failed delivery queues it again immediately; retrying and disabled deliveries cannot be retried.")</p>
+                @if (!string.IsNullOrWhiteSpace(_deliveriesSuccess))
+                {
+                    <div class="mb-3 rounded-control border border-success-line bg-success-bg px-3 py-2 text-xs text-success" role="status">@_deliveriesSuccess</div>
+                }
+                @if (_deliveriesProblem is not null)
+                {
+                    <div class="mb-3">
+                        <ProblemAlert Problem="@_deliveriesProblem" OnRetry="RefreshDeliveriesAsync" />
+                    </div>
+                }
+                @if (_deliveriesActionProblem is not null)
+                {
+                    <div class="mb-3">
+                        <ProblemAlert Problem="@_deliveriesActionProblem" OnRetry="RefreshDeliveriesAsync" />
+                    </div>
+                }
+                @if (_deliveriesLoading)
+                {
+                    <LoadingState Inline="true" Label="@UiText.T("Loading deliveries…")" />
+                }
+                else if (_deliveriesProblem is not null)
+                {
+                    <p class="m-0 text-muted">@UiText.T("The delivery log is unavailable until the API answers.")</p>
+                }
+                else if (_deliveries.Count == 0)
+                {
+                    <EmptyState Icon="Lucide.Inbox"
+                                Title="@(_deliveryStatus.Length == 0 ? UiText.T("No deliveries yet") : UiText.T("No deliveries match this filter"))"
+                                Description="@(_deliveryStatus.Length == 0 ? UiText.T("Send a test delivery or wait for the next matching event.") : UiText.T("Choose All statuses to review every delivery for this subscription."))" />
+                }
+                else
+                {
+                    <div class="hidden md:block w-full overflow-x-auto rounded-control border border-line">
+                        <table class="@IntegrationWebhookHelpers.TableClass">
+                            <caption class="sr-only">@UiText.T("Deliveries for {0}", SubscriptionName)</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">@UiText.T("Created")</th>
+                                    <th scope="col">@UiText.T("Event")</th>
+                                    <th scope="col">@UiText.T("Status")</th>
+                                    <th scope="col">@UiText.T("Attempts")</th>
+                                    <th scope="col">@UiText.T("Response")</th>
+                                    <th scope="col">@UiText.T("Error")</th>
+                                    <th scope="col">@UiText.T("Actions")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var delivery in _deliveries)
+                                {
+                                    <tr @key="delivery.Id">
+                                        <td class="text-xs whitespace-nowrap">
+                                            @Display.Timestamp(delivery.CreatedAt)
+                                            @if (delivery.CompletedAt is { } completedAt)
+                                            {
+                                                <span class="block text-muted">@UiText.T("completed {0}", Display.Timestamp(completedAt))</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            <span class="block text-[0.8125rem] text-ink">@IntegrationWebhookHelpers.EventLabel(delivery.EventType)</span>
+                                            <span class="block font-mono text-[0.72rem] text-muted break-all">@delivery.EventType</span>
+                                            <span class="block text-xs text-muted">@IntegrationWebhookHelpers.ModuleLabel(delivery.Module)</span>
+                                        </td>
+                                        <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @DeliveryBadgeClass(delivery)">@DeliveryStatusLabel(delivery)</span></td>
+                                        <td class="tabular-nums">
+                                            @delivery.Attempts
+                                            @if (IntegrationWebhookHelpers.IsAwaitingNextAttempt(delivery.Status) && delivery.NextAttemptAt is { } nextAttempt)
+                                            {
+                                                <span class="block text-xs text-muted">@UiText.T("next {0}", Display.Timestamp(nextAttempt))</span>
+                                            }
+                                        </td>
+                                        <td class="tabular-nums">@(delivery.ResponseStatus?.ToString() ?? "—")</td>
+                                        <td>
+                                            @if (!string.IsNullOrWhiteSpace(delivery.LastError))
+                                            {
+                                                <span class="block max-w-[28rem] break-words text-danger">@delivery.LastError</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted">—</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            <div class="flex flex-wrap gap-1.5">
+                                                @if (CanRetry(delivery))
+                                                {
+                                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border border-transparent bg-transparent px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="() => RetryAsync(delivery)" disabled="@IsBusyNow">
+                                                        <Blazicon Svg="@(Lucide.RefreshCw.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                                        <span>@(IsBusy($"retry:{delivery.Id}") ? UiText.T("Retrying…") : UiText.T("Retry"))</span>
+                                                    </button>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted text-xs">—</span>
+                                                }
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <ul class="md:hidden m-0 flex list-none flex-col gap-3 p-0">
+                        @foreach (var delivery in _deliveries)
+                        {
+                            <li @key="delivery.Id" class="rounded-panel border border-line bg-surface p-4">
+                                <div class="flex flex-wrap items-start justify-between gap-2">
+                                    <div class="min-w-0 flex-1">
+                                        <p class="m-0 text-sm font-semibold text-ink break-words">@IntegrationWebhookHelpers.EventLabel(delivery.EventType)</p>
+                                        <p class="m-0 mt-0.5 font-mono text-xs text-muted break-all">@delivery.EventType</p>
+                                        <p class="m-0 mt-0.5 text-xs text-muted">@IntegrationWebhookHelpers.ModuleLabel(delivery.Module)</p>
+                                    </div>
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @DeliveryBadgeClass(delivery)">@DeliveryStatusLabel(delivery)</span>
+                                </div>
+                                <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs">
+                                    <dt class="text-muted">@UiText.T("Created")</dt>
+                                    <dd class="m-0">
+                                        @Display.Timestamp(delivery.CreatedAt)
+                                        @if (delivery.CompletedAt is { } completedAt)
+                                        {
+                                            <span class="block text-muted">@UiText.T("completed {0}", Display.Timestamp(completedAt))</span>
+                                        }
+                                    </dd>
+                                    <dt class="text-muted">@UiText.T("Attempts")</dt>
+                                    <dd class="m-0 tabular-nums">
+                                        @delivery.Attempts
+                                        @if (IntegrationWebhookHelpers.IsAwaitingNextAttempt(delivery.Status) && delivery.NextAttemptAt is { } nextAttempt)
+                                        {
+                                            <span class="block text-muted">@UiText.T("next {0}", Display.Timestamp(nextAttempt))</span>
+                                        }
+                                    </dd>
+                                    <dt class="text-muted">@UiText.T("Response")</dt>
+                                    <dd class="m-0 tabular-nums">@(delivery.ResponseStatus?.ToString() ?? "—")</dd>
+                                    <dt class="text-muted">@UiText.T("Error")</dt>
+                                    <dd class="m-0">
+                                        @if (!string.IsNullOrWhiteSpace(delivery.LastError))
+                                        {
+                                            <span class="break-words text-danger">@delivery.LastError</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">—</span>
+                                        }
+                                    </dd>
+                                </dl>
+                                @if (CanRetry(delivery))
+                                {
+                                    <div class="mt-3 border-t border-line pt-3">
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 rounded-control border border-transparent bg-transparent px-3 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed" @onclick="() => RetryAsync(delivery)" disabled="@IsBusyNow">
+                                            <Blazicon Svg="@(Lucide.RefreshCw.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                            <span>@(IsBusy($"retry:{delivery.Id}") ? UiText.T("Retrying…") : UiText.T("Retry"))</span>
+                                        </button>
+                                    </div>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+            <footer class="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3 max-sm:px-4">
+                <button type="button" data-modal-dismiss class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border bg-surface border-line-strong px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="Close" disabled="@IsBusyNow">@UiText.T("Close")</button>
+            </footer>
+        </div>
+    </div>
+}

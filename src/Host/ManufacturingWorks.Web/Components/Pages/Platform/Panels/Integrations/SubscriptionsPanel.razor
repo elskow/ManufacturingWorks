@@ -1,0 +1,341 @@
+@if (Subscriptions.Count > 0)
+{
+    <section aria-label="@UiText.T("Subscription summary")" class="mb-3 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-panel border border-line bg-surface px-4 py-2.5 text-sm max-sm:px-3">
+        <span class="text-muted">@UiText.T("Subscriptions") <strong class="ml-1 font-semibold text-ink tabular-nums">@Subscriptions.Count</strong></span>
+        <span class="text-muted">@UiText.T("Active") <strong class="ml-1 font-semibold text-ink tabular-nums">@ActiveCount</strong></span>
+        <span class="text-muted">@UiText.T("Needs attention") <strong class="ml-1 font-semibold tabular-nums @(AttentionCount > 0 ? "text-danger" : "text-ink")">@AttentionCount</strong></span>
+    </section>
+}
+
+<section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
+    <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+        <div>
+            <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Destinations")</p>
+            <h2>@UiText.T("Subscriptions")</h2>
+        </div>
+        @if (Subscriptions.Count > 0)
+        {
+            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@Subscriptions.Count</span>
+        }
+    </div>
+
+    @if (Subscriptions.Count == 0)
+    {
+        @if (SubscriptionsLoaded)
+        {
+            <EmptyState Icon="Lucide.Webhook"
+                        Title="@UiText.T("No subscriptions yet")"
+                        Description="@UiText.T("Create a subscription to send events to other systems when documents change.")">
+                <Actions>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="OnCreate" disabled="@(!CanCreate)">
+                        <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                        <span>@UiText.T("Create subscription")</span>
+                    </button>
+                </Actions>
+            </EmptyState>
+        }
+        else
+        {
+            <p class="text-muted">@UiText.T("Subscriptions are unavailable until the API answers.")</p>
+        }
+    }
+    else
+    {
+        <div class="mb-3 flex flex-wrap items-end justify-between gap-3">
+            <div class="min-w-0 flex-1 basis-60">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="subscription-search">@UiText.T("Search subscriptions")</label>
+                <input id="subscription-search" type="search" @bind="_subscriptionSearch" @bind:event="oninput" maxlength="200" autocomplete="off" placeholder="@UiText.T("Name, URL, or event")" />
+            </div>
+            <div class="min-w-0">
+                <span id="subscription-state-label" class="block mb-1 text-xs font-semibold text-ink">@UiText.T("State")</span>
+                <div role="group" aria-labelledby="subscription-state-label" class="flex flex-wrap gap-1">
+                    <button type="button" class="@StateFilterClass("all")" aria-pressed="@(_subscriptionState == "all" ? "true" : "false")" @onclick='() => SetSubscriptionState("all")'>@UiText.T("All ({0})", Subscriptions.Count)</button>
+                    <button type="button" class="@StateFilterClass("active")" aria-pressed="@(_subscriptionState == "active" ? "true" : "false")" @onclick='() => SetSubscriptionState("active")'>@UiText.T("Active ({0})", ActiveCount)</button>
+                    <button type="button" class="@StateFilterClass("inactive")" aria-pressed="@(_subscriptionState == "inactive" ? "true" : "false")" @onclick='() => SetSubscriptionState("inactive")'>@UiText.T("Inactive ({0})", InactiveCount)</button>
+                </div>
+            </div>
+        </div>
+
+        @if (HasSubscriptionFilters)
+        {
+            <div class="mb-3 flex flex-wrap items-center gap-2 text-xs text-muted">
+                <span>@UiText.T("Showing {0} of {1} subscriptions", FilteredSubscriptions.Count, Subscriptions.Count)</span>
+                <button type="button" class="inline-flex items-center justify-center min-h-7 max-sm:min-h-11 rounded-control border border-line bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2 cursor-pointer" @onclick="ClearSubscriptionFilters">@UiText.T("Clear filters")</button>
+            </div>
+        }
+
+        @if (FilteredSubscriptions.Count == 0)
+        {
+            <EmptyState Icon="Lucide.Search"
+                        Title="@UiText.T("No subscriptions match")"
+                        Description="@UiText.T("Try a different search term or state filter.")">
+                <Actions>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border bg-surface border-line-strong px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 pointer-coarse:min-h-11" @onclick="ClearSubscriptionFilters">@UiText.T("Clear filters")</button>
+                </Actions>
+            </EmptyState>
+        }
+        else
+        {
+            <div class="hidden md:block w-full overflow-x-auto rounded-control border border-line">
+                <table class="@IntegrationWebhookHelpers.TableClass">
+                    <caption class="sr-only">@UiText.T("Subscriptions")</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">@UiText.T("Name")</th>
+                            <th scope="col">@UiText.T("Destination URL")</th>
+                            <th scope="col">@UiText.T("State")</th>
+                            <th scope="col">@UiText.T("Events")</th>
+                            <th scope="col">@UiText.T("Last success")</th>
+                            <th scope="col">@UiText.T("Last failure")</th>
+                            <th scope="col">@UiText.T("Deliveries")</th>
+                            <th scope="col">@UiText.T("Actions")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var subscription in FilteredSubscriptions)
+                        {
+                            <tr @key="subscription.Id">
+                                <td>
+                                    <strong class="font-semibold">@subscription.Name</strong>
+                                </td>
+                                <td>
+                                    <span class="font-mono text-[0.82em] block max-w-[22rem] break-all" title="@subscription.Url">@subscription.Url</span>
+                                </td>
+                                <td>
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(subscription.Active ? "active" : "inactive")">@Display.Label(subscription.Active ? "active" : "inactive")</span>
+                                </td>
+                                <td>
+                                    @if (IntegrationWebhookHelpers.IsAllEvents(subscription))
+                                    {
+                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeToneClass("info")">@UiText.T("All events")</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@UiText.T(subscription.EventTypes.Length == 1 ? "{0} type" : "{0} types", subscription.EventTypes.Length)</span>
+                                    }
+                                </td>
+                                <td class="text-xs whitespace-nowrap">
+                                    @if (subscription.LastSuccessAt is { } lastSuccess)
+                                    {
+                                        @Display.Timestamp(lastSuccess)
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">@UiText.T("Never")</span>
+                                    }
+                                </td>
+                                <td class="text-xs whitespace-nowrap">
+                                    @if (subscription.LastFailureAt is { } lastFailure)
+                                    {
+                                        <span class="text-danger">@Display.Timestamp(lastFailure)</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">@UiText.T("No failures")</span>
+                                    }
+                                </td>
+                                <td>
+                                    <div class="flex flex-wrap gap-1">
+                                        @if (subscription.PendingDeliveries > 0)
+                                        {
+                                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeToneClass("warn")">@UiText.T("{0} pending", subscription.PendingDeliveries)</span>
+                                        }
+                                        @if (subscription.FailedDeliveries > 0)
+                                        {
+                                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeToneClass("danger")">@UiText.T("{0} failed", subscription.FailedDeliveries)</span>
+                                        }
+                                        @if (subscription.PendingDeliveries == 0 && subscription.FailedDeliveries == 0)
+                                        {
+                                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeToneClass("muted")">@UiText.T("Up to date")</span>
+                                        }
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="flex flex-wrap items-center gap-1">
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border border-transparent bg-transparent px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="() => OnEdit.InvokeAsync(subscription)" disabled="@(Busy || !CatalogLoaded)" title="@UiText.T("Edit subscription")">
+                                            <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                            <span>@UiText.T("Edit")</span>
+                                        </button>
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border border-transparent bg-transparent px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="() => OnTest.InvokeAsync(subscription)" disabled="@Busy" title="@UiText.T("Send a signed test delivery")">
+                                            <Blazicon Svg="@(Lucide.Play.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                            <span>@(IsBusy($"test:{subscription.Id}") ? UiText.T("Testing…") : UiText.T("Test"))</span>
+                                        </button>
+                                        <ConfirmAction Label="@UiText.T("Secret")"
+                                                       Icon="Lucide.RefreshCw"
+                                                       Variant="secondary"
+                                                       Prompt="@UiText.T("Rotate the signing secret? Existing signatures stop verifying immediately.")"
+                                                       ConfirmLabel="@UiText.T("Rotate")"
+                                                       Disabled="@Busy"
+                                                       OnConfirm="@(() => OnRotateSecret.InvokeAsync(subscription))" />
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border border-transparent bg-transparent px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="() => OnOpenDeliveries.InvokeAsync(subscription)" disabled="@Busy" title="@UiText.T("Open the delivery log")">
+                                            <Blazicon Svg="@(Lucide.List.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                            <span>@UiText.T("Deliveries")</span>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            @if (TestResults.TryGetValue(subscription.Id, out var testResult))
+                            {
+                                <tr @key="@($"{subscription.Id}-test")">
+                                    <td colspan="8" class="bg-surface-2">
+                                        <div class="flex flex-wrap items-center gap-2 py-1 text-xs" role="status">
+                                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeToneClass(testResult.Success ? "ok" : "danger")">@(testResult.Success ? UiText.T("Test succeeded") : UiText.T("Test failed"))</span>
+                                            @if (testResult.ResponseStatus is { } responseStatus)
+                                            {
+                                                <span class="text-muted">HTTP @responseStatus</span>
+                                            }
+                                            @if (!string.IsNullOrWhiteSpace(testResult.Error))
+                                            {
+                                                <span class="break-words text-danger">@testResult.Error</span>
+                                            }
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <ul class="md:hidden m-0 flex list-none flex-col gap-3 p-0">
+                @foreach (var subscription in FilteredSubscriptions)
+                {
+                    <li @key="subscription.Id" class="rounded-panel border border-line bg-surface p-4">
+                        <div class="flex flex-wrap items-start justify-between gap-2">
+                            <div class="min-w-0 flex-1">
+                                <p class="m-0 text-sm font-semibold text-ink break-words">@subscription.Name</p>
+                                <p class="m-0 mt-0.5 font-mono text-xs text-muted break-all">@subscription.Url</p>
+                            </div>
+                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(subscription.Active ? "active" : "inactive")">@Display.Label(subscription.Active ? "active" : "inactive")</span>
+                        </div>
+                        <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs">
+                            <dt class="text-muted">@UiText.T("Events")</dt>
+                            <dd class="m-0">
+                                @if (IntegrationWebhookHelpers.IsAllEvents(subscription))
+                                {
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeToneClass("info")">@UiText.T("All events")</span>
+                                }
+                                else
+                                {
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@UiText.T(subscription.EventTypes.Length == 1 ? "{0} type" : "{0} types", subscription.EventTypes.Length)</span>
+                                }
+                            </dd>
+                            <dt class="text-muted">@UiText.T("Last success")</dt>
+                            <dd class="m-0">
+                                @if (subscription.LastSuccessAt is { } lastSuccess)
+                                {
+                                    @Display.Timestamp(lastSuccess)
+                                }
+                                else
+                                {
+                                    <span class="text-muted">@UiText.T("Never")</span>
+                                }
+                            </dd>
+                            <dt class="text-muted">@UiText.T("Last failure")</dt>
+                            <dd class="m-0">
+                                @if (subscription.LastFailureAt is { } lastFailure)
+                                {
+                                    <span class="text-danger">@Display.Timestamp(lastFailure)</span>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">@UiText.T("No failures")</span>
+                                }
+                            </dd>
+                            <dt class="text-muted">@UiText.T("Deliveries")</dt>
+                            <dd class="m-0 flex flex-wrap gap-1">
+                                @if (subscription.PendingDeliveries > 0)
+                                {
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeToneClass("warn")">@UiText.T("{0} pending", subscription.PendingDeliveries)</span>
+                                }
+                                @if (subscription.FailedDeliveries > 0)
+                                {
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeToneClass("danger")">@UiText.T("{0} failed", subscription.FailedDeliveries)</span>
+                                }
+                                @if (subscription.PendingDeliveries == 0 && subscription.FailedDeliveries == 0)
+                                {
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeToneClass("muted")">@UiText.T("Up to date")</span>
+                                }
+                            </dd>
+                        </dl>
+                        <div class="mt-3 flex flex-wrap gap-1.5 border-t border-line pt-3 [&_button]:min-h-11">
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 rounded-control border border-transparent bg-transparent px-3 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed" @onclick="() => OnEdit.InvokeAsync(subscription)" disabled="@(Busy || !CatalogLoaded)" title="@UiText.T("Edit subscription")">
+                                <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                <span>@UiText.T("Edit")</span>
+                            </button>
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 rounded-control border border-transparent bg-transparent px-3 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed" @onclick="() => OnTest.InvokeAsync(subscription)" disabled="@Busy" title="@UiText.T("Send a signed test delivery")">
+                                <Blazicon Svg="@(Lucide.Play.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                <span>@(IsBusy($"test:{subscription.Id}") ? UiText.T("Testing…") : UiText.T("Test"))</span>
+                            </button>
+                            <ConfirmAction Label="@UiText.T("Secret")"
+                                           Icon="Lucide.RefreshCw"
+                                           Variant="secondary"
+                                           Prompt="@UiText.T("Rotate the signing secret? Existing signatures stop verifying immediately.")"
+                                           ConfirmLabel="@UiText.T("Rotate")"
+                                           Disabled="@Busy"
+                                           OnConfirm="@(() => OnRotateSecret.InvokeAsync(subscription))" />
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 rounded-control border border-transparent bg-transparent px-3 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed" @onclick="() => OnOpenDeliveries.InvokeAsync(subscription)" disabled="@Busy" title="@UiText.T("Open the delivery log")">
+                                <Blazicon Svg="@(Lucide.List.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                <span>@UiText.T("Deliveries")</span>
+                            </button>
+                        </div>
+                        @if (TestResults.TryGetValue(subscription.Id, out var testResult))
+                        {
+                            <div class="mt-2 flex flex-wrap items-center gap-2 rounded-control border border-line bg-surface-2 px-3 py-2 text-xs" role="status">
+                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeToneClass(testResult.Success ? "ok" : "danger")">@(testResult.Success ? UiText.T("Test succeeded") : UiText.T("Test failed"))</span>
+                                @if (testResult.ResponseStatus is { } responseStatus)
+                                {
+                                    <span class="text-muted">HTTP @responseStatus</span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(testResult.Error))
+                                {
+                                    <span class="break-words text-danger">@testResult.Error</span>
+                                }
+                            </div>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+    }
+</section>
+
+<section class="mt-3 rounded-panel border border-line bg-surface px-5 py-3 max-sm:px-3">
+    <p class="m-0 text-sm text-ink">@UiText.T("When documents change, each active subscription notifies its destination automatically.")</p>
+    <details class="mt-1.5 text-xs text-muted">
+        <summary class="cursor-pointer font-semibold text-ink">@UiText.T("How delivery works")</summary>
+        <p class="m-0 mt-1.5">@UiText.T("Matching events are sent as an HTTP POST with a JSON body to the destination URL. The exact request body is signed with HMAC-SHA256 using the subscription's signing secret and sent in the {0} header. Signing secrets are shown once when a subscription is created or rotated and cannot be recovered. Slow or failing destinations are retried automatically.", "X-ManufacturingWorks-Signature")</p>
+    </details>
+</section>
+
+<details class="mt-3 rounded-panel border border-line bg-surface px-5 py-3 max-sm:px-3">
+    <summary class="cursor-pointer text-sm font-semibold text-ink">@(CatalogLoaded ? UiText.T("Browse event catalog ({0} event types)", CatalogEventTypeCount) : UiText.T("Browse event catalog"))</summary>
+    @if (!CatalogLoaded)
+    {
+        <p class="m-0 mt-3 text-sm text-muted">@UiText.T("The event catalog is unavailable until the API answers.")</p>
+    }
+    else if (EventGroups.Count == 0)
+    {
+        <p class="m-0 mt-3 text-sm text-muted">@UiText.T("No event types are published yet.")</p>
+    }
+    else
+    {
+        <div class="mt-3 grid gap-4 md:grid-cols-2">
+            @foreach (var group in EventGroups)
+            {
+                <section @key="group.Module">
+                    <h3 class="m-0 mb-1.5 text-xs font-bold uppercase tracking-[0.06em] text-muted">@IntegrationWebhookHelpers.ModuleLabel(group.Module) (@group.Types.Count)</h3>
+                    <ul class="m-0 grid list-none gap-1.5 p-0">
+                        @foreach (var eventType in group.Types)
+                        {
+                            <li class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                                <span class="text-[0.8125rem] text-ink">@IntegrationWebhookHelpers.EventLabel(eventType)</span>
+                                <code class="font-mono text-[0.72rem] text-muted break-all">@eventType</code>
+                            </li>
+                        }
+                    </ul>
+                </section>
+            }
+        </div>
+    }
+</details>

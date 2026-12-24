@@ -613,7 +613,7 @@ public sealed class StockStatusApplier(
                 var updatedSource = source with
                 {
                     Quantity = Amounts.RoundQuantity(source.Quantity - line.Quantity),
-                    Value = Math.Max(0, Valuation.RoundValue(source.Value - value)),
+                    Value = Valuation.RoundValue(source.Value - value),
                     AverageCost = source.Quantity == line.Quantity ? 0 : displayAverage,
                     Version = source.Version + 1,
                 };

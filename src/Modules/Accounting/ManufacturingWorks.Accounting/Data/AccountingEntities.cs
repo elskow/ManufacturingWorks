@@ -484,6 +484,8 @@ public sealed record PaymentProviderSetting
     public string Provider { get; init; } = "";
     public string Environment { get; init; } = "";
     public string CredentialsProtected { get; init; } = "";
+    public string? ProviderIdentifier { get; init; }
+    public string? ProviderAccount { get; init; }
     public int CredentialVersion { get; init; }
     public bool IsActive { get; init; }
     public DateTimeOffset CreatedAt { get; init; }

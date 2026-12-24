@@ -43,10 +43,12 @@ public static class AccountingModule
         services.AddScoped<IBulkImportHandler, ChartOfAccountsImportHandler>();
         services.AddScoped<IBulkImportHandler, OpeningBalancesImportHandler>();
         services.AddScoped<PaymentSecretProtector>();
+        services.AddSingleton<BcaSnapTokenService>();
         services.AddScoped(provider => new PaymentProviderRegistry(provider.GetServices<IPaymentProviderAdapter>()));
         services.AddTransient<IPaymentProviderAdapter>(provider => new MidtransPaymentAdapter(provider.GetRequiredService<MidtransSnapClient>()));
         services.AddTransient<IPaymentProviderAdapter>(provider => new XenditPaymentAdapter(provider.GetRequiredService<XenditSessionClient>()));
         services.AddTransient<IPaymentProviderAdapter>(provider => new DokuPaymentAdapter(provider.GetRequiredService<DokuCheckoutClient>()));
+        services.AddTransient<IPaymentProviderAdapter>(_ => new BcaPaymentAdapter());
         services.AddHttpClient<MidtransSnapClient>(client => client.Timeout = TimeSpan.FromSeconds(15));
         services.AddHttpClient<XenditSessionClient>(client => client.Timeout = TimeSpan.FromSeconds(15));
         services.AddHttpClient<DokuCheckoutClient>(client => client.Timeout = TimeSpan.FromSeconds(15));
@@ -267,6 +269,18 @@ public static class AccountingModule
             .Accepts<JsonElement>("application/json")
             .AllowAnonymous()
             .Produces<PaymentCallbackAckView>();
+        group.MapPost("/integration/payments/bca/v1.0/access-token/b2b", BcaSnapEndpoints.AccessToken)
+            .Accepts<JsonElement>("application/json")
+            .AllowAnonymous()
+            .Produces<BcaTokenResponseView>();
+        group.MapPost("/integration/payments/bca/v1.0/transfer-va/inquiry", BcaSnapEndpoints.Inquiry)
+            .Accepts<JsonElement>("application/json")
+            .AllowAnonymous()
+            .Produces<BcaInquiryResponseView>();
+        group.MapPost("/integration/payments/bca/v1.0/transfer-va/payment", BcaSnapEndpoints.Payment)
+            .Accepts<JsonElement>("application/json")
+            .AllowAnonymous()
+            .Produces<BcaPaymentResponseView>();
         group.MapGet("/customer-invoices/{customerInvoiceId:guid}/document", AccountingDocumentEndpoints.CustomerInvoiceDocument)
             .Produces<string>(StatusCodes.Status200OK, "text/html")
             .WithETag();

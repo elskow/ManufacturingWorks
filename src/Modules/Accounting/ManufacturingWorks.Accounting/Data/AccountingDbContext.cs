@@ -392,9 +392,13 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
         modelBuilder.Entity<PaymentProviderSetting>(entity =>
         {
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Provider, x.Environment }).IsUnique();
+            entity.HasIndex(x => new { x.Provider, x.Environment, x.ProviderIdentifier });
+            entity.HasIndex(x => new { x.Provider, x.Environment, x.ProviderAccount });
             entity.Property(x => x.Provider).HasMaxLength(32);
             entity.Property(x => x.Environment).HasMaxLength(16);
             entity.Property(x => x.CredentialsProtected).HasMaxLength(4096);
+            entity.Property(x => x.ProviderIdentifier).HasMaxLength(128);
+            entity.Property(x => x.ProviderAccount).HasMaxLength(64);
             entity.Property(x => x.CredentialVersion).HasDefaultValue(1);
             entity.Property(x => x.Version).IsConcurrencyToken();
         });

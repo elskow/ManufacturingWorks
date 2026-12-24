@@ -15,7 +15,14 @@ internal sealed record PaymentProviderCredentialFieldView(
     string Description,
     bool Secret,
     bool Required,
-    int MaxLength);
+    int MaxLength,
+    bool Multiline);
+
+internal sealed record PaymentProviderCallbackView(
+    string Label,
+    string Path,
+    string Url,
+    string Description);
 
 internal sealed record PaymentProviderBankView(string Code, string Label);
 
@@ -30,6 +37,7 @@ internal sealed record PaymentProviderItemView(
     string Description,
     string CallbackPath,
     string CallbackUrl,
+    IReadOnlyList<PaymentProviderCallbackView> Callbacks,
     IReadOnlyList<PaymentProviderCredentialFieldView> CredentialFields,
     IReadOnlyList<PaymentProviderMethodView> Methods);
 
@@ -74,6 +82,13 @@ internal static class PaymentProviderSettingsEndpoints
                     descriptor.Description,
                     descriptor.CallbackPath,
                     publicBase + descriptor.CallbackPath,
+                    descriptor.CallbackList
+                        .Select(callback => new PaymentProviderCallbackView(
+                            callback.Label,
+                            callback.Path,
+                            publicBase + callback.Path,
+                            callback.Description))
+                        .ToList(),
                     descriptor.CredentialFields
                         .Select(field => new PaymentProviderCredentialFieldView(
                             field.Key,
@@ -81,7 +96,8 @@ internal static class PaymentProviderSettingsEndpoints
                             field.Description,
                             field.Secret,
                             field.Required,
-                            field.MaxLength))
+                            field.MaxLength,
+                            field.Multiline))
                         .ToList(),
                     descriptor.Methods
                         .Select(method => new PaymentProviderMethodView(
@@ -227,6 +243,14 @@ internal static class PaymentProviderSettingsEndpoints
             }
         }
 
+        if (adapter is IPaymentProviderCredentialValidator validator)
+        {
+            validator.ValidateCredentials(credentials);
+        }
+
+        var publicIdentity = adapter is IPaymentProviderPublicIdentity identityProvider
+            ? identityProvider.PublicIdentity(credentials)
+            : null;
         var credentialsChanged = existing is null || !CredentialsEqual(existingCredentials, credentials);
         var isActive = body.IsActive ?? existing?.IsActive ?? true;
         var existingView = existing is null ? null : View(existing, registry, protector);
@@ -244,6 +268,8 @@ internal static class PaymentProviderSettingsEndpoints
                 Provider = descriptor.Code,
                 Environment = environment,
                 CredentialsProtected = PaymentProviderCredentials.Protect(protector, credentials),
+                ProviderIdentifier = publicIdentity?.Identifier,
+                ProviderAccount = publicIdentity?.Account,
                 CredentialVersion = 1,
                 IsActive = isActive,
                 CreatedAt = now,
@@ -259,6 +285,8 @@ internal static class PaymentProviderSettingsEndpoints
                 CredentialsProtected = credentialsChanged
                     ? PaymentProviderCredentials.Protect(protector, credentials)
                     : existing.CredentialsProtected,
+                ProviderIdentifier = publicIdentity?.Identifier,
+                ProviderAccount = publicIdentity?.Account,
                 CredentialVersion = credentialsChanged
                     ? existing.CredentialVersion + 1
                     : existing.CredentialVersion,

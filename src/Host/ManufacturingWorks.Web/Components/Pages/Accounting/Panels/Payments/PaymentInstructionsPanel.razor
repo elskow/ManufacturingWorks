@@ -70,23 +70,40 @@
                         {
                             <div class="mb-3 min-w-0">
                                 <label class="block mb-1 text-xs font-semibold text-ink" for="payment-provider-credential-@field.Key">@field.Label @(field.Required ? "*" : "")</label>
-                                <input id="payment-provider-credential-@field.Key"
-                                       class="w-full"
-                                       type="@(field.Secret ? "password" : "text")"
-                                       autocomplete="off"
-                                       maxlength="@field.MaxLength"
-                                       placeholder="@CredentialPlaceholder(field)"
-                                       value="@CredentialValue(field.Key)"
-                                       @oninput="e => SetCredentialValue(field.Key, e.Value?.ToString())"
-                                       disabled="@_settingsBusy" />
+                                @if (field.Multiline)
+                                {
+                                    <textarea id="payment-provider-credential-@field.Key"
+                                              class="w-full font-mono text-xs"
+                                              rows="4"
+                                              autocomplete="off"
+                                              maxlength="@field.MaxLength"
+                                              placeholder="@CredentialPlaceholder(field)"
+                                              @oninput="e => SetCredentialValue(field.Key, e.Value?.ToString())"
+                                              disabled="@_settingsBusy">@CredentialValue(field.Key)</textarea>
+                                }
+                                else
+                                {
+                                    <input id="payment-provider-credential-@field.Key"
+                                           class="w-full"
+                                           type="@(field.Secret ? "password" : "text")"
+                                           autocomplete="off"
+                                           maxlength="@field.MaxLength"
+                                           placeholder="@CredentialPlaceholder(field)"
+                                           value="@CredentialValue(field.Key)"
+                                           @oninput="e => SetCredentialValue(field.Key, e.Value?.ToString())"
+                                           disabled="@_settingsBusy" />
+                                }
                                 <p class="m-0 mt-1 text-xs text-muted">@field.Description</p>
                             </div>
                         }
-                        <div class="min-w-0 mb-3 rounded-control border border-line bg-field px-3 py-2.5">
-                            <p class="m-0 text-xs font-semibold text-ink">Callback URL</p>
-                            <p class="m-0 mt-1 break-all font-mono text-xs text-ink">@provider.CallbackUrl</p>
-                            <p class="m-0 mt-1 text-xs text-muted">Register this URL for @provider.Name payment callbacks in the provider dashboard.</p>
-                        </div>
+                        @foreach (var callback in provider.Callbacks)
+                        {
+                            <div class="min-w-0 mb-3 rounded-control border border-line bg-field px-3 py-2.5">
+                                <p class="m-0 text-xs font-semibold text-ink">@callback.Label</p>
+                                <p class="m-0 mt-1 break-all font-mono text-xs text-ink">@callback.Url</p>
+                                <p class="m-0 mt-1 text-xs text-muted">@callback.Description</p>
+                            </div>
+                        }
                         <p class="m-0 mb-3 text-xs text-muted">New instructions in this deployment use @(_catalog?.InstructionEnvironment) credentials.</p>
                     }
                     <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] border-transparent bg-accent text-accent-ink hover:bg-accent-hover disabled:opacity-50" type="submit" disabled="@(_settingsBusy || SettingProvider is null)">
@@ -121,7 +138,7 @@
             }
             else
             {
-                <CreatePanel Id="create-payment-instruction" Label="Create QRIS / virtual account payment" Description="Create a hosted payment instruction for an open IDR customer invoice." Icon="Lucide.QrCode">
+                <CreatePanel Id="create-payment-instruction" Label="Create QRIS / virtual account payment" Description="Create a payment instruction for an open IDR customer invoice." Icon="Lucide.QrCode">
                     <ProblemAlert Problem="@_createProblem" />
                     <form @onsubmit="CreateInstructionAsync" @onsubmit:preventDefault novalidate>
                         <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
@@ -183,7 +200,7 @@
                                 @(SelectedProvider?.Name ?? "The selected provider") has no active @(_catalog?.InstructionEnvironment) credential for this legal entity. Configure and activate it in provider settings.
                             </p>
                         }
-                        <p class="m-0 mb-3 text-xs text-muted">The customer pays through @(SelectedProvider?.Name ?? "the selected provider"). A verified callback records and posts the customer receipt automatically.</p>
+                        <p class="m-0 mb-3 text-xs text-muted">The customer pays through @(SelectedProvider?.Name ?? "the selected provider"). A verified provider notification records and posts the customer receipt automatically.</p>
                         <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] border-transparent bg-accent text-accent-ink hover:bg-accent-hover disabled:opacity-50" type="submit" disabled="@(_createBusy || _bankAccounts.Count == 0 || _invoiceId is null || !HasActiveProvider || SelectedMethod is null || (_method == "va" && string.IsNullOrWhiteSpace(_bankCode)))">
                             @(_createBusy ? "Working…" : "Create payment instruction")
                         </button>
@@ -231,7 +248,14 @@
                                     <td class="text-right font-semibold tabular-nums">@Display.Money(instruction.Amount)</td>
                                     <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(instruction.Status)">@Display.Label(instruction.Status)</span></td>
                                     <td>
-                                        @if (!string.IsNullOrWhiteSpace(instruction.RedirectUrl) && instruction.Status == "pending")
+                                        @if (!string.IsNullOrWhiteSpace(instruction.VirtualAccountNumber) && instruction.Status == "pending")
+                                        {
+                                            <div class="flex flex-wrap items-center gap-2">
+                                                <span class="font-mono text-xs font-semibold">@instruction.VirtualAccountNumber</span>
+                                                <button type="button" class="inline-flex items-center gap-1 min-h-6 rounded-control border border-line-strong bg-surface px-2 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => CopyAsync(instruction.VirtualAccountNumber)">Copy</button>
+                                            </div>
+                                        }
+                                        else if (!string.IsNullOrWhiteSpace(instruction.RedirectUrl) && instruction.Status == "pending")
                                         {
                                             <a class="inline-flex items-center gap-1 text-xs font-semibold" href="@instruction.RedirectUrl" target="_blank" rel="noopener noreferrer">
                                                 <span>Open payment page</span>
@@ -268,7 +292,15 @@
                                 <div><dt class="m-0 text-muted">Method</dt><dd class="m-0 mt-0.5 text-ink">@MethodLabel(instruction)</dd></div>
                                 <div><dt class="m-0 text-muted">Amount</dt><dd class="m-0 mt-0.5 font-semibold tabular-nums text-ink">@Display.Money(instruction.Amount)</dd></div>
                             </dl>
-                            @if (!string.IsNullOrWhiteSpace(instruction.RedirectUrl) && instruction.Status == "pending")
+                            @if (!string.IsNullOrWhiteSpace(instruction.VirtualAccountNumber) && instruction.Status == "pending")
+                            {
+                                <div class="mt-3 flex flex-wrap items-center gap-2">
+                                    <span class="text-xs text-muted">Virtual account</span>
+                                    <span class="font-mono text-xs font-semibold">@instruction.VirtualAccountNumber</span>
+                                    <button type="button" class="inline-flex items-center gap-1 min-h-6 rounded-control border border-line-strong bg-surface px-2 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => CopyAsync(instruction.VirtualAccountNumber)">Copy</button>
+                                </div>
+                            }
+                            else if (!string.IsNullOrWhiteSpace(instruction.RedirectUrl) && instruction.Status == "pending")
                             {
                                 <div class="mt-3">
                                     <a class="inline-flex items-center gap-1 text-xs font-semibold" href="@instruction.RedirectUrl" target="_blank" rel="noopener noreferrer">
@@ -590,7 +622,9 @@
 
             _createKey = null;
             _success = result.Value is { } created
-                ? $"Created {created.DocumentNumber} via {ProviderName(created.Provider)} ({MethodLabel(created)}). Open the payment page to share or pay it."
+                ? !string.IsNullOrWhiteSpace(created.VirtualAccountNumber)
+                    ? $"Created {created.DocumentNumber} via {ProviderName(created.Provider)} ({MethodLabel(created)}). Share virtual account {created.VirtualAccountNumber} with the customer."
+                    : $"Created {created.DocumentNumber} via {ProviderName(created.Provider)} ({MethodLabel(created)}). Open the payment page to share or pay it."
                 : "Payment instruction created.";
             _invoiceId = null;
             await LoadAsync(entityId);
@@ -598,6 +632,25 @@
         finally
         {
             _createBusy = false;
+        }
+    }
+
+    private async Task CopyAsync(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        try
+        {
+            if (await JS.InvokeAsync<bool>("mwShell.copyText", text))
+            {
+                _success = "Virtual account number copied.";
+            }
+        }
+        catch (JSException)
+        {
         }
     }
 

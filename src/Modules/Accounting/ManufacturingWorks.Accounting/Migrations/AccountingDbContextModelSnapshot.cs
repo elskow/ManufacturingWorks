@@ -1560,6 +1560,16 @@ namespace ManufacturingWorks.Accounting.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("provider");
 
+                    b.Property<string>("ProviderAccount")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("provider_account");
+
+                    b.Property<string>("ProviderIdentifier")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("provider_identifier");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
@@ -1575,6 +1585,12 @@ namespace ManufacturingWorks.Accounting.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_payment_provider_settings");
+
+                    b.HasIndex("Provider", "Environment", "ProviderAccount")
+                        .HasDatabaseName("ix_payment_provider_settings_provider_environment_provider_acc~");
+
+                    b.HasIndex("Provider", "Environment", "ProviderIdentifier")
+                        .HasDatabaseName("ix_payment_provider_settings_provider_environment_provider_ide~");
 
                     b.HasIndex("TenantId", "LegalEntityId", "Provider", "Environment")
                         .IsUnique()

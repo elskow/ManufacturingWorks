@@ -31,6 +31,7 @@ internal sealed record PaymentInstructionView(
     MoneyView Amount,
     string Status,
     string? RedirectUrl,
+    string? VirtualAccountNumber,
     Guid? CustomerReceiptId,
     DateTimeOffset? PaidAt,
     DateTimeOffset CreatedAt,
@@ -431,6 +432,9 @@ internal static class PaymentInstructionEndpoints
         Format.Money(instruction.Amount, instruction.Currency),
         instruction.Status,
         instruction.RedirectUrl,
+        instruction.Provider == PaymentProviders.Bca && !string.IsNullOrWhiteSpace(instruction.ProviderToken)
+            ? instruction.ProviderToken.Trim()
+            : null,
         instruction.CustomerReceiptId,
         instruction.PaidAt,
         instruction.CreatedAt,

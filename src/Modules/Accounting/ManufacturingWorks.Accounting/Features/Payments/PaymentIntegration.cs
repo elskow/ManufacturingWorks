@@ -14,17 +14,18 @@ internal static class PaymentProviders
     internal const string Midtrans = "midtrans";
     internal const string Xendit = "xendit";
     internal const string Doku = "doku";
+    internal const string Bca = "bca";
 
     internal static string Normalize(string? value)
     {
         var provider = (value ?? "").Trim().ToLowerInvariant();
 
-        if (provider is not (Midtrans or Xendit or Doku))
+        if (provider is not (Midtrans or Xendit or Doku or Bca))
         {
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PAYMENT_PROVIDER_UNSUPPORTED,
                 "The payment provider is not supported.",
-                new Dictionary<string, string> { ["provider"] = "Supported: midtrans, xendit, doku." });
+                new Dictionary<string, string> { ["provider"] = "Supported: midtrans, xendit, doku, bca." });
         }
 
         return provider;
@@ -118,7 +119,8 @@ internal sealed record PaymentProviderCredentialField(
     bool Secret,
     bool Required,
     int MaxLength,
-    bool AllowColon);
+    bool AllowColon,
+    bool Multiline = false);
 
 internal sealed record PaymentProviderBank(string Code, string Label);
 
@@ -126,6 +128,11 @@ internal sealed record PaymentProviderMethod(
     string Code,
     string Label,
     IReadOnlyList<PaymentProviderBank> Banks);
+
+internal sealed record PaymentProviderCallbackDescriptor(
+    string Label,
+    string Path,
+    string Description);
 
 internal sealed record PaymentProviderDescriptor(
     string Code,
@@ -135,6 +142,19 @@ internal sealed record PaymentProviderDescriptor(
     IReadOnlyList<PaymentProviderCredentialField> CredentialFields,
     IReadOnlyList<PaymentProviderMethod> Methods)
 {
+    internal IReadOnlyList<PaymentProviderCallbackDescriptor> Callbacks { get; init; } = [];
+
+    internal IReadOnlyList<PaymentProviderCallbackDescriptor> CallbackList =>
+        Callbacks.Count > 0
+            ? Callbacks
+            :
+            [
+                new(
+                    "Callback URL",
+                    CallbackPath,
+                    "Register this URL in the provider dashboard for payment callbacks."),
+            ];
+
     internal PaymentProviderCredentialField? FindField(string key) =>
         CredentialFields.FirstOrDefault(x => string.Equals(x.Key, key, StringComparison.OrdinalIgnoreCase));
 
@@ -168,6 +188,18 @@ internal sealed record PaymentCallbackVerification(
     IReadOnlyDictionary<string, string> Headers,
     string RequestPath,
     string CallbackSecret);
+
+internal sealed record PaymentProviderPublicIdentity(string Identifier, string Account);
+
+internal interface IPaymentProviderPublicIdentity
+{
+    PaymentProviderPublicIdentity PublicIdentity(IReadOnlyDictionary<string, string> credentials);
+}
+
+internal interface IPaymentProviderCredentialValidator
+{
+    void ValidateCredentials(IReadOnlyDictionary<string, string> credentials);
+}
 
 internal interface IPaymentProviderAdapter
 {
@@ -234,6 +266,12 @@ internal static class PaymentProviderCredentials
         var decrypted = protector.Unprotect(setting.CredentialsProtected);
         return adapter.ReadCredentials(decrypted);
     }
+
+    internal static Rejection InvalidSetting(string fieldName, string message) =>
+        new(
+            RejectionCodes.ACCOUNTING_PAYMENT_PROVIDER_SETTING_INVALID,
+            "The payment provider credential is not valid.",
+            new Dictionary<string, string> { [$"credentials.{fieldName}"] = message });
 
     internal static string Protect(
         PaymentSecretProtector protector,
@@ -331,7 +369,7 @@ internal static class PaymentProviderCredentials
             throw FieldInvalid(fieldName, field, $"{field.Label} must be at most {field.MaxLength} characters.");
         }
 
-        if (value.Any(char.IsControl))
+        if (value.Any(ch => char.IsControl(ch) && (!field.Multiline || ch is not ('\r' or '\n'))))
         {
             throw FieldInvalid(fieldName, field, $"{field.Label} contains invalid characters.");
         }

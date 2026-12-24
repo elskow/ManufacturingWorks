@@ -73,8 +73,15 @@ public sealed record PaymentProviderItem(
     string Description,
     string CallbackPath,
     string CallbackUrl,
+    IReadOnlyList<PaymentProviderCallback> Callbacks,
     IReadOnlyList<PaymentProviderCredentialField> CredentialFields,
     IReadOnlyList<PaymentProviderMethod> Methods);
+
+public sealed record PaymentProviderCallback(
+    string Label,
+    string Path,
+    string Url,
+    string Description);
 
 public sealed record PaymentProviderCredentialField(
     string Key,
@@ -82,7 +89,8 @@ public sealed record PaymentProviderCredentialField(
     string Description,
     bool Secret,
     bool Required,
-    int MaxLength);
+    int MaxLength,
+    bool Multiline);
 
 public sealed record PaymentProviderMethod(
     string Code,
@@ -118,6 +126,7 @@ public sealed record PaymentInstruction(
     MoneyValue Amount,
     string Status,
     string? RedirectUrl,
+    string? VirtualAccountNumber,
     Guid? CustomerReceiptId,
     DateTimeOffset? PaidAt,
     DateTimeOffset CreatedAt,

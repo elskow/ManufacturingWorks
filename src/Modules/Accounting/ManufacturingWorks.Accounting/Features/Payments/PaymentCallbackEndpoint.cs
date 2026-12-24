@@ -1,7 +1,5 @@
 using System.Globalization;
 using System.Security.Claims;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.MasterData;
@@ -9,6 +7,7 @@ using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
 
 namespace ManufacturingWorks.Accounting;
 
@@ -16,7 +15,7 @@ internal sealed record PaymentCallbackAckView(string Status, Guid? PaymentInstru
 
 internal static class PaymentCallbackEndpoint
 {
-    internal static async Task<IResult> MidtransNotification(
+    internal static async Task<IResult> Notification(
         JsonElement body,
         AccountingDbContext database,
         IScopeAuthorizer scopeAuthorizer,
@@ -26,98 +25,131 @@ internal static class PaymentCallbackEndpoint
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
+        PaymentProviderRegistry registry,
         PaymentSecretProtector protector,
+        IHostEnvironment hostEnvironment,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
-        if (body.ValueKind != JsonValueKind.Object)
-        {
-            throw CallbackInvalid("A payment notification JSON object is required.", "body");
-        }
-
-        var orderId = RequiredString(body, "order_id", 64);
-        var statusCode = RequiredString(body, "status_code", 16);
-        var grossRaw = RequiredScalar(body, "gross_amount", 64);
-        var signature = RequiredString(body, "signature_key", 512);
-        var transactionStatus = RequiredString(body, "transaction_status", 32).ToLowerInvariant();
-        var fraudStatus = OptionalString(body, "fraud_status");
-        var providerTransactionId = OptionalString(body, "transaction_id");
-        var transactionId = providerTransactionId is { Length: > 128 } ? providerTransactionId[..128] : providerTransactionId;
-
-        if (!decimal.TryParse(grossRaw, NumberStyles.Number, CultureInfo.InvariantCulture, out var grossAmount))
-        {
-            throw CallbackInvalid("gross_amount is not a decimal amount.", "gross_amount");
-        }
-
+        var routeProvider = httpContext.Request.RouteValues["provider"]?.ToString() ?? PaymentProviders.Midtrans;
+        var adapter = registry.Require(routeProvider);
+        var providerCode = adapter.Descriptor.Code;
+        var callback = adapter.ParseCallback(body);
         var intent = await database.PaymentInstructions
-            .FirstOrDefaultAsync(x => x.Reference == orderId, cancellationToken)
-            ?? throw new Rejection(RejectionCodes.ACCOUNTING_PAYMENT_INSTRUCTION_NOT_FOUND, "No payment instruction matches the payment notification.");
+            .FirstOrDefaultAsync(x => x.Reference == callback.Reference, cancellationToken)
+            ?? throw new Rejection(
+                RejectionCodes.ACCOUNTING_PAYMENT_INSTRUCTION_NOT_FOUND,
+                "No payment instruction matches the payment notification.");
+
+        if (!string.Equals(intent.Provider, providerCode, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_PAYMENT_INSTRUCTION_NOT_FOUND,
+                "No payment instruction matches the payment notification.");
+        }
+
+        if (hostEnvironment.IsProduction() && intent.Environment != PaymentEnvironments.Production)
+        {
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_PAYMENT_PROVIDER_ENVIRONMENT_UNSUPPORTED,
+                "Sandbox payment callbacks are disabled in production.",
+                new Dictionary<string, string> { ["environment"] = intent.Environment });
+        }
 
         var setting = await database.PaymentProviderSettings
             .AsNoTracking()
             .FirstOrDefaultAsync(
                 x => x.TenantId == intent.TenantId
                     && x.LegalEntityId == intent.LegalEntityId
-                    && x.Provider == intent.Provider,
+                    && x.Provider == providerCode
+                    && x.Environment == intent.Environment,
                 cancellationToken)
             ?? throw new Rejection(
                 RejectionCodes.ACCOUNTING_PAYMENT_PROVIDER_NOT_CONFIGURED,
                 "The payment provider credential is not configured for this payment instruction.");
 
-        var serverKey = protector.Unprotect(setting.ServerKeyProtected);
-        var expected = Convert.ToHexString(
-            SHA512.HashData(Encoding.UTF8.GetBytes(orderId + statusCode + grossRaw + serverKey)))
-            .ToLowerInvariant();
-        var actual = signature.ToLowerInvariant();
-        var expectedBytes = Encoding.ASCII.GetBytes(expected);
-        var actualBytes = Encoding.ASCII.GetBytes(actual);
+        var verificationSecrets = new List<string>();
+        Rejection? credentialFailure = null;
 
-        if (!CryptographicOperations.FixedTimeEquals(expectedBytes, actualBytes))
+        if (!string.IsNullOrWhiteSpace(intent.CallbackSecretProtected))
+        {
+            try
+            {
+                verificationSecrets.Add(protector.Unprotect(intent.CallbackSecretProtected));
+            }
+            catch (Rejection exception)
+            {
+                credentialFailure = exception;
+            }
+        }
+
+        try
+        {
+            var currentCredentials = PaymentProviderCredentials.Read(adapter, protector, setting);
+            var currentSecret = adapter.CallbackSecret(currentCredentials);
+
+            if (!verificationSecrets.Contains(currentSecret, StringComparer.Ordinal))
+            {
+                verificationSecrets.Add(currentSecret);
+            }
+        }
+        catch (Rejection exception)
+        {
+            credentialFailure ??= exception;
+        }
+
+        if (verificationSecrets.Count == 0)
+        {
+            throw credentialFailure ?? new Rejection(
+                RejectionCodes.ACCOUNTING_PAYMENT_PROVIDER_NOT_CONFIGURED,
+                "The payment provider credential is not configured for this payment instruction.");
+        }
+
+        var headers = httpContext.Request.Headers.ToDictionary(
+            header => header.Key,
+            header => header.Value.ToString(),
+            StringComparer.OrdinalIgnoreCase);
+
+        if (!verificationSecrets.Any(secret => adapter.VerifyCallback(body, headers, secret)))
         {
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PAYMENT_SIGNATURE_INVALID,
-                "The payment notification signature is invalid.");
+                "The payment notification signature or callback token is invalid.");
         }
 
-        if (Amounts.RoundMoney(grossAmount) != Amounts.RoundMoney(intent.Amount))
+        if (Amounts.RoundMoney(callback.Amount) != Amounts.RoundMoney(intent.Amount))
         {
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PAYMENT_AMOUNT_MISMATCH,
                 "The payment notification amount does not match the payment instruction.",
                 new Dictionary<string, string>
                 {
-                    ["gross_amount"] = grossAmount.ToString("0.0000", CultureInfo.InvariantCulture),
+                    ["amount"] = callback.Amount.ToString("0.0000", CultureInfo.InvariantCulture),
                     ["expected"] = intent.Amount.ToString("0.0000", CultureInfo.InvariantCulture),
                 });
         }
 
-        var paid = statusCode == "200"
-            && transactionStatus is "settlement" or "capture"
-            && (fraudStatus is null || string.Equals(fraudStatus, "accept", StringComparison.OrdinalIgnoreCase));
-
-        var targetStatus = transactionStatus switch
+        if (!string.IsNullOrWhiteSpace(callback.Currency)
+            && !string.Equals(callback.Currency, intent.Currency, StringComparison.OrdinalIgnoreCase))
         {
-            "settlement" or "capture" => paid ? PaymentInstructionStatuses.Paid : PaymentInstructionStatuses.Pending,
-            "pending" => PaymentInstructionStatuses.Pending,
-            "deny" or "failure" => PaymentInstructionStatuses.Failed,
-            "cancel" => PaymentInstructionStatuses.Cancelled,
-            "expire" => PaymentInstructionStatuses.Expired,
-            _ => null,
-        };
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_PAYMENT_AMOUNT_MISMATCH,
+                "The payment notification currency does not match the payment instruction.",
+                new Dictionary<string, string>
+                {
+                    ["currency"] = callback.Currency,
+                    ["expected"] = intent.Currency,
+                });
+        }
 
-        if (targetStatus is null)
+        if (callback.Status is null || intent.Status == PaymentInstructionStatuses.Paid)
         {
             return Ack(intent.Id, intent.CustomerReceiptId);
         }
 
-        if (intent.Status == PaymentInstructionStatuses.Paid)
+        if (callback.Status == PaymentInstructionStatuses.Paid)
         {
-            return Ack(intent.Id, intent.CustomerReceiptId);
-        }
-
-        if (targetStatus == PaymentInstructionStatuses.Paid)
-        {
-            var paidAt = ParsePaidAt(OptionalString(body, "settlement_time") ?? OptionalString(body, "transaction_time"));
+            var paidAt = callback.PaidAt ?? DateTimeOffset.UtcNow;
             var invoice = await database.CustomerInvoices
                 .AsNoTracking()
                 .FirstOrDefaultAsync(
@@ -167,7 +199,7 @@ internal static class PaymentCallbackEndpoint
 
             try
             {
-                httpContext.User = CallbackPrincipal(intent.TenantId, intent.LegalEntityId);
+                httpContext.User = CallbackPrincipal(providerCode, intent.TenantId, intent.LegalEntityId);
                 var createKey = $"payment:{intent.Id:N}:receipt";
                 httpContext.Request.Headers["Idempotency-Key"] = createKey;
                 var createResult = await CustomerReceiptsEndpoints.Create(
@@ -237,7 +269,7 @@ internal static class PaymentCallbackEndpoint
             {
                 Status = PaymentInstructionStatuses.Paid,
                 CustomerReceiptId = receipt.Id,
-                ProviderTransactionId = transactionId,
+                ProviderTransactionId = callback.TransactionId ?? intent.ProviderTransactionId,
                 PaidAt = paidAt,
                 FailureReason = null,
                 UpdatedAt = now,
@@ -263,7 +295,7 @@ internal static class PaymentCallbackEndpoint
                         customerId = intent.CustomerId,
                         customerReceiptId = receipt.Id,
                         receiptNumber = receipt.DocumentNumber,
-                        provider = intent.Provider,
+                        provider = providerCode,
                         method = intent.Method,
                         currencyCode = intent.Currency,
                         amount = intent.Amount,
@@ -303,24 +335,24 @@ internal static class PaymentCallbackEndpoint
                     PaymentInstructionEndpoints.View(updated),
                     intent.TenantId,
                     null,
-                    "midtrans"),
+                    providerCode),
                 cancellationToken);
 
             return Ack(intent.Id, receipt.Id);
         }
 
-        if (intent.Status == targetStatus || intent.Status != PaymentInstructionStatuses.Pending)
+        if (intent.Status == callback.Status || intent.Status != PaymentInstructionStatuses.Pending)
         {
             return Ack(intent.Id, intent.CustomerReceiptId);
         }
 
         var updatedStatus = intent with
         {
-            Status = targetStatus,
-            ProviderTransactionId = transactionId ?? intent.ProviderTransactionId,
-            FailureReason = targetStatus == PaymentInstructionStatuses.Pending
+            Status = callback.Status,
+            ProviderTransactionId = callback.TransactionId ?? intent.ProviderTransactionId,
+            FailureReason = callback.Status == PaymentInstructionStatuses.Pending
                 ? null
-                : $"{transactionStatus}:{statusCode}",
+                : callback.FailureReason ?? callback.Status,
             UpdatedAt = DateTimeOffset.UtcNow,
             Version = intent.Version + 1,
         };
@@ -345,13 +377,13 @@ internal static class PaymentCallbackEndpoint
                 PaymentInstructionEndpoints.View(updatedStatus),
                 intent.TenantId,
                 null,
-                "midtrans"),
+                providerCode),
             cancellationToken);
 
         return Ack(intent.Id, intent.CustomerReceiptId);
     }
 
-    private static ClaimsPrincipal CallbackPrincipal(Guid tenantId, Guid legalEntityId)
+    private static ClaimsPrincipal CallbackPrincipal(string provider, Guid tenantId, Guid legalEntityId)
     {
         var claims = new List<Claim>
         {
@@ -359,7 +391,7 @@ internal static class PaymentCallbackEndpoint
             new(SessionClaims.TenantId, tenantId.ToString()),
             new(SessionClaims.ServiceAccountId, Guid.Empty.ToString()),
             new(SessionClaims.AllowedLegalEntityId, legalEntityId.ToString()),
-            new(SessionClaims.Actor, "midtrans"),
+            new(SessionClaims.Actor, provider),
             new(SessionClaims.Permission, AccountingPermissions.SubledgerManage),
             new(SessionClaims.Permission, AccountingPermissions.LedgerPost),
         };
@@ -376,64 +408,4 @@ internal static class PaymentCallbackEndpoint
 
     private static IResult Ack(Guid paymentInstructionId, Guid? customerReceiptId) =>
         Results.Ok(new PaymentCallbackAckView("ok", paymentInstructionId, customerReceiptId));
-
-    private static DateTimeOffset ParsePaidAt(string? raw)
-    {
-        if (!string.IsNullOrWhiteSpace(raw)
-            && DateTimeOffset.TryParse(
-                raw,
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
-                out var parsed))
-        {
-            return parsed;
-        }
-
-        return DateTimeOffset.UtcNow;
-    }
-
-    private static string RequiredString(JsonElement body, string name, int maxLength)
-    {
-        var value = OptionalString(body, name);
-
-        if (string.IsNullOrWhiteSpace(value) || value.Length > maxLength)
-        {
-            throw CallbackInvalid($"{name} is required and must be at most {maxLength} characters.", name);
-        }
-
-        return value;
-    }
-
-    private static string RequiredScalar(JsonElement body, string name, int maxLength)
-    {
-        if (!body.TryGetProperty(name, out var element))
-        {
-            throw CallbackInvalid($"{name} is required.", name);
-        }
-
-        var value = element.ValueKind switch
-        {
-            JsonValueKind.String => element.GetString() ?? "",
-            JsonValueKind.Number => element.GetRawText(),
-            _ => "",
-        };
-
-        if (value.Length == 0 || value.Length > maxLength)
-        {
-            throw CallbackInvalid($"{name} is invalid.", name);
-        }
-
-        return value;
-    }
-
-    private static string? OptionalString(JsonElement body, string name) =>
-        body.TryGetProperty(name, out var element) && element.ValueKind == JsonValueKind.String
-            ? element.GetString()?.Trim()
-            : null;
-
-    private static Rejection CallbackInvalid(string message, string field) =>
-        new(
-            RejectionCodes.ACCOUNTING_PAYMENT_CALLBACK_INVALID,
-            message,
-            new Dictionary<string, string> { [field] = "Invalid." });
 }

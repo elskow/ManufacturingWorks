@@ -1,29 +1,29 @@
 using System.Globalization;
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
 
 namespace ManufacturingWorks.Accounting;
 
 internal static class PaymentProviders
 {
     internal const string Midtrans = "midtrans";
+    internal const string Xendit = "xendit";
 
     internal static string Normalize(string? value)
     {
         var provider = (value ?? "").Trim().ToLowerInvariant();
 
-        if (provider is not PaymentProviders.Midtrans)
+        if (provider is not (Midtrans or Xendit))
         {
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PAYMENT_PROVIDER_UNSUPPORTED,
-                "Only the midtrans payment provider is supported.",
-                new Dictionary<string, string> { ["provider"] = "Supported: midtrans." });
+                "The payment provider is not supported.",
+                new Dictionary<string, string> { ["provider"] = "Supported: midtrans, xendit." });
         }
 
         return provider;
@@ -89,178 +89,301 @@ internal sealed class PaymentSecretProtector(IDataProtectionProvider provider)
 
     internal string Unprotect(string value)
     {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            throw NotConfigured();
+        }
+
         try
         {
             return protector.Unprotect(value);
         }
         catch (CryptographicException)
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_PAYMENT_PROVIDER_NOT_CONFIGURED,
-                "The stored payment provider credential cannot be decrypted; configure the provider again.");
+            throw NotConfigured();
         }
+    }
+
+    private static Rejection NotConfigured() =>
+        new(
+            RejectionCodes.ACCOUNTING_PAYMENT_PROVIDER_NOT_CONFIGURED,
+            "The stored payment provider credential cannot be decrypted; configure the provider again.");
+}
+
+internal sealed record PaymentProviderCredentialField(
+    string Key,
+    string Label,
+    string Description,
+    bool Secret,
+    bool Required,
+    int MaxLength,
+    bool AllowColon);
+
+internal sealed record PaymentProviderBank(string Code, string Label);
+
+internal sealed record PaymentProviderMethod(
+    string Code,
+    string Label,
+    IReadOnlyList<PaymentProviderBank> Banks);
+
+internal sealed record PaymentProviderDescriptor(
+    string Code,
+    string Name,
+    string Description,
+    string CallbackPath,
+    IReadOnlyList<PaymentProviderCredentialField> CredentialFields,
+    IReadOnlyList<PaymentProviderMethod> Methods)
+{
+    internal PaymentProviderCredentialField? FindField(string key) =>
+        CredentialFields.FirstOrDefault(x => string.Equals(x.Key, key, StringComparison.OrdinalIgnoreCase));
+
+    internal PaymentProviderMethod? FindMethod(string code) =>
+        Methods.FirstOrDefault(x => string.Equals(x.Code, code, StringComparison.OrdinalIgnoreCase));
+}
+
+internal sealed record PaymentChargeRequest(
+    string Environment,
+    string Reference,
+    decimal Amount,
+    string Currency,
+    string InvoiceNumber,
+    string Method,
+    string? BankCode);
+
+internal sealed record PaymentChargeResult(string ProviderReference, string RedirectUrl);
+
+internal sealed record PaymentCallbackEvent(
+    string Reference,
+    decimal Amount,
+    string? Currency,
+    string? TransactionId,
+    string? Status,
+    DateTimeOffset? PaidAt,
+    string? FailureReason);
+
+internal interface IPaymentProviderAdapter
+{
+    PaymentProviderDescriptor Descriptor { get; }
+
+    IReadOnlyDictionary<string, string> ReadCredentials(string decrypted);
+
+    string CallbackSecret(IReadOnlyDictionary<string, string> credentials);
+
+    Task<PaymentChargeResult> CreateChargeAsync(
+        PaymentChargeRequest request,
+        IReadOnlyDictionary<string, string> credentials,
+        CancellationToken cancellationToken);
+
+    PaymentCallbackEvent ParseCallback(JsonElement body);
+
+    bool VerifyCallback(
+        JsonElement body,
+        IReadOnlyDictionary<string, string> headers,
+        string callbackSecret);
+}
+
+internal sealed class PaymentProviderRegistry
+{
+    private readonly IReadOnlyDictionary<string, IPaymentProviderAdapter> adapters;
+
+    internal PaymentProviderRegistry(IEnumerable<IPaymentProviderAdapter> adapters)
+    {
+        this.adapters = adapters.ToDictionary(x => x.Descriptor.Code, StringComparer.OrdinalIgnoreCase);
+    }
+
+    internal IReadOnlyList<IPaymentProviderAdapter> All =>
+        adapters.Values.OrderBy(x => x.Descriptor.Name, StringComparer.Ordinal).ToList();
+
+    internal IPaymentProviderAdapter Require(string? provider)
+    {
+        var code = (provider ?? "").Trim().ToLowerInvariant();
+
+        if (code.Length == 0 || !adapters.TryGetValue(code, out var adapter))
+        {
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_PAYMENT_PROVIDER_UNSUPPORTED,
+                "The payment provider is not supported.",
+                new Dictionary<string, string>
+                {
+                    ["provider"] = $"Supported: {string.Join(", ", adapters.Keys.Order(StringComparer.Ordinal))}.",
+                });
+        }
+
+        return adapter;
+    }
+
+    internal IPaymentProviderAdapter? Find(string? provider)
+    {
+        var code = (provider ?? "").Trim();
+        return adapters.TryGetValue(code, out var adapter) ? adapter : null;
     }
 }
 
-internal sealed record MidtransChargeResult(string Token, string RedirectUrl);
-
-internal sealed class MidtransSnapClient(HttpClient http)
+internal static class PaymentProviderCredentials
 {
-    internal async Task<MidtransChargeResult> CreateSnapAsync(
-        string environment,
-        string serverKey,
-        string reference,
-        decimal amount,
-        string invoiceNumber,
-        string method,
-        string? bankCode,
-        CancellationToken cancellationToken)
+    internal static IReadOnlyDictionary<string, string> Read(
+        IPaymentProviderAdapter adapter,
+        PaymentSecretProtector protector,
+        PaymentProviderSetting setting)
     {
-        var endpoint = environment == PaymentEnvironments.Production
-            ? "https://app.midtrans.com/snap/v1/transactions"
-            : "https://app.sandbox.midtrans.com/snap/v1/transactions";
-        var wholeAmount = decimal.Truncate(amount);
-        var name = $"Invoice {invoiceNumber}".Trim();
-        var itemName = name.Length > 50 ? name[..50] : name;
-        var enabled = EnabledPayments(method, bankCode);
+        var decrypted = protector.Unprotect(setting.CredentialsProtected);
+        return adapter.ReadCredentials(decrypted);
+    }
 
-        using var message = new HttpRequestMessage(HttpMethod.Post, endpoint);
-        message.Headers.Authorization = new AuthenticationHeaderValue(
-            "Basic",
-            Convert.ToBase64String(Encoding.UTF8.GetBytes($"{serverKey}:")));
-        message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        message.Content = JsonContent.Create(new
+    internal static string Protect(
+        PaymentSecretProtector protector,
+        IReadOnlyDictionary<string, string> credentials)
+    {
+        var ordered = new SortedDictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (var pair in credentials)
         {
-            transaction_details = new
-            {
-                order_id = reference,
-                gross_amount = wholeAmount,
-            },
-            item_details = new[]
-            {
-                new
-                {
-                    id = invoiceNumber,
-                    price = wholeAmount,
-                    quantity = 1,
-                    name = itemName,
-                },
-            },
-            enabled_payments = enabled,
-        });
+            ordered[pair.Key] = pair.Value;
+        }
 
-        HttpResponseMessage response;
+        return protector.Protect(JsonSerializer.Serialize(ordered));
+    }
+
+    internal static Dictionary<string, string> ParseStored(string provider, string decrypted)
+    {
+        if (string.IsNullOrWhiteSpace(decrypted))
+        {
+            throw Incomplete(provider);
+        }
 
         try
         {
-            response = await http.SendAsync(message, cancellationToken);
-        }
-        catch (HttpRequestException)
-        {
-            throw ProviderUnavailable();
-        }
-        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            throw ProviderUnavailable();
-        }
+            using var document = JsonDocument.Parse(decrypted);
 
-        using (response)
-        {
-            var text = await response.Content.ReadAsStringAsync(cancellationToken);
-
-            if (!response.IsSuccessStatusCode)
+            if (document.RootElement.ValueKind == JsonValueKind.Object)
             {
-                throw ProviderUnavailable();
-            }
+                var parsed = new Dictionary<string, string>(StringComparer.Ordinal);
 
-            try
-            {
-                using var document = JsonDocument.Parse(text);
-                var root = document.RootElement;
-                var token = root.TryGetProperty("token", out var tokenElement) && tokenElement.ValueKind == JsonValueKind.String
-                    ? tokenElement.GetString()?.Trim()
-                    : null;
-                var redirectUrl = root.TryGetProperty("redirect_url", out var redirectElement) && redirectElement.ValueKind == JsonValueKind.String
-                    ? redirectElement.GetString()?.Trim()
-                    : null;
-
-                if (string.IsNullOrWhiteSpace(token)
-                    || token.Length > 256
-                    || string.IsNullOrWhiteSpace(redirectUrl)
-                    || redirectUrl.Length > 2048
-                    || !Uri.TryCreate(redirectUrl, UriKind.Absolute, out var redirect)
-                    || redirect.Scheme != Uri.UriSchemeHttps
-                    || !string.Equals(redirect.Host, ExpectedHost(environment), StringComparison.OrdinalIgnoreCase))
+                foreach (var property in document.RootElement.EnumerateObject())
                 {
-                    throw ProviderUnavailable();
+                    if (property.Value.ValueKind != JsonValueKind.String)
+                    {
+                        throw Incomplete(provider);
+                    }
+
+                    parsed[property.Name] = property.Value.GetString() ?? "";
                 }
 
-                return new MidtransChargeResult(token, redirectUrl);
-            }
-            catch (JsonException)
-            {
-                throw ProviderUnavailable();
-            }
-        }
-    }
-
-    private static IReadOnlyList<string> EnabledPayments(string method, string? bankCode)
-    {
-        if (method == PaymentMethods.Qris)
-        {
-            return ["other_qris"];
-        }
-
-        var paymentType = (bankCode ?? "").Trim().ToLowerInvariant() switch
-        {
-            "bca" => "bca_va",
-            "bni" => "bni_va",
-            "bri" => "bri_va",
-            "permata" => "permata_va",
-            "cimb" => "cimb_va",
-            "danamon" => "danamon_va",
-            "bsi" => "bsi_va",
-            "mandiri" => "echannel",
-            "seabank" => "seabank_va",
-            "saqu" => "saqu_va",
-            _ => throw new Rejection(
-                RejectionCodes.ACCOUNTING_PAYMENT_METHOD_UNSUPPORTED,
-                "The virtual account bank code is not supported by the provider adapter.",
-                new Dictionary<string, string>
+                if (parsed.Count == 0)
                 {
-                    ["bankCode"] = "Supported: bca, bni, bri, permata, cimb, danamon, bsi, mandiri, seabank, saqu.",
-                }),
-        };
+                    throw Incomplete(provider);
+                }
 
-        return [paymentType];
+                return parsed;
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        if (provider == PaymentProviders.Midtrans
+            && decrypted.Length is > 0 and <= 256
+            && decrypted.All(ch => !char.IsControl(ch))
+            && !decrypted.Contains(':'))
+        {
+            return new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["serverKey"] = decrypted,
+            };
+        }
+
+        throw Incomplete(provider);
     }
 
-    private static string ExpectedHost(string environment) =>
-        environment == PaymentEnvironments.Production ? "app.midtrans.com" : "app.sandbox.midtrans.com";
+    internal static string Require(
+        IReadOnlyDictionary<string, string> credentials,
+        string provider,
+        string key)
+    {
+        if (!credentials.TryGetValue(key, out var value) || string.IsNullOrWhiteSpace(value))
+        {
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_PAYMENT_PROVIDER_NOT_CONFIGURED,
+                "The stored payment provider credential is incomplete; configure the provider again.",
+                new Dictionary<string, string> { [key] = "Missing." });
+        }
 
-    private static Rejection ProviderUnavailable() =>
+        return value;
+    }
+
+    internal static string ValidateField(PaymentProviderCredentialField field, string? raw)
+    {
+        var value = (raw ?? "").Trim();
+        var fieldName = $"credentials.{field.Key}";
+
+        if (value.Length == 0)
+        {
+            throw FieldInvalid(fieldName, field, $"{field.Label} is required.");
+        }
+
+        if (value.Length > field.MaxLength)
+        {
+            throw FieldInvalid(fieldName, field, $"{field.Label} must be at most {field.MaxLength} characters.");
+        }
+
+        if (value.Any(char.IsControl))
+        {
+            throw FieldInvalid(fieldName, field, $"{field.Label} contains invalid characters.");
+        }
+
+        if (!field.AllowColon && value.Contains(':'))
+        {
+            throw FieldInvalid(fieldName, field, $"{field.Label} must not contain a colon.");
+        }
+
+        return value;
+    }
+
+    private static Rejection FieldInvalid(string fieldName, PaymentProviderCredentialField field, string message) =>
         new(
-            RejectionCodes.ACCOUNTING_PAYMENT_PROVIDER_UNAVAILABLE,
-            "The payment provider did not return a usable payment instruction.",
-            new Dictionary<string, string> { ["provider"] = "Unavailable." });
+            RejectionCodes.ACCOUNTING_PAYMENT_PROVIDER_SETTING_INVALID,
+            $"{field.Label} is not valid.",
+            new Dictionary<string, string> { [fieldName] = message });
+
+    private static Rejection Incomplete(string provider) =>
+        new(
+            RejectionCodes.ACCOUNTING_PAYMENT_PROVIDER_NOT_CONFIGURED,
+            "The stored payment provider credential cannot be read; configure the provider again.",
+            new Dictionary<string, string> { ["provider"] = provider });
 }
+
+internal sealed record ConfiguredPaymentProvider(
+    PaymentProviderSetting Setting,
+    IPaymentProviderAdapter Adapter,
+    IReadOnlyDictionary<string, string> Credentials,
+    string CallbackSecret);
 
 internal static class PaymentIntegrationStore
 {
-    internal static async Task<(PaymentProviderSetting Setting, string ServerKey)> RequireActiveAsync(
+    internal static string InstructionEnvironment(IHostEnvironment hostEnvironment) =>
+        hostEnvironment.IsProduction()
+            ? PaymentEnvironments.Production
+            : PaymentEnvironments.Sandbox;
+
+    internal static async Task<ConfiguredPaymentProvider> RequireActiveAsync(
         AccountingDbContext database,
+        PaymentProviderRegistry registry,
         PaymentSecretProtector protector,
+        IHostEnvironment hostEnvironment,
         Guid tenantId,
         Guid legalEntityId,
         string provider,
         CancellationToken cancellationToken)
     {
+        var adapter = registry.Require(provider);
+        var environment = InstructionEnvironment(hostEnvironment);
         var setting = await database.PaymentProviderSettings
             .AsNoTracking()
             .FirstOrDefaultAsync(
                 x => x.TenantId == tenantId
                     && x.LegalEntityId == legalEntityId
-                    && x.Provider == provider
+                    && x.Provider == adapter.Descriptor.Code
+                    && x.Environment == environment
                     && x.IsActive,
                 cancellationToken);
 
@@ -268,38 +391,105 @@ internal static class PaymentIntegrationStore
         {
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PAYMENT_PROVIDER_NOT_CONFIGURED,
-                "No active payment provider credential is configured for this legal entity.",
-                new Dictionary<string, string> { ["provider"] = provider });
+                $"No active {adapter.Descriptor.Name} payment provider credential is configured for the {environment} environment.",
+                new Dictionary<string, string>
+                {
+                    ["provider"] = adapter.Descriptor.Code,
+                    ["environment"] = environment,
+                });
         }
 
-        return (setting, protector.Unprotect(setting.ServerKeyProtected));
+        var credentials = PaymentProviderCredentials.Read(adapter, protector, setting);
+        var callbackSecret = adapter.CallbackSecret(credentials);
+        return new ConfiguredPaymentProvider(setting, adapter, credentials, callbackSecret);
     }
+}
 
-    internal static string RequiredServerKey(string? raw, bool required)
+internal static class PaymentJson
+{
+    internal static string RequiredString(JsonElement body, string name, int maxLength)
     {
-        var value = (raw ?? "").Trim();
+        var value = OptionalString(body, name);
 
-        if (value.Length == 0)
+        if (string.IsNullOrWhiteSpace(value) || value.Length > maxLength)
         {
-            if (required)
-            {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_PAYMENT_PROVIDER_SETTING_INVALID,
-                    "A payment provider server key is required.",
-                    new Dictionary<string, string> { ["serverKey"] = "Required." });
-            }
-
-            return "";
-        }
-
-        if (value.Length > 256 || value.Any(char.IsControl) || value.Contains(':'))
-        {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_PAYMENT_PROVIDER_SETTING_INVALID,
-                "The payment provider server key is not valid.",
-                new Dictionary<string, string> { ["serverKey"] = "1-256 printable characters without a colon." });
+            throw CallbackInvalid($"{name} is required and must be at most {maxLength} characters.", name);
         }
 
         return value;
+    }
+
+    internal static string RequiredScalar(JsonElement body, string name, int maxLength)
+    {
+        if (!body.TryGetProperty(name, out var element))
+        {
+            throw CallbackInvalid($"{name} is required.", name);
+        }
+
+        var value = element.ValueKind switch
+        {
+            JsonValueKind.String => element.GetString() ?? "",
+            JsonValueKind.Number => element.GetRawText(),
+            _ => "",
+        };
+
+        if (value.Length == 0 || value.Length > maxLength)
+        {
+            throw CallbackInvalid($"{name} is invalid.", name);
+        }
+
+        return value;
+    }
+
+    internal static decimal RequiredAmount(JsonElement body, string name)
+    {
+        var raw = RequiredScalar(body, name, 64);
+
+        if (!decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount))
+        {
+            throw CallbackInvalid($"{name} is not a decimal amount.", name);
+        }
+
+        return amount;
+    }
+
+    internal static string? OptionalString(JsonElement body, string name) =>
+        body.TryGetProperty(name, out var element) && element.ValueKind == JsonValueKind.String
+            ? element.GetString()?.Trim()
+            : null;
+
+    internal static DateTimeOffset? ParseDate(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        return DateTimeOffset.TryParse(
+            raw,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+            out var parsed)
+            ? parsed
+            : null;
+    }
+
+    internal static Rejection CallbackInvalid(string message, string field) =>
+        new(
+            RejectionCodes.ACCOUNTING_PAYMENT_CALLBACK_INVALID,
+            message,
+            new Dictionary<string, string> { [field] = "Invalid." });
+
+    internal static Rejection ProviderUnavailable(string provider) =>
+        new(
+            RejectionCodes.ACCOUNTING_PAYMENT_PROVIDER_UNAVAILABLE,
+            "The payment provider did not return a usable payment instruction.",
+            new Dictionary<string, string> { ["provider"] = provider });
+
+    internal static bool FixedTimeEquals(string expected, string actual)
+    {
+        var expectedHash = SHA256.HashData(Encoding.UTF8.GetBytes(expected));
+        var actualHash = SHA256.HashData(Encoding.UTF8.GetBytes(actual));
+        return CryptographicOperations.FixedTimeEquals(expectedHash, actualHash);
     }
 }

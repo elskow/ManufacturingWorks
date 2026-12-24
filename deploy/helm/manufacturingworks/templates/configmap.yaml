@@ -14,6 +14,11 @@ data:
   Platform__OutboxLeaseSeconds: {{ .Values.configuration.platformOutboxLeaseSeconds | quote }}
   Inventory__AccountingRetryMinutes: {{ .Values.configuration.inventoryAccountingRetryMinutes | quote }}
   Api__BaseUrl: {{ printf "http://%s-api:8080" (include "mw.fullname" .) | quote }}
+  {{- if .Values.configuration.apiPublicUrl }}
+  Api__PublicUrl: {{ .Values.configuration.apiPublicUrl | quote }}
+  {{- else if .Values.ingress.enabled }}
+  Api__PublicUrl: {{ printf "https://%s" .Values.ingress.apiHost | quote }}
+  {{- end }}
   Storage__AttachmentRoot: "/data/attachments"
   DataProtection__KeysPath: "/data/dp-keys"
   {{- range $key, $value := .Values.configuration.extra }}

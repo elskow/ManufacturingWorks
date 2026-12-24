@@ -118,7 +118,7 @@ The API Service is internal (`http://<fullname>-api:8080`); the Web host reaches
 - Keep the worker at exactly 1 replica. Its Deployment uses `Recreate` to avoid two periodic worker processes during rollout. Outbox rows, inbox rows, and database state survive the brief worker gap.
 - Keep `terminationGracePeriodSeconds` sufficient for the host's 30-second shutdown timeout plus in-flight requests; the default is 60 seconds with a 10-second pre-stop delay.
 - Data Protection keys must be shared across replicas of the same host (API and worker share the API key ring; all Web replicas share the Web key ring) and preserved across releases. Losing them breaks encrypted provider credentials/tax registrations or all Web cookies.
-- Use workload identity/service accounts and restrict network egress to PostgreSQL, Midtrans (`app.sandbox.midtrans.com` / `app.midtrans.com`), and backup storage. The existing Data Protection key ring is stored on a mounted volume; make sure the storage class encrypts volumes at rest and back up the key rings securely.
+- Use workload identity/service accounts and restrict network egress to PostgreSQL, payment providers (`app.sandbox.midtrans.com`, `app.midtrans.com`, `api.xendit.co`), and backup storage. The existing Data Protection key ring is stored on a mounted volume; make sure the storage class encrypts volumes at rest and back up the key rings securely.
 
 ## Backup and disaster recovery
 
@@ -145,5 +145,5 @@ These are not satisfied by applying the chart and must be closed before claiming
 4. Configure a trusted edge/ingress with TLS 1.2+, WAF/rate protection, client source-IP forwarding, and sticky Web affinity; verify `mw_auth` cookies are `Secure`.
 5. Wire logs, metrics, dashboards, and alerts to your observability stack; verify paging for availability, 5xx, latency, replication lag, and backup freshness.
 6. Create and rotate production secrets through your secret manager; remove static AWS keys in favor of workload identity; back up and test restoration of Data Protection key rings.
-7. Configure production Midtrans credentials per Indonesian legal entity, restrict egress, expose the public callback URL, and test a sandbox settlement end to end before switching to live keys.
+7. Set `Api:PublicUrl` to the public API base so provider settings display public callback URLs, configure production Midtrans or Xendit credentials per Indonesian legal entity, restrict egress, and test a sandbox settlement end to end before switching to live keys.
 8. Complete security hardening, dependency/container scanning, backup/restore and incident runbooks, and any required Indonesian or Singapore regulatory reviews before launch.

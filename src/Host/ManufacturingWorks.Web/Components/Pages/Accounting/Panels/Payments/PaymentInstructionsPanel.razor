@@ -28,36 +28,87 @@
     {
         @if (_canManageSettings)
         {
-            <CreatePanel Id="payment-provider-settings" Label="Midtrans provider settings" Description="Configure the Midtrans server key for this legal entity. The key is encrypted at rest and never shown again." Icon="Lucide.CreditCard">
+            <CreatePanel Id="payment-provider-settings" Label="Payment provider settings" Description="Configure provider credentials per legal entity and environment. Secrets are encrypted at rest and never shown again." Icon="Lucide.CreditCard">
                 <ProblemAlert Problem="@_settingsProblem" />
                 <form @onsubmit="SaveSettingsAsync" @onsubmit:preventDefault novalidate>
                     <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
                         <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="payment-provider-name">Provider</label>
+                            <select id="payment-provider-name" class="w-full" @bind="_settingProvider" @bind:after="SettingSelectionChanged" disabled="@_settingsBusy">
+                                @foreach (var providerItem in Providers)
+                                {
+                                    <option value="@providerItem.Code">@providerItem.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
                             <label class="block mb-1 text-xs font-semibold text-ink" for="payment-provider-environment">Environment</label>
-                            <select id="payment-provider-environment" class="w-full" @bind="_environment">
+                            <select id="payment-provider-environment" class="w-full" @bind="_settingEnvironment" @bind:after="SettingSelectionChanged" disabled="@_settingsBusy">
                                 <option value="sandbox">Sandbox</option>
                                 <option value="production">Production</option>
                             </select>
                         </div>
-                        <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="payment-provider-key">Server key @(_hasSetting ? "" : "*")</label>
-                            <input id="payment-provider-key" class="w-full" type="password" autocomplete="off" placeholder="@(_hasSetting ? "Leave blank to keep the stored key" : "Midtrans server key")" @bind="_serverKey" />
-                        </div>
                         <label class="flex items-center gap-2 min-h-control text-sm text-ink" for="payment-provider-active">
-                            <input id="payment-provider-active" type="checkbox" @bind="_isActive" />
+                            <input id="payment-provider-active" type="checkbox" @bind="_isActive" disabled="@_settingsBusy" />
                             <span>Active</span>
                         </label>
                     </div>
-                    <p class="m-0 mb-3 text-xs text-muted">
-                        @(_hasSetting
-                            ? $"Configured: {_environment}, {(_isActive ? "active" : "inactive")}. Leave the key blank to keep the current server key."
-                            : "No Midtrans credential is configured for this legal entity yet.")
-                    </p>
-                    <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] border-transparent bg-accent text-accent-ink hover:bg-accent-hover disabled:opacity-50" type="submit" disabled="@_settingsBusy">
-                        @(_settingsBusy ? "Working…" : _hasSetting ? "Update provider settings" : "Save provider settings")
+                    @if (SettingProvider is { } provider)
+                    {
+                        <p class="m-0 mb-3 text-xs text-muted">@provider.Description</p>
+                        @if (CurrentSetting is { } existing)
+                        {
+                            <p class="m-0 mb-3 text-xs text-muted">
+                                Configured for @existing.Environment: @ConfiguredFieldLabels(existing, provider). Leave credential fields blank to keep stored values.
+                            </p>
+                        }
+                        else
+                        {
+                            <p class="m-0 mb-3 text-xs text-muted">No @provider.Name credential is configured for @_settingEnvironment yet.</p>
+                        }
+                        @foreach (var field in provider.CredentialFields)
+                        {
+                            <div class="mb-3 min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="payment-provider-credential-@field.Key">@field.Label @(field.Required ? "*" : "")</label>
+                                <input id="payment-provider-credential-@field.Key"
+                                       class="w-full"
+                                       type="@(field.Secret ? "password" : "text")"
+                                       autocomplete="off"
+                                       maxlength="@field.MaxLength"
+                                       placeholder="@CredentialPlaceholder(field)"
+                                       value="@CredentialValue(field.Key)"
+                                       @oninput="e => SetCredentialValue(field.Key, e.Value?.ToString())"
+                                       disabled="@_settingsBusy" />
+                                <p class="m-0 mt-1 text-xs text-muted">@field.Description</p>
+                            </div>
+                        }
+                        <div class="min-w-0 mb-3 rounded-control border border-line bg-field px-3 py-2.5">
+                            <p class="m-0 text-xs font-semibold text-ink">Callback URL</p>
+                            <p class="m-0 mt-1 break-all font-mono text-xs text-ink">@provider.CallbackUrl</p>
+                            <p class="m-0 mt-1 text-xs text-muted">Register this URL for @provider.Name payment session callbacks.</p>
+                        </div>
+                        <p class="m-0 mb-3 text-xs text-muted">New instructions in this deployment use @(_catalog?.InstructionEnvironment) credentials.</p>
+                    }
+                    <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] border-transparent bg-accent text-accent-ink hover:bg-accent-hover disabled:opacity-50" type="submit" disabled="@(_settingsBusy || SettingProvider is null)">
+                        @(_settingsBusy ? "Working…" : CurrentSetting is null ? "Save provider settings" : "Update provider settings")
                     </button>
                 </form>
             </CreatePanel>
+        }
+
+        @if (_settings.Count > 0)
+        {
+            <div class="flex flex-wrap items-center gap-2 mb-4" aria-label="Configured payment providers">
+                <span class="text-xs font-semibold text-muted">Configured:</span>
+                @foreach (var setting in _settings)
+                {
+                    <span @key="setting.Id" class="inline-flex items-center gap-1.5 min-h-6 rounded-control border border-line bg-surface-2 px-2 text-xs">
+                        <span class="font-semibold text-ink">@ProviderName(setting.Provider)</span>
+                        <span class="text-muted">@setting.Environment</span>
+                        <span class="@(setting.IsActive ? "text-success" : "text-muted")">@(setting.IsActive ? "active" : "inactive")</span>
+                    </span>
+                }
+            </div>
         }
 
         @if (_canCreate)
@@ -70,10 +121,19 @@
             }
             else
             {
-                <CreatePanel Id="create-payment-instruction" Label="Create QRIS / virtual account payment" Description="Create a Midtrans Snap payment instruction for an open IDR customer invoice." Icon="Lucide.QrCode">
+                <CreatePanel Id="create-payment-instruction" Label="Create QRIS / virtual account payment" Description="Create a hosted payment instruction for an open IDR customer invoice." Icon="Lucide.QrCode">
                     <ProblemAlert Problem="@_createProblem" />
                     <form @onsubmit="CreateInstructionAsync" @onsubmit:preventDefault novalidate>
                         <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="payment-instruction-provider">Provider <span class="text-danger-text">*</span></label>
+                                <select id="payment-instruction-provider" class="w-full" @bind="_instructionProvider" @bind:after="InstructionProviderChanged">
+                                    @foreach (var providerItem in Providers)
+                                    {
+                                        <option value="@providerItem.Code">@providerItem.Name</option>
+                                    }
+                                </select>
+                            </div>
                             <div class="min-w-0">
                                 <label class="block mb-1 text-xs font-semibold text-ink" for="payment-instruction-invoice">Open invoice <span class="text-danger-text">*</span></label>
                                 <select id="payment-instruction-invoice" class="w-full" @bind="_invoiceId" @bind:after="InstructionFieldsChanged">
@@ -86,18 +146,20 @@
                             </div>
                             <div class="min-w-0">
                                 <label class="block mb-1 text-xs font-semibold text-ink" for="payment-instruction-method">Method <span class="text-danger-text">*</span></label>
-                                <select id="payment-instruction-method" class="w-full" @bind="_method" @bind:after="InstructionFieldsChanged">
-                                    <option value="qris">QRIS</option>
-                                    <option value="va">Virtual account</option>
+                                <select id="payment-instruction-method" class="w-full" @bind="_method" @bind:after="InstructionMethodChanged">
+                                    @foreach (var method in SelectedMethods)
+                                    {
+                                        <option value="@method.Code">@method.Label</option>
+                                    }
                                 </select>
                             </div>
                             @if (_method == "va")
                             {
                                 <div class="min-w-0">
                                     <label class="block mb-1 text-xs font-semibold text-ink" for="payment-instruction-bank">Virtual account bank <span class="text-danger-text">*</span></label>
-                                    <select id="payment-instruction-bank" class="w-full" @bind="_bankCode">
+                                    <select id="payment-instruction-bank" class="w-full" @bind="_bankCode" @bind:after="InstructionFieldsChanged">
                                         <option value="">Choose a bank</option>
-                                        @foreach (var bank in BankChoices)
+                                        @foreach (var bank in SelectedBanks)
                                         {
                                             <option value="@bank.Code">@bank.Label</option>
                                         }
@@ -106,7 +168,7 @@
                             }
                             <div class="min-w-0">
                                 <label class="block mb-1 text-xs font-semibold text-ink" for="payment-instruction-account">Bank account to credit <span class="text-danger-text">*</span></label>
-                                <select id="payment-instruction-account" class="w-full" @bind="_bankAccountCode">
+                                <select id="payment-instruction-account" class="w-full" @bind="_bankAccountCode" @bind:after="InstructionFieldsChanged">
                                     <option value="">Choose a bank account</option>
                                     @foreach (var account in _bankAccounts)
                                     {
@@ -115,8 +177,14 @@
                                 </select>
                             </div>
                         </div>
-                        <p class="m-0 mb-3 text-xs text-muted">The customer pays through Midtrans. A signed settlement callback records and posts the customer receipt automatically.</p>
-                        <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] border-transparent bg-accent text-accent-ink hover:bg-accent-hover disabled:opacity-50" type="submit" disabled="@(_createBusy || _bankAccounts.Count == 0 || _invoiceId is null)">
+                        @if (!HasActiveProvider)
+                        {
+                            <p class="m-0 mb-3 rounded-control border border-danger-line bg-danger-bg px-3 py-2.5 text-xs text-danger-text">
+                                @(SelectedProvider?.Name ?? "The selected provider") has no active @(_catalog?.InstructionEnvironment) credential for this legal entity. Configure and activate it in provider settings.
+                            </p>
+                        }
+                        <p class="m-0 mb-3 text-xs text-muted">The customer pays through @(SelectedProvider?.Name ?? "the selected provider"). A verified callback records and posts the customer receipt automatically.</p>
+                        <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] border-transparent bg-accent text-accent-ink hover:bg-accent-hover disabled:opacity-50" type="submit" disabled="@(_createBusy || _bankAccounts.Count == 0 || _invoiceId is null || !HasActiveProvider || SelectedMethod is null || (_method == "va" && string.IsNullOrWhiteSpace(_bankCode)))">
                             @(_createBusy ? "Working…" : "Create payment instruction")
                         </button>
                         @if (_bankAccounts.Count == 0)
@@ -144,7 +212,7 @@
                             <tr>
                                 <th scope="col">Number</th>
                                 <th scope="col">Invoice</th>
-                                <th scope="col">Method</th>
+                                <th scope="col">Provider and method</th>
                                 <th scope="col" class="text-right">Amount</th>
                                 <th scope="col">Status</th>
                                 <th scope="col">Actions</th>
@@ -156,7 +224,10 @@
                                 <tr @key="instruction.Id">
                                     <td class="font-mono text-xs font-semibold">@instruction.DocumentNumber</td>
                                     <td>@InvoiceLabel(instruction.CustomerInvoiceId)</td>
-                                    <td>@MethodLabel(instruction)</td>
+                                    <td>
+                                        <span class="block font-semibold text-ink">@ProviderName(instruction.Provider)</span>
+                                        <span class="block text-xs text-muted">@MethodLabel(instruction)</span>
+                                    </td>
                                     <td class="text-right font-semibold tabular-nums">@Display.Money(instruction.Amount)</td>
                                     <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(instruction.Status)">@Display.Label(instruction.Status)</span></td>
                                     <td>
@@ -193,6 +264,7 @@
                                 <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(instruction.Status)">@Display.Label(instruction.Status)</span>
                             </div>
                             <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                                <div><dt class="m-0 text-muted">Provider</dt><dd class="m-0 mt-0.5 text-ink">@ProviderName(instruction.Provider)</dd></div>
                                 <div><dt class="m-0 text-muted">Method</dt><dd class="m-0 mt-0.5 text-ink">@MethodLabel(instruction)</dd></div>
                                 <div><dt class="m-0 text-muted">Amount</dt><dd class="m-0 mt-0.5 font-semibold tabular-nums text-ink">@Display.Money(instruction.Amount)</dd></div>
                             </dl>
@@ -214,20 +286,6 @@
 </section>
 
 @code {
-    private static readonly (string Code, string Label)[] BankChoices =
-    [
-        ("bca", "BCA"),
-        ("bni", "BNI"),
-        ("bri", "BRI"),
-        ("permata", "Permata"),
-        ("cimb", "CIMB"),
-        ("danamon", "Danamon"),
-        ("bsi", "BSI"),
-        ("mandiri", "Mandiri"),
-        ("seabank", "SeaBank"),
-        ("saqu", "Saqu"),
-    ];
-
     [Parameter] public Guid? EntityId { get; set; }
 
     [Parameter] public bool Active { get; set; }
@@ -238,7 +296,8 @@
     private List<BusinessPartner> _partners = [];
     private List<Account> _accounts = [];
     private List<Account> _bankAccounts = [];
-    private PaymentProviderSetting? _setting;
+    private PaymentProviderCatalog? _catalog;
+    private List<PaymentProviderSetting> _settings = [];
 
     private ApiProblem? _pageProblem;
     private ApiProblem? _createProblem;
@@ -248,17 +307,31 @@
     private bool _createBusy;
     private bool _settingsBusy;
 
-    private string _environment = "sandbox";
-    private string _serverKey = "";
-    private bool _isActive = true;
-    private bool _hasSetting;
-    private Guid? _loadedEntityId;
-
     private Guid? _invoiceId;
+    private string? _instructionProvider;
     private string _method = "qris";
     private string _bankCode = "";
     private string _bankAccountCode = "";
     private string? _createKey;
+
+    private string _settingProvider = "";
+    private string _settingEnvironment = "sandbox";
+    private readonly Dictionary<string, string> _credentialValues = new(StringComparer.Ordinal);
+    private bool _isActive = true;
+
+    private Guid? _loadedEntityId;
+
+    private IReadOnlyList<PaymentProviderItem> Providers => _catalog?.Providers ?? [];
+    private PaymentProviderItem? SelectedProvider => Providers.FirstOrDefault(x => x.Code == _instructionProvider);
+    private PaymentProviderMethod? SelectedMethod => SelectedProvider?.Methods.FirstOrDefault(x => x.Code == _method);
+    private IReadOnlyList<PaymentProviderMethod> SelectedMethods => SelectedProvider?.Methods ?? [];
+    private IReadOnlyList<PaymentProviderBank> SelectedBanks => SelectedMethod?.Banks ?? [];
+    private PaymentProviderItem? SettingProvider => Providers.FirstOrDefault(x => x.Code == _settingProvider);
+    private PaymentProviderSetting? CurrentSetting => _settings.FirstOrDefault(x => x.Provider == _settingProvider && x.Environment == _settingEnvironment);
+    private bool HasActiveProvider => _catalog is not null
+        && _settings.Any(x => x.Provider == _instructionProvider
+            && x.Environment == _catalog.InstructionEnvironment
+            && x.IsActive);
 
     private bool _canCreate => Session.HasPermission("accounting.subledger.manage");
     private bool _canManageSettings => Session.HasPermission("accounting.account.manage");
@@ -275,6 +348,58 @@
     }
 
     private void InstructionFieldsChanged() => _createKey = null;
+
+    private void InstructionProviderChanged()
+    {
+        _createKey = null;
+        var provider = SelectedProvider;
+
+        if (provider is null)
+        {
+            _method = "";
+            _bankCode = "";
+            return;
+        }
+
+        if (provider.Methods.All(x => x.Code != _method))
+        {
+            _method = provider.Methods.FirstOrDefault()?.Code ?? "";
+        }
+
+        if (_method != "va" || SelectedBanks.All(x => x.Code != _bankCode))
+        {
+            _bankCode = "";
+        }
+    }
+
+    private void InstructionMethodChanged()
+    {
+        _createKey = null;
+
+        if (_method != "va" || SelectedBanks.All(x => x.Code != _bankCode))
+        {
+            _bankCode = "";
+        }
+    }
+
+    private void SettingSelectionChanged()
+    {
+        _credentialValues.Clear();
+        _settingsProblem = null;
+        _isActive = CurrentSetting?.IsActive ?? true;
+    }
+
+    private void SetCredentialValue(string key, string? value) =>
+        _credentialValues[key] = value ?? "";
+
+    private string CredentialValue(string key) =>
+        _credentialValues.TryGetValue(key, out var value) ? value : "";
+
+    private string CredentialPlaceholder(PaymentProviderCredentialField field) =>
+        CurrentSetting is { } existing
+        && existing.ConfiguredFields.Contains(field.Key, StringComparer.Ordinal)
+            ? "Leave blank to keep the stored value"
+            : field.Label;
 
     private async Task ReloadAsync()
     {
@@ -294,16 +419,32 @@
             var invoicesTask = Api.GetAllAsync<CustomerInvoice>($"customer-invoices?legalEntityId={entityId}");
             var partnersTask = Api.GetAllAsync<BusinessPartner>("partners");
             var accountsTask = Api.GetAllAsync<Account>($"accounts?legalEntityId={entityId}");
+            var catalogTask = Api.GetAsync<PaymentProviderCatalog>("payment-providers");
             var settingsTask = Api.GetAsync<List<PaymentProviderSetting>>($"payment-provider-settings?legalEntityId={entityId}");
-            await Task.WhenAll(instructionsTask, invoicesTask, partnersTask, accountsTask, settingsTask);
+            await Task.WhenAll(instructionsTask, invoicesTask, partnersTask, accountsTask, catalogTask, settingsTask);
 
-            if (instructionsTask.Result is { Ok: false } instructionFailed)
+            if (!instructionsTask.Result.Ok || instructionsTask.Result.Value is null)
             {
-                _pageProblem = instructionFailed.Problem;
+                _pageProblem = instructionsTask.Result.Problem;
                 return;
             }
 
-            _instructions = instructionsTask.Result.Value ?? [];
+            if (!catalogTask.Result.Ok || catalogTask.Result.Value is null)
+            {
+                _pageProblem = catalogTask.Result.Problem;
+                return;
+            }
+
+            if (!settingsTask.Result.Ok || settingsTask.Result.Value is null)
+            {
+                _pageProblem = settingsTask.Result.Problem;
+                return;
+            }
+
+            var firstCatalogLoad = _catalog is null;
+            _catalog = catalogTask.Result.Value;
+            _settings = settingsTask.Result.Value;
+            _instructions = instructionsTask.Result.Value;
             _invoices = invoicesTask.Result.Ok ? invoicesTask.Result.Value ?? [] : [];
             _partners = partnersTask.Result.Ok ? partnersTask.Result.Value ?? [] : [];
             _accounts = accountsTask.Result.Ok ? accountsTask.Result.Value ?? [] : [];
@@ -319,19 +460,38 @@
                 .Where(x => x.Active && string.Equals(x.ControlRole, "bank", StringComparison.OrdinalIgnoreCase))
                 .OrderBy(x => x.Code, StringComparer.Ordinal)
                 .ToList();
-            _setting = settingsTask.Result.Ok
-                ? (settingsTask.Result.Value ?? []).FirstOrDefault(x => x.Provider == "midtrans")
-                : null;
-            _hasSetting = _setting is not null;
-            if (_setting is not null)
+
+            if (firstCatalogLoad)
             {
-                _environment = _setting.Environment;
-                _isActive = _setting.IsActive;
+                _settingEnvironment = _catalog.InstructionEnvironment;
+                _settingProvider = Providers.FirstOrDefault()?.Code ?? "";
+                _isActive = CurrentSetting?.IsActive ?? true;
             }
-            else
+            else if (SettingProvider is null)
             {
-                _environment = "sandbox";
-                _isActive = true;
+                _settingProvider = Providers.FirstOrDefault()?.Code ?? "";
+                SettingSelectionChanged();
+            }
+
+            if (SelectedProvider is null)
+            {
+                var active = Providers.FirstOrDefault(provider =>
+                    _settings.Any(setting => setting.Provider == provider.Code
+                        && setting.Environment == _catalog.InstructionEnvironment
+                        && setting.IsActive));
+                _instructionProvider = (active ?? Providers.FirstOrDefault())?.Code;
+                _method = SelectedProvider?.Methods.FirstOrDefault()?.Code ?? "";
+                _bankCode = "";
+            }
+            else if (SelectedMethod is null)
+            {
+                _method = SelectedProvider.Methods.FirstOrDefault()?.Code ?? "";
+                _bankCode = "";
+            }
+
+            if (_method != "va" || SelectedBanks.All(x => x.Code != _bankCode))
+            {
+                _bankCode = "";
             }
 
             if (_invoiceId is { } selected && _openInvoices.All(x => x.Id != selected))
@@ -339,9 +499,9 @@
                 _invoiceId = null;
             }
 
-            if (_bankAccountCode.Length == 0 && _bankAccounts.Count > 0)
+            if (_bankAccounts.All(x => x.Code != _bankAccountCode))
             {
-                _bankAccountCode = _bankAccounts[0].Code;
+                _bankAccountCode = _bankAccounts.FirstOrDefault()?.Code ?? "";
             }
         }
         finally
@@ -352,7 +512,7 @@
 
     private async Task SaveSettingsAsync()
     {
-        if (EntityId is not { } entityId)
+        if (EntityId is not { } entityId || SettingProvider is null)
         {
             return;
         }
@@ -362,25 +522,29 @@
         _settingsBusy = true;
         try
         {
+            var existing = CurrentSetting;
+            var credentials = _credentialValues
+                .Where(x => !string.IsNullOrWhiteSpace(x.Value))
+                .ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal);
             var result = await Api.PutAsync<PaymentProviderSetting>(
                 "payment-provider-settings",
                 new
                 {
                     legalEntityId = entityId,
-                    provider = "midtrans",
-                    environment = _environment,
-                    serverKey = string.IsNullOrWhiteSpace(_serverKey) ? null : _serverKey,
+                    provider = _settingProvider,
+                    environment = _settingEnvironment,
+                    credentials,
                     isActive = _isActive,
                 },
-                ifMatch: _setting?.Version);
+                ifMatch: existing?.Version);
             if (!result.Ok)
             {
                 _settingsProblem = result.Problem;
                 return;
             }
 
-            _serverKey = "";
-            _success = "Midtrans provider settings saved.";
+            _credentialValues.Clear();
+            _success = $"{ProviderName(_settingProvider)} {_settingEnvironment} settings saved.";
             await LoadAsync(entityId);
         }
         finally
@@ -391,7 +555,13 @@
 
     private async Task CreateInstructionAsync()
     {
-        if (EntityId is not { } entityId || _invoiceId is not { } invoiceId || string.IsNullOrWhiteSpace(_bankAccountCode))
+        if (EntityId is not { } entityId
+            || _invoiceId is not { } invoiceId
+            || string.IsNullOrWhiteSpace(_instructionProvider)
+            || SelectedMethod is null
+            || !HasActiveProvider
+            || string.IsNullOrWhiteSpace(_bankAccountCode)
+            || (_method == "va" && string.IsNullOrWhiteSpace(_bankCode)))
         {
             return;
         }
@@ -406,7 +576,7 @@
                 $"customer-invoices/{invoiceId}/payment-instructions",
                 new
                 {
-                    provider = "midtrans",
+                    provider = _instructionProvider,
                     method = _method,
                     bankCode = _method == "va" ? _bankCode : null,
                     bankAccountCode = _bankAccountCode,
@@ -420,7 +590,7 @@
 
             _createKey = null;
             _success = result.Value is { } created
-                ? $"Created {created.DocumentNumber} ({MethodLabel(created)}). Open the payment page to share or pay it."
+                ? $"Created {created.DocumentNumber} via {ProviderName(created.Provider)} ({MethodLabel(created)}). Open the payment page to share or pay it."
                 : "Payment instruction created.";
             _invoiceId = null;
             await LoadAsync(entityId);
@@ -430,6 +600,18 @@
             _createBusy = false;
         }
     }
+
+    private string ConfiguredFieldLabels(PaymentProviderSetting setting, PaymentProviderItem provider)
+    {
+        var labels = provider.CredentialFields
+            .Where(field => setting.ConfiguredFields.Contains(field.Key, StringComparer.Ordinal))
+            .Select(field => field.Label)
+            .ToList();
+        return labels.Count == 0 ? "no readable fields" : string.Join(", ", labels);
+    }
+
+    private string ProviderName(string code) =>
+        Providers.FirstOrDefault(x => x.Code == code)?.Name ?? Display.Label(code);
 
     private string PartnerLabel(Guid customerId)
     {
@@ -443,10 +625,22 @@
         return invoice is null ? invoiceId.ToString("N")[..8] : $"{invoice.DocumentNumber} · {PartnerLabel(invoice.CustomerId)}";
     }
 
-    private static string MethodLabel(PaymentInstruction instruction) => instruction.Method switch
+    private string MethodLabel(PaymentInstruction instruction)
     {
-        "qris" => "QRIS",
-        "va" => $"Virtual account · {instruction.BankCode?.ToUpperInvariant()}",
-        _ => Display.Label(instruction.Method),
-    };
+        if (instruction.Method == "qris")
+        {
+            return "QRIS";
+        }
+
+        if (instruction.Method == "va")
+        {
+            var bank = Providers
+                .FirstOrDefault(x => x.Code == instruction.Provider)?
+                .Methods.FirstOrDefault(x => x.Code == "va")?
+                .Banks.FirstOrDefault(x => x.Code == instruction.BankCode);
+            return $"Virtual account · {bank?.Label ?? instruction.BankCode?.ToUpperInvariant() ?? ""}";
+        }
+
+        return Display.Label(instruction.Method);
+    }
 }

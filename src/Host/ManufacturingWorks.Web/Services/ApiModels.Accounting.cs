@@ -63,13 +63,42 @@ public sealed record CustomerInvoice(
     int Version,
     IReadOnlyList<CustomerInvoiceLine> Lines);
 
+public sealed record PaymentProviderCatalog(
+    string InstructionEnvironment,
+    IReadOnlyList<PaymentProviderItem> Providers);
+
+public sealed record PaymentProviderItem(
+    string Code,
+    string Name,
+    string Description,
+    string CallbackPath,
+    string CallbackUrl,
+    IReadOnlyList<PaymentProviderCredentialField> CredentialFields,
+    IReadOnlyList<PaymentProviderMethod> Methods);
+
+public sealed record PaymentProviderCredentialField(
+    string Key,
+    string Label,
+    string Description,
+    bool Secret,
+    bool Required,
+    int MaxLength);
+
+public sealed record PaymentProviderMethod(
+    string Code,
+    string Label,
+    IReadOnlyList<PaymentProviderBank> Banks);
+
+public sealed record PaymentProviderBank(string Code, string Label);
+
 public sealed record PaymentProviderSetting(
     Guid Id,
     Guid LegalEntityId,
     string Provider,
     string Environment,
     bool IsActive,
-    bool HasServerKey,
+    IReadOnlyList<string> ConfiguredFields,
+    int CredentialVersion,
     DateTimeOffset UpdatedAt,
     int Version);
 
@@ -81,6 +110,8 @@ public sealed record PaymentInstruction(
     Guid CustomerId,
     Guid LegalEntityId,
     string Provider,
+    string Environment,
+    int CredentialVersion,
     string Method,
     string? BankCode,
     string Currency,

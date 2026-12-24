@@ -1384,9 +1384,21 @@ namespace ManufacturingWorks.Accounting.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("bank_code");
 
+                    b.Property<string>("CallbackSecretProtected")
+                        .IsRequired()
+                        .HasMaxLength(4096)
+                        .HasColumnType("character varying(4096)")
+                        .HasColumnName("callback_secret_protected");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<int>("CredentialVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("credential_version");
 
                     b.Property<string>("Currency")
                         .IsRequired()
@@ -1516,6 +1528,18 @@ namespace ManufacturingWorks.Accounting.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<int>("CredentialVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("credential_version");
+
+                    b.Property<string>("CredentialsProtected")
+                        .IsRequired()
+                        .HasMaxLength(4096)
+                        .HasColumnType("character varying(4096)")
+                        .HasColumnName("credentials_protected");
+
                     b.Property<string>("Environment")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -1536,12 +1560,6 @@ namespace ManufacturingWorks.Accounting.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("provider");
 
-                    b.Property<string>("ServerKeyProtected")
-                        .IsRequired()
-                        .HasMaxLength(4096)
-                        .HasColumnType("character varying(4096)")
-                        .HasColumnName("server_key_protected");
-
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
@@ -1558,9 +1576,9 @@ namespace ManufacturingWorks.Accounting.Migrations
                     b.HasKey("Id")
                         .HasName("pk_payment_provider_settings");
 
-                    b.HasIndex("TenantId", "LegalEntityId", "Provider")
+                    b.HasIndex("TenantId", "LegalEntityId", "Provider", "Environment")
                         .IsUnique()
-                        .HasDatabaseName("ix_payment_provider_settings_tenant_id_legal_entity_id_provider");
+                        .HasDatabaseName("ix_payment_provider_settings_tenant_id_legal_entity_id_provide~");
 
                     b.ToTable("payment_provider_settings", "accounting");
                 });

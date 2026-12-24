@@ -4,6 +4,7 @@ using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
 
 namespace ManufacturingWorks.Accounting;
 
@@ -22,6 +23,7 @@ internal sealed record PaymentInstructionView(
     Guid LegalEntityId,
     string Provider,
     string Environment,
+    int CredentialVersion,
     string Method,
     string? BankCode,
     string BankAccountCode,
@@ -44,8 +46,9 @@ internal static class PaymentInstructionEndpoints
         ILegalEntityDirectory legalEntities,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
+        PaymentProviderRegistry registry,
         PaymentSecretProtector protector,
-        MidtransSnapClient midtrans,
+        IHostEnvironment hostEnvironment,
         ClaimsPrincipal principal,
         HttpRequest request,
         HttpContext httpContext,
@@ -122,12 +125,21 @@ internal static class PaymentInstructionEndpoints
         {
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PAYMENT_AMOUNT_UNSUPPORTED,
-                "Midtrans QRIS and virtual account payments require a whole-rupiah amount.",
+                "QRIS and virtual account payments require a whole-rupiah amount.",
                 new Dictionary<string, string> { ["amount"] = amount.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture) });
         }
 
-        var provider = PaymentProviders.Normalize(body.Provider);
+        var provider = registry.Require(body.Provider);
+        var descriptor = provider.Descriptor;
         var method = PaymentMethods.Normalize(body.Method);
+        var methodDescriptor = descriptor.FindMethod(method)
+            ?? throw new Rejection(
+                RejectionCodes.ACCOUNTING_PAYMENT_METHOD_UNSUPPORTED,
+                $"{descriptor.Name} does not support the {method} payment method.",
+                new Dictionary<string, string>
+                {
+                    ["method"] = $"Supported: {string.Join(", ", descriptor.Methods.Select(x => x.Code))}.",
+                });
         var bankCode = method == PaymentMethods.VirtualAccount
             ? (body.BankCode ?? "").Trim().ToLowerInvariant()
             : null;
@@ -140,6 +152,18 @@ internal static class PaymentInstructionEndpoints
                 new Dictionary<string, string> { ["bankCode"] = "Required for va." });
         }
 
+        if (method == PaymentMethods.VirtualAccount
+            && !methodDescriptor.Banks.Any(bank => string.Equals(bank.Code, bankCode, StringComparison.Ordinal)))
+        {
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_PAYMENT_METHOD_UNSUPPORTED,
+                $"{descriptor.Name} does not support the virtual account bank code.",
+                new Dictionary<string, string>
+                {
+                    ["bankCode"] = $"Supported: {string.Join(", ", methodDescriptor.Banks.Select(x => x.Code))}.",
+                });
+        }
+
         if (method == PaymentMethods.Qris && !string.IsNullOrWhiteSpace(body.BankCode))
         {
             throw new Rejection(
@@ -149,12 +173,14 @@ internal static class PaymentInstructionEndpoints
         }
 
         var bankAccountCode = Subledger.RequiredText(body.BankAccountCode, "bankAccountCode", 32);
-        var (setting, serverKey) = await PaymentIntegrationStore.RequireActiveAsync(
+        var configured = await PaymentIntegrationStore.RequireActiveAsync(
             database,
+            registry,
             protector,
+            hostEnvironment,
             tenantId,
             invoice.LegalEntityId,
-            provider,
+            descriptor.Code,
             cancellationToken);
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -179,14 +205,16 @@ internal static class PaymentInstructionEndpoints
 
         var number = await Subledger.NumberAsync(database, numbering, "payment_instruction", invoice.LegalEntityId, cancellationToken);
         var reference = $"MW{Guid.NewGuid():N}";
-        var charge = await midtrans.CreateSnapAsync(
-            setting.Environment,
-            serverKey,
-            reference,
-            amount,
-            invoice.Number,
-            method,
-            bankCode,
+        var charge = await configured.Adapter.CreateChargeAsync(
+            new PaymentChargeRequest(
+                configured.Setting.Environment,
+                reference,
+                amount,
+                invoice.Currency,
+                invoice.Number,
+                method,
+                bankCode),
+            configured.Credentials,
             cancellationToken);
         var now = DateTimeOffset.UtcNow;
         var instruction = new PaymentInstruction
@@ -198,16 +226,18 @@ internal static class PaymentInstructionEndpoints
             CustomerId = invoice.CustomerId,
             Number = number,
             Reference = reference,
-            Provider = provider,
-            Environment = setting.Environment,
+            Provider = descriptor.Code,
+            Environment = configured.Setting.Environment,
             Method = method,
             BankCode = bankCode,
             BankAccountCode = bankAccountCode,
             Currency = invoice.Currency,
             Amount = amount,
             Status = PaymentInstructionStatuses.Pending,
-            ProviderToken = charge.Token,
+            ProviderToken = charge.ProviderReference,
             RedirectUrl = charge.RedirectUrl,
+            CredentialVersion = configured.Setting.CredentialVersion,
+            CallbackSecretProtected = protector.Protect(configured.CallbackSecret),
             CreatedAt = now,
             UpdatedAt = now,
             Version = 1,
@@ -393,6 +423,7 @@ internal static class PaymentInstructionEndpoints
         instruction.LegalEntityId,
         instruction.Provider,
         instruction.Environment,
+        instruction.CredentialVersion,
         instruction.Method,
         instruction.BankCode,
         instruction.BankAccountCode,

@@ -483,7 +483,8 @@ public sealed record PaymentProviderSetting
     public Guid LegalEntityId { get; init; }
     public string Provider { get; init; } = "";
     public string Environment { get; init; } = "";
-    public string ServerKeyProtected { get; init; } = "";
+    public string CredentialsProtected { get; init; } = "";
+    public int CredentialVersion { get; init; }
     public bool IsActive { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset UpdatedAt { get; init; }
@@ -509,6 +510,8 @@ public sealed record PaymentInstruction
     public string Status { get; init; } = "";
     public string ProviderToken { get; init; } = "";
     public string RedirectUrl { get; init; } = "";
+    public int CredentialVersion { get; init; }
+    public string CallbackSecretProtected { get; init; } = "";
     public string? ProviderTransactionId { get; init; }
     public Guid? CustomerReceiptId { get; init; }
     public DateTimeOffset? PaidAt { get; init; }

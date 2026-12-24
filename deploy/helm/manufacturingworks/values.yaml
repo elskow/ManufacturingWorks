@@ -38,6 +38,7 @@ autoscaling:
 
 configuration:
   aspnetcoreEnvironment: Production
+  apiPublicUrl: ""
   demoEnabled: false
   rateLimitPermitPerMinute: 600
   platformWebhookDispatchSeconds: 10

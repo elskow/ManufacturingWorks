@@ -391,10 +391,11 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
 
         modelBuilder.Entity<PaymentProviderSetting>(entity =>
         {
-            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Provider }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Provider, x.Environment }).IsUnique();
             entity.Property(x => x.Provider).HasMaxLength(32);
             entity.Property(x => x.Environment).HasMaxLength(16);
-            entity.Property(x => x.ServerKeyProtected).HasMaxLength(4096);
+            entity.Property(x => x.CredentialsProtected).HasMaxLength(4096);
+            entity.Property(x => x.CredentialVersion).HasDefaultValue(1);
             entity.Property(x => x.Version).IsConcurrencyToken();
         });
 
@@ -415,6 +416,8 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
             entity.Property(x => x.Status).HasMaxLength(24);
             entity.Property(x => x.ProviderToken).HasMaxLength(256);
             entity.Property(x => x.RedirectUrl).HasMaxLength(2048);
+            entity.Property(x => x.CredentialVersion).HasDefaultValue(0);
+            entity.Property(x => x.CallbackSecretProtected).HasMaxLength(4096);
             entity.Property(x => x.ProviderTransactionId).HasMaxLength(128);
             entity.Property(x => x.FailureReason).HasMaxLength(512);
             entity.Property(x => x.Amount).HasPrecision(19, 4);

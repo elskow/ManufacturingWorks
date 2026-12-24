@@ -1,0 +1,37 @@
+@inject ApiClient Api
+@inject IJSRuntime JS
+
+    <CreatePanel Id="create-organization" Label="@UiText.T("Create an organization")" Description="@UiText.T("Each tenant owns one organization; legal entities and their tax profiles belong to it.")" Icon="Lucide.Building" Compact="true">
+        <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="CreateOrganizationAsync" @onsubmit:preventDefault novalidate>
+            @if (_organizationFormProblem is not null)
+            {
+                <div class="col-span-full"><ProblemAlert Problem="@_organizationFormProblem" /></div>
+            }
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="organization-code">@UiText.T("Code") <span class="text-danger-text">*</span></label>
+                <input id="organization-code" @bind="_newOrganizationCode" maxlength="32" required
+                       aria-invalid="@Invalid(_organizationFormProblem, "code")"
+                       aria-describedby="@DescribedBy("organization-code-hint", "organization-code-error", _organizationFormProblem, "code")" />
+                @if (FieldMessage(_organizationFormProblem, "code") is { } organizationCodeError)
+                {
+                    <p id="organization-code-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@organizationCodeError</p>
+                }
+                <p id="organization-code-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Required, up to 32 characters; saved in uppercase. Unique in the tenant.")</p>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="organization-name">@UiText.T("Name") <span class="text-danger-text">*</span></label>
+                <input id="organization-name" @bind="_newOrganizationName" maxlength="200" required
+                       aria-invalid="@Invalid(_organizationFormProblem, "name")"
+                       aria-describedby="@DescribedBy(null, "organization-name-error", _organizationFormProblem, "name")" />
+                @if (FieldMessage(_organizationFormProblem, "name") is { } organizationNameError)
+                {
+                    <p id="organization-name-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@organizationNameError</p>
+                }
+            </div>
+            <div class="col-span-full flex flex-wrap items-center justify-end gap-2">
+                <button class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
+                    @UiText.T(_busy ? "Working…" : "Create organization")
+                </button>
+            </div>
+        </form>
+    </CreatePanel>

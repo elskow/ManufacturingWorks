@@ -1,0 +1,268 @@
+@inject ApiClient Api
+@inject IJSRuntime JS
+
+        <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
+            <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+                <div>
+                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Logistics")</p>
+                    <h2>@UiText.T("Warehouses")</h2>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@Warehouses.Count</span>
+                    <CreatePanelLink PanelId="create-warehouse" Label="@UiText.T("New warehouse")" />
+                </div>
+            </div>
+
+            @if (Warehouses.Count == 0)
+            {
+                <EmptyState Icon="Lucide.Warehouse"
+                            Title="@UiText.T("No warehouses yet")"
+                            Description="@UiText.T("Create a warehouse under an active facility; each one starts with a default storage location.")">
+                    <Actions>
+                        <CreatePanelLink PanelId="create-warehouse" Label="@UiText.T("Create warehouse")" />
+                    </Actions>
+                </EmptyState>
+            }
+            else
+            {
+                <div class="mb-3 flex flex-wrap items-center gap-2">
+                    <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
+                        <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
+                        <input class="pl-8" type="search" placeholder="@UiText.T("Filter by code, name, entity, facility, or status")" @bind="_warehouseFilter" @bind:event="oninput" aria-label="@UiText.T("Filter warehouses")" />
+                    </div>
+                    <span class="text-muted text-xs">@UiText.T("{0} of {1}", FilteredWarehouses.Count, Warehouses.Count)</span>
+                </div>
+
+                @if (FilteredWarehouses.Count == 0)
+                {
+                    <p class="m-0 py-4 text-sm text-muted">@UiText.T("No warehouse matches the current filter.")</p>
+                }
+                else
+                {
+                    <div class="hidden md:block w-full overflow-auto rounded-control border border-line">
+                        <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                            <caption class="sr-only">@UiText.T("Warehouses")</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">@UiText.T("Code")</th>
+                                    <th scope="col">@UiText.T("Name")</th>
+                                    <th scope="col">@UiText.T("Legal entity")</th>
+                                    <th scope="col">@UiText.T("Facility")</th>
+                                    <th scope="col">@UiText.T("Status")</th>
+                                    <th scope="col">@UiText.T("Actions")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var warehouse in FilteredWarehouses)
+                                {
+                                    <tr @key="warehouse.Id">
+                                        <td class="font-mono text-xs">@warehouse.Code</td>
+                                        <td>@warehouse.Name</td>
+                                        <td>@EntityLabel(warehouse.LegalEntityId)</td>
+                                        <td>@FacilityLabel(warehouse.FacilityId)</td>
+                                        <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(warehouse.Status)">@Display.Label(warehouse.Status)</span></td>
+                                        <td>
+                                            <div class="flex flex-wrap gap-1.5">
+                                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs" @onclick="() => StartEditWarehouse(warehouse)" disabled="@_busy">
+                                                    <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                                    <span>@UiText.T("Edit")</span>
+                                                </button>
+                                                @if (warehouse.Status == "active")
+                                                {
+                                                    <ConfirmAction Label="@UiText.T("Deactivate")"
+                                                                   Prompt="@DeactivateWarehousePrompt(warehouse)"
+                                                                   ConfirmLabel="@UiText.T("Deactivate warehouse")"
+                                                                   Disabled="@_busy"
+                                                                   OnConfirm="@(() => DeactivateWarehouseAsync(warehouse))" />
+                                                }
+                                                else
+                                                {
+                                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs" @onclick="() => ReactivateWarehouseAsync(warehouse)" disabled="@_busy">
+                                                        <Blazicon Svg="@(Lucide.RefreshCw.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                                        <span>@UiText.T("Reactivate")</span>
+                                                    </button>
+                                                }
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="grid gap-2 md:hidden">
+                        @foreach (var warehouse in FilteredWarehouses)
+                        {
+                            <article @key="warehouse.Id" class="rounded-control border border-line bg-surface p-3">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div class="min-w-0">
+                                        <p class="m-0 font-mono text-xs font-semibold text-ink">@warehouse.Code</p>
+                                        <p class="m-0 mt-0.5 break-words text-sm font-semibold text-ink">@warehouse.Name</p>
+                                    </div>
+                                    <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(warehouse.Status)">@Display.Label(warehouse.Status)</span>
+                                </div>
+                                <dl class="mt-3 grid grid-cols-1 gap-x-3 gap-y-2 text-xs">
+                                    <div class="min-w-0"><dt class="m-0 text-muted">@UiText.T("Legal entity")</dt><dd class="m-0 mt-0.5 break-words text-ink">@EntityLabel(warehouse.LegalEntityId)</dd></div>
+                                    <div class="min-w-0"><dt class="m-0 text-muted">@UiText.T("Facility")</dt><dd class="m-0 mt-0.5 break-words text-ink">@FacilityLabel(warehouse.FacilityId)</dd></div>
+                                </dl>
+                                <div class="mt-3 flex flex-wrap gap-2">
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-11 px-2.5 text-xs" @onclick="() => StartEditWarehouse(warehouse)" disabled="@_busy">
+                                        <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                        <span>@UiText.T("Edit")</span>
+                                    </button>
+                                    @if (warehouse.Status == "active")
+                                    {
+                                        <ConfirmAction Label="@UiText.T("Deactivate")"
+                                                       Prompt="@DeactivateWarehousePrompt(warehouse)"
+                                                       ConfirmLabel="@UiText.T("Deactivate warehouse")"
+                                                       Disabled="@_busy"
+                                                       OnConfirm="@(() => DeactivateWarehouseAsync(warehouse))" />
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-11 px-2.5 text-xs" @onclick="() => ReactivateWarehouseAsync(warehouse)" disabled="@_busy">
+                                            <Blazicon Svg="@(Lucide.RefreshCw.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                            <span>@UiText.T("Reactivate")</span>
+                                        </button>
+                                    }
+                                </div>
+                            </article>
+                        }
+                    </div>
+                }
+            }
+        </section>
+    <CreatePanel Id="create-warehouse" Label="@UiText.T("Create a warehouse")" Description="@UiText.T("Stocking points belong to an active facility and start with a default storage location.")" Icon="Lucide.Warehouse" Compact="true">
+        <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="CreateWarehouseAsync" @onsubmit:preventDefault novalidate>
+            @if (_warehouseFormProblem is not null)
+            {
+                <div class="col-span-full"><ProblemAlert Problem="@_warehouseFormProblem" /></div>
+            }
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="warehouse-facility">@UiText.T("Facility") <span class="text-danger-text">*</span></label>
+                <select id="warehouse-facility" @bind="_newWarehouseFacilityId" required
+                        aria-invalid="@Invalid(_warehouseFormProblem, "facilityId")"
+                        aria-describedby="@DescribedBy("warehouse-facility-hint", "warehouse-facility-error", _warehouseFormProblem, "facilityId")">
+                    <option value="">@UiText.T("Choose an active facility")</option>
+                    @foreach (var facility in Facilities.Where(x => x.Status == "active"))
+                    {
+                        <option value="@facility.Id">@facility.Code · @facility.Name</option>
+                    }
+                </select>
+                @if (FieldMessage(_warehouseFormProblem, "facilityId") is { } facilityError)
+                {
+                    <p id="warehouse-facility-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@facilityError</p>
+                }
+                <p id="warehouse-facility-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T(HasActiveFacility ? "The warehouse inherits the legal entity of its facility." : "No active facility exists. Create or reactivate one first.")</p>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="warehouse-code">@UiText.T("Code") <span class="text-danger-text">*</span></label>
+                <input id="warehouse-code" @bind="_newWarehouseCode" maxlength="32" required
+                       aria-invalid="@Invalid(_warehouseFormProblem, "code")"
+                       aria-describedby="@DescribedBy("warehouse-code-hint", "warehouse-code-error", _warehouseFormProblem, "code")" />
+                @if (FieldMessage(_warehouseFormProblem, "code") is { } codeError)
+                {
+                    <p id="warehouse-code-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@codeError</p>
+                }
+                <p id="warehouse-code-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Required, up to 32 characters; saved in uppercase. Must be unique within the legal entity.")</p>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="warehouse-name">@UiText.T("Name") <span class="text-danger-text">*</span></label>
+                <input id="warehouse-name" @bind="_newWarehouseName" maxlength="200" required
+                       aria-invalid="@Invalid(_warehouseFormProblem, "name")"
+                       aria-describedby="@DescribedBy(null, "warehouse-name-error", _warehouseFormProblem, "name")" />
+                @if (FieldMessage(_warehouseFormProblem, "name") is { } nameError)
+                {
+                    <p id="warehouse-name-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@nameError</p>
+                }
+            </div>
+            <div class="col-span-full flex flex-wrap items-center justify-end gap-2">
+                <button class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@(_busy || !HasActiveFacility)">
+                    @UiText.T(_busy ? "Working…" : "Create warehouse")
+                </button>
+            </div>
+        </form>
+    </CreatePanel>
+@if (_editingWarehouse is not null)
+{
+            <div class="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px] max-sm:items-end max-sm:p-0"
+             role="dialog"
+             aria-modal="true"
+             aria-labelledby="edit-structure-title"
+             tabindex="-1"
+             @onclick="CloseEdit">
+            <div class="flex max-h-[min(46rem,calc(100dvh-2rem))] w-full max-w-3xl flex-col overflow-hidden rounded-panel border border-line bg-surface shadow-popover max-sm:max-h-[92dvh] max-sm:rounded-b-none"
+                 @onclick:stopPropagation="true">
+                <div class="flex shrink-0 items-start justify-between gap-3 border-b border-line bg-surface px-5 py-4 max-sm:px-4">
+                    <div class="min-w-0">
+                        <p class="m-0 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Edit structure")</p>
+                        <h2 id="edit-structure-title" class="m-0 mt-0.5 truncate text-base font-semibold leading-[1.3] text-ink">@UiText.T("Edit warehouse")</h2>
+                        <p class="m-0 mt-0.5 truncate text-xs text-muted">
+                            @if (_editingWarehouse is { } editingItem)
+                            {
+                                @($"{editingItem.Code} · {editingItem.Name}")
+                            }
+                        </p>
+                    </div>
+                    <button type="button"
+                            class="inline-grid size-8 shrink-0 cursor-pointer place-items-center rounded-control border border-line bg-surface text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:opacity-50 disabled:cursor-not-allowed max-sm:size-11"
+                            title="@UiText.T("Close (Esc)")"
+                            aria-label="@UiText.T("Close edit dialog")"
+                            data-modal-dismiss
+                            disabled="@_busy"
+                            @onclick="CloseEdit">
+                        <Blazicon Svg="@(Lucide.X.WithSize("15px"))" aria-hidden="true" focusable="false" />
+                    </button>
+                </div>
+                <div class="min-h-0 flex-auto overflow-y-auto px-5 py-4 max-sm:px-4">
+                    @if (_editingWarehouse is { } warehouse)
+                    {
+                        <dl class="mb-4 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-x-4 gap-y-2 [&_dt]:mb-1 [&_dt]:text-xs [&_dt]:font-semibold [&_dt]:text-muted [&_dd]:m-0 [&_dd]:text-[0.8125rem] [&_dd]:break-words">
+                            <div><dt>@UiText.T("Code")</dt><dd class="font-mono">@warehouse.Code</dd></div>
+                            <div><dt>@UiText.T("Legal entity")</dt><dd>@EntityLabel(warehouse.LegalEntityId)</dd></div>
+                            <div><dt>@UiText.T("Facility")</dt><dd>@FacilityLabel(warehouse.FacilityId)</dd></div>
+                        </dl>
+                        <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="SaveWarehouseAsync" @onsubmit:preventDefault novalidate>
+                            @if (_editWarehouseProblem is not null)
+                            {
+                                <div class="col-span-full"><ProblemAlert Problem="@_editWarehouseProblem" /></div>
+                            }
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-warehouse-name">@UiText.T("Name") <span class="text-danger-text">*</span></label>
+                                <input id="edit-warehouse-name" @bind="_editWarehouseName" maxlength="200" required
+                                       aria-invalid="@Invalid(_editWarehouseProblem, "name")"
+                                       aria-describedby="@DescribedBy(null, "edit-warehouse-name-error", _editWarehouseProblem, "name")" />
+                                @if (FieldMessage(_editWarehouseProblem, "name") is { } nameError)
+                                {
+                                    <p id="edit-warehouse-name-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@nameError</p>
+                                }
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-warehouse-facility">@UiText.T("Facility")</label>
+                                <select id="edit-warehouse-facility" @bind="_editWarehouseFacilityId"
+                                        aria-invalid="@Invalid(_editWarehouseProblem, "facilityId")"
+                                        aria-describedby="@DescribedBy("edit-warehouse-facility-hint", "edit-warehouse-facility-error", _editWarehouseProblem, "facilityId")">
+                                    <option value="">@UiText.T("No facility")</option>
+                                    @foreach (var facilityOption in Facilities.Where(x => x.LegalEntityId == warehouse.LegalEntityId && (x.Status == "active" || x.Id == warehouse.FacilityId)))
+                                    {
+                                        <option value="@facilityOption.Id">@facilityOption.Code · @facilityOption.Name</option>
+                                    }
+                                </select>
+                                @if (FieldMessage(_editWarehouseProblem, "facilityId") is { } facilityError)
+                                {
+                                    <p id="edit-warehouse-facility-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@facilityError</p>
+                                }
+                                <p id="edit-warehouse-facility-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Optional; must belong to the same legal entity.")</p>
+                            </div>
+                            <div class="col-span-full flex flex-wrap items-center justify-end gap-2">
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" data-modal-dismiss @onclick="CloseEdit" disabled="@_busy">@UiText.T("Cancel")</button>
+                                <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_busy">
+                                    @UiText.T(_busy ? "Saving…" : "Save changes")
+                                </button>
+                            </div>
+                        </form>
+                    }
+                </div>
+            </div>
+        </div>
+    }

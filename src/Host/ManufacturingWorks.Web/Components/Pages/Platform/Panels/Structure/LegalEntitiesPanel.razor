@@ -1,0 +1,389 @@
+@inject ApiClient Api
+@inject IJSRuntime JS
+
+        <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
+            <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+                <div>
+                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Organisation")</p>
+                    <h2>@UiText.T("Legal entities")</h2>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@Entities.Count</span>
+                    <CreatePanelLink PanelId="create-organization" Label="@UiText.T("New organization")" />
+                    <CreatePanelLink PanelId="create-legal-entity" Label="@UiText.T("New legal entity")" />
+                </div>
+            </div>
+
+            @if (Entities.Count == 0)
+            {
+                <EmptyState Icon="Lucide.Building"
+                            Title="@UiText.T("No legal entities yet")"
+                            Description="@UiText.T("Create a legal entity to define tax identity, time zone, and base currency.")">
+                    <Actions>
+                        <CreatePanelLink PanelId="create-legal-entity" Label="@UiText.T("Create legal entity")" />
+                    </Actions>
+                </EmptyState>
+            }
+            else
+            {
+                <div class="mb-3 flex flex-wrap items-center gap-2">
+                    <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
+                        <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
+                        <input class="pl-8" type="search" placeholder="@UiText.T("Filter by code, name, country, currency, tax, or status")" @bind="_entityFilter" @bind:event="oninput" aria-label="@UiText.T("Filter legal entities")" />
+                    </div>
+                    <span class="text-muted text-xs">@UiText.T("{0} of {1}", FilteredEntities.Count, Entities.Count)</span>
+                </div>
+
+                @if (FilteredEntities.Count == 0)
+                {
+                    <p class="m-0 py-4 text-sm text-muted">@UiText.T("No legal entity matches the current filter.")</p>
+                }
+                else
+                {
+                    <div class="hidden md:block w-full overflow-auto rounded-control border border-line">
+                        <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                            <caption class="sr-only">@UiText.T("Legal entities")</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">@UiText.T("Code")</th>
+                                    <th scope="col">@UiText.T("Name")</th>
+                                    <th scope="col">@UiText.T("Country")</th>
+                                    <th scope="col">@UiText.T("Time zone")</th>
+                                    <th scope="col">@UiText.T("Currency")</th>
+                                    <th scope="col">@UiText.T("Tax identity")</th>
+                                    <th scope="col">@UiText.T("Status")</th>
+                                    <th scope="col">@UiText.T("Actions")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var entity in FilteredEntities)
+                                {
+                                    <tr @key="entity.Id">
+                                        <td class="font-mono text-xs">@entity.Code</td>
+                                        <td>@entity.Name</td>
+                                        <td>@entity.CountryCode</td>
+                                        <td>@entity.TimeZone</td>
+                                        <td>@entity.BaseCurrency</td>
+                                        <td>@TaxIdentity(entity)</td>
+                                        <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(entity.Status)">@Display.Label(entity.Status)</span></td>
+                                        <td>
+                                            <div class="flex flex-wrap gap-1.5">
+                                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs" @onclick="() => StartEditEntity(entity)" disabled="@_busy">
+                                                    <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                                    <span>@UiText.T("Edit")</span>
+                                                </button>
+                                                @if (entity.Status == "active")
+                                                {
+                                                    <ConfirmAction Label="@UiText.T("Deactivate")"
+                                                                   Prompt="@DeactivateEntityPrompt(entity)"
+                                                                   ConfirmLabel="@UiText.T("Deactivate legal entity")"
+                                                                   Disabled="@_busy"
+                                                                   OnConfirm="@(() => DeactivateEntityAsync(entity))" />
+                                                }
+                                                else
+                                                {
+                                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs" @onclick="() => ReactivateEntityAsync(entity)" disabled="@_busy">
+                                                        <Blazicon Svg="@(Lucide.RefreshCw.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                                        <span>@UiText.T("Reactivate")</span>
+                                                    </button>
+                                                }
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="grid gap-2 md:hidden">
+                        @foreach (var entity in FilteredEntities)
+                        {
+                            <article @key="entity.Id" class="rounded-control border border-line bg-surface p-3">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div class="min-w-0">
+                                        <p class="m-0 font-mono text-xs font-semibold text-ink">@entity.Code</p>
+                                        <p class="m-0 mt-0.5 break-words text-sm font-semibold text-ink">@entity.Name</p>
+                                    </div>
+                                    <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(entity.Status)">@Display.Label(entity.Status)</span>
+                                </div>
+                                <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                                    <div class="min-w-0"><dt class="m-0 text-muted">@UiText.T("Country")</dt><dd class="m-0 mt-0.5 break-words text-ink">@entity.CountryCode</dd></div>
+                                    <div class="min-w-0"><dt class="m-0 text-muted">@UiText.T("Currency")</dt><dd class="m-0 mt-0.5 break-words text-ink">@entity.BaseCurrency</dd></div>
+                                    <div class="col-span-2 min-w-0"><dt class="m-0 text-muted">@UiText.T("Time zone")</dt><dd class="m-0 mt-0.5 break-words text-ink">@entity.TimeZone</dd></div>
+                                    <div class="min-w-0"><dt class="m-0 text-muted">@UiText.T("Tax registration")</dt><dd class="m-0 mt-0.5 break-words text-ink">@(string.IsNullOrWhiteSpace(entity.TaxRegistrationNumber) ? UiText.T("None") : entity.TaxRegistrationNumber)</dd></div>
+                                    <div class="min-w-0"><dt class="m-0 text-muted">@UiText.T("VAT registered")</dt><dd class="m-0 mt-0.5 break-words text-ink">@(entity.IsVatRegistered ? UiText.T("Yes") : UiText.T("No"))</dd></div>
+                                    <div class="min-w-0"><dt class="m-0 text-muted">@UiText.T("Tax office")</dt><dd class="m-0 mt-0.5 break-words text-ink">@(string.IsNullOrWhiteSpace(entity.TaxOfficeCode) ? UiText.T("None") : entity.TaxOfficeCode)</dd></div>
+                                    <div class="col-span-2 min-w-0"><dt class="m-0 text-muted">@UiText.T("Registered address")</dt><dd class="m-0 mt-0.5 break-words text-ink">@(string.IsNullOrWhiteSpace(entity.RegisteredAddress) ? UiText.T("None") : entity.RegisteredAddress)</dd></div>
+                                </dl>
+                                <div class="mt-3 flex flex-wrap gap-2">
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-11 px-2.5 text-xs" @onclick="() => StartEditEntity(entity)" disabled="@_busy">
+                                        <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                        <span>@UiText.T("Edit")</span>
+                                    </button>
+                                    @if (entity.Status == "active")
+                                    {
+                                        <ConfirmAction Label="@UiText.T("Deactivate")"
+                                                       Prompt="@DeactivateEntityPrompt(entity)"
+                                                       ConfirmLabel="@UiText.T("Deactivate legal entity")"
+                                                       Disabled="@_busy"
+                                                       OnConfirm="@(() => DeactivateEntityAsync(entity))" />
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-11 px-2.5 text-xs" @onclick="() => ReactivateEntityAsync(entity)" disabled="@_busy">
+                                            <Blazicon Svg="@(Lucide.RefreshCw.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                            <span>@UiText.T("Reactivate")</span>
+                                        </button>
+                                    }
+                                </div>
+                            </article>
+                        }
+                    </div>
+                }
+            }
+        </section>
+    <CreatePanel Id="create-legal-entity" Label="@UiText.T("Create a legal entity")" Description="@UiText.T("Define the legal entity that owns facilities, warehouses, and accounting books.")" Icon="Lucide.Building" Compact="true">
+        <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="CreateEntityAsync" @onsubmit:preventDefault novalidate>
+            @if (_entityFormProblem is not null)
+            {
+                <div class="col-span-full"><ProblemAlert Problem="@_entityFormProblem" /></div>
+            }
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="le-organization">@UiText.T("Organization") <span class="text-danger-text">*</span></label>
+                <select id="le-organization" @bind="_newEntityOrganizationId" required
+                        aria-invalid="@Invalid(_entityFormProblem, "organizationId")"
+                        aria-describedby="@DescribedBy(null, "le-organization-error", _entityFormProblem, "organizationId")">
+                    <option value="">@UiText.T("Choose an organization")</option>
+                    @foreach (var organization in Organizations)
+                    {
+                        <option value="@organization.Id">@organization.Code · @organization.Name</option>
+                    }
+                </select>
+                @if (FieldMessage(_entityFormProblem, "organizationId") is { } organizationError)
+                {
+                    <p id="le-organization-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@organizationError</p>
+                }
+                @if (Organizations.Count == 0)
+                {
+                    <p class="m-0 mt-1 text-xs text-muted">@UiText.T("No organization exists. Tenant provisioning creates the first one.")</p>
+                }
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="le-code">@UiText.T("Code") <span class="text-danger-text">*</span></label>
+                <input id="le-code" @bind="_newEntityCode" maxlength="32" required
+                       aria-invalid="@Invalid(_entityFormProblem, "code")"
+                       aria-describedby="@DescribedBy("le-code-hint", "le-code-error", _entityFormProblem, "code")" />
+                @if (FieldMessage(_entityFormProblem, "code") is { } codeError)
+                {
+                    <p id="le-code-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@codeError</p>
+                }
+                <p id="le-code-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Required, up to 32 characters; saved in uppercase. Must be unique in this tenant.")</p>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="le-name">@UiText.T("Name") <span class="text-danger-text">*</span></label>
+                <input id="le-name" @bind="_newEntityName" maxlength="200" required
+                       aria-invalid="@Invalid(_entityFormProblem, "name")"
+                       aria-describedby="@DescribedBy(null, "le-name-error", _entityFormProblem, "name")" />
+                @if (FieldMessage(_entityFormProblem, "name") is { } nameError)
+                {
+                    <p id="le-name-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@nameError</p>
+                }
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="le-country">@UiText.T("Country code") <span class="text-danger-text">*</span></label>
+                <input id="le-country" @bind="_newEntityCountry" maxlength="2" placeholder="ID" required
+                       aria-invalid="@Invalid(_entityFormProblem, "countryCode")"
+                       aria-describedby="@DescribedBy("le-country-hint", "le-country-error", _entityFormProblem, "countryCode")" />
+                @if (FieldMessage(_entityFormProblem, "countryCode") is { } countryError)
+                {
+                    <p id="le-country-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@countryError</p>
+                }
+                <p id="le-country-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("2-letter ISO 3166-1 alpha-2 country code, e.g. ID.")</p>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="le-timezone">@UiText.T("IANA time zone") <span class="text-danger-text">*</span></label>
+                <input id="le-timezone" @bind="_newEntityTimeZone" placeholder="Asia/Jakarta" required
+                       aria-invalid="@Invalid(_entityFormProblem, "timeZone")"
+                       aria-describedby="@DescribedBy("le-timezone-hint", "le-timezone-error", _entityFormProblem, "timeZone")" />
+                @if (FieldMessage(_entityFormProblem, "timeZone") is { } timeZoneError)
+                {
+                    <p id="le-timezone-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@timeZoneError</p>
+                }
+                <p id="le-timezone-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("IANA time zone identifier, e.g. Asia/Jakarta.")</p>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="le-currency">@UiText.T("Base currency") <span class="text-danger-text">*</span></label>
+                <input id="le-currency" @bind="_newEntityCurrency" maxlength="3" placeholder="IDR" required
+                       aria-invalid="@Invalid(_entityFormProblem, "baseCurrency")"
+                       aria-describedby="@DescribedBy("le-currency-hint", "le-currency-error", _entityFormProblem, "baseCurrency")" />
+                @if (FieldMessage(_entityFormProblem, "baseCurrency") is { } currencyError)
+                {
+                    <p id="le-currency-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@currencyError</p>
+                }
+                <p id="le-currency-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("3-letter ISO 4217 currency code, e.g. IDR. Can be changed until the first journal entry is posted.")</p>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="le-tax-registration">@UiText.T("Tax registration number")</label>
+                <input id="le-tax-registration" @bind="_newEntityTaxRegistrationNumber" maxlength="32" placeholder="NPWP or NIK"
+                       aria-invalid="@Invalid(_entityFormProblem, "taxRegistrationNumber")"
+                       aria-describedby="@DescribedBy("le-tax-registration-hint", "le-tax-registration-error", _entityFormProblem, "taxRegistrationNumber")" />
+                @if (FieldMessage(_entityFormProblem, "taxRegistrationNumber") is { } taxError)
+                {
+                    <p id="le-tax-registration-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@taxError</p>
+                }
+                <p id="le-tax-registration-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Optional, up to 32 characters.")</p>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="le-tax-office">@UiText.T("Tax office code")</label>
+                <input id="le-tax-office" @bind="_newEntityTaxOfficeCode" maxlength="8"
+                       aria-invalid="@Invalid(_entityFormProblem, "taxOfficeCode")"
+                       aria-describedby="@DescribedBy("le-tax-office-hint", "le-tax-office-error", _entityFormProblem, "taxOfficeCode")" />
+                @if (FieldMessage(_entityFormProblem, "taxOfficeCode") is { } taxOfficeError)
+                {
+                    <p id="le-tax-office-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@taxOfficeError</p>
+                }
+                <p id="le-tax-office-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Optional, up to 8 characters.")</p>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="le-registered-address">@UiText.T("Registered address")</label>
+                <input id="le-registered-address" @bind="_newEntityRegisteredAddress" maxlength="512"
+                       aria-invalid="@Invalid(_entityFormProblem, "registeredAddress")"
+                       aria-describedby="@DescribedBy("le-registered-address-hint", "le-registered-address-error", _entityFormProblem, "registeredAddress")" />
+                @if (FieldMessage(_entityFormProblem, "registeredAddress") is { } addressError)
+                {
+                    <p id="le-registered-address-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@addressError</p>
+                }
+                <p id="le-registered-address-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Optional, up to 512 characters.")</p>
+            </div>
+            <label class="flex items-center gap-2 min-h-control text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="le-vat-registered">
+                <input id="le-vat-registered" type="checkbox" @bind="_newEntityVatRegistered" />
+                <span>@UiText.T("VAT registered (PKP)")</span>
+            </label>
+            <div class="col-span-full flex flex-wrap items-center justify-end gap-2">
+                <button class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
+                    @UiText.T(_busy ? "Working…" : "Create legal entity")
+                </button>
+            </div>
+        </form>
+    </CreatePanel>
+@if (_editingEntity is not null)
+{
+            <div class="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px] max-sm:items-end max-sm:p-0"
+             role="dialog"
+             aria-modal="true"
+             aria-labelledby="edit-structure-title"
+             tabindex="-1"
+             @onclick="CloseEdit">
+            <div class="flex max-h-[min(46rem,calc(100dvh-2rem))] w-full max-w-3xl flex-col overflow-hidden rounded-panel border border-line bg-surface shadow-popover max-sm:max-h-[92dvh] max-sm:rounded-b-none"
+                 @onclick:stopPropagation="true">
+                <div class="flex shrink-0 items-start justify-between gap-3 border-b border-line bg-surface px-5 py-4 max-sm:px-4">
+                    <div class="min-w-0">
+                        <p class="m-0 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Edit structure")</p>
+                        <h2 id="edit-structure-title" class="m-0 mt-0.5 truncate text-base font-semibold leading-[1.3] text-ink">@UiText.T("Edit legal entity")</h2>
+                        <p class="m-0 mt-0.5 truncate text-xs text-muted">
+                            @if (_editingEntity is { } editingItem)
+                            {
+                                @($"{editingItem.Code} · {editingItem.Name}")
+                            }
+                        </p>
+                    </div>
+                    <button type="button"
+                            class="inline-grid size-8 shrink-0 cursor-pointer place-items-center rounded-control border border-line bg-surface text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:opacity-50 disabled:cursor-not-allowed max-sm:size-11"
+                            title="@UiText.T("Close (Esc)")"
+                            aria-label="@UiText.T("Close edit dialog")"
+                            data-modal-dismiss
+                            disabled="@_busy"
+                            @onclick="CloseEdit">
+                        <Blazicon Svg="@(Lucide.X.WithSize("15px"))" aria-hidden="true" focusable="false" />
+                    </button>
+                </div>
+                <div class="min-h-0 flex-auto overflow-y-auto px-5 py-4 max-sm:px-4">
+                    @if (_editingEntity is { } entity)
+                    {
+                        <dl class="mb-4 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-x-4 gap-y-2 [&_dt]:mb-1 [&_dt]:text-xs [&_dt]:font-semibold [&_dt]:text-muted [&_dd]:m-0 [&_dd]:text-[0.8125rem] [&_dd]:break-words">
+                            <div><dt>@UiText.T("Code")</dt><dd class="font-mono">@entity.Code</dd></div>
+                            <div><dt>@UiText.T("Country")</dt><dd>@entity.CountryCode</dd></div>
+                        </dl>
+                        <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="SaveEntityAsync" @onsubmit:preventDefault novalidate>
+                            @if (_editEntityProblem is not null)
+                            {
+                                <div class="col-span-full"><ProblemAlert Problem="@_editEntityProblem" /></div>
+                            }
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-entity-name">@UiText.T("Name") <span class="text-danger-text">*</span></label>
+                                <input id="edit-entity-name" @bind="_editEntityName" maxlength="200" required
+                                       aria-invalid="@Invalid(_editEntityProblem, "name")"
+                                       aria-describedby="@DescribedBy(null, "edit-entity-name-error", _editEntityProblem, "name")" />
+                                @if (FieldMessage(_editEntityProblem, "name") is { } nameError)
+                                {
+                                    <p id="edit-entity-name-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@nameError</p>
+                                }
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-entity-timezone">@UiText.T("IANA time zone") <span class="text-danger-text">*</span></label>
+                                <input id="edit-entity-timezone" @bind="_editEntityTimeZone" placeholder="Asia/Jakarta" required
+                                       aria-invalid="@Invalid(_editEntityProblem, "timeZone")"
+                                       aria-describedby="@DescribedBy("edit-entity-timezone-hint", "edit-entity-timezone-error", _editEntityProblem, "timeZone")" />
+                                @if (FieldMessage(_editEntityProblem, "timeZone") is { } timeZoneError)
+                                {
+                                    <p id="edit-entity-timezone-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@timeZoneError</p>
+                                }
+                                <p id="edit-entity-timezone-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("IANA time zone identifier, e.g. Asia/Jakarta.")</p>
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-entity-currency">@UiText.T("Base currency") <span class="text-danger-text">*</span></label>
+                                <input id="edit-entity-currency" @bind="_editEntityCurrency" maxlength="3" required
+                                       aria-invalid="@Invalid(_editEntityProblem, "baseCurrency")"
+                                       aria-describedby="@DescribedBy("edit-entity-currency-hint", "edit-entity-currency-error", _editEntityProblem, "baseCurrency")" />
+                                @if (FieldMessage(_editEntityProblem, "baseCurrency") is { } currencyError)
+                                {
+                                    <p id="edit-entity-currency-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@currencyError</p>
+                                }
+                                <p id="edit-entity-currency-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Allowed only while the legal entity has no posted journal entries; the first posting locks it.")</p>
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-entity-tax-registration">@UiText.T("Tax registration number")</label>
+                                <input id="edit-entity-tax-registration" @bind="_editEntityTaxRegistrationNumber" maxlength="32"
+                                       aria-invalid="@Invalid(_editEntityProblem, "taxRegistrationNumber")"
+                                       aria-describedby="@DescribedBy(null, "edit-entity-tax-registration-error", _editEntityProblem, "taxRegistrationNumber")" />
+                                @if (FieldMessage(_editEntityProblem, "taxRegistrationNumber") is { } editTaxError)
+                                {
+                                    <p id="edit-entity-tax-registration-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@editTaxError</p>
+                                }
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-entity-tax-office">@UiText.T("Tax office code")</label>
+                                <input id="edit-entity-tax-office" @bind="_editEntityTaxOfficeCode" maxlength="8"
+                                       aria-invalid="@Invalid(_editEntityProblem, "taxOfficeCode")"
+                                       aria-describedby="@DescribedBy(null, "edit-entity-tax-office-error", _editEntityProblem, "taxOfficeCode")" />
+                                @if (FieldMessage(_editEntityProblem, "taxOfficeCode") is { } editTaxOfficeError)
+                                {
+                                    <p id="edit-entity-tax-office-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@editTaxOfficeError</p>
+                                }
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-entity-registered-address">@UiText.T("Registered address")</label>
+                                <input id="edit-entity-registered-address" @bind="_editEntityRegisteredAddress" maxlength="512"
+                                       aria-invalid="@Invalid(_editEntityProblem, "registeredAddress")"
+                                       aria-describedby="@DescribedBy(null, "edit-entity-registered-address-error", _editEntityProblem, "registeredAddress")" />
+                                @if (FieldMessage(_editEntityProblem, "registeredAddress") is { } editAddressError)
+                                {
+                                    <p id="edit-entity-registered-address-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@editAddressError</p>
+                                }
+                            </div>
+                            <label class="flex items-center gap-2 min-h-control text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="edit-entity-vat-registered">
+                                <input id="edit-entity-vat-registered" type="checkbox" @bind="_editEntityVatRegistered" />
+                                <span>@UiText.T("VAT registered (PKP)")</span>
+                            </label>
+                            <div class="col-span-full flex flex-wrap items-center justify-end gap-2">
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" data-modal-dismiss @onclick="CloseEdit" disabled="@_busy">@UiText.T("Cancel")</button>
+                                <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_busy">
+                                    @UiText.T(_busy ? "Saving…" : "Save changes")
+                                </button>
+                            </div>
+                        </form>
+                    }
+                </div>
+            </div>
+        </div>
+    }

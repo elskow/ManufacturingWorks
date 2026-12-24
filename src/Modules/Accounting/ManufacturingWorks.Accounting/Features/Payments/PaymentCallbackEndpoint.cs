@@ -16,7 +16,6 @@ internal sealed record PaymentCallbackAckView(string Status, Guid? PaymentInstru
 internal static class PaymentCallbackEndpoint
 {
     internal static async Task<IResult> Notification(
-        JsonElement body,
         AccountingDbContext database,
         IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
@@ -31,6 +30,9 @@ internal static class PaymentCallbackEndpoint
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
+        var rawBody = await ReadCallbackBodyAsync(httpContext.Request, cancellationToken);
+        using var document = ParseCallbackBody(rawBody);
+        var body = document.RootElement;
         var routeProvider = httpContext.Request.RouteValues["provider"]?.ToString() ?? PaymentProviders.Midtrans;
         var adapter = registry.Require(routeProvider);
         var providerCode = adapter.Descriptor.Code;
@@ -109,8 +111,10 @@ internal static class PaymentCallbackEndpoint
             header => header.Key,
             header => header.Value.ToString(),
             StringComparer.OrdinalIgnoreCase);
+        var requestPath = (httpContext.Request.PathBase.Value ?? "") + (httpContext.Request.Path.Value ?? "/");
 
-        if (!verificationSecrets.Any(secret => adapter.VerifyCallback(body, headers, secret)))
+        if (!verificationSecrets.Any(secret => adapter.VerifyCallback(
+                new PaymentCallbackVerification(body, rawBody, headers, requestPath, secret))))
         {
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PAYMENT_SIGNATURE_INVALID,
@@ -397,6 +401,28 @@ internal static class PaymentCallbackEndpoint
         };
 
         return new ClaimsPrincipal(new ClaimsIdentity(claims, "payment-callback"));
+    }
+
+    private static async Task<byte[]> ReadCallbackBodyAsync(HttpRequest request, CancellationToken cancellationToken)
+    {
+        using var buffer = new MemoryStream();
+        await request.Body.CopyToAsync(buffer, cancellationToken);
+        return buffer.ToArray();
+    }
+
+    private static JsonDocument ParseCallbackBody(byte[] rawBody)
+    {
+        try
+        {
+            return JsonDocument.Parse(rawBody);
+        }
+        catch (JsonException)
+        {
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_PAYMENT_CALLBACK_INVALID,
+                "The payment notification body is not valid JSON.",
+                new Dictionary<string, string> { ["body"] = "Invalid." });
+        }
     }
 
     private static T ResultValue<T>(IResult result) =>

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
@@ -45,8 +46,10 @@ public static class AccountingModule
         services.AddScoped(provider => new PaymentProviderRegistry(provider.GetServices<IPaymentProviderAdapter>()));
         services.AddTransient<IPaymentProviderAdapter>(provider => new MidtransPaymentAdapter(provider.GetRequiredService<MidtransSnapClient>()));
         services.AddTransient<IPaymentProviderAdapter>(provider => new XenditPaymentAdapter(provider.GetRequiredService<XenditSessionClient>()));
+        services.AddTransient<IPaymentProviderAdapter>(provider => new DokuPaymentAdapter(provider.GetRequiredService<DokuCheckoutClient>()));
         services.AddHttpClient<MidtransSnapClient>(client => client.Timeout = TimeSpan.FromSeconds(15));
         services.AddHttpClient<XenditSessionClient>(client => client.Timeout = TimeSpan.FromSeconds(15));
+        services.AddHttpClient<DokuCheckoutClient>(client => client.Timeout = TimeSpan.FromSeconds(15));
         services.AddHostedService<ControlReconciliationWorker>();
 
         return services;
@@ -257,9 +260,11 @@ public static class AccountingModule
             .WithIfMatch()
             .WithETag();
         group.MapPost("/integration/payments/{provider}/notification", PaymentCallbackEndpoint.Notification)
+            .Accepts<JsonElement>("application/json")
             .AllowAnonymous()
             .Produces<PaymentCallbackAckView>();
         group.MapPost("/integration/payments/midtrans/notification", PaymentCallbackEndpoint.Notification)
+            .Accepts<JsonElement>("application/json")
             .AllowAnonymous()
             .Produces<PaymentCallbackAckView>();
         group.MapGet("/customer-invoices/{customerInvoiceId:guid}/document", AccountingDocumentEndpoints.CustomerInvoiceDocument)

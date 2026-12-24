@@ -13,17 +13,18 @@ internal static class PaymentProviders
 {
     internal const string Midtrans = "midtrans";
     internal const string Xendit = "xendit";
+    internal const string Doku = "doku";
 
     internal static string Normalize(string? value)
     {
         var provider = (value ?? "").Trim().ToLowerInvariant();
 
-        if (provider is not (Midtrans or Xendit))
+        if (provider is not (Midtrans or Xendit or Doku))
         {
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PAYMENT_PROVIDER_UNSUPPORTED,
                 "The payment provider is not supported.",
-                new Dictionary<string, string> { ["provider"] = "Supported: midtrans, xendit." });
+                new Dictionary<string, string> { ["provider"] = "Supported: midtrans, xendit, doku." });
         }
 
         return provider;
@@ -161,6 +162,13 @@ internal sealed record PaymentCallbackEvent(
     DateTimeOffset? PaidAt,
     string? FailureReason);
 
+internal sealed record PaymentCallbackVerification(
+    JsonElement Body,
+    byte[] RawBody,
+    IReadOnlyDictionary<string, string> Headers,
+    string RequestPath,
+    string CallbackSecret);
+
 internal interface IPaymentProviderAdapter
 {
     PaymentProviderDescriptor Descriptor { get; }
@@ -176,10 +184,7 @@ internal interface IPaymentProviderAdapter
 
     PaymentCallbackEvent ParseCallback(JsonElement body);
 
-    bool VerifyCallback(
-        JsonElement body,
-        IReadOnlyDictionary<string, string> headers,
-        string callbackSecret);
+    bool VerifyCallback(PaymentCallbackVerification verification);
 }
 
 internal sealed class PaymentProviderRegistry
@@ -457,6 +462,16 @@ internal static class PaymentJson
         body.TryGetProperty(name, out var element) && element.ValueKind == JsonValueKind.String
             ? element.GetString()?.Trim()
             : null;
+
+    internal static JsonElement RequiredObject(JsonElement body, string name)
+    {
+        if (!body.TryGetProperty(name, out var element) || element.ValueKind != JsonValueKind.Object)
+        {
+            throw CallbackInvalid($"{name} must be an object.", name);
+        }
+
+        return element;
+    }
 
     internal static DateTimeOffset? ParseDate(string? raw)
     {

@@ -114,17 +114,15 @@ internal sealed class MidtransPaymentAdapter(MidtransSnapClient client) : IPayme
             failureReason);
     }
 
-    public bool VerifyCallback(
-        JsonElement body,
-        IReadOnlyDictionary<string, string> headers,
-        string callbackSecret)
+    public bool VerifyCallback(PaymentCallbackVerification verification)
     {
+        var body = verification.Body;
         var orderId = PaymentJson.RequiredString(body, "order_id", 64);
         var statusCode = PaymentJson.RequiredString(body, "status_code", 16);
         var grossRaw = PaymentJson.RequiredScalar(body, "gross_amount", 64);
         var signature = PaymentJson.RequiredString(body, "signature_key", 512).ToLowerInvariant();
         var expected = Convert.ToHexString(
-            SHA512.HashData(Encoding.UTF8.GetBytes(orderId + statusCode + grossRaw + callbackSecret)))
+            SHA512.HashData(Encoding.UTF8.GetBytes(orderId + statusCode + grossRaw + verification.CallbackSecret)))
             .ToLowerInvariant();
         return PaymentJson.FixedTimeEquals(expected, signature);
     }
@@ -394,12 +392,9 @@ internal sealed class XenditPaymentAdapter(XenditSessionClient client) : IPaymen
             failureReason);
     }
 
-    public bool VerifyCallback(
-        JsonElement body,
-        IReadOnlyDictionary<string, string> headers,
-        string callbackSecret)
+    public bool VerifyCallback(PaymentCallbackVerification verification)
     {
-        var token = headers
+        var token = verification.Headers
             .FirstOrDefault(x => string.Equals(x.Key, "x-callback-token", StringComparison.OrdinalIgnoreCase))
             .Value;
 
@@ -408,7 +403,7 @@ internal sealed class XenditPaymentAdapter(XenditSessionClient client) : IPaymen
             return false;
         }
 
-        return PaymentJson.FixedTimeEquals(callbackSecret, token);
+        return PaymentJson.FixedTimeEquals(verification.CallbackSecret, token);
     }
 }
 

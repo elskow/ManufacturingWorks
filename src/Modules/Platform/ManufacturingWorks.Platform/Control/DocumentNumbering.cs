@@ -14,10 +14,7 @@ public sealed class DocumentNumbering(PlatformDbContext database, IHttpContextAc
 {
     public async Task<DocumentNumber> Allocate(DocumentNumberRequest request, CancellationToken cancellationToken)
     {
-        var session = accessor.HttpContext?.User.Session()
-            ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "The call carries no session.");
-
-        var tenantId = session.RequiredTenantId;
+        var tenantId = await ResolveTenantIdAsync(request, cancellationToken);
 
         var timeZone = await database.LegalEntities
             .AsNoTracking()
@@ -127,10 +124,7 @@ public sealed class DocumentNumbering(PlatformDbContext database, IHttpContextAc
         DbTransaction transaction,
         CancellationToken cancellationToken)
     {
-        var session = accessor.HttpContext?.User.Session()
-            ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "The call carries no session.");
-
-        var tenantId = session.RequiredTenantId;
+        var tenantId = await ResolveTenantIdAsync(request, connection, transaction, cancellationToken);
 
         var timeZone = await ScalarAsync<string>(
             connection,
@@ -210,6 +204,58 @@ public sealed class DocumentNumbering(PlatformDbContext database, IHttpContextAc
         return new DocumentNumber(
             FormattableString.Invariant($"{series.Value.Prefix}-{series.Value.Year:D4}-{sequence:D8}"),
             sequence);
+    }
+
+    private async Task<Guid> ResolveTenantIdAsync(
+        DocumentNumberRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (request.TenantId is { } requested && requested != Guid.Empty)
+        {
+            return requested;
+        }
+
+        if (accessor.HttpContext is { } context)
+        {
+            return context.User.Session().RequiredTenantId;
+        }
+
+        var tenantId = await database.LegalEntities
+            .AsNoTracking()
+            .Where(x => x.Id == request.LegalEntityId)
+            .Select(x => (Guid?)x.TenantId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return tenantId
+            ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "The call carries no tenant context.");
+    }
+
+    private async Task<Guid> ResolveTenantIdAsync(
+        DocumentNumberRequest request,
+        DbConnection connection,
+        DbTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        if (request.TenantId is { } requested && requested != Guid.Empty)
+        {
+            return requested;
+        }
+
+        if (accessor.HttpContext is { } context)
+        {
+            return context.User.Session().RequiredTenantId;
+        }
+
+        var tenantId = await ScalarAsync<Guid>(
+            connection,
+            transaction,
+            "SELECT tenant_id FROM platform.legal_entities WHERE id = @legalEntityId",
+            cancellationToken,
+            ("legalEntityId", request.LegalEntityId));
+
+        return tenantId == Guid.Empty
+            ? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "The call carries no tenant context.")
+            : tenantId;
     }
 
     private readonly record struct SeriesRow(Guid Id, string Prefix, int Year, bool Financial);

@@ -263,7 +263,7 @@ public sealed class AccountingPosting(
         }
 
         var number = (await FinancialNumbering.AllocateAsync(database, numbering,
-            new DocumentNumberRequest("Accounting", "journal_entry", request.LegalEntityId),
+            new DocumentNumberRequest("Accounting", "journal_entry", request.LegalEntityId, tenantId),
             cancellationToken)).Value;
 
         var entry = new JournalEntry

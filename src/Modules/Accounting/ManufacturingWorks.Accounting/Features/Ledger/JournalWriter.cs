@@ -99,7 +99,7 @@ internal static class JournalWriter
         }
 
         var number = (await FinancialNumbering.AllocateAsync(database, numbering,
-            new DocumentNumberRequest("Accounting", "journal_entry", legalEntityId),
+            new DocumentNumberRequest("Accounting", "journal_entry", legalEntityId, tenantId),
             cancellationToken)).Value;
 
         var entryId = Guid.NewGuid();

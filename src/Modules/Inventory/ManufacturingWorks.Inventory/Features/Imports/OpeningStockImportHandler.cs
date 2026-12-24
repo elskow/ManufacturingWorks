@@ -127,7 +127,7 @@ public sealed class OpeningStockImportHandler(
             var postingId = Guid.NewGuid();
             var idempotencyKey = $"import:{jobKey}:stock:{row.Row.RowNumber}";
             var number = (await numbering.Allocate(
-                new DocumentNumberRequest("Inventory", "stock_adjustment", row.Entity.LegalEntityId),
+                new DocumentNumberRequest("Inventory", "stock_adjustment", row.Entity.LegalEntityId, context.TenantId),
                 cancellationToken)).Value;
             var instruction = new AdjustmentInstruction(
                 adjustmentId,

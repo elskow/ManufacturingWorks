@@ -194,7 +194,7 @@ public interface IAttachmentEntityValidator
         CancellationToken cancellationToken);
 }
 
-public sealed record DocumentNumberRequest(string Module, string DocumentType, Guid LegalEntityId);
+public sealed record DocumentNumberRequest(string Module, string DocumentType, Guid LegalEntityId, Guid? TenantId = null);
 
 public sealed record DocumentNumber(string Value, int Sequence);
 

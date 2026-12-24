@@ -1722,34 +1722,48 @@ public sealed class DemoWorkspaceSeeder(
                     $"demo:adjustment:{recipe.Key}");
             }
 
+            var counts = (await demo.GetAllAsync<CycleCount>(
+                $"/api/v1/cycle-counts?legalEntityId={state.EntityOne}")).ToList();
+
             foreach (var recipe in DemoRecipe.CycleCounts)
             {
                 var itemId = RequireItem(recipe.ItemCode);
                 var uom = RequireItemUom(recipe.ItemCode);
-                var projected = await AvailableAtRawAsync(itemId);
-                var count = await demo.PostAsync<CycleCount>(
-                    "/api/v1/cycle-counts",
-                    new
-                    {
-                        legalEntityId = state.EntityOne,
-                        warehouseId = state.WarehouseRaw,
-                        storageLocationId = state.LocationRaw,
-                        countedAt = DateTimeOffset.UtcNow,
-                        lines = new[]
+                var count = counts.FirstOrDefault(x =>
+                    x.WarehouseId == state.WarehouseRaw
+                    && x.StorageLocationId == state.LocationRaw
+                    && (x.Lines ?? []).Any(line => line.ItemId == itemId
+                        && line.StockStatus == "available"
+                        && ParseQuantity(line.DifferenceQuantity.Value) == recipe.Difference));
+
+                if (count is null)
+                {
+                    var projected = await AvailableAtRawAsync(itemId);
+
+                    count = await demo.PostAsync<CycleCount>(
+                        "/api/v1/cycle-counts",
+                        new
                         {
-                            new
+                            legalEntityId = state.EntityOne,
+                            warehouseId = state.WarehouseRaw,
+                            storageLocationId = state.LocationRaw,
+                            lines = new[]
                             {
-                                itemId,
-                                stockStatus = "available",
-                                countedQuantity = Quantity(projected + recipe.Difference, uom),
-                                lotId = (Guid?)null,
-                                serialId = (Guid?)null,
+                                new
+                                {
+                                    itemId,
+                                    stockStatus = "available",
+                                    countedQuantity = Quantity(projected + recipe.Difference, uom),
+                                    lotId = (Guid?)null,
+                                    serialId = (Guid?)null,
+                                },
                             },
                         },
-                    },
-                    $"demo:cycle-count:{recipe.Key}");
+                        $"demo:cycle-count:{recipe.Key}");
+                    counts.Add(count);
+                }
 
-                if (!recipe.Post || count.Status == "closed")
+                if (!recipe.Post || count.Status is "closed" or "posted")
                 {
                     continue;
                 }
@@ -1979,6 +1993,7 @@ public sealed class DemoWorkspaceSeeder(
                         $"/api/v1/production-orders/{order.Id}/report",
                         new
                         {
+                            reportedAt = ProductionReportAt(order),
                             operationSequence = operation.Sequence,
                             startedQuantity = Quantity(half, operation.PlannedQuantity.Uom),
                             completedQuantity = Quantity(half, operation.PlannedQuantity.Uom),
@@ -2003,6 +2018,7 @@ public sealed class DemoWorkspaceSeeder(
                     $"/api/v1/production-orders/{order.Id}/report",
                     new
                     {
+                        reportedAt = ProductionReportAt(order),
                         operationSequence = operation.Sequence,
                         startedQuantity = Quantity(planned, operation.PlannedQuantity.Uom),
                         completedQuantity = Quantity(planned, operation.PlannedQuantity.Uom),
@@ -2021,6 +2037,7 @@ public sealed class DemoWorkspaceSeeder(
                     $"/api/v1/production-orders/{order.Id}/report",
                     new
                     {
+                        reportedAt = ProductionReportAt(order),
                         outputs = new[]
                         {
                             new
@@ -2134,7 +2151,7 @@ public sealed class DemoWorkspaceSeeder(
                 await demo.SendAsync(
                     HttpMethod.Post,
                     $"/api/v1/production-orders/{order.Id}/report",
-                    new { consumptions },
+                    new { reportedAt = ProductionReportAt(order), consumptions },
                     $"demo:consumption:{order.Id}:{order.Version + 1}");
             }
         }
@@ -2785,6 +2802,8 @@ public sealed class DemoWorkspaceSeeder(
                 return;
             }
 
+            var failedDisposals = new List<Inspection>();
+
             foreach (var recipe in DemoRecipe.Purchases.Where(x => x.QualityOutcome is "failed_hold" or "failed_dispose"))
             {
                 var inspection = await FindPurchaseInspectionAsync(recipe.RequisitionKey);
@@ -2798,7 +2817,7 @@ public sealed class DemoWorkspaceSeeder(
 
                 if (recipe.QualityOutcome == "failed_dispose")
                 {
-                    await DisposeFailedInspectionAsync(inspection);
+                    failedDisposals.Add(inspection);
                 }
             }
 
@@ -2851,6 +2870,11 @@ public sealed class DemoWorkspaceSeeder(
                     $"/api/v1/corrective-actions/{action.Id}/close",
                     new { verificationNote = recipe.VerificationNote },
                     ifMatch: action.Version);
+            }
+
+            foreach (var inspection in failedDisposals)
+            {
+                await DisposeFailedInspectionAsync(inspection);
             }
 
             var inspections = await demo.GetAllAsync<Inspection>(
@@ -3138,6 +3162,17 @@ public sealed class DemoWorkspaceSeeder(
         private DateOnly TodayFor(Guid legalEntityId) => legalEntityId == state.EntityTwo ? todayTwo : todayOne;
 
         private DateOnly Clamp(DateOnly value) => value < monthStartOne ? monthStartOne : value;
+
+        private DateTimeOffset ProductionReportAt(ProductionOrder order)
+        {
+            var date = todayOne < order.PlannedStart
+                ? order.PlannedStart
+                : todayOne > order.PlannedFinish
+                    ? order.PlannedFinish
+                    : todayOne;
+
+            return new DateTimeOffset(date.ToDateTime(new TimeOnly(12, 0)), TimeSpan.Zero);
+        }
 
         private static object Quantity(decimal value, string uom) => new
         {

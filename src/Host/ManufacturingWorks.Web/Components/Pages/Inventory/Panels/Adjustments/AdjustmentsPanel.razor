@@ -1,0 +1,302 @@
+@using System.Globalization
+
+    <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
+        <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+            <h2 id="adjustments">@UiText.T("Adjustments")</h2>
+            @if (CanAdjust)
+            {
+                <CreatePanelLink PanelId="create-inventory-adjustment" Label="@UiText.T("New adjustment")" Icon="Lucide.SlidersHorizontal" />
+            }
+        </div>
+        <p class="text-muted">@UiText.T("An adjustment corrects stock for the selected scope and posts a valued movement. The form reviews the current and resulting quantity before posting.")</p>
+        <p class="text-muted text-xs">@UiText.T("An adjustment whose absolute value is above {0} is recorded as pending approval and needs a second approver before it posts.", ApprovalThresholdLabel)</p>
+
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <h3 class="m-0 text-sm font-semibold text-ink">@UiText.T("Stock adjustments")</h3>
+            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@UiText.T("{0} rows", DisplayedAdjustments.Count)</span>
+        </div>
+
+        @if (DisplayedAdjustments.Count == 0)
+        {
+            <EmptyState Icon="Lucide.SlidersHorizontal"
+                        Title="@UiText.T("No adjustments in this scope")"
+                        Description="@UiText.T("No adjustment has been recorded for {0} at {1} · {2}.", EntityLabel, WarehouseCode(WarehouseId), LocationId is { } adjustmentLocation ? LocationCode(adjustmentLocation) : "—")" />
+        }
+        else
+        {
+            <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
+                <table class="@TableClass">
+                    <caption class="sr-only">@UiText.T("Stock adjustments")</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col" class="text-left">@UiText.T("Number")</th>
+                            <th scope="col" class="text-left">@UiText.T("Posted")</th>
+                            <th scope="col" class="text-left">@UiText.T("Item")</th>
+                            <th scope="col" class="text-left">@UiText.T("Status")</th>
+                            <th scope="col" class="text-left">@UiText.T("Ownership")</th>
+                            <th scope="col" class="text-left">@UiText.T("Lot / serial")</th>
+                            <th scope="col" class="text-right tabular-nums">@UiText.T("Delta")</th>
+                            <th scope="col" class="text-right tabular-nums">@UiText.T("Value")</th>
+                            <th scope="col" class="text-left">@UiText.T("Reason")</th>
+                            <th scope="col" class="text-left">@UiText.T("Reversal")</th>
+                            <th scope="col" class="text-left">@UiText.T("Actions")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var adjustment in DisplayedAdjustments)
+                        {
+                            <tr @key="adjustment.Id">
+                                <td class="font-mono text-[0.82em]">@adjustment.Number</td>
+                                <td class="whitespace-nowrap"><time datetime="@(adjustment.PostedAt?.ToString("O", CultureInfo.InvariantCulture))" title="@(adjustment.PostedAt is { } postedAt ? Display.Timestamp(postedAt) : "")">@(adjustment.PostedAt is { } adjustmentPostedAt ? TimestampZone(adjustmentPostedAt, EntityTimeZone) : "—")</time></td>
+                                <td>@ItemLabel(adjustment.ItemId)</td>
+                                <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(adjustment.Status)">@Display.Label(adjustment.Status)</span></td>
+                                <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @OwnershipBadgeClass(adjustment.Ownership)">@OwnershipLabel(adjustment.Ownership, adjustment.OwnerPartyId)</span></td>
+                                <td class="font-mono text-[0.82em]">@LotCodeById(adjustment.LotId) · @SerialCodeById(adjustment.SerialId)</td>
+                                <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(adjustment.QuantityDelta)</td>
+                                <td class="text-right tabular-nums whitespace-nowrap">@Display.Money(adjustment.ValueDelta)</td>
+                                <td>@ReasonLabel(adjustment.ReasonCode)</td>
+                                <td>@if (adjustment.ReversalOf is { } reversalOf)
+                                {
+                                    <span class="text-muted text-xs" title="@reversalOf">@UiText.T("Reversal")</span>
+                                }
+                                else
+                                {
+                                    <span class="text-muted text-xs">—</span>
+                                }</td>
+                                <td>
+                                    @if (adjustment.Status == "pending_approval" && CanApproveAdjustments)
+                                    {
+                                        <ConfirmAction Label="@UiText.T("Post")" Variant="primary"
+                                                       Prompt="@UiText.T("Approve and post this stock adjustment?")"
+                                                       ConfirmLabel="@UiText.T("Post adjustment")"
+                                                       Disabled="@_busy"
+                                                       OnConfirm="@(() => PostAdjustmentAsync(adjustment))" />
+                                    }
+                                    else if (adjustment.Status == "pending_approval")
+                                    {
+                                        <span class="text-muted text-xs">@UiText.T("Awaiting approval")</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted text-xs">—</span>
+                                    }
+                                    @if (adjustment.Status == "posted")
+                                    {
+                                        <div class="mt-1"><StockPostingStatusBadge PostingId="adjustment.MovementId" /></div>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <ul class="m-0 grid list-none gap-2 p-0 sm:hidden">
+                @foreach (var adjustment in DisplayedAdjustments)
+                {
+                    <li class="rounded-control border border-line bg-surface p-3" @key="@($"m:{adjustment.Id}")">
+                        <div class="flex items-start justify-between gap-2">
+                            <p class="m-0 font-mono text-xs font-semibold text-ink">@adjustment.Number</p>
+                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(adjustment.Status)">@Display.Label(adjustment.Status)</span>
+                        </div>
+                        <p class="m-0 mt-1 text-sm font-semibold text-ink">@ItemLabel(adjustment.ItemId)</p>
+                        <p class="m-0 mt-1 text-xs text-muted">
+                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @OwnershipBadgeClass(adjustment.Ownership)">@OwnershipLabel(adjustment.Ownership, adjustment.OwnerPartyId)</span>
+                            · @(adjustment.PostedAt is { } mobilePostedAt ? TimestampZone(mobilePostedAt, EntityTimeZone) : "—") · @ReasonLabel(adjustment.ReasonCode)
+                        </p>
+                        <dl class="m-0 mt-2 grid grid-cols-2 gap-2 text-xs tabular-nums">
+                            <div><dt class="text-muted">@UiText.T("Delta")</dt><dd class="m-0 text-ink">@Display.Quantity(adjustment.QuantityDelta)</dd></div>
+                            <div><dt class="text-muted">@UiText.T("Value")</dt><dd class="m-0 text-ink">@Display.Money(adjustment.ValueDelta)</dd></div>
+                        </dl>
+                        @if (adjustment.Status == "pending_approval" && CanApproveAdjustments)
+                        {
+                            <div class="mt-2">
+                                <ConfirmAction Label="@UiText.T("Post")" Variant="primary"
+                                               Prompt="@UiText.T("Approve and post this stock adjustment?")"
+                                               ConfirmLabel="@UiText.T("Post adjustment")"
+                                               Disabled="@_busy"
+                                               OnConfirm="@(() => PostAdjustmentAsync(adjustment))" />
+                            </div>
+                        }
+                        else if (adjustment.Status == "pending_approval")
+                        {
+                            <p class="m-0 mt-2 text-xs text-muted">@UiText.T("Awaiting approval by a user with inventory.adjust.approve.")</p>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (CanAdjust)
+        {
+            <CreatePanel @ref="_adjustPanel" Compact Id="create-inventory-adjustment" Label="@UiText.T("Post an adjustment")" Description="@UiText.T("Choose the stock key, enter the quantity delta, and review before posting.")" Icon="Lucide.SlidersHorizontal">
+                @if (_actionProblem is not null)
+                {
+                    <ProblemAlert Problem="@_actionProblem" />
+                }
+                <p class="text-xs text-muted">@UiText.T("Posting to") <strong class="text-ink">@EntityLabel</strong> · @WarehouseCode(WarehouseId) · @(LocationId is { } locationId ? LocationCode(locationId) : "—").</p>
+
+                @if (!_adjustReview)
+                {
+                    <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="PrepareAdjustmentReviewAsync" @onsubmit:preventDefault novalidate>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="adjust-item">@UiText.T("Item")</label>
+                            <select id="adjust-item" @bind="_adjustItemId" @bind:after="AdjustmentItemChangedAsync" required
+                                    aria-invalid="@FieldAriaInvalid("adjust-item")" aria-describedby="@FieldAriaDescribedBy("adjust-item")">
+                                <option value="">@UiText.T("Choose an item")</option>
+                                @foreach (var item in ActiveItems)
+                                {
+                                    <option value="@item.Id">@item.Code · @item.Name (@item.BaseUom)</option>
+                                }
+                            </select>
+                            @if (FieldError("adjust-item") is { } itemError)
+                            {
+                                <p id="adjust-item-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@itemError</p>
+                            }
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="adjust-status">@UiText.T("Stock status")</label>
+                            <select id="adjust-status" @bind="_adjustStatus">
+                                <option value="available">@UiText.T("Available")</option>
+                                <option value="quality_hold">@UiText.T("Quality hold")</option>
+                                <option value="blocked">@UiText.T("Blocked")</option>
+                                <option value="scrap">@UiText.T("Scrap")</option>
+                            </select>
+                        </div>
+                        @if (CanUseConsignment)
+                        {
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="adjust-ownership">@UiText.T("Ownership")</label>
+                                <select id="adjust-ownership" @bind="_adjustOwnership" @bind:after="AdjustmentOwnershipChanged">
+                                    <option value="owned">@UiText.T("Owned")</option>
+                                    <option value="consignment">@UiText.T("Consignment")</option>
+                                </select>
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="adjust-owner">@UiText.T("Owner party")</label>
+                                <select id="adjust-owner" @bind="_adjustOwnerPartyId" disabled="@(_adjustOwnership != "consignment")"
+                                        aria-invalid="@FieldAriaInvalid("adjust-owner")" aria-describedby="@FieldAriaDescribedBy("adjust-owner")">
+                                    <option value="">@UiText.T("Stock.ChooseOwner")</option>
+                                    @foreach (var partner in ConsignmentPartners)
+                                    {
+                                        <option value="@partner.Id">@OwnerOptionLabel(partner)</option>
+                                    }
+                                </select>
+                                @if (FieldError("adjust-owner") is { } adjustOwnerError)
+                                {
+                                    <p id="adjust-owner-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@adjustOwnerError</p>
+                                }
+                            </div>
+                        }
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="adjust-quantity">@UiText.T("Quantity delta") <span class="font-normal text-muted">@AdjustUom</span></label>
+                            <input id="adjust-quantity" @bind="_adjustQuantity" @bind:event="oninput" inputmode="decimal" placeholder="10.000000" required
+                                   aria-invalid="@FieldAriaInvalid("adjust-quantity")" aria-describedby="@FieldAriaDescribedBy("adjust-quantity")" />
+                            @if (FieldError("adjust-quantity") is { } quantityError)
+                            {
+                                <p id="adjust-quantity-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@quantityError</p>
+                            }
+                            <p class="mt-1 mb-0 text-xs text-muted">@UiText.T("Use a negative value to remove stock.")</p>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="adjust-reason">@UiText.T("Reason code")</label>
+                            <select id="adjust-reason" @bind="_adjustReason" required
+                                    aria-invalid="@FieldAriaInvalid("adjust-reason")" aria-describedby="@FieldAriaDescribedBy("adjust-reason")">
+                                <option value="">@UiText.T("Choose a reason")</option>
+                                @foreach (var option in ReasonOptions)
+                                {
+                                    <option value="@option.Code">@UiText.T(option.Label)</option>
+                                }
+                            </select>
+                            @if (FieldError("adjust-reason") is { } reasonError)
+                            {
+                                <p id="adjust-reason-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@reasonError</p>
+                            }
+                            @if (_adjustReason.Length > 0 && _adjustReason != "other")
+                            {
+                                <p class="mt-1 mb-0 text-xs text-muted">@(ReasonOptions.FirstOrDefault(option => option.Code == _adjustReason) is { } reasonDescription ? UiText.T(reasonDescription.Description) : "")</p>
+                            }
+                        </div>
+                        @if (_adjustReason == "other")
+                        {
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="adjust-reason-other">@UiText.T("Other reason code")</label>
+                                <input id="adjust-reason-other" @bind="_adjustReasonOther" maxlength="48" placeholder="@UiText.T("Short reason code")" required
+                                       aria-invalid="@FieldAriaInvalid("adjust-reason-other")" aria-describedby="@FieldAriaDescribedBy("adjust-reason-other")" />
+                                @if (FieldError("adjust-reason-other") is { } otherReasonError)
+                                {
+                                    <p id="adjust-reason-other-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@otherReasonError</p>
+                                }
+                                <p class="mt-1 mb-0 text-xs text-muted">@UiText.T("The short code kept on the ledger entry.")</p>
+                            </div>
+                        }
+                        @if (_adjustReversalOf is { } reversalEntryId)
+                        {
+                            <div class="min-w-0 rounded-control border border-line bg-surface-2 p-3">
+                                <p class="m-0 text-xs font-semibold text-ink">@UiText.T("Reverses ledger entry")</p>
+                                <p class="m-0 mt-1 break-all font-mono text-xs text-muted">@reversalEntryId</p>
+                            </div>
+                        }
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="adjust-lot">@UiText.T("Lot / batch") <span class="font-normal text-muted">@UiText.T("existing lots for the item")</span></label>
+                            <select id="adjust-lot" @bind="_adjustLotId" disabled="@(_adjustLots.Count == 0)">
+                                <option value="">@UiText.T("No lot")</option>
+                                @foreach (var lot in _adjustLots)
+                                {
+                                    <option value="@lot.Id">@LotOptionLabel(lot)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="adjust-serial">@UiText.T("Serial") <span class="font-normal text-muted">@UiText.T("existing serials for the item")</span></label>
+                            <select id="adjust-serial" @bind="_adjustSerialId" disabled="@(_adjustSerials.Count == 0)">
+                                <option value="">@UiText.T("No serial")</option>
+                                @foreach (var serial in _adjustSerials)
+                                {
+                                    <option value="@serial.Id">@serial.Code</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0 rounded-control border border-line bg-surface-2 p-3">
+                            <p class="m-0 text-xs text-muted">@UiText.T("Current quantity")</p>
+                            <p class="m-0 mt-1 text-sm font-semibold tabular-nums text-ink">@QuantityWithUom(AdjustCurrentQuantity, AdjustUom)</p>
+                            <p class="m-0 mt-2 text-xs text-muted">@UiText.T("Resulting quantity")</p>
+                            <p class="m-0 mt-1 text-sm font-semibold tabular-nums @(AdjustResultingQuantity is < 0 ? "text-danger" : "text-ink")">
+                                @(AdjustResultingQuantity is { } resulting ? QuantityWithUom(resulting, AdjustUom) : UiText.T("Enter a delta"))
+                            </p>
+                        </div>
+                        <div class="col-span-full flex flex-wrap items-end gap-2">
+                            <button class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
+                                @UiText.T("Review adjustment")
+                            </button>
+                        </div>
+                    </form>
+                }
+                else
+                {
+                    <div class="grid gap-3">
+                        <dl class="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-x-4 gap-y-2 m-0 [&_dt]:mb-1 [&_dt]:text-xs [&_dt]:font-semibold [&_dt]:text-muted [&_dd]:m-0 [&_dd]:text-[0.8125rem]">
+                            <div><dt>@UiText.T("Item")</dt><dd>@ItemLabel(_adjustItemId ?? Guid.Empty)</dd></div>
+                            <div><dt>@UiText.T("Stock status")</dt><dd>@Display.Label(_adjustStatus)</dd></div>
+                            <div><dt>@UiText.T("Ownership")</dt><dd>@OwnershipLabel(NormalizedOwnership(_adjustOwnership), NormalizedOwnerPartyId(_adjustOwnership, _adjustOwnerPartyId))</dd></div>
+                            <div><dt>@UiText.T("Current quantity")</dt><dd class="tabular-nums">@QuantityWithUom(AdjustCurrentQuantity, AdjustUom)</dd></div>
+                            <div><dt>@UiText.T("Quantity delta")</dt><dd class="tabular-nums">@((AdjustDelta ?? 0m).ToString("+0.######;-0.######;0", CultureInfo.InvariantCulture)) @AdjustUom</dd></div>
+                            <div><dt>@UiText.T("Resulting quantity")</dt><dd class="tabular-nums font-semibold">@QuantityWithUom(AdjustResultingQuantity ?? AdjustCurrentQuantity, AdjustUom)</dd></div>
+                            <div><dt>@UiText.T("Reason")</dt><dd>@ReasonLabel(_adjustReason)@(_adjustReason == "other" ? $" · {_adjustReasonOther.Trim()}" : "")</dd></div>
+                            <div><dt>@UiText.T("Lot / serial")</dt><dd>@(_adjustLotId is { } lotId ? _adjustLots.FirstOrDefault(lot => lot.Id == lotId)?.Code ?? "—" : UiText.T("No lot")) · @(_adjustSerialId is { } serialId ? _adjustSerials.FirstOrDefault(serial => serial.Id == serialId)?.Code ?? "—" : UiText.T("No serial"))</dd></div>
+                            @if (_adjustReversalOf is { } reviewReversalEntryId)
+                            {
+                                <div><dt>@UiText.T("Reverses entry")</dt><dd class="break-all font-mono text-xs">@reviewReversalEntryId</dd></div>
+                            }
+                        </dl>
+                        <div class="flex flex-wrap justify-end gap-2">
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelAdjustmentReview" disabled="@_busy">@UiText.T("Back")</button>
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" @onclick="ConfirmAdjustmentAsync" disabled="@_busy">
+                                @(_busy ? UiText.T("Posting…") : UiText.T("Post adjustment"))
+                            </button>
+                        </div>
+                    </div>
+                }
+            </CreatePanel>
+        }
+    </section>

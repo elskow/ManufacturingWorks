@@ -1,0 +1,276 @@
+@using System.Globalization
+
+    <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
+        <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+            <h2 id="availability">@UiText.T("Availability list")</h2>
+            <div class="flex flex-wrap items-center gap-2">
+                <label class="sr-only" for="availability-search">@UiText.T("Search availability")</label>
+                <input id="availability-search" type="search" placeholder="@UiText.T("Search item, lot, serial")" autocomplete="off"
+                       class="w-56 max-sm:w-full" @bind="_availabilitySearch" @bind:event="oninput" />
+                @if (ScopeBusy)
+                {
+                    <span class="text-xs font-semibold text-accent-hover" role="status" aria-live="polite">@UiText.T("Updating…")</span>
+                }
+                <CreatePanelLink PanelId="lot-genealogy" Label="@UiText.T("Trace lot")" Icon="Lucide.Search" />
+                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@UiText.T("{0} rows", DisplayedAvailability.Count)</span>
+            </div>
+        </div>
+
+        <CreatePanel @ref="_genealogyPanel" Compact Id="lot-genealogy" Label="@UiText.T("Trace lot genealogy")" Description="@UiText.T("Follow a lot backward to its input lots or forward to its output lots.")" Icon="Lucide.Search">
+            @if (_genealogyProblem is not null)
+            {
+                <ProblemAlert Problem="@_genealogyProblem" />
+            }
+            <div class="grid gap-4">
+                <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3 items-end" @onsubmit="SearchGenealogyLotsAsync" @onsubmit:preventDefault novalidate>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="genealogy-code">@UiText.T("Lot code")</label>
+                        <input id="genealogy-code" type="search" @bind="_genealogyCode" @bind:event="oninput" placeholder="@UiText.T("Enter part of a lot code")" autocomplete="off" aria-invalid="@(_genealogySearchError.Length > 0 ? "true" : null)" aria-describedby="@(_genealogySearchError.Length > 0 ? "genealogy-code-error" : null)" />
+                        @if (_genealogySearchError.Length > 0)
+                        {
+                            <p id="genealogy-code-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@_genealogySearchError</p>
+                        }
+                    </div>
+                    <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border border-transparent px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_genealogySearching">
+                        @UiText.T(_genealogySearching ? "Searching…" : "Find lots")
+                    </button>
+                </form>
+
+                @if (_genealogyLots.Count > 0)
+                {
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="genealogy-lot">@UiText.T("Lot")</label>
+                        <select id="genealogy-lot" @bind="_genealogyLotId">
+                            <option value="">@UiText.T("Choose a lot")</option>
+                            @foreach (var lot in _genealogyLots)
+                            {
+                                <option value="@lot.Id">@GenealogyLotOptionLabel(lot)</option>
+                            }
+                        </select>
+                    </div>
+                }
+                else if (_genealogySearched && _genealogyProblem is null && _genealogySearchError.Length == 0)
+                {
+                    <p class="m-0 rounded-control border border-line bg-surface-2 px-3 py-2 text-xs text-muted">@UiText.T("No lot code starts with \"{0}\".", _genealogyCode.Trim())</p>
+                }
+
+                <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3 items-end">
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="genealogy-direction">@UiText.T("Direction")</label>
+                        <select id="genealogy-direction" @bind="_genealogyDirection">
+                            <option value="backward">@UiText.T("Backward to input lots")</option>
+                            <option value="forward">@UiText.T("Forward to output lots")</option>
+                        </select>
+                    </div>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="TraceGenealogyAsync" disabled="@(_genealogyLoading || _genealogyLotId is null)">
+                        @UiText.T(_genealogyLoading ? "Tracing…" : "Trace genealogy")
+                    </button>
+                </div>
+
+                @if (_genealogyGraph is { } graph)
+                {
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <p class="m-0 text-xs font-semibold text-ink">@UiText.T("{0} nodes · {1} links", graph.Nodes.Count, graph.Edges.Count)</p>
+                        <p class="m-0 text-xs text-muted">@UiText.T("Traced {0}", TimestampZone(graph.AsOf, EntityTimeZone))</p>
+                    </div>
+                    @if (graph.Edges.Count == 0)
+                    {
+                        <p class="m-0 rounded-control border border-line bg-surface-2 px-3 py-2 text-xs text-muted">
+                            @UiText.T("No genealogy links are recorded for {0}.", GenealogyLotLabel(_genealogyLotId ?? graph.Nodes.FirstOrDefault()?.LotId ?? Guid.Empty))
+                        </p>
+                    }
+                    else
+                    {
+                        <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
+                            <table class="@TableClass">
+                                <caption class="sr-only">@UiText.T("Lot genealogy links")</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col" class="text-left">@UiText.T("Input lot")</th>
+                                        <th scope="col" class="text-left">@UiText.T("Output lot")</th>
+                                        <th scope="col" class="text-right">@UiText.T("Quantity")</th>
+                                        <th scope="col" class="text-left">@UiText.T("Production order")</th>
+                                        <th scope="col" class="text-left">@UiText.T("Delivery")</th>
+                                        <th scope="col" class="text-left">@UiText.T("Recorded")</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var edge in graph.Edges)
+                                    {
+                                        var productionHref = GenealogyProductionHref(edge.ProductionOrderId);
+                                        var deliveryHref = GenealogyDeliveryHref(edge.DeliveryId);
+                                        <tr @key="@($"{edge.FromLotId}:{edge.ToLotId}:{edge.OccurredAt:O}")">
+                                            <td class="font-mono text-[0.82em]">@GenealogyLotLabel(edge.FromLotId)</td>
+                                            <td class="font-mono text-[0.82em]">@GenealogyLotLabel(edge.ToLotId)</td>
+                                            <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(edge.Quantity)</td>
+                                            <td>
+                                                @if (productionHref is not null)
+                                                {
+                                                    <a href="@productionHref">@UiText.T("Production order")</a>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted">—</span>
+                                                }
+                                            </td>
+                                            <td>
+                                                @if (deliveryHref is not null)
+                                                {
+                                                    <a href="@deliveryHref">@UiText.T("Delivery")</a>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted">—</span>
+                                                }
+                                            </td>
+                                            <td class="whitespace-nowrap">@TimestampZone(edge.OccurredAt, EntityTimeZone)</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                        <ul class="m-0 grid list-none gap-2 p-0 sm:hidden">
+                            @foreach (var edge in graph.Edges)
+                            {
+                                var productionHref = GenealogyProductionHref(edge.ProductionOrderId);
+                                var deliveryHref = GenealogyDeliveryHref(edge.DeliveryId);
+                                <li class="rounded-control border border-line bg-surface p-3" @key="@($"m:{edge.FromLotId}:{edge.ToLotId}:{edge.OccurredAt:O}")">
+                                    <p class="m-0 text-sm font-semibold text-ink">@GenealogyLotLabel(edge.FromLotId) → @GenealogyLotLabel(edge.ToLotId)</p>
+                                    <p class="m-0 mt-1 text-xs text-muted">@Display.Quantity(edge.Quantity) · @TimestampZone(edge.OccurredAt, EntityTimeZone)</p>
+                                    <div class="mt-2 flex flex-wrap gap-2">
+                                        @if (productionHref is not null)
+                                        {
+                                            <a class="inline-flex min-h-11 items-center rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold no-underline text-accent-hover hover:bg-surface-2" href="@productionHref">@UiText.T("Production order")</a>
+                                        }
+                                        @if (deliveryHref is not null)
+                                        {
+                                            <a class="inline-flex min-h-11 items-center rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold no-underline text-accent-hover hover:bg-surface-2" href="@deliveryHref">@UiText.T("Delivery")</a>
+                                        }
+                                    </div>
+                                </li>
+                            }
+                        </ul>
+                    }
+                }
+            </div>
+        </CreatePanel>
+
+        @if (LocationId is null)
+        {
+            <p class="text-muted">@UiText.T("Availability needs a legal entity and a storage location.")</p>
+        }
+        else if (DisplayedAvailability.Count == 0)
+        {
+            var emptyTitle = string.IsNullOrWhiteSpace(_availabilitySearch) ? UiText.T("No stock in this scope") : UiText.T("No stock matches this search");
+            var emptyDescription = string.IsNullOrWhiteSpace(_availabilitySearch)
+                ? UiText.T("No item and lot combination has a balance for {0} at {1}.", EntityLabel, LocationCode(LocationId.Value))
+                : UiText.T("No item, lot, or serial in {0} at {1} matches \"{2}\".", EntityLabel, LocationCode(LocationId.Value), _availabilitySearch.Trim());
+            <EmptyState Icon="@(string.IsNullOrWhiteSpace(_availabilitySearch) ? Lucide.Gauge : Lucide.Search)"
+                        Title="@emptyTitle"
+                        Description="@emptyDescription">
+                <Actions>
+                    @if (!string.IsNullOrWhiteSpace(_availabilitySearch))
+                    {
+                        <button type="button" class="inline-flex items-center justify-center min-h-11 sm:min-h-7 rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold text-accent-hover hover:bg-surface-2 cursor-pointer" @onclick="ClearAvailabilitySearch">@UiText.T("Clear search")</button>
+                    }
+                    <button type="button" class="inline-flex items-center justify-center min-h-11 sm:min-h-7 rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold text-accent-hover hover:bg-surface-2 cursor-pointer" @onclick="OnFocusEntityScope">@UiText.T("Switch legal entity")</button>
+                </Actions>
+            </EmptyState>
+        }
+        else
+        {
+            <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
+                <table class="@TableClass">
+                    <caption class="sr-only">@UiText.T("Availability list")</caption>
+                    <thead>
+                        <tr>
+                            <SortableHeader Label="@UiText.T("Item")" Field="item" Sort="@_availabilitySort" Descending="@_availabilitySortDescending" OnSort="SortAvailabilityBy" Class="text-left" />
+                            <SortableHeader Label="@UiText.T("Location")" Field="location" Sort="@_availabilitySort" Descending="@_availabilitySortDescending" OnSort="SortAvailabilityBy" Class="text-left" />
+                            <SortableHeader Label="@UiText.T("Lot")" Field="lot" Sort="@_availabilitySort" Descending="@_availabilitySortDescending" OnSort="SortAvailabilityBy" Class="text-left" />
+                            <SortableHeader Label="@UiText.T("Serial")" Field="serial" Sort="@_availabilitySort" Descending="@_availabilitySortDescending" OnSort="SortAvailabilityBy" Class="text-left" />
+                            <SortableHeader Label="@UiText.T("Stock.OnHand")" Field="onhand" Sort="@_availabilitySort" Descending="@_availabilitySortDescending" OnSort="SortAvailabilityBy" Class="text-right tabular-nums" />
+                            <SortableHeader Label="@UiText.T("Reserved")" Field="reserved" Sort="@_availabilitySort" Descending="@_availabilitySortDescending" OnSort="SortAvailabilityBy" Class="text-right tabular-nums" />
+                            <SortableHeader Label="@UiText.T("Quality hold")" Field="quality" Sort="@_availabilitySort" Descending="@_availabilitySortDescending" OnSort="SortAvailabilityBy" Class="text-right tabular-nums" />
+                            <SortableHeader Label="@UiText.T("Blocked")" Field="blocked" Sort="@_availabilitySort" Descending="@_availabilitySortDescending" OnSort="SortAvailabilityBy" Class="text-right tabular-nums" />
+                            <SortableHeader Label="@UiText.T("In transit")" Field="intransit" Sort="@_availabilitySort" Descending="@_availabilitySortDescending" OnSort="SortAvailabilityBy" Class="text-right tabular-nums" />
+                            <SortableHeader Label="@UiText.T("Available")" Field="available" Sort="@_availabilitySort" Descending="@_availabilitySortDescending" OnSort="SortAvailabilityBy" Class="text-right tabular-nums" />
+                            <th scope="col" class="text-left">@UiText.T("Ownership")</th>
+                            <th scope="col" class="text-left">@UiText.T("Actions")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in DisplayedAvailability)
+                        {
+                            <tr @key="@($"{row.ItemId}:{row.WarehouseId}:{row.StorageLocationId}:{row.LotId}:{row.SerialId}")">
+                                <td>@ItemLabel(row.ItemId)</td>
+                                <td class="font-mono text-[0.82em]" title="@row.StorageLocationId">@LocationCode(row.StorageLocationId)</td>
+                                <td class="font-mono text-[0.82em]">
+                                    @LotCode(row.LotId, row.LotCode)
+                                    @if (row.LotId is not null)
+                                    {
+                                        <span class="ml-1 inline-flex items-center min-h-5 px-1.5 rounded border font-sans text-[0.6875rem] font-semibold whitespace-nowrap @LotExpiryBadgeClass(row.LotExpiresAt)">@LotExpiryLabel(row.LotExpiresAt)</span>
+                                    }
+                                </td>
+                                <td class="font-mono text-[0.82em]">@SerialCode(row.SerialId, row.SerialCode)</td>
+                                <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(row.OnHand)</td>
+                                <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(row.Reserved)</td>
+                                <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(row.QualityHeld)</td>
+                                <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(row.Blocked)</td>
+                                <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(row.InTransit)</td>
+                                <td class="text-right tabular-nums whitespace-nowrap font-semibold">@Display.Quantity(row.Available)</td>
+                                <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @OwnershipBadgeClass(row.Ownership)">@OwnershipLabel(row.Ownership, row.OwnerPartyId)</span></td>
+                                <td>
+                                    <div class="flex flex-wrap gap-1.5">
+                                        <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors min-h-7 pointer-coarse:min-h-11 px-2.5 text-xs bg-surface border-line-strong text-accent-hover hover:bg-surface-2" href="@AvailabilityAdjustHref(row)">@UiText.T("Adjust")</a>
+                                        <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors min-h-7 pointer-coarse:min-h-11 px-2.5 text-xs bg-surface border-line-strong text-accent-hover hover:bg-surface-2" href="@AvailabilityCountHref(row)">@UiText.T("Stock.Count")</a>
+                                        @if (row.LotId is not null)
+                                        {
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors min-h-7 pointer-coarse:min-h-11 px-2.5 text-xs bg-surface border-line-strong text-accent-hover hover:bg-surface-2 cursor-pointer" @onclick="() => OpenGenealogyForRowAsync(row)">@UiText.T("Stock.Trace")</button>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <ul class="m-0 grid list-none gap-2 p-0 sm:hidden">
+                @foreach (var row in DisplayedAvailability)
+                {
+                    <li class="rounded-control border border-line bg-surface p-3" @key="@($"m:{row.ItemId}:{row.WarehouseId}:{row.StorageLocationId}:{row.LotId}:{row.SerialId}")">
+                        <div class="flex items-start justify-between gap-2">
+                            <p class="m-0 text-sm font-semibold text-ink">@ItemLabel(row.ItemId)</p>
+                            <p class="m-0 text-right text-sm font-semibold tabular-nums text-ink">@Display.Quantity(row.Available)</p>
+                        </div>
+                            <p class="m-0 mt-1 text-xs text-muted">
+                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @OwnershipBadgeClass(row.Ownership)">@OwnershipLabel(row.Ownership, row.OwnerPartyId)</span>
+                                @UiText.T("· {0} · lot {1} · serial {2}", LocationCode(row.StorageLocationId), MobileLotLabel(row.LotId, row.LotCode, row.LotExpiresAt), SerialCode(row.SerialId, row.SerialCode))
+                            </p>
+                        <details class="mt-2">
+                            <summary class="inline-flex min-h-11 cursor-pointer items-center text-xs font-semibold text-accent-hover">@UiText.T("More balances")</summary>
+                            <dl class="m-0 mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs tabular-nums">
+                                <dt class="text-muted">@UiText.T("Stock.OnHand")</dt><dd class="m-0 text-right text-ink">@Display.Quantity(row.OnHand)</dd>
+                                <dt class="text-muted">@UiText.T("Reserved")</dt><dd class="m-0 text-right text-ink">@Display.Quantity(row.Reserved)</dd>
+                                <dt class="text-muted">@UiText.T("Quality hold")</dt><dd class="m-0 text-right text-ink">@Display.Quantity(row.QualityHeld)</dd>
+                                <dt class="text-muted">@UiText.T("Blocked")</dt><dd class="m-0 text-right text-ink">@Display.Quantity(row.Blocked)</dd>
+                                <dt class="text-muted">@UiText.T("In transit")</dt><dd class="m-0 text-right text-ink">@Display.Quantity(row.InTransit)</dd>
+                            </dl>
+                        </details>
+                        <div class="mt-2 flex flex-wrap gap-2">
+                            <a class="inline-flex min-h-11 flex-1 items-center justify-center rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold no-underline text-accent-hover hover:bg-surface-2" href="@AvailabilityAdjustHref(row)">@UiText.T("Adjust")</a>
+                            <a class="inline-flex min-h-11 flex-1 items-center justify-center rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold no-underline text-accent-hover hover:bg-surface-2" href="@AvailabilityCountHref(row)">@UiText.T("Stock.Count")</a>
+                            @if (row.LotId is not null)
+                            {
+                                <button type="button" class="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => OpenGenealogyForRowAsync(row)">@UiText.T("Stock.Trace")</button>
+                            }
+                        </div>
+                    </li>
+                }
+            </ul>
+            @if (_availabilityTruncated)
+            {
+                <p class="text-muted text-xs">@UiText.T("Showing the first 200 rows.")</p>
+            }
+        }
+    </section>

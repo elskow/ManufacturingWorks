@@ -1,0 +1,213 @@
+@using System.Globalization
+
+    <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
+        <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+            <h2 id="cost-layers">@UiText.T("Valuation and cost layers")</h2>
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">
+                    @(InventorySettings is null ? UiText.T("Valuation method") : InventorySettings.ValuationMethod == "fifo" ? "FIFO" : InventorySettings.ValuationMethod == "standard_cost" ? UiText.T("Standard cost") : UiText.T("Moving average"))
+                </span>
+                @if (_costLayersLoading)
+                {
+                    <span class="text-xs font-semibold text-accent-hover" role="status" aria-live="polite">@UiText.T("Loading…")</span>
+                }
+            </div>
+        </div>
+        <p class="text-muted">@UiText.T(InventorySettings?.ValuationMethod == "standard_cost" ? "Stock is valued at each item's standard cost. Procurement receipt differences post to standard cost variance, and standard cost changes revalue on-hand stock through variance." : "Each receipt or production output creates a cost layer for its item, stock key, and ownership. Issues consume the oldest remaining layer first, preserving the exact cost value in the ledger and valuation.")</p>
+        @if (EntityId is not null)
+        {
+            <div class="mt-4 mb-5 rounded-control border border-line bg-surface-2 p-3">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <h3 class="m-0 text-sm font-semibold text-ink">@UiText.T("Standard costs")</h3>
+                    @if (_standardCostsLoading)
+                    {
+                        <span class="text-xs font-semibold text-accent-hover" role="status" aria-live="polite">@UiText.T("Loading…")</span>
+                    }
+                </div>
+                @if (_standardCostsLoading)
+                {
+                    <LoadingState Label="@UiText.T("Loading standard costs…")" />
+                }
+                else
+                {
+                    @if (CanAdjust)
+                    {
+                        <form class="grid grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] items-end gap-3 mb-4" @onsubmit="SaveStandardCostAsync" @onsubmit:preventDefault novalidate>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="standard-cost-item">@UiText.T("Item")</label>
+                                <select id="standard-cost-item" @bind="_standardCostItemId" @bind:after="StandardCostItemChangedAsync" disabled="@_savingStandardCost"
+                                        aria-invalid="@FieldAriaInvalid("standard-cost-item")" aria-describedby="@FieldAriaDescribedBy("standard-cost-item")">
+                                    <option value="">@UiText.T("Choose an item")</option>
+                                    @foreach (var item in ActiveItems)
+                                    {
+                                        <option value="@item.Id">@item.Code · @item.Name</option>
+                                    }
+                                </select>
+                                @if (FieldError("standard-cost-item") is { } itemError)
+                                {
+                                    <p id="standard-cost-item-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@itemError</p>
+                                }
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="standard-cost-amount">@UiText.T("Standard unit cost ({0})", EntityCurrency)</label>
+                                <input id="standard-cost-amount" @bind="_standardCostAmount" @bind:event="oninput" inputmode="decimal" disabled="@_savingStandardCost"
+                                       aria-invalid="@FieldAriaInvalid("standard-cost-amount")" aria-describedby="@FieldAriaDescribedBy("standard-cost-amount")" />
+                                <p class="mt-1 mb-0 text-xs text-muted">@UiText.T("Base UOM cost in the legal entity currency. Changes revalue on-hand stock through variance postings.")</p>
+                                @if (FieldError("standard-cost-amount") is { } amountError)
+                                {
+                                    <p id="standard-cost-amount-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@amountError</p>
+                                }
+                            </div>
+                            <div class="min-w-0">
+                                <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@(_savingStandardCost || _standardCostItemId is null)">
+                                    @(_savingStandardCost ? UiText.T("Saving…") : _standardCostVersion > 0 ? UiText.T("Update standard cost") : UiText.T("Save standard cost"))
+                                </button>
+                            </div>
+                        </form>
+                    }
+                    @if (_standardCosts.Count == 0)
+                    {
+                        <p class="m-0 text-sm text-muted">@UiText.T("No standard costs are set for {0}. Set a standard cost for every item before posting stock under standard cost valuation.", EntityLabel)</p>
+                    }
+                    else
+                    {
+                        <div class="w-full overflow-auto rounded-control border border-line bg-surface">
+                            <table class="@TableClass">
+                                <caption class="sr-only">@UiText.T("Standard costs")</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">@UiText.T("Item")</th>
+                                        <th scope="col" class="text-right">@UiText.T("Standard unit cost")</th>
+                                        <th scope="col">@UiText.T("Updated")</th>
+                                        <th scope="col">@UiText.T("Status")</th>
+                                        <th scope="col">@UiText.T("Actions")</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var cost in _standardCosts)
+                                    {
+                                        <tr @key="cost.ItemId">
+                                            <td>
+                                                <span class="font-mono text-[0.82em]">@(string.IsNullOrWhiteSpace(cost.ItemCode) ? ShortId(cost.ItemId) : cost.ItemCode)</span>
+                                                <span class="block text-xs text-muted">@cost.ItemName</span>
+                                            </td>
+                                            <td class="text-right tabular-nums">@Display.Money(cost.UnitCost)</td>
+                                            <td><time datetime="@cost.UpdatedAt.ToString("O", CultureInfo.InvariantCulture)" title="@Display.Timestamp(cost.UpdatedAt)">@TimestampZone(cost.UpdatedAt, EntityTimeZone)</time></td>
+                                            <td>
+                                                @if (cost.RevaluationPending)
+                                                {
+                                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-warning-bg text-warning">@UiText.T("Revaluation pending")</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@UiText.T("Version {0}", cost.Version)</span>
+                                                }
+                                            </td>
+                                            <td>
+                                                @if (CanAdjust)
+                                                {
+                                                    <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2 cursor-pointer disabled:opacity-50" @onclick="() => EditStandardCostAsync(cost)" disabled="@_savingStandardCost">@UiText.T("Edit")</button>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted text-xs">—</span>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                }
+            </div>
+        }
+        @if (EntityId is null)
+        {
+            <p class="text-muted mt-3 mb-0">@UiText.T("Choose a legal entity to view its cost layers.")</p>
+        }
+        else if (InventorySettings?.ValuationMethod == "standard_cost")
+        {
+            <p class="text-muted mt-3 mb-0">@UiText.T("FIFO cost layers do not apply while this legal entity uses standard cost valuation.")</p>
+        }
+        else if (_costLayersLoading)
+        {
+            <LoadingState Label="@UiText.T("Loading cost layers…")" />
+        }
+        else if (_costLayers.Count == 0)
+        {
+            <EmptyState Icon="Lucide.Layers" Title="@UiText.T("No remaining cost layers")" Description="@UiText.T("Receipts and production outputs create FIFO cost layers for the selected scope.")" />
+        }
+        else
+        {
+            <div class="w-full overflow-auto rounded-control border border-line">
+                <table class="@TableClass">
+                    <caption class="sr-only">@UiText.T("FIFO inventory cost layers")</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">@UiText.T("Item")</th>
+                            <th scope="col">@UiText.T("Location")</th>
+                            <th scope="col">@UiText.T("Lot / serial")</th>
+                            <th scope="col">@UiText.T("Status")</th>
+                            <th scope="col">@UiText.T("Ownership")</th>
+                            <th scope="col" class="text-right">@UiText.T("Remaining / original qty")</th>
+                            <th scope="col" class="text-right">@UiText.T("Unit cost")</th>
+                            <th scope="col" class="text-right">@UiText.T("Remaining value")</th>
+                            <th scope="col">@UiText.T("Received")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var layer in _costLayers)
+                        {
+                            <tr @key="layer.Id">
+                                <td>
+                                    <span class="font-mono text-[0.82em]">@(string.IsNullOrWhiteSpace(layer.ItemCode) ? ShortId(layer.ItemId) : layer.ItemCode)</span>
+                                    <span class="block text-xs text-muted">@layer.ItemName</span>
+                                </td>
+                                <td>
+                                    <span>@WarehouseLabel(layer.WarehouseId)</span>
+                                    <span class="block text-xs text-muted">@(layer.StorageLocationId is { } locationId ? LocationCode(locationId) : "—")</span>
+                                </td>
+                                <td>
+                                    @if (!string.IsNullOrWhiteSpace(layer.LotCode))
+                                    {
+                                        <span class="font-mono text-[0.82em]">@layer.LotCode</span>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(layer.SerialCode))
+                                    {
+                                        <span class="block font-mono text-[0.82em]">@layer.SerialCode</span>
+                                    }
+                                    @if (string.IsNullOrWhiteSpace(layer.LotCode) && string.IsNullOrWhiteSpace(layer.SerialCode))
+                                    {
+                                        <span class="text-muted">—</span>
+                                    }
+                                </td>
+                                <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(layer.StockStatus)">@Display.Label(layer.StockStatus)</span></td>
+                                <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @OwnershipBadgeClass(layer.Ownership)">@OwnershipLabel(layer.Ownership, layer.OwnerPartyId)</span></td>
+                                <td class="text-right tabular-nums">
+                                    @Display.Quantity(layer.RemainingQuantity)
+                                    <span class="block text-xs text-muted">@UiText.T("of {0}", Display.Quantity(layer.OriginalQuantity))</span>
+                                </td>
+                                <td class="text-right tabular-nums">@Display.Money(layer.UnitCost)</td>
+                                <td class="text-right tabular-nums">@Display.Money(layer.RemainingValue)</td>
+                                <td>
+                                    <time datetime="@layer.ReceivedAt.ToString("O", CultureInfo.InvariantCulture)" title="@Display.Timestamp(layer.ReceivedAt)">@TimestampZone(layer.ReceivedAt, EntityTimeZone)</time>
+                                    <span class="block text-xs text-muted">@UiText.T(layer.AgeDays == 1 ? "{0} day old" : "{0} days old", layer.AgeDays)</span>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <p class="text-muted text-xs m-0">@UiText.T("Showing {0} remaining layer rows for {1}.", _costLayers.Count, EntityLabel)</p>
+                @if (_costLayersTruncated)
+                {
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="LoadMoreCostLayersAsync" disabled="@_costLayersLoadingMore">
+                        <Blazicon Svg="@(Lucide.ChevronDown.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                        <span>@(_costLayersLoadingMore ? UiText.T("Loading…") : UiText.T("Load more"))</span>
+                    </button>
+                }
+            </div>
+        }
+    </section>

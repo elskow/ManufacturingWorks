@@ -1,0 +1,296 @@
+@using System.Globalization
+
+    <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
+        <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+            <h2 id="cycle-counts">@UiText.T("Cycle counts")</h2>
+            <div class="flex items-center gap-2">
+                @if (ScopeBusy)
+                {
+                    <span class="text-xs font-semibold text-accent-hover" role="status" aria-live="polite">@UiText.T("Updating…")</span>
+                }
+                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@UiText.T("{0} rows", DisplayedCycleCounts.Count)</span>
+                @if (CanAdjust)
+                {
+                    <CreatePanelLink PanelId="create-cycle-count" Label="@UiText.T("Count stock")" Icon="Lucide.ClipboardCheck" />
+                }
+            </div>
+        </div>
+        <p class="text-muted">@UiText.T("Count one or more stock keys in the selected location, review the differences, then post the count. Posting freezes the counted quantities and posts the differences as adjustments.")</p>
+
+        @if (DisplayedCycleCounts.Count == 0)
+        {
+            <EmptyState Icon="Lucide.ClipboardCheck"
+                        Title="@UiText.T("No cycle counts in this scope")"
+                        Description="@UiText.T("No cycle count has been recorded for {0} at {1} · {2}.", EntityLabel, WarehouseCode(WarehouseId), LocationId is { } countLocation ? LocationCode(countLocation) : "—")">
+                <Actions>
+                    <button type="button" class="inline-flex items-center justify-center min-h-11 sm:min-h-7 rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold text-accent-hover hover:bg-surface-2 cursor-pointer" @onclick="OnFocusEntityScope">@UiText.T("Switch legal entity")</button>
+                </Actions>
+            </EmptyState>
+        }
+        else
+        {
+            <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
+                <table class="@TableClass">
+                    <caption class="sr-only">@UiText.T("Cycle count list")</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col" class="text-left">@UiText.T("Number")</th>
+                            <th scope="col" class="text-left">@UiText.T("Counted at")</th>
+                            <th scope="col" class="text-left">@UiText.T("Item")</th>
+                            <th scope="col" class="text-left">@UiText.T("Ownership")</th>
+                            <th scope="col" class="text-right tabular-nums">@UiText.T("Projected")</th>
+                            <th scope="col" class="text-right tabular-nums">@UiText.T("Counted")</th>
+                            <th scope="col" class="text-right tabular-nums">@UiText.T("Difference")</th>
+                            <th scope="col" class="text-left">@UiText.T("Status")</th>
+                            <th scope="col" class="text-left">@UiText.T("Actions")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var count in DisplayedCycleCounts)
+                        {
+                            var line = CycleCountPrimaryLine(count);
+                            <tr @key="count.Id">
+                                <td class="font-mono text-[0.82em]">@count.Number</td>
+                                <td class="whitespace-nowrap"><time datetime="@count.CountedAt.ToString("O", CultureInfo.InvariantCulture)" title="@Display.Timestamp(count.CountedAt)">@TimestampZone(count.CountedAt, EntityTimeZone)</time></td>
+                                <td>@(line is null ? "—" : ItemLabel(line.ItemId))@(count.Lines.Count > 1 ? " " + UiText.T("+{0} more", count.Lines.Count - 1) : "")</td>
+                                <td>@if (line is null)
+                                {
+                                    <span class="text-muted">—</span>
+                                }
+                                else
+                                {
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @OwnershipBadgeClass(line.Ownership)">@OwnershipLabel(line.Ownership, line.OwnerPartyId)</span>
+                                }</td>
+                                <td class="text-right tabular-nums whitespace-nowrap">@(line is null ? "—" : Display.Quantity(line.ProjectedQuantity))</td>
+                                <td class="text-right tabular-nums whitespace-nowrap">@(line is null ? "—" : Display.Quantity(line.CountedQuantity))</td>
+                                <td class="text-right tabular-nums whitespace-nowrap">@(line is null ? "—" : Display.Quantity(line.DifferenceQuantity))</td>
+                                <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(count.Status)">@Display.Label(count.Status)</span></td>
+                                <td>
+                                    @if (count.Status == "pending_approval" && CanApproveAdjustments)
+                                    {
+                                        <ConfirmAction Label="@UiText.T("Post")" Variant="primary"
+                                                       Prompt="@UiText.T("Post this cycle count and its difference?")"
+                                                       ConfirmLabel="@UiText.T("Post count")"
+                                                       Disabled="@_busy"
+                                                       OnConfirm="@(() => PostCycleCountAsync(count))" />
+                                    }
+                                    else if (count.Status == "pending_approval")
+                                    {
+                                        <span class="text-muted text-xs">@UiText.T("Awaiting approval")</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <ul class="m-0 grid list-none gap-2 p-0 sm:hidden">
+                @foreach (var count in DisplayedCycleCounts)
+                {
+                    var line = CycleCountPrimaryLine(count);
+                    <li class="rounded-control border border-line bg-surface p-3" @key="@($"m:{count.Id}")">
+                        <div class="flex items-start justify-between gap-2">
+                            <p class="m-0 font-mono text-xs font-semibold text-ink">@count.Number</p>
+                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(count.Status)">@Display.Label(count.Status)</span>
+                        </div>
+                        <p class="m-0 mt-1 text-sm font-semibold text-ink">@(line is null ? "—" : ItemLabel(line.ItemId))@(count.Lines.Count > 1 ? " " + UiText.T("+{0} more", count.Lines.Count - 1) : "")</p>
+                        <p class="m-0 mt-1 text-xs text-muted">
+                            @if (line is not null)
+                            {
+                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @OwnershipBadgeClass(line.Ownership)">@OwnershipLabel(line.Ownership, line.OwnerPartyId)</span>
+                                <span> · </span>
+                            }
+                            <time datetime="@count.CountedAt.ToString("O", CultureInfo.InvariantCulture)" title="@Display.Timestamp(count.CountedAt)">@TimestampZone(count.CountedAt, EntityTimeZone)</time>
+                        </p>
+                        @if (line is not null)
+                        {
+                            <dl class="m-0 mt-2 grid grid-cols-3 gap-2 text-xs tabular-nums">
+                                <div><dt class="text-muted">@UiText.T("Projected")</dt><dd class="m-0 text-ink">@Display.Quantity(line.ProjectedQuantity)</dd></div>
+                                <div><dt class="text-muted">@UiText.T("Counted")</dt><dd class="m-0 text-ink">@Display.Quantity(line.CountedQuantity)</dd></div>
+                                <div><dt class="text-muted">@UiText.T("Difference")</dt><dd class="m-0 text-ink">@Display.Quantity(line.DifferenceQuantity)</dd></div>
+                            </dl>
+                        }
+                        @if (count.Status == "pending_approval" && CanApproveAdjustments)
+                        {
+                            <div class="mt-2">
+                                <ConfirmAction Label="@UiText.T("Post")" Variant="primary"
+                                               Prompt="@UiText.T("Post this cycle count and its difference?")"
+                                               ConfirmLabel="@UiText.T("Post count")"
+                                               Disabled="@_busy"
+                                               OnConfirm="@(() => PostCycleCountAsync(count))" />
+                            </div>
+                        }
+                        else if (count.Status == "pending_approval")
+                        {
+                            <p class="m-0 mt-2 text-xs text-muted">@UiText.T("Awaiting approval by a user with inventory.adjust.approve.")</p>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (CanAdjust)
+        {
+            <CreatePanel @ref="_countPanel" Compact Id="create-cycle-count" Label="@UiText.T("Count stock")" Description="@UiText.T("Record counted quantities for one or more stock keys in the selected location.")" Icon="Lucide.ClipboardCheck">
+                @if (_actionProblem is not null)
+                {
+                    <ProblemAlert Problem="@_actionProblem" />
+                }
+                <p class="text-xs text-muted">@UiText.T("Counting at") <strong class="text-ink">@EntityLabel</strong> · @WarehouseCode(WarehouseId) · @(LocationId is { } countLocation ? LocationCode(countLocation) : "—").</p>
+
+                @if (!_countReview)
+                {
+                    <form @onsubmit="PrepareCountReviewAsync" @onsubmit:preventDefault novalidate>
+                        <p class="text-muted text-sm">@UiText.T("This is the location count sheet. Add a line for each stock key you counted; lot and serial selectors identify the exact key.")</p>
+                        <div class="mb-3 max-w-md">
+                            <ScanInput Label="@UiText.T("Scan counted item")"
+                                       Placeholder="@UiText.T("Scan barcode or item code")"
+                                       Disabled="@_busy"
+                                       OnResolved="ApplyCountScanAsync" />
+                        </div>
+                        @for (var index = 0; index < _countLines.Count; index++)
+                        {
+                            var line = _countLines[index];
+                            <div class="rounded-control border border-line bg-surface-2 p-3 mb-3" @key="line">
+                                <div class="mb-2 flex items-center justify-between gap-2">
+                                    <strong class="text-sm text-ink">@UiText.T("Line {0}", index + 1)</strong>
+                                    <button type="button" class="inline-flex min-h-11 sm:min-h-7 items-center justify-center rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-danger-text hover:bg-danger-bg cursor-pointer disabled:opacity-50" @onclick="() => RemoveCountLine(line)" disabled="@(_countLines.Count == 1)">@UiText.T("Remove")</button>
+                                </div>
+                                <div class="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-3">
+                                    <div class="min-w-0">
+                                        <label class="block mb-1 text-xs font-semibold text-ink" for="@($"count-item-{index}")">@UiText.T("Item")</label>
+                                        <select id="@($"count-item-{index}")" @bind="line.ItemId" @bind:after="() => CountLineItemChangedAsync(line)" required
+                                                aria-invalid="@FieldAriaInvalid($"count-item-{index}")" aria-describedby="@FieldAriaDescribedBy($"count-item-{index}")">
+                                            <option value="">@UiText.T("Choose an item")</option>
+                                            @foreach (var item in ActiveItems)
+                                            {
+                                                <option value="@item.Id">@item.Code · @item.Name (@item.BaseUom)</option>
+                                            }
+                                        </select>
+                                        @if (FieldError($"count-item-{index}") is { } countItemError)
+                                        {
+                                            <p id="@($"count-item-{index}-error")" class="mt-1 mb-0 text-xs text-danger" role="alert">@countItemError</p>
+                                        }
+                                    </div>
+                                    <div class="min-w-0">
+                                        <label class="block mb-1 text-xs font-semibold text-ink" for="@($"count-status-{index}")">@UiText.T("Stock status")</label>
+                                        <select id="@($"count-status-{index}")" @bind="line.StockStatus">
+                                            <option value="available">@UiText.T("Available")</option>
+                                            <option value="quality_hold">@UiText.T("Quality hold")</option>
+                                            <option value="blocked">@UiText.T("Blocked")</option>
+                                            <option value="scrap">@UiText.T("Scrap")</option>
+                                        </select>
+                                    </div>
+                                    @if (CanUseConsignment)
+                                    {
+                                        <div class="min-w-0">
+                                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"count-ownership-{index}")">@UiText.T("Ownership")</label>
+                                            <select id="@($"count-ownership-{index}")" @bind="line.Ownership" @bind:after="() => CountLineOwnershipChanged(line)">
+                                                <option value="owned">@UiText.T("Owned")</option>
+                                                <option value="consignment">@UiText.T("Consignment")</option>
+                                            </select>
+                                        </div>
+                                        <div class="min-w-0">
+                                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"count-owner-{index}")">@UiText.T("Owner party")</label>
+                                            <select id="@($"count-owner-{index}")" @bind="line.OwnerPartyId" disabled="@(line.Ownership != "consignment")"
+                                                    aria-invalid="@FieldAriaInvalid($"count-owner-{index}")" aria-describedby="@FieldAriaDescribedBy($"count-owner-{index}")">
+                                                <option value="">@UiText.T("Stock.ChooseOwner")</option>
+                                                @foreach (var partner in ConsignmentPartners)
+                                                {
+                                                    <option value="@partner.Id">@OwnerOptionLabel(partner)</option>
+                                                }
+                                            </select>
+                                            @if (FieldError($"count-owner-{index}") is { } countOwnerError)
+                                            {
+                                                <p id="@($"count-owner-{index}-error")" class="mt-1 mb-0 text-xs text-danger" role="alert">@countOwnerError</p>
+                                            }
+                                        </div>
+                                    }
+                                    <div class="min-w-0">
+                                        <label class="block mb-1 text-xs font-semibold text-ink" for="@($"count-lot-{index}")">@UiText.T("Lot / batch")</label>
+                                        <select id="@($"count-lot-{index}")" @bind="line.LotId" disabled="@(line.Lots.Count == 0)">
+                                            <option value="">@UiText.T("No lot")</option>
+                                            @foreach (var lot in line.Lots)
+                                            {
+                                                <option value="@lot.Id">@LotOptionLabel(lot)</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <div class="min-w-0">
+                                        <label class="block mb-1 text-xs font-semibold text-ink" for="@($"count-serial-{index}")">@UiText.T("Serial")</label>
+                                        <select id="@($"count-serial-{index}")" @bind="line.SerialId" disabled="@(line.Serials.Count == 0)">
+                                            <option value="">@UiText.T("No serial")</option>
+                                            @foreach (var serial in line.Serials)
+                                            {
+                                                <option value="@serial.Id">@serial.Code</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <div class="min-w-0 rounded-control border border-line bg-surface p-2.5">
+                                        <p class="m-0 text-xs text-muted">@UiText.T("Projected now")</p>
+                                        <p class="m-0 mt-1 text-sm font-semibold tabular-nums text-ink">@QuantityWithUom(CountLineProjected(line), CountLineUom(line))</p>
+                                    </div>
+                                    <div class="min-w-0">
+                                        <label class="block mb-1 text-xs font-semibold text-ink" for="@($"count-quantity-{index}")">@UiText.T("Counted quantity") <span class="font-normal text-muted">@CountLineUom(line)</span></label>
+                                        <input id="@($"count-quantity-{index}")" @bind="line.CountedQuantity" @bind:event="oninput" inputmode="decimal" placeholder="0.000000" required
+                                               aria-invalid="@FieldAriaInvalid($"count-quantity-{index}")" aria-describedby="@FieldAriaDescribedBy($"count-quantity-{index}")" />
+                                        @if (FieldError($"count-quantity-{index}") is { } countQuantityError)
+                                        {
+                                            <p id="@($"count-quantity-{index}-error")" class="mt-1 mb-0 text-xs text-danger" role="alert">@countQuantityError</p>
+                                        }
+                                        <p class="mt-1 mb-0 text-xs text-muted">@UiText.T("Enter the quantity you physically counted for this exact key.")</p>
+                                    </div>
+                                    <div class="min-w-0 rounded-control border border-line bg-surface p-2.5">
+                                        <p class="m-0 text-xs text-muted">@UiText.T("Difference")</p>
+                                        <p class="m-0 mt-1 text-sm font-semibold tabular-nums @(CountLineDifference(line) < 0 ? "text-danger" : "text-ink")">
+                                            @(CountLineDifference(line) is { } difference
+                                                ? difference.ToString("+0.######;-0.######;0", CultureInfo.InvariantCulture) + " " + CountLineUom(line)
+                                                : "—")
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="AddCountLine">
+                                <Blazicon Svg="@(Lucide.Plus.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                <span>@UiText.T("Add line")</span>
+                            </button>
+                            <button class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
+                                @UiText.T("Review count")
+                            </button>
+                        </div>
+                    </form>
+                }
+                else
+                {
+                    <div class="grid gap-3">
+                        <ul class="m-0 grid list-none gap-2 p-0">
+                            @foreach (var line in _countLines)
+                            {
+                                <li class="rounded-control border border-line bg-surface-2 p-3">
+                                    <p class="m-0 text-sm font-semibold text-ink">@(line.ItemId is { } itemId ? ItemLabel(itemId) : UiText.T("No item")) <span class="font-normal text-muted">· @Display.Label(line.StockStatus)</span></p>
+                                    <p class="m-0 mt-1 text-xs text-muted">
+                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @OwnershipBadgeClass(NormalizedOwnership(line.Ownership))">@OwnershipLabel(NormalizedOwnership(line.Ownership), NormalizedOwnerPartyId(line.Ownership, line.OwnerPartyId))</span>
+                                        @UiText.T("· Lot {0} · serial {1}", line.LotId is { } lotId ? line.Lots.FirstOrDefault(lot => lot.Id == lotId)?.Code ?? "—" : UiText.T("No lot"), line.SerialId is { } serialId ? line.Serials.FirstOrDefault(serial => serial.Id == serialId)?.Code ?? "—" : UiText.T("No serial"))
+                                    </p>
+                                    <dl class="m-0 mt-2 grid grid-cols-3 gap-2 text-xs tabular-nums">
+                                        <div><dt class="text-muted">@UiText.T("Projected")</dt><dd class="m-0 text-ink">@QuantityWithUom(CountLineProjected(line), CountLineUom(line))</dd></div>
+                                        <div><dt class="text-muted">@UiText.T("Counted")</dt><dd class="m-0 text-ink">@QuantityWithUom(CountLineCounted(line) ?? 0m, CountLineUom(line))</dd></div>
+                                        <div><dt class="text-muted">@UiText.T("Difference")</dt><dd class="m-0 text-ink">@(CountLineDifference(line) is { } difference ? difference.ToString("+0.######;-0.######;0", CultureInfo.InvariantCulture) : "—")</dd></div>
+                                    </dl>
+                                </li>
+                            }
+                        </ul>
+                        <div class="flex flex-wrap justify-end gap-2">
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelCountReview" disabled="@_busy">@UiText.T("Back")</button>
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" @onclick="ConfirmCycleCountAsync" disabled="@_busy">
+                                @(_busy ? UiText.T("Recording…") : UiText.T("Record count"))
+                            </button>
+                        </div>
+                    </div>
+                }
+            </CreatePanel>
+        }
+    </section>

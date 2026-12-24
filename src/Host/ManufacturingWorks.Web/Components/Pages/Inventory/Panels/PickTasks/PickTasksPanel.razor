@@ -1,0 +1,83 @@
+@using System.Globalization
+
+    <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
+        <h2 id="pick-tasks">@UiText.T("Pick tasks")</h2>
+        <p class="text-muted">@UiText.T("Directed picking allocates available owned stock by location pick priority and lot expiry. Completing a task posts the goods issue from the allocated locations.")</p>
+
+        @if (CanPick)
+        {
+            <form class="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] items-end gap-3 mb-4" @onsubmit="CreatePickTaskAsync" @onsubmit:preventDefault>
+                <ScanInput Label="@UiText.T("Scan item")"
+                           Placeholder="@UiText.T("Scan barcode or item code")"
+                           Disabled="@_pickBusy"
+                           OnResolved="ApplyPickScanAsync" />
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="pick-item">@UiText.T("Item")</label>
+                    <select id="pick-item" @bind="_pickItemId">
+                        <option value="">@UiText.T("Choose an item")</option>
+                        @foreach (var pickItem in ActiveItems)
+                        {
+                            <option value="@pickItem.Id">@pickItem.Code · @pickItem.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="pick-quantity">@UiText.T("Quantity")</label>
+                    <input id="pick-quantity" inputmode="decimal" @bind="_pickQuantity" placeholder="10.000000" required />
+                </div>
+                <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_pickBusy">
+                    <span>@(_pickBusy ? UiText.T("Creating…") : UiText.T("Create directed pick"))</span>
+                </button>
+            </form>
+        }
+
+        @if (_pickTasks.Count == 0)
+        {
+            <EmptyState Icon="Lucide.ShoppingCart" Title="@UiText.T("No pick tasks")" Description="@UiText.T("Create a directed pick to allocate stock by location priority and lot expiry.")" />
+        }
+        else
+        {
+            <div class="w-full overflow-auto rounded-control border border-line">
+                <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                    <caption class="sr-only">@UiText.T("Directed pick tasks")</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">@UiText.T("Task")</th>
+                            <th scope="col">@UiText.T("Item")</th>
+                            <th scope="col">@UiText.T("Warehouse")</th>
+                            <th scope="col" class="text-right">@UiText.T("Quantity")</th>
+                            <th scope="col">@UiText.T("Lines")</th>
+                            <th scope="col">@UiText.T("Status")</th>
+                            @if (CanPick)
+                            {
+                                <th scope="col">@UiText.T("Actions")</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var task in _pickTasks)
+                        {
+                            <tr @key="task.Id">
+                                <td class="font-mono text-[0.82em]">@task.Number</td>
+                                <td><span class="font-mono text-[0.82em]">@ItemLabel(task.ItemId)</span></td>
+                                <td><span class="font-mono text-[0.82em]">@WarehouseLabel(task.WarehouseId)</span></td>
+                                <td class="text-right">@task.Quantity.Value @task.Quantity.Uom</td>
+                                <td>@task.Lines.Count · @string.Join(", ", task.Lines.Select(line => $"{LocationLabel(line.StorageLocationId)} × {line.Quantity.Value}"))</td>
+                                <td>@task.Status</td>
+                                @if (CanPick)
+                                {
+                                    <td>
+                                        @if (task.Status == "open")
+                                        {
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => CompletePickTaskAsync(task)" disabled="@_pickBusy">@UiText.T("Complete full pick")</button>
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => CancelPickTaskAsync(task)" disabled="@_pickBusy">@UiText.T("Cancel")</button>
+                                        }
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>

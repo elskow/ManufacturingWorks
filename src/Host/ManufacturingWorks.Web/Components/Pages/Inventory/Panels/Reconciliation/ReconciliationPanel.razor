@@ -1,0 +1,123 @@
+@using System.Globalization
+
+    <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
+        <div class="m-0 mb-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2.5 [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+            <h2 id="reconciliation">@UiText.T("Reconciliation")</h2>
+            @if (_reconciliation is not null)
+            {
+                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(_reconciliation.Balanced ? "border-line bg-surface-2 text-muted" : "border-warning-line bg-warning-bg text-warning")">
+                    @(_reconciliation.Balanced ? UiText.T("Balanced") : UiText.T("{0} discrepancies", _reconciliation.DiscrepancyCount))
+                </span>
+            }
+        </div>
+
+        <ProblemAlert Problem="@_reconciliationProblem" />
+
+        @if (EntityId is null)
+        {
+            <p class="m-0 text-xs text-muted">@UiText.T("Choose a legal entity to reconcile its ledger against the balance and valuation projections.")</p>
+        }
+        else if (_reconciliation is not null)
+        {
+            <p class="mt-0 mb-3 text-xs text-muted">@UiText.T("Ledger-derived quantities and values compared with the projections and FIFO cost layers for {0} at {1}. Only discrepant rows are listed.", EntityLabel, TimestampZone(_reconciliation.GeneratedAt, EntityTimeZone))</p>
+
+            @if (_reconciliation.Balances.All(row => row.Matches) && _reconciliation.Valuations.All(row => row.Matches) && _reconciliation.Layers.All(row => row.Matches))
+            {
+                <EmptyState Icon="Lucide.Scale" Title="@UiText.T("Ledger and projections agree")" Description="@UiText.T("Every balance, valuation, and FIFO cost layer aggregate matches for this legal entity.")" />
+            }
+            else
+            {
+                @if (_reconciliation.Balances.Any(row => !row.Matches))
+                {
+                    <div class="w-full overflow-auto rounded-control border border-line mb-3">
+                        <table class="@TableClass">
+                            <caption class="sr-only">@UiText.T("Balance discrepancies")</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">@UiText.T("Item")</th>
+                                    <th scope="col">@UiText.T("Status")</th>
+                                    <th scope="col" class="text-right">@UiText.T("Ledger qty")</th>
+                                    <th scope="col" class="text-right">@UiText.T("Balance qty")</th>
+                                    <th scope="col" class="text-right">@UiText.T("Difference")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in _reconciliation.Balances.Where(row => !row.Matches))
+                                {
+                                    <tr @key="@($"{row.ItemId}:{row.WarehouseId}:{row.StorageLocationId}:{row.LotId}:{row.SerialId}:{row.StockStatus}")">
+                                        <td>@ItemLabel(row.ItemId)</td>
+                                        <td>@Display.Label(row.StockStatus)</td>
+                                        <td class="text-right">@Display.Quantity(row.LedgerQuantity)</td>
+                                        <td class="text-right">@Display.Quantity(row.BalanceQuantity)</td>
+                                        <td class="text-right">@Display.Quantity(row.QuantityDifference)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+
+                @if (_reconciliation.Valuations.Any(row => !row.Matches))
+                {
+                    <div class="w-full overflow-auto rounded-control border border-line @(_reconciliation.Layers.Any(row => !row.Matches) ? "mb-3" : null)">
+                        <table class="@TableClass">
+                            <caption class="sr-only">@UiText.T("Valuation discrepancies")</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">@UiText.T("Item")</th>
+                                    <th scope="col" class="text-right">@UiText.T("Ledger value")</th>
+                                    <th scope="col" class="text-right">@UiText.T("Valuation value")</th>
+                                    <th scope="col" class="text-right">@UiText.T("Difference")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in _reconciliation.Valuations.Where(row => !row.Matches))
+                                {
+                                    <tr @key="row.ItemId">
+                                        <td>@ItemLabel(row.ItemId)</td>
+                                        <td class="text-right">@Display.Money(row.LedgerValue)</td>
+                                        <td class="text-right">@Display.Money(row.ValuationValue)</td>
+                                        <td class="text-right">@Display.Money(row.ValueDifference)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+
+                @if (DiscrepantLayers.Any())
+                {
+                    <div class="w-full overflow-auto rounded-control border border-line">
+                        <table class="@TableClass">
+                            <caption class="sr-only">@UiText.T("Cost layer discrepancies")</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">@UiText.T("Item")</th>
+                                    <th scope="col">@UiText.T("Ownership")</th>
+                                    <th scope="col" class="text-right">@UiText.T("Layer qty")</th>
+                                    <th scope="col" class="text-right">@UiText.T("Valuation qty")</th>
+                                    <th scope="col" class="text-right">@UiText.T("Layer value")</th>
+                                    <th scope="col" class="text-right">@UiText.T("Valuation value")</th>
+                                    <th scope="col" class="text-right">@UiText.T("Value difference")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in DiscrepantLayers)
+                                {
+                                    <tr @key="@($"{row.ItemId}:{row.Ownership}")">
+                                        <td>@ItemLabel(row.ItemId)</td>
+                                        <td>@row.Ownership</td>
+                                        <td class="text-right">@Display.Quantity(row.LayerQuantity)</td>
+                                        <td class="text-right">@Display.Quantity(row.ValuationQuantity)</td>
+                                        <td class="text-right">@Display.Money(row.LayerValue)</td>
+                                        <td class="text-right">@Display.Money(row.ValuationValue)</td>
+                                        <td class="text-right">@Display.Money(row.ValueDifference)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            }
+        }
+    </section>

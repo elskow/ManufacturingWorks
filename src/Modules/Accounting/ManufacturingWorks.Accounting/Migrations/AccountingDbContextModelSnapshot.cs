@@ -2623,6 +2623,104 @@ namespace ManufacturingWorks.Accounting.Migrations
                     b.ToTable("tax_invoices", "accounting");
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.Accounting.TaxInvoiceCoretaxSubmission", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempt_count");
+
+                    b.Property<DateTimeOffset?>("ClaimedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("claimed_at");
+
+                    b.Property<Guid?>("ClaimedByActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("claimed_by_actor_id");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<string>("ExternalSubmissionId")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("external_submission_id");
+
+                    b.Property<Guid>("LegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("legal_entity_id");
+
+                    b.Property<string>("Message")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("message");
+
+                    b.Property<string>("PayloadJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("payload_json");
+
+                    b.Property<string>("PayloadSchema")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("payload_schema");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("provider");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
+                    b.Property<Guid>("RequestedByActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by_actor_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TaxInvoiceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tax_invoice_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_tax_invoice_coretax_submissions");
+
+                    b.HasIndex("TenantId", "TaxInvoiceId", "Provider")
+                        .IsUnique()
+                        .HasDatabaseName("ix_tax_invoice_coretax_submissions_tenant_id_tax_invoice_id_pr~")
+                        .HasFilter("status IN ('pending', 'submitted', 'accepted')");
+
+                    b.HasIndex("TenantId", "TaxInvoiceId", "RequestedAt")
+                        .HasDatabaseName("ix_tax_invoice_coretax_submissions_tenant_id_tax_invoice_id_re~");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "Status", "Id")
+                        .HasDatabaseName("ix_tax_invoice_coretax_submissions_tenant_id_legal_entity_id_s~");
+
+                    b.ToTable("tax_invoice_coretax_submissions", "accounting");
+                });
+
             modelBuilder.Entity("ManufacturingWorks.Accounting.TaxInvoiceLine", b =>
                 {
                     b.Property<Guid>("Id")

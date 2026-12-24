@@ -412,6 +412,27 @@ public sealed record TaxInvoiceLine
     public decimal GrossAmount { get; init; }
 }
 
+public sealed record TaxInvoiceCoretaxSubmission
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public Guid TaxInvoiceId { get; init; }
+    public string Provider { get; init; } = "";
+    public string Status { get; init; } = "";
+    public string PayloadSchema { get; init; } = "";
+    public string PayloadJson { get; init; } = "";
+    public string? ExternalSubmissionId { get; init; }
+    public string? Message { get; init; }
+    public Guid RequestedByActorId { get; init; }
+    public DateTimeOffset RequestedAt { get; init; }
+    public DateTimeOffset? ClaimedAt { get; init; }
+    public Guid? ClaimedByActorId { get; init; }
+    public DateTimeOffset? CompletedAt { get; init; }
+    public int AttemptCount { get; init; }
+    public int Version { get; init; }
+}
+
 public sealed record SupplierPayment
 {
     public Guid Id { get; init; }

@@ -534,6 +534,85 @@ namespace ManufacturingWorks.Sales.Migrations
                     b.ToTable("idempotency_keys", "sales");
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.Sales.MarketplaceConnector", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("DefaultCustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("default_customer_id");
+
+                    b.Property<int>("DefaultRequestedDeliveryDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("default_requested_delivery_days");
+
+                    b.Property<Guid?>("DefaultStorageLocationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("default_storage_location_id");
+
+                    b.Property<Guid>("DefaultWarehouseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("default_warehouse_id");
+
+                    b.Property<string>("ExternalShopId")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("external_shop_id");
+
+                    b.Property<Guid>("LegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("legal_entity_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("provider");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_marketplace_connectors");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "Active")
+                        .HasDatabaseName("ix_marketplace_connectors_tenant_id_legal_entity_id_active");
+
+                    b.HasIndex("TenantId", "Provider", "ExternalShopId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_marketplace_connectors_tenant_id_provider_external_shop_id");
+
+                    b.ToTable("marketplace_connectors", "sales");
+                });
+
             modelBuilder.Entity("ManufacturingWorks.Sales.OutboxMessage", b =>
                 {
                     b.Property<Guid>("Id")

@@ -105,6 +105,24 @@ public static class SalesModule
             .Produces<SalesOrderView>()
             .WithIdempotencyKey()
             .WithETag(StatusCodes.Status201Created);
+        group.MapGet("/integration/marketplace-connectors", MarketplaceConnectorsEndpoints.List)
+            .Produces<PageView<MarketplaceConnectorView>>()
+            .WithPaging();
+        group.MapGet("/integration/marketplace-connectors/{connectorId:guid}", MarketplaceConnectorsEndpoints.Get)
+            .Produces<MarketplaceConnectorView>()
+            .WithETag();
+        group.MapPost("/integration/marketplace-connectors", MarketplaceConnectorsEndpoints.Create)
+            .Produces<MarketplaceConnectorView>(StatusCodes.Status201Created)
+            .WithETag(StatusCodes.Status201Created);
+        group.MapPut("/integration/marketplace-connectors/{connectorId:guid}", MarketplaceConnectorsEndpoints.Update)
+            .Produces<MarketplaceConnectorView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/integration/marketplaces/{provider}/orders", MarketplaceConnectorsEndpoints.Intake)
+            .Produces<SalesOrderView>(StatusCodes.Status201Created)
+            .Produces<SalesOrderView>()
+            .WithIdempotencyKey()
+            .WithETag(StatusCodes.Status201Created);
         group.MapPost("/sales/pricing-preview", SalesPricingPreviewEndpoint.Preview)
             .Produces<SalesPricePreviewView>();
         group.MapGet("/sales-orders/{salesOrderId:guid}", SalesOrdersEndpoints.Get)

@@ -484,3 +484,21 @@ public sealed record SalesInboxMessage
     public DateTimeOffset ProcessedAt { get; init; }
     public string? FailureCode { get; init; }
 }
+
+public sealed record MarketplaceConnector
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public string Provider { get; init; } = "";
+    public string ExternalShopId { get; init; } = "";
+    public string Name { get; init; } = "";
+    public Guid DefaultCustomerId { get; init; }
+    public Guid DefaultWarehouseId { get; init; }
+    public Guid? DefaultStorageLocationId { get; init; }
+    public int DefaultRequestedDeliveryDays { get; init; }
+    public bool Active { get; init; }
+    public int Version { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset UpdatedAt { get; init; }
+}

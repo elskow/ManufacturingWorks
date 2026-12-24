@@ -365,6 +365,35 @@ public static class AccountingModule
             .Produces<EfakturExportView>()
             .Produces<string>(StatusCodes.Status200OK, "text/csv")
             .WithQueryParameter("format", false, null, "json or csv; defaults to json.");
+        group.MapPost("/tax-invoices/{taxInvoiceId:guid}/coretax-submissions", TaxInvoicesEndpoints.RequestCoretaxSubmission)
+            .Produces<CoretaxSubmissionView>(StatusCodes.Status201Created)
+            .Produces<CoretaxSubmissionView>()
+            .WithIdempotencyKey()
+            .WithETag(StatusCodes.Status201Created);
+        group.MapGet("/tax-invoices/{taxInvoiceId:guid}/coretax-submissions", TaxInvoicesEndpoints.ListCoretaxSubmissions)
+            .Produces<PageView<CoretaxSubmissionView>>()
+            .WithPaging();
+        group.MapGet("/tax-invoices/{taxInvoiceId:guid}/coretax-submissions/{submissionId:guid}", TaxInvoicesEndpoints.GetCoretaxSubmission)
+            .Produces<CoretaxSubmissionView>()
+            .WithETag();
+        group.MapPost("/tax-invoices/{taxInvoiceId:guid}/coretax-submissions/{submissionId:guid}/cancel", TaxInvoicesEndpoints.CancelCoretaxSubmission)
+            .Produces<CoretaxSubmissionView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapGet("/integration/coretax/submissions", TaxInvoicesEndpoints.ListIntegrationCoretaxSubmissions)
+            .Produces<PageView<CoretaxSubmissionView>>()
+            .WithPaging();
+        group.MapGet("/integration/coretax/submissions/{submissionId:guid}", TaxInvoicesEndpoints.GetIntegrationCoretaxSubmission)
+            .Produces<CoretaxSubmissionDetailView>()
+            .WithETag();
+        group.MapPost("/integration/coretax/submissions/{submissionId:guid}/claim", TaxInvoicesEndpoints.ClaimCoretaxSubmission)
+            .Produces<CoretaxSubmissionDetailView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/integration/coretax/submissions/{submissionId:guid}/result", TaxInvoicesEndpoints.CompleteCoretaxSubmission)
+            .Produces<CoretaxSubmissionView>()
+            .WithIfMatch()
+            .WithETag();
         group.MapGet("/tax-invoices/{taxInvoiceId:guid}/invoice-now", TaxInvoicesEndpoints.InvoiceNow)
             .Produces<InvoiceNowExportView>()
             .Produces<string>(StatusCodes.Status200OK, "application/xml")

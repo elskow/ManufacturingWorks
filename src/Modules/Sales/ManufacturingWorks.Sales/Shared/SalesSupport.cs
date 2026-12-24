@@ -24,6 +24,7 @@ internal static class SalesPermissions
     internal const string CreditOverride = "sales.credit.override";
     internal const string DeliveryManage = "sales.delivery.manage";
     internal const string ReturnManage = "sales.return.manage";
+    internal const string IntegrationManage = "platform.integration.manage";
 }
 
 internal static class QuotationStatuses

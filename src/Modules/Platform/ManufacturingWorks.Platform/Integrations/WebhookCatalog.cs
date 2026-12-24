@@ -26,6 +26,8 @@ public static class WebhookCatalog
             "SupplierNotePosted",
             "SupplierPaymentPosted",
             "TaxInvoiceCancelled",
+            "TaxInvoiceCoretaxSubmissionCompleted",
+            "TaxInvoiceCoretaxSubmissionRequested",
             "TaxInvoiceIssued",
             "TaxReportGenerated",
         ]),

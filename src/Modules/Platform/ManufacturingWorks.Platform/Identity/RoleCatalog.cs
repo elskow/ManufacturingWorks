@@ -177,6 +177,7 @@ public static class RoleCatalog
                 "accounting.read",
                 "accounting.journal.manage",
                 "accounting.subledger.manage",
+                "accounting.tax.submit",
                 "accounting.ledger.post",
                 "manufacturing.read",
                 "manufacturing.order.close",
@@ -192,6 +193,7 @@ public static class RoleCatalog
                 "accounting.journal.post",
                 "accounting.account.manage",
                 "accounting.subledger.manage",
+                "accounting.tax.submit",
                 "accounting.ledger.post",
                 "accounting.invoice.match.override",
                 "accounting.period.close",
@@ -240,6 +242,7 @@ public static class RoleCatalog
                 "quality.disposition.decide",
                 "quality.equipment.manage",
                 "accounting.invoice.match.override",
+                "accounting.tax.submit",
             ])
             .Distinct(StringComparer.Ordinal)
             .OrderBy(permission => permission, StringComparer.Ordinal)

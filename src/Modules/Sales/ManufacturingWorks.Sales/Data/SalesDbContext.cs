@@ -30,6 +30,7 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
     public DbSet<IdempotencyKey> IdempotencyKeys => Set<IdempotencyKey>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<SalesInboxMessage> SalesInboxMessages => Set<SalesInboxMessage>();
+    public DbSet<MarketplaceConnector> MarketplaceConnectors => Set<MarketplaceConnector>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -431,6 +432,16 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
             entity.Property(x => x.Module).HasMaxLength(64);
             entity.Property(x => x.Type).HasMaxLength(64);
             entity.Property(x => x.FailureCode).HasMaxLength(128);
+        });
+
+        modelBuilder.Entity<MarketplaceConnector>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.Provider, x.ExternalShopId }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Active });
+            entity.Property(x => x.Provider).HasMaxLength(32);
+            entity.Property(x => x.ExternalShopId).HasMaxLength(80);
+            entity.Property(x => x.Name).HasMaxLength(120);
+            entity.Property(x => x.Version).IsConcurrencyToken();
         });
 
         modelBuilder.Entity<CustomerInvoiceRequest>().HasIndex(x => new { x.TenantId, x.Id });

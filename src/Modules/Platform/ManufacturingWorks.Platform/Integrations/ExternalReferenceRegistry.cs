@@ -112,6 +112,48 @@ internal sealed class ExternalReferenceRegistry(
         return ToSnapshot(updated);
     }
 
+    public async Task<ExternalReferenceSnapshot?> FindAsync(
+        Guid tenantId,
+        string module,
+        string entityType,
+        string externalSystem,
+        string externalId,
+        CancellationToken cancellationToken)
+    {
+        var normalizedModule = IntegrationValidation.Required(
+            module,
+            "module",
+            IntegrationValidation.MaxModuleLength,
+            RejectionCodes.PLATFORM_INTEGRATION_EXTERNAL_REFERENCE_INVALID);
+        var normalizedEntityType = IntegrationValidation.Required(
+            entityType,
+            "entityType",
+            IntegrationValidation.MaxEntityTypeLength,
+            RejectionCodes.PLATFORM_INTEGRATION_EXTERNAL_REFERENCE_INVALID);
+        var normalizedExternalSystem = IntegrationValidation.Required(
+            externalSystem,
+            "externalSystem",
+            IntegrationValidation.MaxExternalSystemLength,
+            RejectionCodes.PLATFORM_INTEGRATION_EXTERNAL_REFERENCE_INVALID);
+        var normalizedExternalId = IntegrationValidation.Required(
+            externalId,
+            "externalId",
+            IntegrationValidation.MaxExternalIdLength,
+            RejectionCodes.PLATFORM_INTEGRATION_EXTERNAL_REFERENCE_INVALID);
+
+        var reference = await database.IntegrationExternalReferences
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId
+                    && x.Module == normalizedModule
+                    && x.EntityType == normalizedEntityType
+                    && x.ExternalSystem == normalizedExternalSystem
+                    && x.ExternalId == normalizedExternalId,
+                cancellationToken);
+
+        return reference is null ? null : ToSnapshot(reference);
+    }
+
     private async Task AuditMutationAsync(
         Guid tenantId,
         string action,

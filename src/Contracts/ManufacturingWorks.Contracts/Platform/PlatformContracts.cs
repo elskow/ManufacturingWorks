@@ -426,6 +426,14 @@ public interface IExternalReferenceRegistry
         string externalSystem,
         string externalId,
         CancellationToken cancellationToken);
+
+    Task<ExternalReferenceSnapshot?> FindAsync(
+        Guid tenantId,
+        string module,
+        string entityType,
+        string externalSystem,
+        string externalId,
+        CancellationToken cancellationToken);
 }
 
 public interface ITenantExportSink : ITenantJsonExportSink

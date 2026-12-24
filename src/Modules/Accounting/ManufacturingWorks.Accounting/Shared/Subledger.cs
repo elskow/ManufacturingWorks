@@ -63,6 +63,7 @@ internal static class SubledgerOperations
     internal const string CustomerReceiptCreate = "customer_receipt.create";
     internal const string TaxInvoiceIssue = "tax_invoice.issue";
     internal const string TaxInvoiceReplace = "tax_invoice.replace";
+    internal const string TaxInvoiceCoretaxSubmission = "tax_invoice.coretax_submission";
     internal const string PaymentInstructionCreate = "payment_instruction.create";
 }
 

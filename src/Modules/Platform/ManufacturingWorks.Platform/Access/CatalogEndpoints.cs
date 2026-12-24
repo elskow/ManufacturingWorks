@@ -23,7 +23,7 @@ internal static class CatalogEndpoints
                 RejectionCodes.PLATFORM_PERMISSION_CATALOG_READ_ONLY,
                 "The permission catalog is defined by the release and cannot be extended.");
     }
-    private const string CatalogVersion = "24.1";
+    private const string CatalogVersion = "24.2";
 
     internal static class ListRoles
     {

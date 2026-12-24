@@ -24,6 +24,7 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
     public DbSet<CustomerCreditNoteLine> CustomerCreditNoteLines => Set<CustomerCreditNoteLine>();
     public DbSet<TaxInvoice> TaxInvoices => Set<TaxInvoice>();
     public DbSet<TaxInvoiceLine> TaxInvoiceLines => Set<TaxInvoiceLine>();
+    public DbSet<TaxInvoiceCoretaxSubmission> TaxInvoiceCoretaxSubmissions => Set<TaxInvoiceCoretaxSubmission>();
     public DbSet<SupplierPayment> SupplierPayments => Set<SupplierPayment>();
     public DbSet<SupplierPaymentAllocation> SupplierPaymentAllocations => Set<SupplierPaymentAllocation>();
     public DbSet<CustomerReceipt> CustomerReceipts => Set<CustomerReceipt>();
@@ -341,6 +342,22 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
             entity.Property(x => x.NetAmount).HasPrecision(19, 4);
             entity.Property(x => x.TaxAmount).HasPrecision(19, 4);
             entity.Property(x => x.GrossAmount).HasPrecision(19, 4);
+        });
+
+        modelBuilder.Entity<TaxInvoiceCoretaxSubmission>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.TaxInvoiceId, x.Provider })
+                .IsUnique()
+                .HasFilter("status IN ('pending', 'submitted', 'accepted')");
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Status, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.TaxInvoiceId, x.RequestedAt });
+            entity.Property(x => x.Provider).HasMaxLength(32);
+            entity.Property(x => x.Status).HasMaxLength(16);
+            entity.Property(x => x.PayloadSchema).HasMaxLength(64);
+            entity.Property(x => x.PayloadJson).HasColumnType("jsonb");
+            entity.Property(x => x.ExternalSubmissionId).HasMaxLength(256);
+            entity.Property(x => x.Message).HasMaxLength(1000);
+            entity.Property(x => x.Version).IsConcurrencyToken();
         });
 
         modelBuilder.Entity<SupplierPayment>(entity =>

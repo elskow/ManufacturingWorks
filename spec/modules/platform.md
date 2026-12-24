@@ -302,11 +302,11 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 
 ### Roles, permissions, and authorization
 
-- Catalog is fixed with `catalogVersion` `24.1`. `POST /api/v1/permissions` returns 409 `PLATFORM_PERMISSION_CATALOG_READ_ONLY`.
+- Catalog is fixed with `catalogVersion` `24.2`. `POST /api/v1/permissions` returns 409 `PLATFORM_PERMISSION_CATALOG_READ_ONLY`.
 - Permission key is `<resource>.<action>`, kebab-case resource and lowercase action. Tenants assign roles and cannot define permissions.
 - Platform permissions include `platform.tenant.provision`, `platform.tenant.read`, `platform.structure.manage`, `platform.user.manage`, `platform.role.assign`, `platform.role.read`.
 - Platform permissions also include `platform.audit.read`, `platform.series.manage`, `platform.approval.configure`, `platform.settings.manage`, `platform.integration.manage`.
-- Catalog includes `procurement.match.override`, `procurement.requisition.approve`, `sales.credit.override`, `sales.discount.override`.
+- Catalog includes `procurement.match.override`, `procurement.requisition.approve`, `sales.credit.override`, `sales.discount.override`, and `accounting.tax.submit`; the accountant and controller roles include tax submission.
 - Roles include `platform-operator`, `tenant-admin`, `viewer`, `procurement-buyer`, `procurement-manager`, `production-planner`, `shop-floor`, `quality-inspector`.
 - More roles include `quality-manager`, `sales-representative`, `sales-manager`, `accountant`, `controller`.
 - `platform-operator` is platform role; tenant assignment returns `PLATFORM_SCOPE_FORBIDDEN`. Unknown role returns `PLATFORM_ROLE_UNKNOWN`.
@@ -455,7 +455,7 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - The mapping key is `(TenantId, Module, EntityType, ExternalSystem, ExternalId)` with a unique index. Upsert takes an advisory lock on that key, creates version 1 when absent, updates `EntityId` and increments `Version`/`UpdatedAt` when the mapped entity differs, and returns the existing row without a version bump when unchanged. Successful responses carry `ETag`; POST upsert answers 200 with the mapping view.
 - List is cursor-paginated by id and filters by `module`, `entityType`, `entityId`, `externalSystem`, and `externalId`. Get by id returns one tenant-scoped mapping and `ETag`.
 - Resolve requires `externalSystem`, `entityType`, and `externalId`, with optional `module`; zero matches return 404, multiple matches without module return 409 `PLATFORM_INTEGRATION_EXTERNAL_REFERENCE_AMBIGUOUS`, and success returns the mapping with `ETag`.
-- Mutations audit `integration.external-reference.created` and `integration.external-reference.updated` with before/after payloads. `IExternalReferenceRegistry.UpsertAsync(tenantId, module, entityType, entityId, externalSystem, externalId, cancellationToken)` exposes the same idempotent upsert to modules without HTTP and returns an `ExternalReferenceSnapshot`; when called outside an HTTP request it records an audit row with actor `integration`.
+- Mutations audit `integration.external-reference.created` and `integration.external-reference.updated` with before/after payloads. `IExternalReferenceRegistry.UpsertAsync(tenantId, module, entityType, entityId, externalSystem, externalId, cancellationToken)` exposes the same idempotent upsert to modules without HTTP and returns an `ExternalReferenceSnapshot`; when called outside an HTTP request it records an audit row with actor `integration`. `FindAsync(tenantId, module, entityType, externalSystem, externalId, cancellationToken)` returns the matching snapshot or null without writing; marketplace connectors use module `masterdata`, entityType `Item` to map provider SKUs before falling back to item codes.
 
 ### Inbound integration inbox
 
@@ -481,7 +481,7 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - HTTPS required outside Development; HTTP allowed only in Development for loopback/private addresses.
 - Event types: 1-64 trimmed unique entries; empty, `*` combined with another type, or more than 64 returns 400 `PLATFORM_WEBHOOK_EVENT_INVALID`. Unknown names return 422 `PLATFORM_WEBHOOK_EVENT_UNKNOWN` with `fields.eventTypes` naming unknown entries and `fields.allowedEventTypes` listing the qualified catalog values.
 - `Module:Type` must exist in catalog; known unqualified types expand per publishing module; stored values are qualified, and stored unqualified values match sole owner.
-- Catalog groups Accounting, Inventory, Manufacturing, MasterData, Platform, Procurement, Quality, Sales; Platform lists nine domain events, two provisioning requests.
+- Catalog groups Accounting, Inventory, Manufacturing, MasterData, Platform, Procurement, Quality, Sales; Accounting includes `TaxInvoiceCoretaxSubmissionRequested` and `TaxInvoiceCoretaxSubmissionCompleted` for the Coretax adapter boundary, and Platform lists nine domain events, two provisioning requests.
 - Create stores version 1, returns view and secret once, audits; active defaults true. Patch needs `If-Match`, updates fields/version, audits; no-op returns view.
 - Rotation generates secret, increments version/time, audits, returns secret once; no read returns secret; secrets are Data Protection encrypted.
 - List includes pending and failed counters excluding sandbox deliveries.
@@ -526,7 +526,7 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 | `IPostedJournalReader` | Inbound | Accounting | Reports posted journal for legal entity. |
 | `ITenantAccountingProvisioning` | Inbound | Accounting | Seeds accounts, posting rules, fiscal periods. |
 | `IOutboxFeed` | Inbound | Accounting, Inventory, Manufacturing, MasterData, Platform, Procurement, Quality, Sales | Reads pending module events; marks dispatched. |
-| `IExternalReferenceRegistry` | Outbound | Inventory, Procurement, Manufacturing, Sales, Accounting, Quality | Idempotently upserts a tenant-scoped external reference mapping and returns its snapshot. |
+| `IExternalReferenceRegistry` | Outbound | Inventory, Procurement, Manufacturing, Sales, Accounting, Quality | Idempotently upserts or resolves a tenant-scoped external reference mapping and returns its snapshot. |
 | `IInboundIntegrationInbox` | Outbound | All modules | Validates and stores inbound messages keyed by source plus idempotency key or external id; returns existing receipts on duplicate and exposes processed/failed transitions. |
 | `TenantProvisioned` | Outbound | All modules; Reporting | `tenantId`, `organizationId`, `legalEntityId`, `defaultWarehouseId`, `baseCurrency`, `fiscalCalendarId`, `eventId`, `occurredAt`. |
 | `OrganizationStructureChanged` | Outbound | All modules; Reporting | `tenantId`, `nodeType`, `nodeId`, `parentId`, `changeType`, `legalEntityId`, `effectiveFrom`, `eventId`. |

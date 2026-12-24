@@ -4,7 +4,7 @@
 
 Accounting owns the chart of accounts, posting rules, journals, general ledger, supplier and customer subledgers, bank reconciliation, and tax postings. It also owns fiscal periods, control reconciliation, fixed assets, FX revaluation, and financial statements. Accounting is the only writer of financial records. Modules post through `IAccountingPosting`; Reporting reads through `IAccountingReporting`. Accounting does not own operational documents. OpenAPI tag: `Accounting`.
 
-Accounting implements transaction-currency postings, FX settlement and revaluation, fixed assets, and tax jurisdiction mapping. Payroll, budgeting, and group consolidation stay outside.
+Accounting implements transaction-currency postings, FX settlement and revaluation, fixed assets, and tax jurisdiction mapping. It also owns online QRIS and virtual account collection instructions through the Midtrans Snap adapter and the signed settlement callback that records customer receipts. Payroll, budgeting, and group consolidation stay outside.
 
 ## Domain model
 
@@ -17,6 +17,8 @@ Accounting implements transaction-currency postings, FX settlement and revaluati
 - `TaxCode`: code, rate, kind (`input`, `output`, or `withholding`), inclusive, recoverable, routing account, jurisdiction, report code; `TaxTransaction`: entry, code, rate, direction, amounts, account, snapshots, source.
 - Subledgers: `SupplierInvoice`, `SupplierNote`, `SupplierPayment`, `CustomerInvoice`, `CustomerCreditNote`, `CustomerReceipt` hold partner, entity, totals, status, lines/allocations, journal. `SupplierPayment` also holds optional withholding tax code, base, amount, and routing account; net cash equals amount minus withholding tax.
 - `TaxInvoice`, `TaxInvoiceLine`: tax invoice linked to a `CustomerInvoice`, customer, and legal entity; immutable issued content, number, issue date, transaction code, seller and buyer tax snapshots, totals, status, replacement and cancellation links and reasons, version.
+- `PaymentProviderSetting`: entity, provider, environment (`sandbox` or `production`), protected server key, active flag, version.
+- `PaymentInstruction`: entity, customer invoice, customer, number, provider reference, provider, environment, method (`qris` or `va`), optional bank code, bank account code, currency, amount, status, provider token, redirect URL, optional provider transaction id, optional posted `CustomerReceipt` link, paid time, failure reason, version.
 - `BankStatement`: balances, status, lines with date, direction, amount, match, reconciled flag.
 - `FixedAsset`, `FxRevaluationCarrying`, `ReconciliationDiscrepancy`, `IdempotencyKey`: fields from rules.
 
@@ -25,6 +27,7 @@ Accounting implements transaction-currency postings, FX settlement and revaluati
 - Journal: `draft` → `posted`; reversal creates a new `posted` entry.
 - Subledgers: `draft` → `posted` → `partially_paid` → `paid`; customer credit notes start `posted`.
 - Tax invoice: `issued` → `cancelled` or `issued` → `replaced`; a replacement is a new `issued` tax invoice linked to the replaced original.
+- Payment instruction: `pending` → `paid`; `pending` → `expired`, `failed`, or `cancelled`. `paid` is terminal.
 - Bank statement: `open` → `closed`.
 - Fiscal period: `open` ↔ `closed`.
 - Fixed asset: `active` → `retired` → `disposed`, or `active` → `disposed`.
@@ -38,6 +41,7 @@ Accounting implements transaction-currency postings, FX settlement and revaluati
 - Source type/id and key are unique per tenant; replays return the original with no second entry or allocation.
 - One customer invoice exists per delivery and posts no cost of goods sold.
 - A customer invoice has at most one active (`issued`) tax invoice; issued tax-invoice content is immutable.
+- Payment provider settings are unique per tenant, entity, and provider; the server key is encrypted at rest and never returned. A payment instruction reference is unique, and one paid instruction links to exactly one posted customer receipt.
 - Each tax-bearing posted line writes one tax transaction per entry, tax code, and source line.
 - Posted-line accounts must not deactivate; active-rule control accounts keep role and stay active.
 - Period close needs no draft journals, no pending stock postings, configured controls, and differences ≤ 0.0100.
@@ -92,6 +96,12 @@ Accounting implements transaction-currency postings, FX settlement and revaluati
 
 1. Clerk creates a credit note; Accounting posts it against AR and updates the invoice.
 
+### Online payment collection
+
+1. Accounting manager configures the per-entity Midtrans server key and environment; Accounting encrypts the key and audits the change.
+2. Accounting clerk creates a QRIS or virtual account payment instruction for an open IDR customer invoice; Accounting calls Midtrans Snap and stores the token and redirect URL.
+3. Midtrans sends a signed settlement callback; Accounting verifies the signature and amount, posts the linked customer receipt, allocates it to the invoice, and marks the instruction `paid`.
+
 ### Tax invoice
 
 1. Accounting clerk issues a tax invoice for a posted customer invoice; Accounting snapshots seller, buyer, and lines, allocates a `tax_invoice` number, and writes `TaxInvoiceIssued`.
@@ -127,6 +137,9 @@ Accounting implements transaction-currency postings, FX settlement and revaluati
 | Create subledger documents, tax codes, and bank statements; issue, cancel, or replace tax invoices; register or retire assets | `accounting.subledger.manage` |
 | Open or close fiscal periods | `accounting.period.close` |
 | Reopen a fiscal period | `accounting.period.reopen` |
+| Read online payment instructions | `accounting.read` at the invoice entity |
+| Update Midtrans provider settings for an entity | `accounting.account.manage` at the entity |
+| Create a Midtrans payment instruction | `accounting.subledger.manage` at the invoice entity |
 
 Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. Missing permission returns `PLATFORM_PERMISSION_DENIED`. Mutable resources need `If-Match`. Stale versions fail `PLATFORM_CONCURRENCY_CONFLICT` with `fields.version`. Aggregate-creating and version-reading endpoints emit `ETag`; status 201 responses also carry the initial version.
 
@@ -402,6 +415,23 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 - Disposal debits expense for loss or credits expense for gain, and credits asset cost.
 - Source `fixed_asset`, event `fixed_asset_disposed`, key `fixed-asset-disposal:{fixedAssetId:N}`; stores `disposed`, accumulated, last date, disposal date, proceeds.
 
+### Online payments and provider settings
+
+- Provider settings are read with `GET /api/v1/payment-provider-settings?legalEntityId={id}` and written with `PUT /api/v1/payment-provider-settings`; `provider` must be `midtrans`, `environment` must be `sandbox` or `production`, and the update requires `accounting.account.manage` at the legal entity (`PLATFORM_SCOPE_FORBIDDEN` or `PLATFORM_PERMISSION_DENIED`). Views expose `hasServerKey` and never reveal the key. Updating an existing setting requires `If-Match` with its current version (`PLATFORM_PRECONDITION_REQUIRED` without it, `PLATFORM_CONCURRENCY_CONFLICT` on stale versions); first configuration creates version 1 without `If-Match`. Responses carry `ETag` with the stored version.
+- The server key is required on first configuration (`ACCOUNTING_PAYMENT_PROVIDER_SETTING_INVALID`), 1–256 printable characters without a colon, and encrypted with Data Protection before storage. A blank key on update keeps the stored key. Settings changes are audited as `accounting.payment_provider.created` or `accounting.payment_provider.updated`.
+- `POST /api/v1/customer-invoices/{customerInvoiceId}/payment-instructions` requires `Idempotency-Key`, `accounting.subledger.manage` at the invoice entity, an active Indonesian (`countryCode = ID`) legal entity, an IDR invoice in `posted` or `partially_paid` status with a positive whole-rupiah open amount (`ACCOUNTING_PAYMENT_JURISDICTION_UNSUPPORTED`, `ACCOUNTING_PAYMENT_CURRENCY_UNSUPPORTED`, `ACCOUNTING_PAYMENT_INVOICE_NOT_PAYABLE`, `ACCOUNTING_PAYMENT_AMOUNT_UNSUPPORTED`), and an active Midtrans provider setting (`ACCOUNTING_PAYMENT_PROVIDER_NOT_CONFIGURED`).
+- `method` is `qris` or `va` (`ACCOUNTING_PAYMENT_METHOD_UNSUPPORTED`). Virtual accounts require one of the provider-supported bank codes `bca`, `bni`, `bri`, `permata`, `cimb`, `danamon`, `bsi`, `mandiri`, `seabank`, or `saqu`; QRIS rejects `bankCode`. `bankAccountCode` is required (1–32 characters) and identifies the bank account that the eventual receipt credits.
+- Creation allocates a `payment_instruction` (`PINT`) number, generates a `MW{guid:N}` provider reference, calls Midtrans Snap with the exact whole-rupiah amount and enabled payment type, validates that the response token and HTTPS redirect URL belong to the configured Midtrans host, and stores a `pending` instruction. Provider failures return `502 ACCOUNTING_PAYMENT_PROVIDER_UNAVAILABLE` and roll back the instruction, numbering, and idempotency record.
+- Successful creation writes `accounting.payment_instruction.created` and `PaymentInstructionCreated` in the same transaction; replay with the same idempotency key and payload returns the stored instruction, while changed payload or key reuse fails `ACCOUNTING_IDEMPOTENCY_KEY_REUSED`.
+- `GET /api/v1/payment-instructions` requires `accounting.read` at the query entity, supports cursor pagination and optional `customerInvoiceId`, and returns instructions in creation order with `number`, `reference`, invoice/customer ids, provider, environment, method, bank code, bank account code, currency, amount, status, redirect URL, optional receipt id and paid time, and version. `GET /api/v1/payment-instructions/{paymentInstructionId}` and idempotent creation replays emit `ETag` with the instruction version; a missing or cross-tenant instruction answers 404.
+- `POST /api/v1/integration/payments/midtrans/notification` is the anonymous provider callback. It requires an object body with `order_id`, `status_code`, `gross_amount`, `signature_key`, and `transaction_status`; malformed fields return 400 `ACCOUNTING_PAYMENT_CALLBACK_INVALID`, an unknown order id returns 404 `ACCOUNTING_PAYMENT_INSTRUCTION_NOT_FOUND`, and an absent provider setting returns 422 `ACCOUNTING_PAYMENT_PROVIDER_NOT_CONFIGURED`.
+- The callback computes SHA-512 hex over `order_id + status_code + gross_amount + stored server key`, compares it in fixed time, and rejects a mismatch with 403 `ACCOUNTING_PAYMENT_SIGNATURE_INVALID`. It checks the parsed `gross_amount` equals the instruction amount at money precision (`ACCOUNTING_PAYMENT_AMOUNT_MISMATCH`) before any state change.
+- Settlement is `transaction_status` in (`settlement`, `capture`) with `status_code = 200` and absent or `accept` `fraud_status`; other statuses map to `pending`, `failed`, `cancelled`, or `expired`, and unknown statuses are acknowledged without mutation. A `paid` instruction never downgrades: repeated or later callbacks return HTTP 200 `{ status: "ok", paymentInstructionId, customerReceiptId }`.
+- On settlement for a non-paid instruction, Accounting creates and posts a customer receipt through the same subledger path, using `payment-instruction:{instructionId:N}:receipt` as its idempotency seed, allocating `min(instruction amount, invoice open amount)` to the invoice only while it is `posted` or `partially_paid`, and using the instruction's `bankAccountCode`. The synthetic callback actor carries no user id; the resulting audit records use actor `midtrans`, and the receipt's value date follows the settlement timestamp in the entity time zone.
+- After the receipt posts, the instruction stores `paid`, the customer receipt id, the provider transaction id, and `paid_at`, writes `accounting.payment_instruction.paid`, and emits `PaymentInstructionPaid`. A duplicate callback returns the original receipt id; a receipt creation or posting failure leaves the instruction non-paid and returns the domain problem so the provider can retry idempotently.
+- Non-paid status transitions update only `pending` instructions, increment `version`, store a failure reason when failed/cancelled/expired, audit as `accounting.payment_instruction.updated`, and never create a receipt. Provider callback delivery is not retried by ManufacturingWorks; Midtrans retries based on non-2xx responses.
+- The Web surface presents Online payments under Accounting for the selected entity with provider settings, QRIS/VA instruction creation for open IDR invoices, and the instruction list with payment-page links. It uses the same API endpoints and permission checks; provider keys are never displayed.
+
 ### Bank statements and reconciliation
 
 - Import needs active entity, bank code 1–32, base currency (`ACCOUNTING_CURRENCY_UNSUPPORTED`).
@@ -520,6 +550,8 @@ Outbound: Accounting emits or calls; Inbound: Accounting implements or accepts.
 | `PeriodClosed` | Outbound | Reporting, Platform | Period closed. |
 | `PeriodReopened` | Outbound | Reporting, Platform | Period reopened. |
 | `ControlMismatchDetected` | Outbound | Reporting, Platform | Control mismatch. |
+| `PaymentInstructionCreated` | Outbound | Platform | Payment instruction pending. |
+| `PaymentInstructionPaid` | Outbound | Platform | Payment instruction settled and receipt posted. |
 | `BankStatementMatched` | Outbound | Platform | Statement matched. |
 | `BankStatementClosed` | Outbound | Platform | Statement closed. |
 | `TaxReportGenerated` | Outbound | Reporting | Tax report. |

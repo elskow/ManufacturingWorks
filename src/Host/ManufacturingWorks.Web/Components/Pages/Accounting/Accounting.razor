@@ -8,6 +8,7 @@
 @using ManufacturingWorks.Web.Components.Pages.Accounting.Panels.FixedAssets
 @using ManufacturingWorks.Web.Components.Pages.Accounting.Panels.Journals
 @using ManufacturingWorks.Web.Components.Pages.Accounting.Panels.Overview
+@using ManufacturingWorks.Web.Components.Pages.Accounting.Panels.Payments
 @using ManufacturingWorks.Web.Components.Pages.Accounting.Panels.Periods
 @using ManufacturingWorks.Web.Components.Pages.Accounting.Panels.PostingRules
 @using ManufacturingWorks.Web.Components.Pages.Accounting.Panels.SupplierInvoices
@@ -77,6 +78,10 @@ else
     else if (_canRead && IsSection("customer-invoices"))
     {
         <CustomerInvoicesPanel EntityId="_entityId" Currency="@EntityCurrency" Active="true" PreselectDocument="@DocumentPreselect" />
+    }
+    else if (_canRead && IsSection("payment-instructions"))
+    {
+        <PaymentInstructionsPanel EntityId="_entityId" Active="true" />
     }
     else if (_canRead && IsSection("customer-credit-notes"))
     {

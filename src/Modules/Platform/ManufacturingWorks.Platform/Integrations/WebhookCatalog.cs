@@ -18,6 +18,8 @@ public static class WebhookCatalog
             "CustomerReceiptPosted",
             "JournalEntryPosted",
             "JournalEntryReversed",
+            "PaymentInstructionCreated",
+            "PaymentInstructionPaid",
             "PeriodClosed",
             "PeriodReopened",
             "SupplierInvoicePosted",

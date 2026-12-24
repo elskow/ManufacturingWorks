@@ -2,6 +2,7 @@ using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -40,6 +41,8 @@ public static class AccountingModule
         services.AddScoped<IAttachmentEntityValidator, AccountingAttachmentEntityValidator>();
         services.AddScoped<IBulkImportHandler, ChartOfAccountsImportHandler>();
         services.AddScoped<IBulkImportHandler, OpeningBalancesImportHandler>();
+        services.AddScoped<PaymentSecretProtector>();
+        services.AddHttpClient<MidtransSnapClient>(client => client.Timeout = TimeSpan.FromSeconds(15));
         services.AddHostedService<ControlReconciliationWorker>();
 
         return services;
@@ -227,6 +230,29 @@ public static class AccountingModule
             .WithETag();
         group.MapGet("/customer-invoices/{customerInvoiceId:guid}/paynow", SingaporePaymentAdapters.PayNow)
             .Produces<PayNowInstructionView>();
+        group.MapPost("/customer-invoices/{customerInvoiceId:guid}/payment-instructions", PaymentInstructionEndpoints.Create)
+            .Produces<PaymentInstructionView>(StatusCodes.Status201Created)
+            .Produces<PaymentInstructionView>()
+            .WithIdempotencyKey()
+            .WithETag(StatusCodes.Status201Created);
+        group.MapGet("/payment-instructions", PaymentInstructionEndpoints.List)
+            .Produces<PageView<PaymentInstructionView>>()
+            .WithPaging()
+            .WithQueryParameter("legalEntityId", true, "uuid", "Legal entity identifier.")
+            .WithQueryParameter("customerInvoiceId", false, "uuid", "Customer invoice identifier.");
+        group.MapGet("/payment-instructions/{paymentInstructionId:guid}", PaymentInstructionEndpoints.Get)
+            .Produces<PaymentInstructionView>()
+            .WithETag();
+        group.MapGet("/payment-provider-settings", PaymentProviderSettingsEndpoints.List)
+            .Produces<List<PaymentProviderSettingView>>()
+            .WithQueryParameter("legalEntityId", true, "uuid", "Legal entity identifier.");
+        group.MapPut("/payment-provider-settings", PaymentProviderSettingsEndpoints.Update)
+            .Produces<PaymentProviderSettingView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/integration/payments/midtrans/notification", PaymentCallbackEndpoint.MidtransNotification)
+            .AllowAnonymous()
+            .Produces<PaymentCallbackAckView>();
         group.MapGet("/customer-invoices/{customerInvoiceId:guid}/document", AccountingDocumentEndpoints.CustomerInvoiceDocument)
             .Produces<string>(StatusCodes.Status200OK, "text/html")
             .WithETag();

@@ -205,6 +205,7 @@ public static class AppCatalog
                     new("Supplier notes", "/accounting/supplier-notes"),
                     new("Supplier payments", "/accounting/supplier-payments"),
                     new("Customer receipts", "/accounting/customer-receipts"),
+                    new("Online payments", "/accounting/payment-instructions"),
                     new("Bank statements", "/accounting/bank-statements"),
                     new("Fixed assets", "/accounting/fixed-assets")
                 ]),
@@ -476,6 +477,7 @@ public static class AppCatalog
         "/accounting/supplier-notes" => Lucide.FileMinus,
         "/accounting/supplier-payments" => Lucide.CreditCard,
         "/accounting/customer-receipts" => Lucide.Banknote,
+        "/accounting/payment-instructions" => Lucide.QrCode,
         "/accounting/bank-statements" => Lucide.Building,
         "/accounting/fixed-assets" => Lucide.Landmark,
         "/tax" => Lucide.Percent,

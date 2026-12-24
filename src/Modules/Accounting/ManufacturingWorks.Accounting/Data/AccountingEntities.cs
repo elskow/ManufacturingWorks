@@ -476,6 +476,48 @@ public sealed record CustomerReceiptAllocation
     public decimal Amount { get; init; }
 }
 
+public sealed record PaymentProviderSetting
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public string Provider { get; init; } = "";
+    public string Environment { get; init; } = "";
+    public string ServerKeyProtected { get; init; } = "";
+    public bool IsActive { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset UpdatedAt { get; init; }
+    public int Version { get; init; }
+}
+
+public sealed record PaymentInstruction
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public Guid CustomerInvoiceId { get; init; }
+    public Guid CustomerId { get; init; }
+    public string Number { get; init; } = "";
+    public string Reference { get; init; } = "";
+    public string Provider { get; init; } = "";
+    public string Environment { get; init; } = "";
+    public string Method { get; init; } = "";
+    public string? BankCode { get; init; }
+    public string BankAccountCode { get; init; } = "";
+    public string Currency { get; init; } = "";
+    public decimal Amount { get; init; }
+    public string Status { get; init; } = "";
+    public string ProviderToken { get; init; } = "";
+    public string RedirectUrl { get; init; } = "";
+    public string? ProviderTransactionId { get; init; }
+    public Guid? CustomerReceiptId { get; init; }
+    public DateTimeOffset? PaidAt { get; init; }
+    public string? FailureReason { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset UpdatedAt { get; init; }
+    public int Version { get; init; }
+}
+
 public sealed record BankStatement
 {
     public Guid Id { get; init; }

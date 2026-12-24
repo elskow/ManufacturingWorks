@@ -43,7 +43,8 @@ public static class RejectionProblem
             or RejectionCodes.PLATFORM_IMPORT_KIND_UNKNOWN
             or RejectionCodes.PLATFORM_INTEGRATION_EXTERNAL_REFERENCE_NOT_FOUND or RejectionCodes.PLATFORM_INTEGRATION_INBOX_NOT_FOUND
             or RejectionCodes.PLATFORM_WEBHOOK_NOT_FOUND or RejectionCodes.PLATFORM_WEBHOOK_DELIVERY_NOT_FOUND
-            or RejectionCodes.PLATFORM_ENDPOINT_NOT_FOUND or RejectionCodes.INVENTORY_WAREHOUSE_ENTITY_MISMATCH
+            or RejectionCodes.PLATFORM_ENDPOINT_NOT_FOUND or RejectionCodes.ACCOUNTING_PAYMENT_INSTRUCTION_NOT_FOUND
+            or RejectionCodes.INVENTORY_WAREHOUSE_ENTITY_MISMATCH
             or RejectionCodes.SALES_WAREHOUSE_ENTITY_MISMATCH or RejectionCodes.QUALITY_SAMPLE_NOT_FOUND => StatusCodes.Status404NotFound,
         RejectionCodes.PLATFORM_SESSION_EXPIRED or RejectionCodes.PLATFORM_SESSION_REVOKED or RejectionCodes.PLATFORM_CREDENTIALS_INVALID
             or RejectionCodes.PLATFORM_API_KEY_INVALID or RejectionCodes.PLATFORM_API_KEY_REVOKED or RejectionCodes.PLATFORM_API_KEY_EXPIRED
@@ -126,6 +127,8 @@ public static class RejectionProblem
             or RejectionCodes.ACCOUNTING_PERIOD_CLOSED or RejectionCodes.ACCOUNTING_DUPLICATE_INVOICE
             or RejectionCodes.ACCOUNTING_BANK_ALREADY_MATCHED or RejectionCodes.ACCOUNTING_BANK_STATEMENT_CLOSED
             or RejectionCodes.ACCOUNTING_TAX_CODE_DUPLICATE
+            or RejectionCodes.ACCOUNTING_PAYMENT_INVOICE_NOT_PAYABLE
+            or RejectionCodes.ACCOUNTING_PAYMENT_STATE_INVALID
             or RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE or RejectionCodes.INVENTORY_LEGAL_ENTITY_INACTIVE
             or RejectionCodes.MANUFACTURING_LEGAL_ENTITY_INACTIVE or RejectionCodes.PROCUREMENT_LEGAL_ENTITY_INACTIVE
             or RejectionCodes.QUALITY_LEGAL_ENTITY_INACTIVE or RejectionCodes.SALES_LEGAL_ENTITY_INACTIVE
@@ -174,6 +177,7 @@ public static class RejectionProblem
             or RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID
             or RejectionCodes.MASTERDATA_CODE_INVALID or RejectionCodes.MASTERDATA_TAX_NUMBER_INVALID or RejectionCodes.INVENTORY_STOCK_KEY_INCOMPLETE
             or RejectionCodes.QUALITY_HISTORY_RANGE_INVALID
+            or RejectionCodes.ACCOUNTING_PAYMENT_CALLBACK_INVALID
             or RejectionCodes.PLATFORM_PERMISSION_UNKNOWN or RejectionCodes.PLATFORM_ROLE_UNKNOWN or RejectionCodes.PLATFORM_SETTING_UNKNOWN => StatusCodes.Status400BadRequest,
         RejectionCodes.REPORTING_KPI_UNDEFINED or RejectionCodes.PLATFORM_ATTACHMENT_INVALID
             or RejectionCodes.PLATFORM_SERVICE_ACCOUNT_PERMISSION_INVALID or RejectionCodes.PLATFORM_SERVICE_ACCOUNT_LEGAL_ENTITY_INVALID
@@ -190,11 +194,21 @@ public static class RejectionProblem
             or RejectionCodes.MANUFACTURING_RETURN_EXCEEDS_ISSUED
             or RejectionCodes.QUALITY_PLAN_SAMPLE_SIZE_INVALID
             or RejectionCodes.PLATFORM_IMPORT_FILE_INVALID
+            or RejectionCodes.ACCOUNTING_PAYMENT_PROVIDER_UNSUPPORTED
+            or RejectionCodes.ACCOUNTING_PAYMENT_PROVIDER_NOT_CONFIGURED
+            or RejectionCodes.ACCOUNTING_PAYMENT_PROVIDER_SETTING_INVALID
+            or RejectionCodes.ACCOUNTING_PAYMENT_METHOD_UNSUPPORTED
+            or RejectionCodes.ACCOUNTING_PAYMENT_CURRENCY_UNSUPPORTED
+            or RejectionCodes.ACCOUNTING_PAYMENT_JURISDICTION_UNSUPPORTED
+            or RejectionCodes.ACCOUNTING_PAYMENT_AMOUNT_UNSUPPORTED
+            or RejectionCodes.ACCOUNTING_PAYMENT_AMOUNT_MISMATCH
             or RejectionCodes.PLATFORM_IMPORT_ROW_LIMIT
             or RejectionCodes.PLATFORM_IMPORT_VALIDATION_FAILED
             or RejectionCodes.PLATFORM_CURRENCY_INVALID or RejectionCodes.MASTERDATA_CURRENCY_INVALID => StatusCodes.Status422UnprocessableEntity,
         RejectionCodes.SALES_CREDIT_CHECK_UNAVAILABLE or RejectionCodes.SALES_INVOICE_UNAVAILABLE or RejectionCodes.REPORTING_DATA_UNAVAILABLE
             or RejectionCodes.REPORTING_SOURCE_UNAVAILABLE => StatusCodes.Status503ServiceUnavailable,
+        RejectionCodes.ACCOUNTING_PAYMENT_PROVIDER_UNAVAILABLE => StatusCodes.Status502BadGateway,
+        RejectionCodes.ACCOUNTING_PAYMENT_SIGNATURE_INVALID => StatusCodes.Status403Forbidden,
         RejectionCodes.INVENTORY_DEMAND_INVALID or RejectionCodes.INVENTORY_LOCATION_INVALID
             or RejectionCodes.INVENTORY_OWNERSHIP_INVALID or RejectionCodes.INVENTORY_RESERVATION_EXCEEDS
             or RejectionCodes.PROCUREMENT_RETURN_EXCEEDS

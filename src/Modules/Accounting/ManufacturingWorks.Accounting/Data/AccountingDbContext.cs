@@ -28,6 +28,8 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
     public DbSet<SupplierPaymentAllocation> SupplierPaymentAllocations => Set<SupplierPaymentAllocation>();
     public DbSet<CustomerReceipt> CustomerReceipts => Set<CustomerReceipt>();
     public DbSet<CustomerReceiptAllocation> CustomerReceiptAllocations => Set<CustomerReceiptAllocation>();
+    public DbSet<PaymentProviderSetting> PaymentProviderSettings => Set<PaymentProviderSetting>();
+    public DbSet<PaymentInstruction> PaymentInstructions => Set<PaymentInstruction>();
     public DbSet<BankStatement> BankStatements => Set<BankStatement>();
     public DbSet<BankStatementLine> BankStatementLines => Set<BankStatementLine>();
     public DbSet<ReconciliationDiscrepancy> ReconciliationDiscrepancies => Set<ReconciliationDiscrepancy>();
@@ -385,6 +387,38 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
             entity.HasIndex(x => new { x.TenantId, x.CustomerReceiptId, x.CustomerInvoiceId }).IsUnique();
             entity.HasIndex(x => new { x.TenantId, x.CustomerInvoiceId });
             entity.Property(x => x.Amount).HasPrecision(19, 4);
+        });
+
+        modelBuilder.Entity<PaymentProviderSetting>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Provider }).IsUnique();
+            entity.Property(x => x.Provider).HasMaxLength(32);
+            entity.Property(x => x.Environment).HasMaxLength(16);
+            entity.Property(x => x.ServerKeyProtected).HasMaxLength(4096);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<PaymentInstruction>(entity =>
+        {
+            entity.HasIndex(x => x.Reference).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Number }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Status });
+            entity.HasIndex(x => new { x.TenantId, x.CustomerInvoiceId });
+            entity.Property(x => x.Number).HasMaxLength(32);
+            entity.Property(x => x.Reference).HasMaxLength(64);
+            entity.Property(x => x.Provider).HasMaxLength(32);
+            entity.Property(x => x.Environment).HasMaxLength(16);
+            entity.Property(x => x.Method).HasMaxLength(16);
+            entity.Property(x => x.BankCode).HasMaxLength(32);
+            entity.Property(x => x.BankAccountCode).HasMaxLength(32);
+            entity.Property(x => x.Currency).HasMaxLength(3);
+            entity.Property(x => x.Status).HasMaxLength(24);
+            entity.Property(x => x.ProviderToken).HasMaxLength(256);
+            entity.Property(x => x.RedirectUrl).HasMaxLength(2048);
+            entity.Property(x => x.ProviderTransactionId).HasMaxLength(128);
+            entity.Property(x => x.FailureReason).HasMaxLength(512);
+            entity.Property(x => x.Amount).HasPrecision(19, 4);
+            entity.Property(x => x.Version).IsConcurrencyToken();
         });
 
         modelBuilder.Entity<BankStatement>(entity =>

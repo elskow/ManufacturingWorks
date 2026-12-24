@@ -14,6 +14,7 @@ public static class SessionClaims
     public const string AllowedLegalEntityId = "le";
     public const string PlatformScope = "platform";
     public const string TenantScope = "tenant";
+    public const string Actor = "actor";
 }
 
 public sealed record SessionIdentity(

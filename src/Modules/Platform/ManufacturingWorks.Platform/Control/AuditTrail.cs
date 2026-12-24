@@ -17,7 +17,9 @@ public sealed class AuditTrail(PlatformDbContext database, IHttpContextAccessor 
         }
 
         var context = httpContextAccessor.HttpContext;
-        SessionIdentity? session = context is null ? null : context.User.Session();
+        SessionIdentity? session = context is null || context.User.FindFirst(SessionClaims.UserId) is null
+            ? null
+            : context.User.Session();
         var now = DateTimeOffset.UtcNow;
         var correlationId = context?.TraceIdentifier ?? Guid.NewGuid().ToString("N");
 
@@ -26,6 +28,9 @@ public sealed class AuditTrail(PlatformDbContext database, IHttpContextAccessor 
             var tenantId = entry.TenantId ?? session?.TenantId
                 ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "The audit trail requires a tenant context.");
             var actorUserId = entry.ActorUserId ?? session?.UserId;
+            var actor = entry.Actor ?? (context?.User.FindFirst(SessionClaims.Actor)?.Value is { Length: > 0 } claimedActor
+                ? claimedActor
+                : null);
 
             database.AuditRecords.Add(new AuditRecord
             {
@@ -33,7 +38,7 @@ public sealed class AuditTrail(PlatformDbContext database, IHttpContextAccessor 
                 TenantId = tenantId,
                 LegalEntityId = entry.LegalEntityId == Guid.Empty ? null : entry.LegalEntityId,
                 ActorUserId = actorUserId == Guid.Empty ? (Guid?)null : actorUserId,
-                Actor = entry.Actor,
+                Actor = actor,
                 ScopeType = session?.IsPlatformOperator == true ? "platform" : "tenant",
                 ScopeId = session?.IsPlatformOperator == true ? null : tenantId,
                 Action = entry.Action,

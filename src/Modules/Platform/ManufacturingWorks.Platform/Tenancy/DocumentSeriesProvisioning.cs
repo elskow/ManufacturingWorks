@@ -27,6 +27,7 @@ internal static class DocumentSeriesProvisioning
         ("Accounting", "supplier_invoice", "PI", true),
         ("Accounting", "customer_invoice", "SI", true),
         ("Accounting", "payment", "PAY", true),
+        ("Accounting", "payment_instruction", "PINT", false),
         ("Accounting", "receipt", "RCP", true),
         ("Accounting", "customer_credit_note", "CRN", true),
         ("Accounting", "supplier_credit_note", "SCN", true),

@@ -63,6 +63,35 @@ public sealed record CustomerInvoice(
     int Version,
     IReadOnlyList<CustomerInvoiceLine> Lines);
 
+public sealed record PaymentProviderSetting(
+    Guid Id,
+    Guid LegalEntityId,
+    string Provider,
+    string Environment,
+    bool IsActive,
+    bool HasServerKey,
+    DateTimeOffset UpdatedAt,
+    int Version);
+
+public sealed record PaymentInstruction(
+    Guid Id,
+    string DocumentNumber,
+    string Reference,
+    Guid CustomerInvoiceId,
+    Guid CustomerId,
+    Guid LegalEntityId,
+    string Provider,
+    string Method,
+    string? BankCode,
+    string Currency,
+    MoneyValue Amount,
+    string Status,
+    string? RedirectUrl,
+    Guid? CustomerReceiptId,
+    DateTimeOffset? PaidAt,
+    DateTimeOffset CreatedAt,
+    int Version);
+
 public sealed record CustomerCreditNoteLine(
     Guid Id,
     Guid? ItemId,

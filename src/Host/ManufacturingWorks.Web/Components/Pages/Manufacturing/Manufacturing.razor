@@ -119,7 +119,7 @@ else
     {
         <DefinitionsPanel EntityId="_entityId" Active="@(IsSection("definitions"))" />
         <WorkCentersPanel EntityId="_entityId" Active="@(IsSection("work-centers"))" Currency="@(EntityCurrency ?? "")" />
-        <OrdersPanel EntityId="_entityId" Active="@(IsSection("orders"))" OrderId="OrderPreselect" />
+        <ManufacturingOrdersPanel EntityId="_entityId" Active="@(IsSection("orders"))" OrderId="OrderPreselect" />
         <MaterialPlanningPanel EntityId="_entityId" Active="@(IsSection("material-planning"))" />
     }
 }

@@ -4,7 +4,7 @@ using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Manufacturing.Panels.Orders;
 
-public partial class OrdersPanel
+public partial class ManufacturingOrdersPanel
 {
     [Parameter] public Guid? EntityId { get; set; }
 

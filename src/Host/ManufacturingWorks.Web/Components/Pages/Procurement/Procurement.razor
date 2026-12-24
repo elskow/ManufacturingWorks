@@ -36,13 +36,13 @@
             <RfqsPanel @key="entityId" EntityId="entityId" />
             break;
         case "orders":
-            <OrdersPanel @key="entityId" EntityId="entityId" OrderPreselect="ReceiptOrderPreselect" RequisitionPreselect="RequisitionPreselect" QuotationPreselect="QuotationPreselect" />
+            <ProcurementOrdersPanel @key="entityId" EntityId="entityId" OrderPreselect="ReceiptOrderPreselect" RequisitionPreselect="RequisitionPreselect" QuotationPreselect="QuotationPreselect" />
             break;
         case "receipts":
             <ReceiptsPanel @key="entityId" EntityId="entityId" OrderPreselect="ReceiptOrderPreselect" ReceiptPreselect="ReceiptDetailPreselect" />
             break;
         case "returns":
-            <ReturnsPanel @key="entityId" EntityId="entityId" OrderPreselect="ReceiptOrderPreselect" />
+            <ProcurementReturnsPanel @key="entityId" EntityId="entityId" OrderPreselect="ReceiptOrderPreselect" />
             break;
         case "matching":
             <MatchingPanel @key="entityId" EntityId="entityId" InvoicePreselect="InvoicePreselect" />

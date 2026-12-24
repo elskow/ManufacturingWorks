@@ -6,7 +6,7 @@ using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Procurement.Panels.Orders;
 
-public partial class OrdersPanel
+public partial class ProcurementOrdersPanel
 {
     [Parameter] public Guid EntityId { get; set; }
 

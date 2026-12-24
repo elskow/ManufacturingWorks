@@ -4,7 +4,7 @@ using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Procurement.Panels.Returns;
 
-public partial class ReturnsPanel
+public partial class ProcurementReturnsPanel
 {
     [Parameter] public Guid EntityId { get; set; }
 

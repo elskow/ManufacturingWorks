@@ -84,7 +84,7 @@ else
         }
         else if (IsSection("orders"))
         {
-            <OrdersPanel EntityId="_entityId" Currency="@EntityCurrency" RefreshVersion="_refreshVersion"
+            <SalesOrdersPanel EntityId="_entityId" Currency="@EntityCurrency" RefreshVersion="_refreshVersion"
                          PreselectOrderId="OrderPreselect" PreselectSourceQuotationId="SourceQuotationPreselect" />
         }
         else if (IsSection("deliveries"))
@@ -94,7 +94,7 @@ else
         }
         else if (IsSection("returns"))
         {
-            <ReturnsPanel EntityId="_entityId" RefreshVersion="_refreshVersion" />
+            <SalesReturnsPanel EntityId="_entityId" RefreshVersion="_refreshVersion" />
         }
         else if (IsSection("invoices"))
         {

@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Components.Web;
 
 namespace ManufacturingWorks.Web.Components.Pages.Sales.Panels.Returns;
 
-public partial class ReturnsPanel
+public partial class SalesReturnsPanel
 {
     [Inject] private ApiClient Api { get; set; } = default!;
 

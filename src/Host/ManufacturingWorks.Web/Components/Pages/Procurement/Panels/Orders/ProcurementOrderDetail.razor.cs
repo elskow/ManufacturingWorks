@@ -5,7 +5,7 @@ using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Procurement.Panels.Orders;
 
-public partial class OrderDetail
+public partial class ProcurementOrderDetail
 {
     [Parameter, EditorRequired] public PurchaseOrder Order { get; set; } = default!;
 

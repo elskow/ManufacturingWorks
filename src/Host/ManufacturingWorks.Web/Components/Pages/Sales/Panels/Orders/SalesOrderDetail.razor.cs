@@ -8,7 +8,7 @@ using static Blazicons.Lucide;
 
 namespace ManufacturingWorks.Web.Components.Pages.Sales.Panels.Orders;
 
-public partial class OrderDetail
+public partial class SalesOrderDetail
 {
     [Inject] private ApiClient Api { get; set; } = default!;
 

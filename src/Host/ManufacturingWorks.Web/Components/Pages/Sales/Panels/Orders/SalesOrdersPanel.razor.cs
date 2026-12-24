@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Components.Web;
 
 namespace ManufacturingWorks.Web.Components.Pages.Sales.Panels.Orders;
 
-public partial class OrdersPanel
+public partial class SalesOrdersPanel
 {
     [Inject] private ApiClient Api { get; set; } = default!;
 

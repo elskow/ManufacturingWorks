@@ -137,7 +137,7 @@ Money rounds to four decimals, quantities to six decimals, and rates to eight de
 1. Buyer with `procurement.return.manage` at the warehouse → posts order line, quantity, reason code, warehouse, location, required lot or serials for tracked items, and `Idempotency-Key`.
 2. System → validates a posted receipt, matching receipt item, lot, serials, and ownership, and checks received minus completed returns → stores `draft` and attempts completion.
 3. Completion → posts Inventory issue with key `purchase-return:{purchaseReturnId}`, order line price, and receipt ownership → stores posting id before Accounting credit.
-4. Completion → calls `IPurchaseReturnCrediting.CreditReturn` with order currency → stores accounting reference, `completed`, `postedAt`, and emits `PurchaseReturnPosted`.
+4. Completion → calls `IPurchaseReturnCrediting.CreditReturn` with order currency and the Inventory movement value → stores accounting reference, `completed`, `postedAt`, and emits `PurchaseReturnPosted`.
 
 ### Waive, cancel, or close a purchase order
 1. Procurement manager with `procurement.po.waive` → posts reason and positive quantities on received-status lines with `If-Match` → adds waived quantity.
@@ -308,9 +308,9 @@ Money rounds to four decimals, quantities to six decimals, and rates to eight de
 - The return line inherits the single ownership and owner party of matching posted receipt lines; mixed ownership rejects `INVENTORY_OWNERSHIP_INVALID` and consignment requires an owner party.
 - Create stores `draft` with an allocated `purchase_return` number and completes it in the same request.
 - Completion posts one Inventory issue using key `purchase-return:{purchaseReturnId}`, order line `unitPrice`, matching ownership and owner party, and per-serial issue lines for serial returns.
-- Completion stores `stockPostingId` before calling credit; credit uses key `purchase-return-credit:{purchaseReturnId}`.
+- Completion stores `stockPostingId` and the movement value before calling credit; credit uses key `purchase-return-credit:{purchaseReturnId}`; when resuming after a stored posting, Procurement reads the posting value through `IStockMovementPostings.GetPostingTotalValueAsync`.
 - Completion stores `accountingReference`, `postedAt`, and `completed`, then emits `PurchaseReturnPosted`.
-- Accounting credit posts one journal crediting Inventory, debiting AP or GR/IR, and reversing input tax; Procurement stores its number.
+- Accounting credit posts one journal crediting Inventory at the Inventory movement value, debiting AP or GR/IR, reversing input tax, and posting any supplier-price difference to standard cost variance; Procurement stores its number.
 - Completion retry resumes at credit when `stockPostingId` exists; a `completed` return returns unchanged. Concurrent completion rechecks cumulative returned quantity under row locks (`PROCUREMENT_RETURN_EXCEEDS`).
 - Repeated create `Idempotency-Key` with the same request fingerprint returns the original return or completes an existing draft; changed payload rejects `PROCUREMENT_IDEMPOTENCY_KEY_REUSED` (409).
 
@@ -345,8 +345,8 @@ Money rounds to four decimals, quantities to six decimals, and rates to eight de
 | `PurchaseReturnPosted` | Outbound | Reporting; Accounting | Return id, order line, item, quantity, UOM, reason, posting id, accounting reference. |
 | `GoodsReceiptRequested` | Outbound | Inventory; External subscribers | Per-line request id, order line, quantity, warehouse, location, user. |
 | `IStockMovementPostings.PostGoodsReceipt(StockMovementRequest)` | Outbound | Inventory | Post quantities, cost, tracking, landed cost, ownership under key `goods-receipt:{id}`. |
-| `IStockMovementPostings.PostPurchaseReturnIssue(StockMovementRequest)` | Outbound | Inventory | Issue returned goods under key `purchase-return:{id}` and return posting and locations. |
-| `IPurchaseReturnCrediting.CreditReturn(PurchaseReturnCreditRequest)` | Outbound | Accounting | Credit return quantity, price, tax code, currency, reason under key `purchase-return-credit:{id}`. |
+| `IStockMovementPostings.PostPurchaseReturnIssue(StockMovementRequest)` | Outbound | Inventory | Issue returned goods under key `purchase-return:{id}` and return posting, locations, and value; `GetPostingTotalValueAsync` retrieves stored posting value on resume. |
+| `IPurchaseReturnCrediting.CreditReturn(PurchaseReturnCreditRequest)` | Outbound | Accounting | Credit return quantity, price, tax code, currency, reason, and Inventory movement value under key `purchase-return-credit:{id}`. |
 | `IApprovalWorkflow` | Outbound | Platform | Open, decide, approve, reject `purchase_requisition` and `purchase_order` instances. |
 | `IPriceResolver.ResolvePurchase(PriceQuery)` | Outbound | Master Data | Resolve supplier or item-default price for item, entity, supplier, date, UOM. |
 | `ITrackingDirectory` | Outbound | Inventory | Resolve or create lot and serial references for receipt lines. |

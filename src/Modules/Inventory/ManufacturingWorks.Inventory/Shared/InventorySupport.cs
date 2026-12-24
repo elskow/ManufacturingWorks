@@ -857,6 +857,7 @@ internal static class InventoryValuationMethods
 {
     internal const string MovingAverage = "moving_average";
     internal const string Fifo = "fifo";
+    internal const string StandardCost = "standard_cost";
     internal const string LockedCode = "INVENTORY_VALUATION_METHOD_LOCKED";
 
     internal static string Normalize(string? value)
@@ -867,10 +868,11 @@ internal static class InventoryValuationMethods
         {
             MovingAverage => MovingAverage,
             Fifo => Fifo,
+            StandardCost => StandardCost,
             _ => throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "valuationMethod must be moving_average or fifo.",
-                new Dictionary<string, string> { ["valuationMethod"] = "Use moving_average or fifo." }),
+                "valuationMethod must be moving_average, fifo, or standard_cost.",
+                new Dictionary<string, string> { ["valuationMethod"] = "Use moving_average, fifo, or standard_cost." }),
         };
     }
 
@@ -879,6 +881,9 @@ internal static class InventoryValuationMethods
 
     internal static bool IsFifo(string? value) =>
         string.Equals(value, Fifo, StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsStandardCost(string? value) =>
+        string.Equals(value, StandardCost, StringComparison.OrdinalIgnoreCase);
 
     internal static bool IsValuedStockStatus(string stockStatus) =>
         !string.Equals(stockStatus, StockStatuses.InTransit, StringComparison.Ordinal)
@@ -1005,6 +1010,53 @@ internal static class InventoryCostLayers
         database.InventoryCostLayers.Add(layer);
 
         return layer;
+    }
+}
+
+internal static class InventoryStandardCosts
+{
+    internal static async Task<Dictionary<Guid, decimal>> LoadAsync(
+        InventoryDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        IEnumerable<Guid> itemIds,
+        CancellationToken cancellationToken)
+    {
+        var distinct = itemIds.Distinct().ToArray();
+
+        if (distinct.Length == 0)
+        {
+            return [];
+        }
+
+        return await database.StandardCosts
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId
+                && x.LegalEntityId == legalEntityId
+                && distinct.Contains(x.ItemId))
+            .ToDictionaryAsync(x => x.ItemId, x => x.UnitCost, cancellationToken);
+    }
+
+    internal static async Task<Dictionary<Guid, decimal>> RequireAsync(
+        InventoryDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        IEnumerable<Guid> itemIds,
+        CancellationToken cancellationToken)
+    {
+        var requested = itemIds.Distinct().ToArray();
+        var found = await LoadAsync(database, tenantId, legalEntityId, requested, cancellationToken);
+        var missing = requested.Where(id => !found.ContainsKey(id)).OrderBy(id => id).FirstOrDefault();
+
+        if (missing != Guid.Empty)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_STANDARD_COST_MISSING,
+                "A standard cost is required for every item valued under standard cost.",
+                new Dictionary<string, string> { ["itemId"] = missing.ToString() });
+        }
+
+        return found;
     }
 }
 

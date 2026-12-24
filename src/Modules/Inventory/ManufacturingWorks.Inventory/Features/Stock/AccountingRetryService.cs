@@ -125,6 +125,8 @@ public sealed class AccountingRetryService(
             amountCode,
             posting.TotalValue,
             outbox,
-            cancellationToken);
+            cancellationToken,
+            posting.VarianceValue,
+            posting.VarianceAccountingEventType);
     }
 }

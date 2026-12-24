@@ -8,7 +8,7 @@ Inventory owns availability, reservation expiry, status transitions, valuation, 
 
 Master Data supplies items, warehouses, locations, units, and legal entities. Platform supplies tenancy, authorization, scope, numbering, approvals, audit, and attachments. Quality decides inspection and disposition; Accounting owns the ledger.
 
-Inventory exposes the `Inventory` OpenAPI tag with 35 operations and consumes no integration events; other modules use only its contracts.
+Inventory exposes the `Inventory` OpenAPI tag with 40 operations and consumes no integration events; other modules use only its contracts.
 
 ## Domain model
 
@@ -16,12 +16,13 @@ Inventory exposes the `Inventory` OpenAPI tag with 35 operations and consumes no
 
 - **Stock key.** Tenant, legal entity, item, warehouse, storage location, lot, serial, status, ownership, owner party. Location is mandatory with warehouse default; consignment names an owner.
 - **Ledger and projections.** `StockLedgerEntry` is immutable with posting ID, stock key, quantity, unit cost, value, currency, source, actor, event ID, UTC time, reversal reference. `StockBalance` projects quantity, reserved, value, average cost, version per stock key. `StockValuation` holds same per tenant, entity, item, ownership, owner.
-- **`StockPosting` and `PostingKey`.** Header records kind, document, source, total, currency, actor, time, accounting type, status, journal. Key binds tenant, kind, idempotency key to posting.
+- **`StockPosting` and `PostingKey`.** Header records kind, document, source, total, currency, actor, time, accounting type, status, journal, and optional variance amount, variance event type, variance accounting status, variance journal, and variance code. Key binds tenant, kind, idempotency key to posting.
+- **`StandardCost`.** Unique tenant, legal entity, item standard unit cost with version, updating user, created and updated UTC time.
 - **`Reservation`.** Records stock key, quantity, released, consumed, unit, demand, expiry, release reason, actor, version, and release or consumption history.
 - **`Lot`, `SerialNumber`, `LotGenealogy`.** Unique codes per tenant and item; lot has expiry, serial optional lot. Genealogy links input lot, output lot, production order, source, quantity, unit.
 - **`StockTransfer`, `StockAdjustment`, `CycleCount`.** Documents carry number, status, entity, locations, version, approval. Lines carry stock key, item, lot, serial, ownership, owner party, quantity, deltas, posting or adjustment IDs. Transfers carry source and destination ownership; adjustments, counts, reservations, and dispositions carry the ownership they affect.
 - **`InventoryCostLayer`, `InventoryCostLayerAllocation`.** Cost layers record legal entity, item, warehouse, location, lot, serial, stock status, ownership, owner party, source ledger entry and line, original and remaining quantity and value, unit cost, received and created UTC time, and version. Allocations record layer, issue ledger entry and line, quantity, unit cost, value, and created UTC time. Source `(tenant, source ledger entry, source line)` is unique when supplied; allocations reference their layer and issue entry.
-- **`StockDisposition`, `PickTask`, `InventorySetting`.** Disposition records reference, quality IDs, stock key, quantity, statuses. Pick task records warehouse, item, quantity, status, lines, picked. Setting records transit timeout, reservation expiry, valuation method (`moving_average` default or `fifo`), version, updated time.
+- **`StockDisposition`, `PickTask`, `InventorySetting`.** Disposition records reference, quality IDs, stock key, quantity, statuses. Pick task records warehouse, item, quantity, status, lines, picked. Setting records transit timeout, reservation expiry, valuation method (`moving_average` default, `fifo`, or `standard_cost`), version, updated time.
 
 ### States
 
@@ -44,6 +45,7 @@ Reservation stays `active` until full release sets `released` or full consumptio
 - Ledger is append-only; database trigger rejects UPDATE and DELETE on `stock_ledger_entries`.
 - Corrections are new entries referencing the original and targeting the same stock key.
 - Every entry carries source, actor, UTC timestamp, event ID; no stored quantity is negative.
+- Standard cost revaluation writes zero-quantity ledger entries carrying the value adjustment for each affected stock key; ordinary movements carry non-zero quantity.
 - Balance and valuation projections match ledger sums; mismatch is `INVENTORY_LEDGER_PROJECTION_MISMATCH`.
 - Balance is unique per full stock key including ownership and owner party (owned uses null owner); valuation per tenant, entity, item, ownership, owner; lot and serial codes per tenant and item.
 - Cost layers never hold negative or above-original remaining quantity or value; layer version is a concurrency token. Remaining layer quantity and value reconcile to the legal entity's valuation per item, ownership, and owner.
@@ -191,11 +193,16 @@ Reservation stays `active` until full release sets `released` or full consumptio
 ### Valuation, landed cost, and accounting
 
 - Valuation is per legal entity, item, ownership, owner party; postings lock valuation and balance rows by the full ownership stock key.
-- Legal-entity valuation method is `moving_average` (default) or `fifo`, stored on `InventorySetting`, returned by settings endpoints and `IInventorySettingsReader`, and audited on update.
+- Legal-entity valuation method is `moving_average` (default), `fifo`, or `standard_cost`, stored on `InventorySetting`, returned by settings endpoints and `IInventorySettingsReader`, and audited on update.
 - Changing valuation method is rejected with `INVENTORY_VALUATION_METHOD_LOCKED` while any balance has non-zero quantity, any valuation has non-zero quantity or value, or any cost layer has remaining quantity; the rejection names field `valuationMethod`.
 - Every stock posting recalculates valuation and stores unit cost and value on the movement and ledger entry.
 - Receipt value is rounded quantity times receipt unit cost plus landed cost; omitted cost uses current unit cost. Landed cost scales by accepted over line quantity before addition to receipt value.
 - Under moving average, average equals prior plus receipt value over prior plus receipt quantity, rounded 4 decimals; zero prior uses receipt; issue value is quantity times current unit cost rounded 4 decimals; an issue taking quantity to zero consumes remaining valuation value and resets average cost to zero.
+- Under standard cost, every valued receipt, production output, sales return, production return, transfer receipt, and positive adjustment records the item standard unit cost; every valued issue, production issue, sales issue, purchase return issue, transfer issue, negative adjustment, and scrap disposition issues at the item standard unit cost; an issue taking valuation quantity to zero consumes remaining valuation value and resets average cost to zero.
+- Under standard cost, postings and adjustments requiring a valued item resolve its standard cost card and fail `INVENTORY_STANDARD_COST_MISSING` when absent; standard costs are non-negative, round to 4 decimals, and are expressed in the legal entity base currency.
+- Under standard cost, an owned procurement goods receipt compares actual receipt value (quantity times provided unit cost, or the standard cost when omitted, plus landed cost) with the standard receipt value; the difference stores as posting variance and posts `inventory.purchase_price_variance_loss` when actual exceeds standard or `inventory.purchase_price_variance_gain` when actual is below standard using account `5400` against `gr_ir`. The primary goods receipt posts Inventory at standard; variance failure leaves the posting failed.
+- Under standard cost, purchase returns pass the Inventory movement value to Accounting; the purchase return journal credits Inventory at that movement value and posts the difference from the supplier credit to account `5400` as a purchase-price variance loss or gain.
+- Changing a standard cost while the legal entity uses standard cost revalues every valued balance and valuation for the item to the new standard, writes zero-quantity ledger adjustment entries per affected stock key, and creates a `standard_cost_revaluation` stock posting; an increase posts `inventory.standard_cost_revaluation_gain` and a decrease posts `inventory.standard_cost_revaluation_loss` against Inventory for the owned delta. Accounting failure leaves the posting failed and the standard cost view `revaluationPending`; revaluation postings retry through the normal accounting retry path. Consignment-only revaluation writes ledger entries and a not-required posting without an Accounting event.
 - Under FIFO, every receipt, production output, sales return, production return, positive adjustment, and transfer receipt creates a cost layer at the exact receipt value and unit cost for its full stock key and ownership; stock status `in_transit` and `scrap` carry no valued layers.
 - Under FIFO, every issue, production issue, sales issue, purchase return issue, transfer issue, negative adjustment, and scrap disposition consumes the oldest remaining layers of the exact stock key by `receivedAt`, then `createdAt`, then layer ID, using decimal allocations; partial consumption updates remaining quantity and value, full consumption leaves zero with no negative quantity or value.
 - FIFO issue ledger entries carry the allocated total value and weighted unit cost rounded 4 decimals; allocation rows preserve each layer, quantity, value, and unit cost. Valuation value moves by the exact allocated total and valuation average is weighted remaining value over quantity.
@@ -214,12 +221,14 @@ Reservation stays `active` until full release sets `released` or full consumptio
 - Accounting uses stable keys, event types, document types, amount codes, Inventory amounts.
 - Accounting rejection or unavailability leaves stock committed and returns `INVENTORY_ACCOUNTING_PENDING`.
 - `AccountingRetryService` retries pending and failed postings with same key every 2 minutes in batches of 50.
-- `GET /stock-postings` requires `legalEntityId` and `inventory.stock.read` at the entity, filters `sourceModule`, `sourceType`, `sourceId`, `accountingStatus`, and `documentNumber`, returns posted-newest cursor pages, and reports accounting status, code, and journal reference for each posting.
+- `GET /stock-postings` requires `legalEntityId` and `inventory.stock.read` at the entity, filters `sourceModule`, `sourceType`, `sourceId`, `accountingStatus`, and `documentNumber`, returns posted-newest cursor pages, and reports accounting status, code, journal reference, variance value, variance event type, variance accounting status, variance journal reference, and variance code for each posting.
+- `GET /api/v1/inventory-standard-costs` requires `legalEntityId` and `inventory.stock.read` at the entity, optionally filters `itemId`, pages by item ID with cursor metadata, and returns item code, name, base UOM, unit cost in entity currency, version, updated time, and `revaluationPending` when a standard cost revaluation posting for the item is pending or failed.
+- `PUT /api/v1/inventory-standard-costs/{itemId}` requires `legalEntityId`, `inventory.adjust.manage` at the entity, active entity, stock-managed item, and a non-negative `unitCost` amount in entity base currency; existing rows require `If-Match`, new rows create version 1, successful responses return `ETag`, and updates audit the previous and new cost, version, revaluation delta, and posting.
 - `GET /stock-postings/{postingId}` returns one tenant-scoped posting when the caller can read its legal entity.
 - `POST /stock-postings/{postingId}/retry` requires `Idempotency-Key` and `inventory.stock.post`; it retries only `pending` or `failed` postings with the stored accounting key, returns the current status for posted or not-required postings, and rejects with the accounting error when retry fails.
 - Document views and the inventory postings page surface pending and failed accounting status; document-number lookups report the most severe unresolved posting for that document.
 - Purchase return issue is `not_required` for Accounting.
-- Accounting event types are `inventory.goods_receipt`, `inventory.goods_issue`, `inventory.production_output`, `inventory.production_issue`, `inventory.sales_return_receipt`, `inventory.adjustment_gain`, `inventory.adjustment_loss`, `inventory.scrap`.
+- Accounting event types are `inventory.goods_receipt`, `inventory.goods_issue`, `inventory.production_output`, `inventory.production_issue`, `inventory.sales_return_receipt`, `inventory.adjustment_gain`, `inventory.adjustment_loss`, `inventory.scrap`, `inventory.purchase_price_variance_loss`, `inventory.purchase_price_variance_gain`, `inventory.standard_cost_revaluation_loss`, and `inventory.standard_cost_revaluation_gain`.
 
 ### Receipts, issues, returns, and production output
 
@@ -231,9 +240,9 @@ Reservation stays `active` until full release sets `released` or full consumptio
 - Issue above reservation open quantity fails with `INVENTORY_RESERVATION_EXCEEDS_OPEN`.
 - Valid citation consumes reservation in posting transaction, reduces reserved, records history, emits `ReservationConsumed`.
 - Production output requires lot for lot-tracked item and quantity 1.000000 for serial-tracked item.
-- Production output lines carry the explicit unit cost allocated by Manufacturing; Inventory values each receipt line at that unit cost through the legal entity's valuation method (moving-average receipt or FIFO cost layer) and posts `inventory.production_output` accounting. Receipts without an explicit unit cost fall back to current valuation cost.
-- Production report reversal issues output stock at the recorded output unit cost and does not recompute Manufacturing WIP allocations; under FIFO the reversal consumes existing output layers in FIFO order.
-- Production return receipts use the recorded unit cost, the legal entity's receipt valuation (moving-average receipt or FIFO layer), and `inventory.production_output` accounting event; they skip inspection gates and genealogy checks and publish `ProductionReturnReceived`.
+- Production output lines carry the explicit unit cost allocated by Manufacturing; Inventory values each receipt line at that unit cost through the legal entity's valuation method (moving-average receipt, FIFO cost layer, or the item standard cost) and posts `inventory.production_output` accounting. Receipts without an explicit unit cost fall back to current valuation cost, or standard cost under standard cost valuation.
+- Production report reversal issues output stock at the recorded output unit cost and does not recompute Manufacturing WIP allocations; under FIFO the reversal consumes existing output layers in FIFO order, and under standard cost it records the item standard cost.
+- Production return receipts use the recorded unit cost, the legal entity's receipt valuation (moving-average receipt, FIFO layer, or item standard cost), and `inventory.production_output` accounting event; they skip inspection gates and genealogy checks and publish `ProductionReturnReceived`.
 - `IQualitySourceEventReader` lists positive `quality_hold` ledger entries and maps goods receipt to Procurement `goods_receipt`, production output to Manufacturing `production_order`, and sales return to Sales `sales_return`.
 - If output lot exists, every input lot with negative ledger entry for order must appear in `LotConsumptions`, else `INVENTORY_GENEALOGY_CONSUMPTIONS_REQUIRED`.
 - Issued input lots come from ledger, not caller.
@@ -400,12 +409,12 @@ Reservation stays `active` until full release sets `released` or full consumptio
 - Reconciliation requires `legalEntityId`, `inventory.stock.read` at entity, optional `itemId`.
 - Compares ledger quantity and value with balances per stock key and reports differences with `matches`.
 - Valuation reconciliation excludes `in_transit` and `scrap` entries, compares with `stock_valuations` per item, ownership, owner.
-- For FIFO legal entities, reconciliation compares aggregate remaining cost-layer quantity and value with valuation per item, ownership, and owner; for moving-average entities only active layers are compared so ordinary moving-average stock is not flagged. Layer discrepancies count in `discrepancyCount`, emit `INVENTORY_COST_LAYER_MISMATCH` log entries from the daily sweep, and appear in reconciliation `layers`.
+- For FIFO legal entities, reconciliation compares aggregate remaining cost-layer quantity and value with valuation per item, ownership, and owner; for moving-average and standard-cost entities only active layers are compared so ordinary stock without layers is not flagged. Layer discrepancies count in `discrepancyCount`, emit `INVENTORY_COST_LAYER_MISMATCH` log entries from the daily sweep, and appear in reconciliation `layers`.
 - Returns `balanced`, `discrepancyCount`, writes no ledger, balance, valuation, audit row.
 - Daily job scans every tenant and legal entity, logs `INVENTORY_LEDGER_PROJECTION_MISMATCH` without mutation.
 - Settings get requires `legalEntityId`, else `INVENTORY_STOCK_KEY_INCOMPLETE`; defaults 7 and 30 days, version 0.
 - Settings get and update include `valuationMethod`.
-- Settings put requires active entity, days 1 to 365, and valuation method `moving_average` or `fifo`, else `PLATFORM_SETTING_VALUE_INVALID` or `INVENTORY_LEGAL_ENTITY_INACTIVE`; omitted method keeps the current method.
+- Settings put requires active entity, days 1 to 365, and valuation method `moving_average`, `fifo`, or `standard_cost`, else `PLATFORM_SETTING_VALUE_INVALID` or `INVENTORY_LEGAL_ENTITY_INACTIVE`; omitted method keeps the current method.
 - Settings put rejects a valuation method change while stock on hand, valuation quantity/value, or remaining cost layers exist with `INVENTORY_VALUATION_METHOD_LOCKED`.
 - Settings put creates version 1 or increments, sets UTC `updatedAt`, audits, maps conflict to `PLATFORM_CONCURRENCY_CONFLICT`.
 - `IInventorySettingsReader.Get` returns the same settings with defaults, including valuation method.

@@ -704,10 +704,10 @@ else
 
     <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!IsSection("cost-layers"))">
         <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
-            <h2 id="cost-layers">FIFO cost layers</h2>
+            <h2 id="cost-layers">Valuation and cost layers</h2>
             <div class="flex flex-wrap items-center gap-2">
                 <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">
-                    @(_inventorySettings is null ? "Valuation method" : _inventorySettings.ValuationMethod == "fifo" ? "FIFO" : "Moving average")
+                    @(_inventorySettings is null ? "Valuation method" : _inventorySettings.ValuationMethod == "fifo" ? "FIFO" : _inventorySettings.ValuationMethod == "standard_cost" ? "Standard cost" : "Moving average")
                 </span>
                 @if (_costLayersLoading)
                 {
@@ -715,10 +715,122 @@ else
                 }
             </div>
         </div>
-        <p class="text-muted">Each receipt or production output creates a cost layer for its item, stock key, and ownership. Issues consume the oldest remaining layer first, preserving the exact cost value in the ledger and valuation.</p>
+        <p class="text-muted">@(_inventorySettings?.ValuationMethod == "standard_cost" ? "Stock is valued at each item's standard cost. Procurement receipt differences post to standard cost variance, and standard cost changes revalue on-hand stock through variance." : "Each receipt or production output creates a cost layer for its item, stock key, and ownership. Issues consume the oldest remaining layer first, preserving the exact cost value in the ledger and valuation.")</p>
+        @if (_entityId is not null)
+        {
+            <div class="mt-4 mb-5 rounded-control border border-line bg-surface-2 p-3">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <h3 class="m-0 text-sm font-semibold text-ink">Standard costs</h3>
+                    @if (_standardCostsLoading)
+                    {
+                        <span class="text-xs font-semibold text-accent-hover" role="status" aria-live="polite">Loading…</span>
+                    }
+                </div>
+                @if (_standardCostsLoading)
+                {
+                    <LoadingState Label="Loading standard costs…" />
+                }
+                else
+                {
+                    @if (CanAdjust)
+                    {
+                        <form class="grid grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] items-end gap-3 mb-4" @onsubmit="SaveStandardCostAsync" @onsubmit:preventDefault novalidate>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="standard-cost-item">Item</label>
+                                <select id="standard-cost-item" @bind="_standardCostItemId" @bind:after="StandardCostItemChangedAsync" disabled="@_savingStandardCost"
+                                        aria-invalid="@FieldAriaInvalid("standard-cost-item")" aria-describedby="@FieldAriaDescribedBy("standard-cost-item")">
+                                    <option value="">Choose an item</option>
+                                    @foreach (var item in ActiveItems)
+                                    {
+                                        <option value="@item.Id">@item.Code · @item.Name</option>
+                                    }
+                                </select>
+                                @if (FieldError("standard-cost-item") is { } itemError)
+                                {
+                                    <p id="standard-cost-item-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@itemError</p>
+                                }
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="standard-cost-amount">Standard unit cost (@EntityCurrency)</label>
+                                <input id="standard-cost-amount" @bind="_standardCostAmount" @bind:event="oninput" inputmode="decimal" disabled="@_savingStandardCost"
+                                       aria-invalid="@FieldAriaInvalid("standard-cost-amount")" aria-describedby="@FieldAriaDescribedBy("standard-cost-amount")" />
+                                <p class="mt-1 mb-0 text-xs text-muted">Base UOM cost in the legal entity currency. Changes revalue on-hand stock through variance postings.</p>
+                                @if (FieldError("standard-cost-amount") is { } amountError)
+                                {
+                                    <p id="standard-cost-amount-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@amountError</p>
+                                }
+                            </div>
+                            <div class="min-w-0">
+                                <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@(_savingStandardCost || _standardCostItemId is null)">
+                                    @(_savingStandardCost ? "Saving…" : _standardCostVersion > 0 ? "Update standard cost" : "Save standard cost")
+                                </button>
+                            </div>
+                        </form>
+                    }
+                    @if (_standardCosts.Count == 0)
+                    {
+                        <p class="m-0 text-sm text-muted">No standard costs are set for @EntityLabel. Set a standard cost for every item before posting stock under standard cost valuation.</p>
+                    }
+                    else
+                    {
+                        <div class="w-full overflow-auto rounded-control border border-line bg-surface">
+                            <table class="@TableClass">
+                                <caption class="sr-only">Standard costs</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Item</th>
+                                        <th scope="col" class="text-right">Standard unit cost</th>
+                                        <th scope="col">Updated</th>
+                                        <th scope="col">Status</th>
+                                        <th scope="col">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var cost in _standardCosts)
+                                    {
+                                        <tr @key="cost.ItemId">
+                                            <td>
+                                                <span class="font-mono text-[0.82em]">@(string.IsNullOrWhiteSpace(cost.ItemCode) ? ShortId(cost.ItemId) : cost.ItemCode)</span>
+                                                <span class="block text-xs text-muted">@cost.ItemName</span>
+                                            </td>
+                                            <td class="text-right tabular-nums">@Display.Money(cost.UnitCost)</td>
+                                            <td><time datetime="@cost.UpdatedAt.ToString("O", CultureInfo.InvariantCulture)" title="@Display.Timestamp(cost.UpdatedAt)">@TimestampZone(cost.UpdatedAt, EntityTimeZone)</time></td>
+                                            <td>
+                                                @if (cost.RevaluationPending)
+                                                {
+                                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-warning-bg text-warning">Revaluation pending</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">Version @cost.Version</span>
+                                                }
+                                            </td>
+                                            <td>
+                                                @if (CanAdjust)
+                                                {
+                                                    <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2 cursor-pointer disabled:opacity-50" @onclick="() => EditStandardCostAsync(cost)" disabled="@_savingStandardCost">Edit</button>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted text-xs">—</span>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                }
+            </div>
+        }
         @if (_entityId is null)
         {
             <p class="text-muted mt-3 mb-0">Choose a legal entity to view its cost layers.</p>
+        }
+        else if (_inventorySettings?.ValuationMethod == "standard_cost")
+        {
+            <p class="text-muted mt-3 mb-0">FIFO cost layers do not apply while this legal entity uses standard cost valuation.</p>
         }
         else if (_costLayersLoading)
         {
@@ -2149,7 +2261,7 @@ else
                 <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">Version @_inventorySettings.Version</span>
             }
         </div>
-        <p class="text-muted">Reservation expiry controls how long a new reservation stays open. Transfer transit timeout controls when an in-transit transfer becomes overdue. Valuation method controls whether issued stock uses weighted moving average or FIFO cost layers. Each legal entity has its own settings, defaulting to 30-day reservation expiry, 7-day transit timeout, and moving average valuation.</p>
+        <p class="text-muted">Reservation expiry controls how long a new reservation stays open. Transfer transit timeout controls when an in-transit transfer becomes overdue. Valuation method controls whether stock uses weighted moving average, FIFO cost layers, or the item's standard cost. Each legal entity has its own settings, defaulting to 30-day reservation expiry, 7-day transit timeout, and moving average valuation.</p>
         @if (_entityId is null)
         {
             <p class="text-muted mt-3 mb-0">Choose a legal entity to view its inventory settings.</p>
@@ -2192,8 +2304,9 @@ else
                                 aria-invalid="@FieldAriaInvalid("settings-valuation")" aria-describedby="@FieldAriaDescribedBy("settings-valuation")">
                             <option value="moving_average">Moving average</option>
                             <option value="fifo">FIFO cost layers</option>
+                            <option value="standard_cost">Standard cost</option>
                         </select>
-                        <p class="mt-1 mb-0 text-xs text-muted">Moving average or FIFO. A method cannot change while the legal entity has stock on hand or remaining cost layers.</p>
+                        <p class="mt-1 mb-0 text-xs text-muted">Moving average, FIFO, or standard cost. A method cannot change while the legal entity has stock on hand or remaining cost layers.</p>
                         @if (FieldError("settings-valuation") is { } valuationError)
                         {
                             <p id="settings-valuation-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@valuationError</p>

@@ -120,6 +120,12 @@ public partial class Stock : IDisposable
     private List<StockLedgerEntry> _ledger = [];
     private string? _ledgerCursor;
     private bool _ledgerTruncated;
+    private List<InventoryStandardCost> _standardCosts = [];
+    private bool _standardCostsLoading;
+    private Guid? _standardCostItemId;
+    private string _standardCostAmount = "";
+    private int _standardCostVersion;
+    private bool _savingStandardCost;
     private List<InventoryCostLayer> _costLayers = [];
     private string? _costLayersCursor;
     private bool _costLayersTruncated;
@@ -684,6 +690,9 @@ public partial class Stock : IDisposable
         {
             ResetTransientFormState();
             _itemFilterId = null;
+            _standardCostItemId = null;
+            _standardCostAmount = "";
+            _standardCostVersion = 0;
         }
 
         if (ItemPreselect is { } preselectedItem && _items.Any(x => x.Id == preselectedItem))
@@ -792,6 +801,7 @@ public partial class Stock : IDisposable
         await LoadBalancesAsync();
         await LoadLedgerAsync();
         await LoadCostLayersAsync();
+        await LoadStandardCostsAsync();
         await LoadReservationsAsync();
         await LoadTransfersAsync();
         await LoadCycleCountsAsync();
@@ -1003,6 +1013,128 @@ public partial class Stock : IDisposable
         _costLayers.AddRange(result.Value.Items);
         _costLayersCursor = result.Value.Meta.NextCursor;
         _costLayersTruncated = result.Value.Meta.HasMore;
+    }
+
+    private async Task LoadStandardCostsAsync()
+    {
+        _standardCosts = [];
+
+        if (_entityId is not { } entityId)
+        {
+            return;
+        }
+
+        _standardCostsLoading = true;
+        var result = await Api.GetAllAsync<InventoryStandardCost>($"inventory-standard-costs?legalEntityId={entityId}");
+        _standardCostsLoading = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _standardCosts = result.Value
+            .OrderBy(x => x.ItemCode, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.ItemId)
+            .ToList();
+    }
+
+    private async Task StandardCostItemChangedAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+        ClearFieldErrors();
+        var existing = _standardCosts.FirstOrDefault(x => x.ItemId == _standardCostItemId);
+        _standardCostAmount = existing?.UnitCost.Amount ?? "";
+        _standardCostVersion = existing?.Version ?? 0;
+        await Task.CompletedTask;
+    }
+
+    private async Task EditStandardCostAsync(InventoryStandardCost cost)
+    {
+        _standardCostItemId = cost.ItemId;
+        _standardCostAmount = cost.UnitCost.Amount;
+        _standardCostVersion = cost.Version;
+        _actionProblem = null;
+        _success = null;
+        ClearFieldErrors();
+        await Task.CompletedTask;
+    }
+
+    private async Task SaveStandardCostAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+        ClearFieldErrors();
+
+        if (_entityId is not { } entityId || !CanAdjust)
+        {
+            return;
+        }
+
+        if (_standardCostItemId is not { } itemId)
+        {
+            await ShowFieldErrorAsync("standard-cost-item", "Choose an item.");
+            return;
+        }
+
+        if (!decimal.TryParse(_standardCostAmount.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var unitCost)
+            || unitCost < 0m)
+        {
+            await ShowFieldErrorAsync("standard-cost-amount", "Enter a non-negative standard unit cost.");
+            return;
+        }
+
+        var existing = _standardCosts.FirstOrDefault(x => x.ItemId == itemId);
+        var ifMatch = existing?.Version ?? _standardCostVersion;
+        _savingStandardCost = true;
+        var result = await Api.PutAsync<InventoryStandardCost>(
+            $"inventory-standard-costs/{itemId}?legalEntityId={entityId}",
+            new
+            {
+                unitCost = new
+                {
+                    amount = _standardCostAmount.Trim(),
+                    currency = EntityCurrency,
+                },
+            },
+            ifMatch > 0 ? ifMatch : null);
+        _savingStandardCost = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+
+            if (result.Problem?.Fields.TryGetValue("unitCost", out var unitCostError) == true)
+            {
+                await ShowFieldErrorAsync("standard-cost-amount", unitCostError);
+            }
+
+            return;
+        }
+
+        var saved = result.Value;
+        var index = _standardCosts.FindIndex(x => x.ItemId == saved.ItemId);
+
+        if (index >= 0)
+        {
+            _standardCosts[index] = saved;
+        }
+        else
+        {
+            _standardCosts.Add(saved);
+        }
+
+        _standardCosts = _standardCosts
+            .OrderBy(x => x.ItemCode, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.ItemId)
+            .ToList();
+        _standardCostVersion = saved.Version;
+        _standardCostAmount = saved.UnitCost.Amount;
+        _success = saved.RevaluationPending
+            ? $"Standard cost saved for {saved.ItemCode} at {Display.Money(saved.UnitCost)}; revaluation accounting is pending."
+            : $"Standard cost saved for {saved.ItemCode} at {Display.Money(saved.UnitCost)} (version {saved.Version}).";
     }
 
     private string CostLayersPath(Guid entityId, string? cursor)
@@ -1628,7 +1760,9 @@ public partial class Stock : IDisposable
             return;
         }
 
-        var valuationMethod = _settingsValuationMethod == "fifo" ? "fifo" : "moving_average";
+        var valuationMethod = _settingsValuationMethod is "fifo" or "standard_cost"
+            ? _settingsValuationMethod
+            : "moving_average";
         _savingSettings = true;
         var result = await Api.PutAsync<InventorySettings>("inventory-settings", new
         {
@@ -1653,6 +1787,7 @@ public partial class Stock : IDisposable
 
         ApplyInventorySettings(result.Value);
         await LoadCostLayersAsync();
+        await LoadStandardCostsAsync();
         _success = $"Inventory settings saved for {EntityLabel} (version {result.Value.Version}).";
     }
 
@@ -3069,6 +3204,9 @@ public partial class Stock : IDisposable
         _genealogyProblem = null;
         _genealogySearched = false;
         _genealogyLotCodes.Clear();
+        _standardCostItemId = null;
+        _standardCostAmount = "";
+        _standardCostVersion = 0;
     }
 
     private decimal StockKeyQuantity(Guid? itemId, string status, Guid? lotId, Guid? serialId, string ownership = "owned", Guid? ownerPartyId = null)

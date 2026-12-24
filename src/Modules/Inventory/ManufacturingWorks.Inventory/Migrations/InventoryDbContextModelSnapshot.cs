@@ -1040,6 +1040,60 @@ namespace ManufacturingWorks.Inventory.Migrations
                     b.ToTable("serial_numbers", "inventory");
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.Inventory.StandardCost", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<Guid>("LegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("legal_entity_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("unit_cost");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_standard_costs");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "ItemId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_standard_costs_tenant_id_legal_entity_id_item_id");
+
+                    b.ToTable("standard_costs", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_standard_costs_unit_cost", "unit_cost >= 0");
+                        });
+                });
+
             modelBuilder.Entity("ManufacturingWorks.Inventory.StockAdjustment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1702,6 +1756,36 @@ namespace ManufacturingWorks.Inventory.Migrations
                         .HasPrecision(18, 6)
                         .HasColumnType("numeric(18,6)")
                         .HasColumnName("total_value");
+
+                    b.Property<string>("VarianceAccountingCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("variance_accounting_code");
+
+                    b.Property<string>("VarianceAccountingEventType")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("variance_accounting_event_type");
+
+                    b.Property<string>("VarianceAccountingStatus")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("variance_accounting_status");
+
+                    b.Property<Guid?>("VarianceJournalEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("variance_journal_entry_id");
+
+                    b.Property<string>("VarianceJournalEntryNumber")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("variance_journal_entry_number");
+
+                    b.Property<decimal>("VarianceValue")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("variance_value");
 
                     b.HasKey("Id")
                         .HasName("pk_stock_postings");

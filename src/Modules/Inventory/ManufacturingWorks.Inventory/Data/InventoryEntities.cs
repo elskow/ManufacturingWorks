@@ -81,6 +81,19 @@ public sealed record PickTaskLine
     public decimal? PickedQuantity { get; init; }
 }
 
+public sealed record StandardCost
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public Guid ItemId { get; init; }
+    public decimal UnitCost { get; init; }
+    public int Version { get; init; }
+    public Guid UpdatedByUserId { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset UpdatedAt { get; init; }
+}
+
 public sealed record InventorySetting
 {
     public Guid Id { get; init; }
@@ -376,6 +389,12 @@ public sealed record StockPosting
     public Guid? JournalEntryId { get; init; }
     public string? JournalEntryNumber { get; init; }
     public string? AccountingCode { get; init; }
+    public decimal VarianceValue { get; init; }
+    public string? VarianceAccountingEventType { get; init; }
+    public string VarianceAccountingStatus { get; init; } = "not_applicable";
+    public Guid? VarianceJournalEntryId { get; init; }
+    public string? VarianceJournalEntryNumber { get; init; }
+    public string? VarianceAccountingCode { get; init; }
 }
 
 public sealed record PostingKey

@@ -90,7 +90,8 @@ This specification uses STE100-style writing with this project glossary. It does
 | Transaction currency | A posting or invoice currency different from the legal entity base currency and converted at an effective rate. |
 | Trial balance | A statement of total debit and credit balances from posted journal entries over a range. |
 | Unit of measure (`Uom`) | A quantity unit with a code and optional item conversion factor. |
-| Valuation area | The legal entity and item scope in which one moving weighted average cost applies. |
+| Valuation area | The legal entity, item, ownership, and owner scope in which the legal entity's moving-average, FIFO, or standard-cost valuation applies. |
+| Standard cost | A per-legal-entity, per-item unit cost used to value stock movements, with purchase-price and revaluation variances posted to Accounting. |
 | Warehouse (`Warehouse`) | A stock-holding site under a legal entity created with a default storage location. |
 | Weighted average cost | The moving unit cost per legal entity and item, recomputed after each receipt. |
 | Work center (`WorkCenter`) | A production resource of a legal entity and facility with capacity calendar and cost rates. |

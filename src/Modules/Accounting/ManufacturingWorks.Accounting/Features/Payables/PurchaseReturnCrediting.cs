@@ -166,10 +166,40 @@ internal sealed class PurchaseReturnCrediting(
                 $"{request.Reason} GR/IR reversal"));
         }
 
+        var inventoryValue = Amounts.RoundMoney(request.InventoryValue ?? net);
         lines.Add(Subledger.Credit(
             accounts[ControlRoles.Inventory],
-            net,
+            inventoryValue,
             $"{request.Reason} inventory reversal"));
+
+        var inventoryVariance = Amounts.RoundMoney(inventoryValue - net);
+
+        if (inventoryVariance != 0m)
+        {
+            var varianceAccount = await database.Accounts
+                .AsNoTracking()
+                .Where(x => x.TenantId == request.TenantId
+                    && x.LegalEntityId == request.LegalEntityId
+                    && x.Code == "5400"
+                    && x.IsActive)
+                .Select(x => (Guid?)x.Id)
+                .FirstOrDefaultAsync(cancellationToken)
+                ?? accounts[ControlRoles.Expense].Id;
+            var dimensions = new Dictionary<string, string> { [JournalDimensions.PartnerId] = request.SupplierId.ToString() };
+            lines.Add(inventoryVariance > 0m
+                ? new JournalLineInput(
+                    varianceAccount,
+                    inventoryVariance,
+                    0m,
+                    $"{request.Reason} purchase price variance loss",
+                    dimensions)
+                : new JournalLineInput(
+                    varianceAccount,
+                    0m,
+                    -inventoryVariance,
+                    $"{request.Reason} purchase price variance gain",
+                    dimensions));
+        }
 
         if (tax > 0m)
         {

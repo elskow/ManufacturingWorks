@@ -90,6 +90,18 @@ internal sealed record InventorySettingsView(
     int Version,
     DateTimeOffset? UpdatedAt);
 
+internal sealed record InventoryStandardCostView(
+    Guid Id,
+    Guid LegalEntityId,
+    Guid ItemId,
+    string ItemCode,
+    string ItemName,
+    string Uom,
+    MoneyView UnitCost,
+    int Version,
+    DateTimeOffset UpdatedAt,
+    bool RevaluationPending);
+
 internal sealed record UpdateInventorySettingsRequest(
     Guid LegalEntityId,
     int? TransitTimeoutDays,

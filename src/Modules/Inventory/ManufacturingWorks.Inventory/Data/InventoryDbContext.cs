@@ -13,6 +13,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     public DbSet<InventoryCostLayer> InventoryCostLayers => Set<InventoryCostLayer>();
     public DbSet<InventoryCostLayerAllocation> InventoryCostLayerAllocations => Set<InventoryCostLayerAllocation>();
     public DbSet<InventorySetting> InventorySettings => Set<InventorySetting>();
+    public DbSet<StandardCost> StandardCosts => Set<StandardCost>();
     public DbSet<Reservation> Reservations => Set<Reservation>();
     public DbSet<ReservationConsumptionRecord> ReservationConsumptions => Set<ReservationConsumptionRecord>();
     public DbSet<ReservationReleaseRecord> ReservationReleases => Set<ReservationReleaseRecord>();
@@ -184,6 +185,17 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             entity.Property(x => x.Value).HasPrecision(18, 6);
         });
 
+        modelBuilder.Entity<StandardCost>(entity =>
+        {
+            entity.ToTable("standard_costs", "inventory", table =>
+            {
+                table.HasCheckConstraint("ck_standard_costs_unit_cost", "unit_cost >= 0");
+            });
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.ItemId }).IsUnique();
+            entity.Property(x => x.UnitCost).HasPrecision(18, 4);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+        });
+
         modelBuilder.Entity<InventorySetting>(entity =>
         {
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId }).IsUnique();
@@ -347,6 +359,11 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             entity.Property(x => x.AccountingStatus).HasMaxLength(32);
             entity.Property(x => x.JournalEntryNumber).HasMaxLength(64);
             entity.Property(x => x.AccountingCode).HasMaxLength(64);
+            entity.Property(x => x.VarianceValue).HasPrecision(18, 6);
+            entity.Property(x => x.VarianceAccountingEventType).HasMaxLength(64);
+            entity.Property(x => x.VarianceAccountingStatus).HasMaxLength(32);
+            entity.Property(x => x.VarianceJournalEntryNumber).HasMaxLength(64);
+            entity.Property(x => x.VarianceAccountingCode).HasMaxLength(64);
         });
 
         modelBuilder.Entity<PostingKey>(entity =>

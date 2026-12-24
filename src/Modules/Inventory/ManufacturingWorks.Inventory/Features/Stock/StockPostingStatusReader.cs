@@ -84,5 +84,11 @@ public sealed class StockPostingStatusReader(InventoryDbContext database) : ISto
         posting.JournalEntryId,
         posting.JournalEntryNumber,
         posting.AccountingCode,
-        posting.PostedAt);
+        posting.PostedAt,
+        posting.VarianceValue,
+        posting.VarianceAccountingEventType,
+        posting.VarianceAccountingStatus,
+        posting.VarianceJournalEntryId,
+        posting.VarianceJournalEntryNumber,
+        posting.VarianceAccountingCode);
 }

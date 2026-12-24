@@ -165,8 +165,9 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 - Account reads, updates, and control-role in-use checks address one legal entity. Active posting rules and posted journal lines in another entity do not block a change in this entity.
 - Active-rule control accounts keep role and stay active (`ACCOUNTING_CONTROL_ACCOUNT_IN_USE`); posted-line accounts stay active (`ACCOUNTING_ACCOUNT_IN_USE`).
 - Provision seeds assets/liabilities: `1010` bank, `1100` cash, `1200` ar, `1210` gr_ir, `1300` inventory, `1310` wip, `2100` ap, `2200` tax_output, `2210` tax_input.
-- Provision seeds revenue/expense: `4000` revenue, `4100` expense, `4101` expense control, `4900` fx_gain_loss, `5100` cost of goods sold, `5200` inventory adjustment, `5300` scrap expense.
-- Provision seeds rules: `inventory.goods_receipt`, `inventory.goods_issue`, `inventory.production_output`, `inventory.production_issue`, `inventory.sales_return_receipt`, `inventory.adjustment_gain`, `inventory.adjustment_loss`, `inventory.scrap`, `manufacturing.wip_absorption`, `manufacturing.wip_variance_gain`, `manufacturing.wip_variance_loss`.
+- Provision seeds revenue/expense: `4000` revenue, `4100` expense, `4101` expense control, `4900` fx_gain_loss, `5100` cost of goods sold, `5200` inventory adjustment, `5300` scrap expense, `5400` standard cost variance.
+- Provision seeds rules: `inventory.goods_receipt`, `inventory.goods_issue`, `inventory.production_output`, `inventory.production_issue`, `inventory.sales_return_receipt`, `inventory.adjustment_gain`, `inventory.adjustment_loss`, `inventory.scrap`, `inventory.purchase_price_variance_loss`, `inventory.purchase_price_variance_gain`, `inventory.standard_cost_revaluation_loss`, `inventory.standard_cost_revaluation_gain`, `manufacturing.wip_absorption`, `manufacturing.wip_variance_gain`, `manufacturing.wip_variance_loss`.
+- Existing legal entities receive `5400` and the four standard-cost variance rules during migration when their chart has `1210` and `1300`.
 
 ### Bulk import chart and opening balances
 
@@ -181,7 +182,7 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 
 ### Posting rules and account determination
 
-- Registered event types only (`PLATFORM_SETTING_VALUE_INVALID`).
+- Registered event types only (`PLATFORM_SETTING_VALUE_INVALID`), including the Inventory accounting events and the standard-cost purchase-price variance and revaluation events.
 - Rule accounts are active in the entity chart (`ACCOUNTING_ACCOUNT_MISSING`, `ACCOUNTING_ACCOUNT_INACTIVE`). Control accounts are active and control-role (`ACCOUNTING_CONTROL_ACCOUNT_MISSING`).
 - Create supersedes the active version; first version is 1. Concurrent activation fails `ACCOUNTING_POSTING_RULE_VERSION_CONFLICT`.
 - New version needs `If-Match`. No active version fails `ACCOUNTING_POSTING_RULE_SUPERSEDED`; unknown rule fails `PLATFORM_RESOURCE_NOT_FOUND`.
@@ -203,7 +204,7 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 - Callers post in transaction; rejection rolls back caller; goods receipt and supplier invoice lock period before order row.
 - Inventory commits `accountingStatus = pending`, calls Accounting later; success sets `posted` with journal reference.
 - Failure sets `failed`, stores code, returns `409 INVENTORY_ACCOUNTING_PENDING` with `accountingCode`.
-- Retry reuses stored event type, source, amount, key; scrap uses `inventory.scrap` and `inventory:scrap:{dispositionId}`.
+- Retry reuses stored event type, source, amount, key; scrap uses `inventory.scrap` and `inventory:scrap:{dispositionId}`. Standard-cost receipts retry the primary posting and then the stored purchase-price variance posting with a derived deterministic variance key; standard-cost revaluation postings retry their revaluation event and owned delta.
 - Inventory sweeper (`Inventory:AccountingRetryMinutes`, default 2) retries pending/failed postings in posting order; failures log for next sweep.
 - Rejected postings persist with typed codes.
 
@@ -311,7 +312,8 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 
 - `IPurchaseReturnCrediting.CreditReturn` posts journal, tax reversal, invoice update atomically.
 - Finds latest `posted`/`partially_paid` supplier invoice for supplier, entity, order, item; uses invoice price/tax code else fallback price/request tax code.
-- Debits AP (partner dimension) when invoice exists, else `gr_ir`; credits `inventory` net.
+- Debits AP (partner dimension) when invoice exists, else `gr_ir`; credits `inventory` at the Inventory movement value supplied by Procurement, or net when absent.
+- When Inventory movement value differs from the supplier credit net, posts the difference to `5400` standard cost variance: inventory value above supplier net debits the variance account as a purchase-price variance loss, and inventory value below supplier net credits it as a purchase-price variance gain; if `5400` is absent or inactive, falls back to the active expense control account.
 - Tax: credits tax route, writes one `input` tax transaction with negative taxable/tax.
 - Reduces invoice open amount by gross when invoice exists; idempotent by `purchase_return` source and key; replay returns original journal id/number.
 
@@ -494,8 +496,8 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 - Control balance: posted journal lines ≤ period end, signed by normal balance (debit - credit for debit accounts; credit - debit for credit accounts).
 - Partner: `partnerId` line dimension first, else source document.
 - Inventory: `IInventoryControlFactsReader.Get` (valuation, pending count); WIP: `IWipControlFactsReader.GetWipValue`.
-- Inventory stock, scrap, production, and adjustment posting amounts come from Inventory movement entries; those entries use the legal entity's moving-average or FIFO valuation method, and Accounting does not recompute unit cost. FIFO issues use allocated layer values and receipts use layer values, so control and scrap account postings match the reduced valuation and the ledger entry. FIFO cost layers do not create separate accounting postings beyond the existing inventory events.
-- GR/IR subledger: credits less debits on the `gr_ir` account from posted `inventory.goods_receipt` journals up to period end, less debits less credits from posted supplier invoice and supplier note journals (posted supplier invoice clearing), less debits less credits from posted purchase return journals.
+- Inventory stock, scrap, production, purchase return, and adjustment posting amounts come from Inventory movement entries; those entries use the legal entity's moving-average, FIFO, or standard-cost valuation method, and Accounting does not recompute unit cost. FIFO issues use allocated layer values and receipts use layer values, so control and scrap account postings match the reduced valuation and the ledger entry. FIFO cost layers do not create separate accounting postings beyond the existing inventory events. Standard cost receipts post Inventory at standard and post the purchase-price variance event against `gr_ir` and `5400`; standard cost revaluation posts `inventory.standard_cost_revaluation_gain` or `inventory.standard_cost_revaluation_loss` against Inventory for the revalued owned delta; purchase returns credit Inventory at the Inventory movement value and post any supplier-price difference to `5400`. Accounting reads the Inventory movement value and standard-cost revaluation entries from Inventory so Inventory control reconciles to the stock ledger, including zero-quantity revaluation entries.
+- GR/IR subledger: credits less debits on the `gr_ir` account from posted `inventory.goods_receipt`, `inventory.purchase_price_variance_loss`, and `inventory.purchase_price_variance_gain` journals up to period end, less debits less credits from posted supplier invoice and supplier note journals (posted supplier invoice clearing), less debits less credits from posted purchase return journals.
 - GR/IR row exposes open receipt value and supplier invoice clearing; difference compares the `gr_ir` control balance with the GR/IR subledger.
 - Missing control account: `ACCOUNTING_CONTROL_ACCOUNT_MISSING`, difference negative subledger, status `control_account_missing`.
 - Difference = control - subledger; absolute > 0.0100 yields `ACCOUNTING_CONTROL_MISMATCH`, status `mismatch`; else `reconciled`.

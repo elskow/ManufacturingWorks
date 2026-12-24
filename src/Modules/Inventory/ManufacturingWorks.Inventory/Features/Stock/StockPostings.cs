@@ -101,7 +101,8 @@ public sealed class StockMovementPostings(
         List<StockLedgerEntry> Entries,
         Dictionary<int, StockLedgerEntry> EntryByLineNumber,
         Dictionary<ValuationKey, StockValuation> LockedValuations,
-        Dictionary<ValuationKey, StockValuation> Valuations);
+        Dictionary<ValuationKey, StockValuation> Valuations,
+        decimal VarianceValue);
 
     private sealed record PostingDraft(
         bool AccountingRequired,
@@ -146,6 +147,19 @@ public sealed class StockMovementPostings(
         StockMovementRequest request,
         CancellationToken cancellationToken) =>
         PostAsync(request, PurchaseReturnIssue, cancellationToken);
+
+    public Task<decimal?> GetPostingTotalValueAsync(
+        Guid tenantId,
+        Guid legalEntityId,
+        Guid postingId,
+        CancellationToken cancellationToken) =>
+        database.StockPostings
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId
+                && x.LegalEntityId == legalEntityId
+                && x.Id == postingId)
+            .Select(x => (decimal?)x.TotalValue)
+            .FirstOrDefaultAsync(cancellationToken);
 
     private async Task<StockMovement> PostAsync(
         StockMovementRequest request,
@@ -693,6 +707,18 @@ public sealed class StockMovementPostings(
         }
 
         var useFifo = InventoryValuationMethods.IsFifo(valuationMethod);
+        var useStandard = InventoryValuationMethods.IsStandardCost(valuationMethod);
+        var standardCosts = useStandard
+            ? await InventoryStandardCosts.RequireAsync(
+                database,
+                context.TenantId,
+                request.LegalEntityId,
+                orderedLines
+                    .Where(x => InventoryValuationMethods.IsValuedStockStatus(x.StockStatus))
+                    .Select(x => x.ItemId),
+                cancellationToken)
+            : [];
+        var varianceValue = 0m;
         var issueLayers = new Dictionary<StockKey, List<InventoryCostLayer>>();
 
         if (useFifo && !definition.IsReceipt)
@@ -726,6 +752,7 @@ public sealed class StockMovementPostings(
                 if (definition.IsReceipt)
                 {
                     var receiptUnitCost = line.UnitCost ?? currentUnitCost;
+                    var standardUnitCost = useStandard ? standardCosts[line.ItemId] : 0m;
                     signedValue = useFifo
                         ? ValuationFifo.ReceiptValue(line.Quantity, receiptUnitCost, line.LandedCostAmount ?? 0m)
                         : Valuation.ReceiptValue(line.Quantity, receiptUnitCost);
@@ -735,15 +762,34 @@ public sealed class StockMovementPostings(
                         signedValue = Valuation.RoundValue(signedValue + landedCost);
                     }
 
+                    if (useStandard)
+                    {
+                        signedValue = Valuation.ReceiptValue(line.Quantity, standardUnitCost);
+
+                        if (string.Equals(definition.Kind, "goods_receipt", StringComparison.Ordinal)
+                            && string.Equals(request.Source.Module, "Procurement", StringComparison.Ordinal)
+                            && string.Equals(line.Ownership, StockOwnership.Owned, StringComparison.Ordinal))
+                        {
+                            var actualValue = Valuation.RoundValue(
+                                Valuation.ReceiptValue(
+                                    line.Quantity,
+                                    line.UnitCost ?? standardUnitCost)
+                                + (line.LandedCostAmount ?? 0m));
+                            varianceValue = Valuation.RoundValue(varianceValue + actualValue - signedValue);
+                        }
+                    }
+
                     var quantityAfter = Amounts.RoundQuantity(valuation.Quantity + line.Quantity);
                     var valueAfter = Valuation.RoundValue(valuation.Value + signedValue);
-                    var average = useFifo
-                        ? ValuationFifo.UnitCost(quantityAfter, valueAfter)
-                        : Valuation.MovingAverage(
-                            valuation.Quantity,
-                            valuation.Value,
-                            line.Quantity,
-                            signedValue);
+                    var average = useStandard
+                        ? standardUnitCost
+                        : useFifo
+                            ? ValuationFifo.UnitCost(quantityAfter, valueAfter)
+                            : Valuation.MovingAverage(
+                                valuation.Quantity,
+                                valuation.Value,
+                                line.Quantity,
+                                signedValue);
                     updatedValuation = valuation with
                     {
                         Quantity = quantityAfter,
@@ -752,9 +798,11 @@ public sealed class StockMovementPostings(
                         Version = valuation.Version + 1,
                         UpdatedAt = now,
                     };
-                    unitCost = useFifo
-                        ? ValuationFifo.UnitCost(line.Quantity, signedValue)
-                        : average;
+                    unitCost = useStandard
+                        ? standardUnitCost
+                        : useFifo
+                            ? ValuationFifo.UnitCost(line.Quantity, signedValue)
+                            : average;
 
                     updated = balance with
                     {
@@ -1002,6 +1050,36 @@ public sealed class StockMovementPostings(
                             Version = balance.Version + 1,
                         };
                     }
+                    else if (useStandard)
+                    {
+                        var issueUnitCost = standardCosts[line.ItemId];
+                        var issueValue = quantityAfter == 0
+                            ? valuation.Value
+                            : Valuation.IssueValue(line.Quantity, issueUnitCost);
+                        unitCost = issueUnitCost;
+                        signedQuantity = -line.Quantity;
+                        signedValue = -issueValue;
+                        updatedValuation = valuation with
+                        {
+                            Quantity = quantityAfter,
+                            Value = quantityAfter == 0
+                                ? 0
+                                : Math.Max(0m, Valuation.RoundValue(valuation.Value - issueValue)),
+                            AverageCost = quantityAfter == 0 ? 0 : issueUnitCost,
+                            Version = valuation.Version + 1,
+                            UpdatedAt = now,
+                        };
+                        updated = balance with
+                        {
+                            Quantity = remaining,
+                            Reserved = reservedAfter,
+                            Value = remaining == 0
+                                ? 0
+                                : Math.Max(0, Valuation.RoundValue(balance.Value - issueValue)),
+                            AverageCost = remaining == 0 ? 0 : InventoryValuations.DisplayAverage(updatedValuation),
+                            Version = balance.Version + 1,
+                        };
+                    }
                     else
                     {
                         var issueUnitCost = line.UnitCost ?? currentUnitCost;
@@ -1065,7 +1143,7 @@ public sealed class StockMovementPostings(
                 entryByLineNumber[line.LineNumber] = entry;
         }
 
-        return new MovementApplication(entries, entryByLineNumber, lockedValuations, valuations);
+        return new MovementApplication(entries, entryByLineNumber, lockedValuations, valuations, Valuation.RoundValue(varianceValue));
     }
 
     private void RecordValuationAndGenealogyChanges(
@@ -1135,6 +1213,11 @@ public sealed class StockMovementPostings(
         var initialAccountingStatus = accountingRequired
             ? InventoryAccounting.Pending
             : InventoryAccounting.NotRequired;
+        var varianceEventType = movement.VarianceValue > 0m
+            ? InventoryAccounting.PurchasePriceVarianceLoss
+            : movement.VarianceValue < 0m
+                ? InventoryAccounting.PurchasePriceVarianceGain
+                : null;
         var posting = new StockPosting
         {
             Id = postingId,
@@ -1154,6 +1237,11 @@ public sealed class StockMovementPostings(
             IdempotencyKey = request.IdempotencyKey,
             AccountingEventType = definition.AccountingEventType,
             AccountingStatus = initialAccountingStatus,
+            VarianceValue = movement.VarianceValue,
+            VarianceAccountingEventType = varianceEventType,
+            VarianceAccountingStatus = varianceEventType is null
+                ? InventoryAccounting.NotRequired
+                : InventoryAccounting.Pending,
         };
 
         var outbox = Outbox.Create(
@@ -1168,6 +1256,11 @@ public sealed class StockMovementPostings(
                 postingId,
                 documentNumber,
                 accountingStatus = initialAccountingStatus,
+                varianceValue = movement.VarianceValue,
+                varianceEventType,
+                varianceAccountingStatus = varianceEventType is null
+                    ? InventoryAccounting.NotRequired
+                    : InventoryAccounting.Pending,
                 source = Source(request.Source),
                 lines = entries.Select(x => new
                 {
@@ -1246,7 +1339,9 @@ public sealed class StockMovementPostings(
                 InventoryAccounting.PostingAmountCode,
                 posting.TotalValue,
                 draft.Outbox,
-                cancellationToken);
+                cancellationToken,
+                posting.VarianceValue,
+                posting.VarianceAccountingEventType);
         }
 
         return new PostingCompletion(posting, inspectionReferences);
@@ -1391,7 +1486,9 @@ public sealed class StockMovementPostings(
                 InventoryAccounting.PostingAmountCode,
                 posting.TotalValue,
                 outbox,
-                cancellationToken);
+                cancellationToken,
+                posting.VarianceValue,
+                posting.VarianceAccountingEventType);
         }
 
         var replayEntries = await database.StockLedgerEntries

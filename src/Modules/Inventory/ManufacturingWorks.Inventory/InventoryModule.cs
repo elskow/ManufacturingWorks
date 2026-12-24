@@ -108,6 +108,16 @@ public static class InventoryModule
             .Produces<InventorySettingsView>();
         group.MapPut("/inventory-settings", InventorySettingsEndpoint.Update)
             .Produces<InventorySettingsView>();
+        group.MapGet("/inventory-standard-costs", StandardCostEndpoints.List)
+            .Produces<PageView<InventoryStandardCostView>>()
+            .WithPaging()
+            .WithQueryParameter("legalEntityId", required: true, format: "uuid")
+            .WithQueryParameter("itemId", format: "uuid");
+        group.MapPut("/inventory-standard-costs/{itemId:guid}", StandardCostEndpoints.Set)
+            .Produces<InventoryStandardCostView>()
+            .WithQueryParameter("legalEntityId", required: true, format: "uuid")
+            .WithIfMatch()
+            .WithETag();
         group.MapGet("/lots", LotsEndpoint.List)
             .Produces<PageView<LotView>>()
             .WithPaging()

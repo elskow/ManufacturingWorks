@@ -582,10 +582,16 @@ internal static class PurchaseReturnsEndpoints
         }
 
         Guid stockPostingId;
+        decimal? inventoryValue;
 
         if (header.StockPostingId is { } recordedPostingId)
         {
             stockPostingId = recordedPostingId;
+            inventoryValue = await stockMovements.GetPostingTotalValueAsync(
+                tenantId,
+                order.LegalEntityId,
+                stockPostingId,
+                cancellationToken);
         }
         else
         {
@@ -630,6 +636,7 @@ internal static class PurchaseReturnsEndpoints
                     movementLines),
                 cancellationToken);
             stockPostingId = movement.PostingId;
+            inventoryValue = movement.TotalValue;
 
             var withPosting = trackedHeader with { StockPostingId = stockPostingId, Version = trackedHeader.Version + 1 };
             database.Entry(trackedHeader).CurrentValues.SetValues(withPosting);
@@ -655,7 +662,8 @@ internal static class PurchaseReturnsEndpoints
                 order.Currency,
                 DateOnly.FromDateTime(now.UtcDateTime),
                 line.ReasonCode,
-                correlationId),
+                correlationId,
+                inventoryValue),
             cancellationToken);
 
         var completed = trackedHeader with

@@ -74,7 +74,13 @@ public sealed record StockPostingStatus(
     Guid? JournalEntryId,
     string? JournalEntryNumber,
     string? AccountingCode,
-    DateTimeOffset PostedAt);
+    DateTimeOffset PostedAt,
+    decimal VarianceValue = 0m,
+    string? VarianceEventType = null,
+    string VarianceAccountingStatus = "not_applicable",
+    Guid? VarianceJournalEntryId = null,
+    string? VarianceJournalEntryNumber = null,
+    string? VarianceAccountingCode = null);
 
 public sealed record PutawaySuggestionRow(Guid StorageLocationId, string Code, string? Zone, int PutawayPriority, decimal CurrentQuantity, decimal? CapacityQuantity, bool IsDefault);
 
@@ -104,6 +110,18 @@ public sealed record InventorySettings(
     string ValuationMethod,
     int Version,
     DateTimeOffset? UpdatedAt);
+
+public sealed record InventoryStandardCost(
+    Guid Id,
+    Guid LegalEntityId,
+    Guid ItemId,
+    string ItemCode,
+    string ItemName,
+    string Uom,
+    MoneyValue UnitCost,
+    int Version,
+    DateTimeOffset UpdatedAt,
+    bool RevaluationPending);
 
 public sealed record InventoryCostLayer(
     Guid Id,

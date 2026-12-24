@@ -37,6 +37,7 @@ public sealed class TenantAccountingProvisioning(AccountingDbContext database) :
         new("5100", "Cost of Goods Sold", "expense", "debit", null),
         new("5200", "Inventory Adjustment", "expense", "debit", null),
         new("5300", "Scrap Expense", "expense", "debit", null),
+        new("5400", "Standard Cost Variance", "expense", "debit", null),
     ];
 
     private static readonly SeedRule[] Rules =
@@ -49,6 +50,10 @@ public sealed class TenantAccountingProvisioning(AccountingDbContext database) :
         new("inventory.adjustment_gain", "1300", "5200", "1300"),
         new("inventory.adjustment_loss", "5200", "1300", "1300"),
         new("inventory.scrap", "5300", "1300", "1300"),
+        new("inventory.purchase_price_variance_loss", "5400", "1210", "1210"),
+        new("inventory.purchase_price_variance_gain", "1210", "5400", "1210"),
+        new("inventory.standard_cost_revaluation_loss", "5400", "1300", "1300"),
+        new("inventory.standard_cost_revaluation_gain", "1300", "5400", "1300"),
         new("manufacturing.wip_variance_loss", "5200", "1310", "1310"),
         new("manufacturing.wip_variance_gain", "1310", "5200", "1310"),
         new("manufacturing.wip_absorption", "1310", "4101", "1310"),

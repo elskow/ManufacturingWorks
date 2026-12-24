@@ -116,7 +116,8 @@ public sealed record PurchaseReturnCreditRequest(
     string Currency,
     DateOnly CreditDate,
     string Reason,
-    string CorrelationId);
+    string CorrelationId,
+    decimal? InventoryValue = null);
 
 public sealed record PurchaseReturnCreditResult(Guid JournalEntryId, string DocumentNumber);
 

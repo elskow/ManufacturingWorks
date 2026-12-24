@@ -175,11 +175,13 @@ internal static class AdjustmentPoster
             instruction.LegalEntityId,
             key,
             cancellationToken);
-        var useFifo = InventoryValuationMethods.IsFifo(await InventorySettingLookup.ValuationMethodAsync(
+        var valuationMethod = await InventorySettingLookup.ValuationMethodAsync(
             database,
             tenantId,
             instruction.LegalEntityId,
-            cancellationToken));
+            cancellationToken);
+        var useFifo = InventoryValuationMethods.IsFifo(valuationMethod);
+        var useStandard = InventoryValuationMethods.IsStandardCost(valuationMethod);
         var computation = originalEntry is not null
             ? useFifo && InventoryValuationMethods.IsValuedStockStatus(instruction.StockStatus)
                 ? await ComputeFifoReversalAsync(
@@ -203,7 +205,16 @@ internal static class AdjustmentPoster
                     now,
                     applyFifo,
                     cancellationToken)
-                : Compute(instruction, valuation, balance, now);
+                : useStandard && InventoryValuationMethods.IsValuedStockStatus(instruction.StockStatus)
+                    ? await ComputeStandardAsync(
+                        database,
+                        tenantId,
+                        instruction,
+                        valuation,
+                        balance,
+                        now,
+                        cancellationToken)
+                    : Compute(instruction, valuation, balance, now);
 
         return new AdjustmentPreview(valuation, balance, computation);
     }
@@ -884,6 +895,112 @@ internal static class AdjustmentPoster
 
         return new AdjustmentComputation(
             original.UnitCost,
+            valueDelta,
+            displayAverage,
+            requiresApproval,
+            updatedValuation,
+            updated);
+    }
+
+    private static async Task<AdjustmentComputation> ComputeStandardAsync(
+        InventoryDbContext database,
+        Guid tenantId,
+        AdjustmentInstruction instruction,
+        StockValuation valuation,
+        StockBalance balance,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var costs = await InventoryStandardCosts.RequireAsync(
+            database,
+            tenantId,
+            instruction.LegalEntityId,
+            [instruction.ItemId],
+            cancellationToken);
+        var unitCost = costs[instruction.ItemId];
+        var quantity = Math.Abs(instruction.QuantityDelta);
+        var displayAverage = InventoryValuations.DisplayAverage(valuation);
+        StockValuation? updatedValuation;
+        StockBalance updated;
+        decimal valueDelta;
+
+        if (instruction.QuantityDelta > 0)
+        {
+            valueDelta = Valuation.ReceiptValue(quantity, unitCost);
+            var quantityAfter = Amounts.RoundQuantity(valuation.Quantity + quantity);
+            updatedValuation = valuation with
+            {
+                Quantity = quantityAfter,
+                Value = Valuation.RoundValue(valuation.Value + valueDelta),
+                AverageCost = quantityAfter == 0 ? 0 : unitCost,
+                Version = valuation.Version + 1,
+                UpdatedAt = now,
+            };
+            displayAverage = InventoryValuations.DisplayAverage(updatedValuation);
+            updated = balance with
+            {
+                Quantity = Amounts.RoundQuantity(balance.Quantity + quantity),
+                Value = Valuation.RoundValue(balance.Value + valueDelta),
+                AverageCost = displayAverage,
+                Version = balance.Version + 1,
+            };
+        }
+        else
+        {
+            if (balance.Quantity < quantity)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_INSUFFICIENT_ON_HAND,
+                    "The adjustment exceeds the on-hand quantity of the stock key.",
+                    new Dictionary<string, string>
+                    {
+                        ["onHand"] = balance.Quantity.ToString("0.000000"),
+                        ["requested"] = quantity.ToString("0.000000"),
+                    });
+            }
+
+            if (valuation.Quantity < quantity)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_INSUFFICIENT_ON_HAND,
+                    "The adjustment exceeds the legal-entity quantity.",
+                    new Dictionary<string, string>
+                    {
+                        ["onHand"] = valuation.Quantity.ToString("0.000000"),
+                        ["requested"] = quantity.ToString("0.000000"),
+                    });
+            }
+
+            var quantityAfter = Amounts.RoundQuantity(valuation.Quantity - quantity);
+            valueDelta = -(quantityAfter == 0 ? valuation.Value : Valuation.IssueValue(quantity, unitCost));
+            updatedValuation = valuation with
+            {
+                Quantity = quantityAfter,
+                Value = quantityAfter == 0
+                    ? 0
+                    : Math.Max(0m, Valuation.RoundValue(valuation.Value + valueDelta)),
+                AverageCost = quantityAfter == 0 ? 0 : unitCost,
+                Version = valuation.Version + 1,
+                UpdatedAt = now,
+            };
+            displayAverage = InventoryValuations.DisplayAverage(updatedValuation);
+            var remaining = Amounts.RoundQuantity(balance.Quantity - quantity);
+            updated = balance with
+            {
+                Quantity = remaining,
+                Value = remaining == 0
+                    ? 0
+                    : Math.Max(0m, Valuation.RoundValue(balance.Value + valueDelta)),
+                AverageCost = remaining == 0 ? 0 : displayAverage,
+                Version = balance.Version + 1,
+            };
+        }
+
+        var threshold = Math.Abs(balance.Value) * AdjustmentStatuses.ApprovalRatio;
+        var requiresApproval = valueDelta != 0m && Math.Abs(valueDelta) > threshold;
+
+        return new AdjustmentComputation(
+            unitCost,
             valueDelta,
             displayAverage,
             requiresApproval,

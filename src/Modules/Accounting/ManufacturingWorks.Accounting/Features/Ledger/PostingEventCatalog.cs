@@ -60,6 +60,30 @@ internal static class PostingEventCatalog
             "Writes down scrapped inventory to scrap expense.",
             "Scrap posting"),
         new(
+            "inventory.purchase_price_variance_loss",
+            "Inventory",
+            "Purchase price variance loss",
+            "Records the unfavourable difference between actual procurement receipt cost and standard cost.",
+            "Goods receipt"),
+        new(
+            "inventory.purchase_price_variance_gain",
+            "Inventory",
+            "Purchase price variance gain",
+            "Records the favourable difference between actual procurement receipt cost and standard cost.",
+            "Goods receipt"),
+        new(
+            "inventory.standard_cost_revaluation_loss",
+            "Inventory",
+            "Standard cost revaluation loss",
+            "Writes down inventory when the standard cost decreases.",
+            "Standard cost change"),
+        new(
+            "inventory.standard_cost_revaluation_gain",
+            "Inventory",
+            "Standard cost revaluation gain",
+            "Writes up inventory when the standard cost increases.",
+            "Standard cost change"),
+        new(
             "manufacturing.wip_absorption",
             "Manufacturing",
             "WIP overhead absorption",

@@ -22,7 +22,13 @@ public sealed record StockPostingAccountingStatus(
     Guid? JournalEntryId,
     string? JournalEntryNumber,
     string? AccountingCode,
-    DateTimeOffset PostedAt);
+    DateTimeOffset PostedAt,
+    decimal VarianceValue = 0m,
+    string? VarianceEventType = null,
+    string VarianceAccountingStatus = "not_applicable",
+    Guid? VarianceJournalEntryId = null,
+    string? VarianceJournalEntryNumber = null,
+    string? VarianceAccountingCode = null);
 
 public interface IStockPostingAccountingStatusReader
 {
@@ -250,6 +256,12 @@ public interface IStockMovementPostings
     Task<StockMovement> PostSalesReturnReceipt(StockMovementRequest request, CancellationToken cancellationToken);
 
     Task<StockMovement> PostPurchaseReturnIssue(StockMovementRequest request, CancellationToken cancellationToken);
+
+    Task<decimal?> GetPostingTotalValueAsync(
+        Guid tenantId,
+        Guid legalEntityId,
+        Guid postingId,
+        CancellationToken cancellationToken);
 }
 
 public sealed record LotReference(Guid Id, Guid ItemId, string Code, DateTimeOffset? ExpiresAt);

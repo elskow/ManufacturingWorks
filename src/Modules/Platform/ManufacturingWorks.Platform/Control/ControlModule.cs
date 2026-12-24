@@ -100,6 +100,9 @@ public static class ControlModule
         group.MapPost("/imports/{jobId:guid}/commit", ImportEndpoints.Commit)
             .Produces<ImportCommitResponse>()
             .WithIdempotencyKey();
+        group.MapGet("/tenant-exports/archive", TenantExportEndpoint.Export)
+            .Produces<byte[]>(StatusCodes.Status200OK, "application/zip")
+            .WithQueryParameter("tenantId", format: "uuid");
         group.MapGet("/tenant-settings", TenantSettingsEndpoints.Get)
             .Produces<TenantSettingsEndpoints.SettingsView>()
             .WithETag();

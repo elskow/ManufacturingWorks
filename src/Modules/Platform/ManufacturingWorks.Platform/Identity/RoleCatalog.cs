@@ -59,6 +59,7 @@ public static class RoleCatalog
             [
                 "platform.tenant.provision",
                 "platform.tenant.read",
+                "platform.tenant.export",
                 "platform.audit.read",
             ],
             [Viewer] =
@@ -218,6 +219,7 @@ public static class RoleCatalog
                 "platform.series.manage",
                 "platform.settings.manage",
                 "platform.structure.manage",
+                "platform.tenant.export",
                 "platform.tenant.read",
                 "platform.user.manage",
                 "inventory.adjust.approve",

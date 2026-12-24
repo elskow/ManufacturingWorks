@@ -29,6 +29,7 @@ public static class QualityModule
         services.AddScoped<IOpenScopeTransactionReader, QualityScopeTransactionReader>();
         services.AddScoped<IAttachmentEntityValidator, QualityAttachmentEntityValidator>();
         services.AddOutboxFeed<QualityDbContext, OutboxMessage>("Quality");
+        services.AddScoped<ITenantExportContributor, QualityTenantExportContributor>();
 
         return services;
     }

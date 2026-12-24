@@ -42,6 +42,7 @@ public static class AccountingModule
         services.AddScoped<IAttachmentEntityValidator, AccountingAttachmentEntityValidator>();
         services.AddScoped<IBulkImportHandler, ChartOfAccountsImportHandler>();
         services.AddScoped<IBulkImportHandler, OpeningBalancesImportHandler>();
+        services.AddScoped<ITenantExportContributor, AccountingTenantExportContributor>();
         services.AddScoped<PaymentSecretProtector>();
         services.AddSingleton<BcaSnapTokenService>();
         services.AddScoped(provider => new PaymentProviderRegistry(provider.GetServices<IPaymentProviderAdapter>()));

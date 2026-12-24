@@ -407,6 +407,16 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Handler failure or cancellation releases the claim, stores the failure issue when available, marks the job `failed`, and rethrows. Success updates counts, sets `committed` with `committedAt`, and appends an `import.committed` tenant audit record in the same Platform transaction.
 - Replaying commit with the same key against a committed job returns the stored commit response; another key against a committed job returns 409 `PLATFORM_IMPORT_ALREADY_COMMITTED`. Handler-side audits and outbox events remain the owning module's responsibility.
 
+### Tenant export archive
+
+- `GET /api/v1/tenant-exports/archive` returns `application/zip` with `Content-Disposition: attachment; filename="tenant-export-{tenantId:N}-{yyyyMMdd-HHmmss}.zip"` and requires `platform.tenant.export`.
+- Tenant sessions without platform scope export only their own tenant and a different `tenantId` query returns `PLATFORM_RESOURCE_NOT_FOUND`; platform sessions must supply a valid `tenantId` query and unknown tenants return `PLATFORM_RESOURCE_NOT_FOUND`.
+- Module contributors write every tenant-scoped table to `{module}/{table}.ndjson`, one JSON object per row. Global reporting definitions may use responders explicitly without a tenant parameter; all other queries receive `@tenantId`.
+- Columns `password_hash`, `totp_secret`, `token_hash`, `code_hash`, `refresh_token_hash`, `key_hash`, `secret`, `credentials_protected`, and `callback_secret_protected` are removed from exported rows. Credential, session, idempotency, outbox, lease, inbox, and provisioning-mark tables are excluded and listed in `manifest.json`.
+- Attachment metadata is exported with tables and stored content is written under `platform/attachment-files/{attachmentId:N}/{filename}`; missing or unreadable files add a warning to the manifest instead of failing the export.
+- `manifest.json` records `schema` (`manufacturingworks.tenant-export.v1`), `exportId`, `tenantId`, `exportedAt`, table/entry encoding, redacted columns, excluded tables, sorted entries, and warnings.
+- The archive is built before the response starts and completed before the `tenant.exported` audit record is written with the export id, format, and module list; a failed build leaves no audit record and returns the standard rejection response.
+
 ### Audit and retention
 
 - Query/export need `platform.audit.read`; platform operator supplies `tenantId`, tenant session uses own tenant.

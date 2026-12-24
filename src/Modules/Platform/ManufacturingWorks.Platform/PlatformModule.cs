@@ -52,6 +52,7 @@ public static class PlatformModule
         services.AddSingleton<ApiKeyRateLimiter>();
         services.AddScoped<PlatformIntegrationAuthenticationMiddleware>();
         services.AddScoped<IAttachmentEntityValidator, PlatformAttachmentEntityValidator>();
+        services.AddScoped<ITenantExportContributor, PlatformTenantExportContributor>();
         services.AddScoped<IAttachmentDirectory, PlatformAttachmentDirectory>();
         services.AddSingleton<AttachmentStorageValidator>();
         services.AddHostedService(provider => provider.GetRequiredService<AttachmentStorageValidator>());

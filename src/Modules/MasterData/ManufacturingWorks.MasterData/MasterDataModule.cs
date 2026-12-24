@@ -35,6 +35,7 @@ public static class MasterDataModule
         services.AddScoped<IBulkImportHandler, PartnerImportHandler>();
         services.AddScoped<IBulkImportHandler, PriceListImportHandler>();
         services.AddScoped<IBulkImportHandler, PriceListEntryImportHandler>();
+        services.AddScoped<ITenantExportContributor, MasterDataTenantExportContributor>();
         services.AddOutboxFeed<MasterDataDbContext, OutboxMessage>("MasterData");
 
         return services;

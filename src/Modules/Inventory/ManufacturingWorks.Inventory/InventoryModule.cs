@@ -48,6 +48,7 @@ public static class InventoryModule
         services.AddScoped<ILotContextReader>(provider => provider.GetRequiredService<LotContextReader>());
         services.AddScoped<IAttachmentEntityValidator, InventoryAttachmentEntityValidator>();
         services.AddScoped<IBulkImportHandler, OpeningStockImportHandler>();
+        services.AddScoped<ITenantExportContributor, InventoryTenantExportContributor>();
         services.AddHostedService<ReservationExpiryService>();
         services.AddHostedService<AccountingRetryService>();
         services.AddHostedService<InventoryReconciliationService>();

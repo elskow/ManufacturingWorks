@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Platform;
@@ -7,6 +8,7 @@ public partial class TenantSettings
 {
     private bool _loading = true;
     private bool _saving;
+    private bool _exporting;
     private ApiProblem? _problem;
     private string? _success;
     private int? _version;
@@ -19,6 +21,8 @@ public partial class TenantSettings
     private string _allowlist = "";
 
     private bool _canManage => Session.TenantId is not null && Session.HasPermission("platform.settings.manage");
+
+    private bool _canExport => Session.TenantId is not null && Session.HasPermission("platform.tenant.export");
 
     protected override async Task OnInitializedAsync()
     {
@@ -78,6 +82,28 @@ public partial class TenantSettings
         }
 
         _saving = false;
+    }
+
+    private async Task ExportArchiveAsync()
+    {
+        _exporting = true;
+        _problem = null;
+        _success = null;
+
+        var result = await Api.GetBytesAsync("tenant-exports/archive");
+
+        if (result.Ok && result.Value is not null)
+        {
+            var fileName = $"tenant-export-{DateTime.UtcNow:yyyyMMdd-HHmmss}.zip";
+            await JS.InvokeVoidAsync("mwShell.downloadBase64", fileName, Convert.ToBase64String(result.Value), "application/zip");
+            _success = "Tenant archive downloaded.";
+        }
+        else
+        {
+            _problem = result.Problem;
+        }
+
+        _exporting = false;
     }
 
     private void Apply(TenantSettingsView settings)

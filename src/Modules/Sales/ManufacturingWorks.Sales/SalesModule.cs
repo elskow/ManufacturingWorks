@@ -34,6 +34,7 @@ public static class SalesModule
         services.AddScoped<IOpenScopeTransactionReader, SalesScopeTransactionReader>();
         services.AddScoped<IAttachmentEntityValidator, SalesAttachmentEntityValidator>();
         services.AddHostedService<GoodsIssueInboxWorker>();
+        services.AddScoped<ITenantExportContributor, SalesTenantExportContributor>();
 
         return services;
     }

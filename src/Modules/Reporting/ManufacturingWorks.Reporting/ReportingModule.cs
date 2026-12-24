@@ -1,3 +1,4 @@
+using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -26,6 +27,7 @@ public static class ReportingModule
     {
         services.AddDbContextPool<ReportingDbContext>(options => options.UseNpgsql(connectionString), poolSize: 64);
         services.AddHttpContextAccessor();
+        services.AddScoped<ITenantExportContributor, ReportingTenantExportContributor>();
 
         return services;
     }

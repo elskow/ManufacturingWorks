@@ -1,4 +1,5 @@
 using System.Data.Common;
+using ManufacturingWorks.SharedKernel;
 
 namespace ManufacturingWorks.Contracts.Platform;
 
@@ -425,4 +426,15 @@ public interface IExternalReferenceRegistry
         string externalSystem,
         string externalId,
         CancellationToken cancellationToken);
+}
+
+public interface ITenantExportSink : ITenantJsonExportSink
+{
+}
+
+public interface ITenantExportContributor
+{
+    string Module { get; }
+
+    Task WriteAsync(Guid tenantId, ITenantExportSink sink, CancellationToken cancellationToken);
 }

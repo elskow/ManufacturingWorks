@@ -33,6 +33,7 @@ public static class ProcurementModule
         services.AddScoped<IOpenScopeTransactionReader, ProcurementScopeTransactionReader>();
         services.AddScoped<IAttachmentEntityValidator, ProcurementAttachmentEntityValidator>();
         services.AddOutboxFeed<ProcurementDbContext, OutboxMessage>("Procurement");
+        services.AddScoped<ITenantExportContributor, ProcurementTenantExportContributor>();
 
         return services;
     }

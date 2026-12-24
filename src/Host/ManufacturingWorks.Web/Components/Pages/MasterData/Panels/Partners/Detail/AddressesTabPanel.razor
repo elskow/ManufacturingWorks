@@ -1,0 +1,232 @@
+@inject ApiClient Api
+                                <div class="grid gap-4">
+                                    <div class="flex flex-wrap items-center justify-between gap-2">
+                                        <p class="m-0 text-xs text-muted">@UiText.T("One default billing and one default shipping address per legal entity; inactive rows stay for history.")</p>
+                                        <label class="flex items-center gap-2 min-h-7 text-xs font-semibold text-muted cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="addresses-show-inactive">
+                                            <input id="addresses-show-inactive" type="checkbox" @bind="_showInactiveAddresses" />
+                                            <span>@UiText.T("Show inactive")</span>
+                                        </label>
+                                    </div>
+
+                                    @if (_addresses.Count == 0)
+                                    {
+                                        <div class="rounded-control border border-dashed border-line bg-page px-4 py-6 text-center">
+                                            <p class="m-0 text-xs text-muted">@UiText.T("No addresses stored for this partner yet.")</p>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        var visibleAddresses = VisibleAddresses.ToArray();
+
+                                        if (visibleAddresses.Length == 0)
+                                        {
+                                            <div class="rounded-control border border-dashed border-line bg-page px-4 py-6 text-center">
+                                                <p class="m-0 text-xs text-muted">@UiText.T("No active addresses. Toggle Show inactive to view inactive rows.")</p>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="w-full overflow-auto rounded-control border border-line">
+                                                <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                                                    <caption class="sr-only">@UiText.T("Addresses")</caption>
+                                                    <thead>
+                                                        <tr>
+                                                            <th scope="col">@UiText.T("Role")</th>
+                                                            <th scope="col">@UiText.T("Entity")</th>
+                                                            <th scope="col">@UiText.T("Address")</th>
+                                                            <th scope="col">@UiText.T("Defaults")</th>
+                                                            <th scope="col">@UiText.T("Status")</th>
+                                                            <th scope="col" class="text-right">@UiText.T("Actions")</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        @foreach (var address in visibleAddresses)
+                                                        {
+                                                            <tr @key="address.Id">
+                                                                <td class="font-semibold text-ink">@Display.Label(address.Role)</td>
+                                                                <td class="font-mono text-[0.82em] text-muted">@EntityCode(address.LegalEntityId)</td>
+                                                                <td>
+                                                                    <div>@address.Line1@(string.IsNullOrWhiteSpace(address.Line2) ? "" : $" · {address.Line2}")</div>
+                                                                    <div class="text-xs text-muted">@address.City, @address.CountryCode</div>
+                                                                </td>
+                                                                <td class="text-xs text-muted">@AddressDefaults(address)</td>
+                                                                <td>
+                                                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(address.IsActive ? "border-success-line bg-success-bg text-success" : "border-line bg-surface-2 text-muted")">@(address.IsActive ? UiText.T("Active") : UiText.T("Inactive"))</span>
+                                                                </td>
+                                                                <td>
+                                                                    <div class="flex flex-wrap items-center justify-end gap-1.5">
+                                                                        @if (CanManage)
+                                                                        {
+                                                                            <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="() => StartEditAddressAsync(address)">@UiText.T("Edit")</button>
+                                                                            @if (address.IsActive)
+                                                                            {
+                                                                                <ConfirmAction Label="@UiText.T("Deactivate")" Prompt="@(UiText.T("Deactivate the {0} address at {1}?", Display.Label(address.Role), address.Line1))" ConfirmLabel="@UiText.T("Deactivate")" Disabled="@_busy" OnConfirm="() => DeactivateAddressAsync(address)" />
+                                                                            }
+                                                                        }
+                                                                    </div>
+                                                                </td>
+                                                            </tr>
+                                                        }
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        }
+                                    }
+
+                                    @if (CanManage && _editingAddressId is not null)
+                                    {
+                                        <form class="grid gap-3 rounded-control border border-line bg-page p-3.5" @onsubmit="SaveAddressAsync" @onsubmit:preventDefault>
+                                            <div class="flex items-center justify-between gap-2">
+                                                <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">@UiText.T("Edit address")</p>
+                                                <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="CancelEditAddressAsync" disabled="@_busy">@UiText.T("Cancel")</button>
+                                            </div>
+                                            <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3">
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-address-role">@UiText.T("Role")</label>
+                                                    <select id="edit-address-role" @bind="_editAddressRole" @bind:after="OnEditAddressRoleChanged">
+                                                        <option value="billing">@UiText.T("Billing")</option>
+                                                        <option value="shipping">@UiText.T("Shipping")</option>
+                                                        <option value="registered">@UiText.T("Registered")</option>
+                                                    </select>
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-address-entity">@UiText.T("Legal entity")</label>
+                                                    <select id="edit-address-entity" @bind="_editAddressEntityId" required>
+                                                        <option value="">@UiText.T("Choose an entity")</option>
+                                                        @foreach (var entity in Entities.Where(x => x.Status == "active" || x.Id == _editAddressEntityId))
+                                                        {
+                                                            <option value="@entity.Id">@entity.Code · @entity.Name</option>
+                                                        }
+                                                    </select>
+                                                </div>
+                                                <div class="min-w-0 col-span-full">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-address-line1">@UiText.T("Line 1")</label>
+                                                    <input id="edit-address-line1" @bind="_editAddressLine1" maxlength="200" required />
+                                                </div>
+                                                <div class="min-w-0 col-span-full">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-address-line2">@UiText.T("Line 2") <span class="font-normal text-muted">@UiText.T("(optional)")</span></label>
+                                                    <input id="edit-address-line2" @bind="_editAddressLine2" maxlength="200" />
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-address-city">@UiText.T("City")</label>
+                                                    <input id="edit-address-city" @bind="_editAddressCity" maxlength="120" required />
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-address-postal">@UiText.T("Postal code")</label>
+                                                    <input id="edit-address-postal" @bind="_editAddressPostal" maxlength="20" />
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-address-country">@UiText.T("Country code")</label>
+                                                    <input id="edit-address-country" @bind="_editAddressCountry" maxlength="2" required />
+                                                </div>
+                                            </div>
+                                            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                                <div class="flex flex-wrap gap-x-4 gap-y-1">
+                                                    @if (_editAddressRole == "billing")
+                                                    {
+                                                        <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="edit-address-billing">
+                                                            <input id="edit-address-billing" type="checkbox" @bind="_editAddressBilling" />
+                                                            <span>@UiText.T("Default billing")</span>
+                                                        </label>
+                                                    }
+                                                    else if (_editAddressRole == "shipping")
+                                                    {
+                                                        <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="edit-address-shipping">
+                                                            <input id="edit-address-shipping" type="checkbox" @bind="_editAddressShipping" />
+                                                            <span>@UiText.T("Default shipping")</span>
+                                                        </label>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="flex items-center min-h-7 text-[0.8125rem] text-muted">@UiText.T("Registered addresses never carry a default flag.")</span>
+                                                    }
+                                                    <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="edit-address-active">
+                                                        <input id="edit-address-active" type="checkbox" @bind="_editAddressActive" />
+                                                        <span>@UiText.T("Active")</span>
+                                                    </label>
+                                                </div>
+                                                <button class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-3 text-xs font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
+                                                        type="submit"
+                                                        disabled="@_busy">
+                                                    @(_busy ? UiText.T("Saving…") : UiText.T("Save address"))
+                                                </button>
+                                            </div>
+                                        </form>
+                                    }
+
+                                    @if (CanManage)
+                                    {
+                                        <form class="grid gap-3 rounded-control border border-line bg-page p-3.5" @onsubmit="AddAddressAsync" @onsubmit:preventDefault>
+                                            <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">@UiText.T("Add address")</p>
+                                            <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3">
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-role">@UiText.T("Role")</label>
+                                                    <select id="address-role" @bind="_addressRole" @bind:after="OnAddressRoleChanged">
+                                                        <option value="billing">@UiText.T("Billing")</option>
+                                                        <option value="shipping">@UiText.T("Shipping")</option>
+                                                        <option value="registered">@UiText.T("Registered")</option>
+                                                    </select>
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-entity">@UiText.T("Legal entity")</label>
+                                                    <select id="address-entity" @bind="_addressEntityId" required>
+                                                        <option value="">@UiText.T("Choose an entity")</option>
+                                                        @foreach (var entity in Entities.Where(x => x.Status == "active"))
+                                                        {
+                                                            <option value="@entity.Id">@entity.Code · @entity.Name</option>
+                                                        }
+                                                    </select>
+                                                </div>
+                                                <div class="min-w-0 col-span-full">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-line1">@UiText.T("Line 1")</label>
+                                                    <input id="address-line1" @bind="_addressLine1" maxlength="200" required />
+                                                </div>
+                                                <div class="min-w-0 col-span-full">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-line2">@UiText.T("Line 2") <span class="font-normal text-muted">@UiText.T("(optional)")</span></label>
+                                                    <input id="address-line2" @bind="_addressLine2" maxlength="200" />
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-city">@UiText.T("City")</label>
+                                                    <input id="address-city" @bind="_addressCity" maxlength="120" required />
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-postal">@UiText.T("Postal code")</label>
+                                                    <input id="address-postal" @bind="_addressPostal" maxlength="20" />
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-country">@UiText.T("Country code")</label>
+                                                    <input id="address-country" @bind="_addressCountry" maxlength="2" placeholder="ID" required />
+                                                </div>
+                                            </div>
+
+                                            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                                <div class="flex flex-wrap gap-x-4 gap-y-1">
+                                                    @if (_addressRole == "billing")
+                                                    {
+                                                        <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="address-billing">
+                                                            <input id="address-billing" type="checkbox" @bind="_addressBilling" />
+                                                            <span>@UiText.T("Default billing")</span>
+                                                        </label>
+                                                    }
+                                                    else if (_addressRole == "shipping")
+                                                    {
+                                                        <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="address-shipping">
+                                                            <input id="address-shipping" type="checkbox" @bind="_addressShipping" />
+                                                            <span>@UiText.T("Default shipping")</span>
+                                                        </label>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="flex items-center min-h-7 text-[0.8125rem] text-muted">@UiText.T("Registered addresses never carry a default flag.")</span>
+                                                    }
+                                                </div>
+                                                <button class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-3 text-xs font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
+                                                        type="submit"
+                                                        disabled="@_busy">
+                                                    <Blazicon Svg="@(Lucide.Plus.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                                    <span>@UiText.T("Add address")</span>
+                                                </button>
+                                            </div>
+                                        </form>
+                                    }
+                                </div>

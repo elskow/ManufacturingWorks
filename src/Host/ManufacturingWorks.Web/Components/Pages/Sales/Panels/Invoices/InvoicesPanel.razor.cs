@@ -204,12 +204,12 @@ public partial class InvoicesPanel
         if (result.Value.Status != "posted")
         {
             var code = result.Value.FailureCode ?? "SALES_INVOICE_FAILED";
-            _actionProblem = new ApiProblem(code, $"The invoice request failed: {code}.", 422, new Dictionary<string, string>());
+            _actionProblem = new ApiProblem(code, UiText.T("The invoice request failed: {0}.", code), 422, new Dictionary<string, string>());
             await LoadAsync();
             return;
         }
 
-        _success = $"Invoice {result.Value.InvoiceNumber} created for delivery {DeliveryNumber(deliveryRequestId)}.";
+        _success = UiText.T("Invoice {0} created for delivery {1}.", result.Value.InvoiceNumber, DeliveryNumber(deliveryRequestId));
         await LoadAsync();
     }
 }

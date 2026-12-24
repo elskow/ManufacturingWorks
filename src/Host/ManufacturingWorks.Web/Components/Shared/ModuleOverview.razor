@@ -14,15 +14,15 @@
         <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
             <div>
                 <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@app.Name</p>
-                <h2>Choose a workspace</h2>
+                <h2>@UiText.T("Choose a workspace")</h2>
             </div>
-            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@sections.Sum(section => section.Links.Count) sections</span>
+            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@UiText.T("{0} sections", sections.Sum(section => section.Links.Count))</span>
         </div>
         <p class="text-muted">@app.Description</p>
 
         @if (sections.Length == 0)
         {
-            <p class="text-muted">No workspace is available for this account.</p>
+            <p class="text-muted">@UiText.T("No workspace is available for this account.")</p>
         }
         else
         {
@@ -31,7 +31,7 @@
                 {
                     <div class="flex flex-col gap-1.5 min-w-0">
                         <div class="mb-2 flex items-center gap-2 text-[0.75rem] font-semibold text-muted">
-                            <Blazicon Svg="@(AppCatalog.IconForSection(app.Key, group.Label).WithSize("12px"))" aria-hidden="true" focusable="false" />
+                            <Blazicon Svg="@(AppCatalog.IconForSection(app.Key, group.LabelKey).WithSize("12px"))" aria-hidden="true" focusable="false" />
                             <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@group.Label</p>
                             <span class="h-px flex-auto bg-line"></span>
                         </div>

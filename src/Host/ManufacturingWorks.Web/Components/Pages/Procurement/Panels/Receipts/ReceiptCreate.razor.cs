@@ -203,7 +203,7 @@ public partial class ReceiptCreate
         {
             _actionProblem = new ApiProblem(
                 "WEB_SCAN_NO_OPEN_LINE",
-                $"No open PO line needs {match.Item.Code} {match.Item.Name}.",
+                UiText.T("No open PO line needs {0} {1}.", match.Item.Code, match.Item.Name),
                 409,
                 new Dictionary<string, string> { ["itemId"] = match.Item.Code });
             return;
@@ -248,10 +248,10 @@ public partial class ReceiptCreate
     private static string ReceiptStatusHint(ReceiptLineDraft draft) =>
         draft.Settings?.ReceiptStockStatus switch
         {
-            "quality_hold" => "Receives into quality hold; the inspection gate decides release.",
-            "blocked" => "Receives into blocked stock per item settings.",
-            "scrap" => "Receives into scrap per item settings.",
-            _ => "Receives into available stock unless an inspection plan holds it.",
+            "quality_hold" => UiText.T("Receives into quality hold; the inspection gate decides release."),
+            "blocked" => UiText.T("Receives into blocked stock per item settings."),
+            "scrap" => UiText.T("Receives into scrap per item settings."),
+            _ => UiText.T("Receives into available stock unless an inspection plan holds it."),
         };
 
     private async Task ReceiptWarehouseChangedAsync()
@@ -282,7 +282,7 @@ public partial class ReceiptCreate
 
         if (_receiptWarehouseId is not { } warehouseId)
         {
-            _actionProblem = Missing("warehouseId", "Choose a warehouse first.");
+            _actionProblem = Missing("warehouseId", UiText.T("Choose a warehouse first."));
             return;
         }
 
@@ -308,7 +308,7 @@ public partial class ReceiptCreate
 
         if (top is null)
         {
-            _actionProblem = Missing("storageLocationId", "No storage location has capacity for this receipt.");
+            _actionProblem = Missing("storageLocationId", UiText.T("No storage location has capacity for this receipt."));
             return;
         }
 
@@ -321,7 +321,7 @@ public partial class ReceiptCreate
 
         if (_receiptOrderId is not { } orderId || _receiptWarehouseId is not { } warehouseId)
         {
-            _actionProblem = Missing("receipt", "Choose a purchase order and warehouse.");
+            _actionProblem = Missing("receipt", UiText.T("Choose a purchase order and warehouse."));
             return;
         }
 
@@ -334,7 +334,7 @@ public partial class ReceiptCreate
 
             if (draft.LineId is not { } lineId)
             {
-                _actionProblem = Missing($"{field}.purchaseOrderLineId", "Choose a purchase order line for every receipt line.");
+                _actionProblem = Missing($"{field}.purchaseOrderLineId", UiText.T("Choose a purchase order line for every receipt line."));
                 return;
             }
 
@@ -342,31 +342,31 @@ public partial class ReceiptCreate
 
             if (line is null)
             {
-                _actionProblem = Missing($"{field}.purchaseOrderLineId", "The line is no longer receivable.");
+                _actionProblem = Missing($"{field}.purchaseOrderLineId", UiText.T("The line is no longer receivable."));
                 return;
             }
 
             if (!TryQuantity(draft.Quantity, out var quantity))
             {
-                _actionProblem = Missing($"{field}.quantity", "Enter a quantity greater than zero.");
+                _actionProblem = Missing($"{field}.quantity", UiText.T("Enter a quantity greater than zero."));
                 return;
             }
 
             if (!TryNonNegativeQuantity(draft.RejectedQuantity, out var rejectedQuantity))
             {
-                _actionProblem = Missing($"{field}.rejectedQuantity", "Enter a rejected quantity of zero or more.");
+                _actionProblem = Missing($"{field}.rejectedQuantity", UiText.T("Enter a rejected quantity of zero or more."));
                 return;
             }
 
             if (decimal.Parse(rejectedQuantity, CultureInfo.InvariantCulture) > decimal.Parse(quantity, CultureInfo.InvariantCulture))
             {
-                _actionProblem = Missing($"{field}.rejectedQuantity", "The rejected quantity must not exceed the received quantity.");
+                _actionProblem = Missing($"{field}.rejectedQuantity", UiText.T("The rejected quantity must not exceed the received quantity."));
                 return;
             }
 
             if (!TryMoney(draft.UnitCost, out var unitCost))
             {
-                _actionProblem = Missing($"{field}.unitCost", "Enter a unit cost of zero or more.");
+                _actionProblem = Missing($"{field}.unitCost", UiText.T("Enter a unit cost of zero or more."));
                 return;
             }
 
@@ -376,7 +376,7 @@ public partial class ReceiptCreate
             {
                 if (!TryMoney(draft.LandedCost, out var landedText))
                 {
-                    _actionProblem = Missing($"{field}.landedCostAmount", "Enter a landed cost of zero or more.");
+                    _actionProblem = Missing($"{field}.landedCostAmount", UiText.T("Enter a landed cost of zero or more."));
                     return;
                 }
 
@@ -390,7 +390,7 @@ public partial class ReceiptCreate
             if ((!string.IsNullOrWhiteSpace(draft.SerialChoice) || !string.IsNullOrWhiteSpace(draft.NewSerialCode))
                 && (!decimal.TryParse(quantity, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var serialQuantity) || serialQuantity != 1m))
             {
-                _actionProblem = Missing($"{field}.quantity", "A receipt that names a serial carries a quantity of exactly one.");
+                _actionProblem = Missing($"{field}.quantity", UiText.T("A receipt that names a serial carries a quantity of exactly one."));
                 return;
             }
 
@@ -401,7 +401,7 @@ public partial class ReceiptCreate
 
             if (draft.LotChoice == "new" && newLotCode is null)
             {
-                _actionProblem = Missing($"{field}.lotCode", "Enter the new lot code.");
+                _actionProblem = Missing($"{field}.lotCode", UiText.T("Enter the new lot code."));
                 return;
             }
 
@@ -414,7 +414,7 @@ public partial class ReceiptCreate
 
             if (draft.SerialChoice == "new" && newSerialCode is null)
             {
-                _actionProblem = Missing($"{field}.serialCode", "Enter the new serial code.");
+                _actionProblem = Missing($"{field}.serialCode", UiText.T("Enter the new serial code."));
                 return;
             }
 
@@ -424,7 +424,7 @@ public partial class ReceiptCreate
             {
                 if (!DateOnly.TryParseExact(draft.LotExpiresAt, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var expiry))
                 {
-                    _actionProblem = Missing($"{field}.lotExpiresAt", "Enter a valid expiry date.");
+                    _actionProblem = Missing($"{field}.lotExpiresAt", UiText.T("Enter a valid expiry date."));
                     return;
                 }
 
@@ -486,7 +486,7 @@ public partial class ReceiptCreate
     }
 
     private static string ShortId(Guid? id) =>
-        id is null ? "None" : id.Value.ToString()[..8];
+        id is null ? UiText.T("None") : id.Value.ToString()[..8];
 
     private static string NewKey(string kind) =>
         $"web:{kind}:{Guid.NewGuid():N}:1";
@@ -531,5 +531,5 @@ public partial class ReceiptCreate
     }
 
     private static ApiProblem Missing(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 }

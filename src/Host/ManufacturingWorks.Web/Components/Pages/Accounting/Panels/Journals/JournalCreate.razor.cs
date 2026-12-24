@@ -76,13 +76,13 @@ public partial class JournalCreate
 
         if (_journalDraftLines.Count < 2)
         {
-            _problem = AccountingInputs.Missing("lines", "A journal entry requires at least two lines.");
+            _problem = AccountingInputs.Missing("lines", UiText.T("A journal entry requires at least two lines."));
             return;
         }
 
         if (!DateOnly.TryParse(_journalDate, CultureInfo.InvariantCulture, out _))
         {
-            _problem = AccountingInputs.Missing("entryDate", "Enter the entry date as yyyy-MM-dd.");
+            _problem = AccountingInputs.Missing("entryDate", UiText.T("Enter the entry date as yyyy-MM-dd."));
             return;
         }
 
@@ -90,7 +90,7 @@ public partial class JournalCreate
 
         if (currency.Length != 3)
         {
-            _problem = AccountingInputs.Missing("currency", "Enter a three-letter currency code.");
+            _problem = AccountingInputs.Missing("currency", UiText.T("Enter a three-letter currency code."));
             return;
         }
 
@@ -102,7 +102,7 @@ public partial class JournalCreate
         {
             if (string.IsNullOrWhiteSpace(draft.AccountCode))
             {
-                _problem = AccountingInputs.Missing("lines.accountCode", "Choose an account on every line.");
+                _problem = AccountingInputs.Missing("lines.accountCode", UiText.T("Choose an account on every line."));
                 return;
             }
 
@@ -111,7 +111,7 @@ public partial class JournalCreate
 
             if (hasDebit == hasCredit)
             {
-                _problem = AccountingInputs.Missing("lines.amount", "Enter exactly one of debit or credit on every line.");
+                _problem = AccountingInputs.Missing("lines.amount", UiText.T("Enter exactly one of debit or credit on every line."));
                 return;
             }
 
@@ -130,7 +130,7 @@ public partial class JournalCreate
 
         if (totalDebit != totalCredit)
         {
-            _problem = AccountingInputs.Missing("lines", "Total debit must equal total credit.");
+            _problem = AccountingInputs.Missing("lines", UiText.T("Total debit must equal total credit."));
             return;
         }
 

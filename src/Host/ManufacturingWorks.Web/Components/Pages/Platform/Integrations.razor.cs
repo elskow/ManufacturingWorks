@@ -99,8 +99,8 @@ public partial class Integrations
     private bool HasSubscriptionFilters => _subscriptionSearch.Trim().Length > 0 || _subscriptionState != "all";
 
     private string SelectedEventSummary => _formAllEvents
-        ? $"All events ({CatalogEventTypeCount} current types + future)"
-        : $"{_formEventTypes.Count} of {MaxEventTypes} selected";
+        ? UiText.T("All events ({0} current types + future)", CatalogEventTypeCount)
+        : UiText.T("{0} of {1} selected", _formEventTypes.Count, MaxEventTypes);
 
     private bool IsFormDirty =>
         !string.Equals(_formName, _originalName, StringComparison.Ordinal)
@@ -231,7 +231,7 @@ public partial class Integrations
 
         if (!Guid.TryParse(_attEntityIdText.Trim(), out var entityId))
         {
-            _attProblem = new ApiProblem("WEB_FIELD_REQUIRED", "Enter the entity identifier.", 400, new Dictionary<string, string> { ["entityId"] = "A GUID is required." });
+            _attProblem = new ApiProblem("WEB_FIELD_REQUIRED", UiText.T("Enter the entity identifier."), 400, new Dictionary<string, string> { ["entityId"] = UiText.T("A GUID is required.") });
             return;
         }
 
@@ -263,7 +263,7 @@ public partial class Integrations
 
         if (!Guid.TryParse(_attEntityIdText.Trim(), out var entityId))
         {
-            _attProblem = new ApiProblem("WEB_FIELD_REQUIRED", "Enter the entity identifier.", 400, new Dictionary<string, string> { ["entityId"] = "A GUID is required." });
+            _attProblem = new ApiProblem("WEB_FIELD_REQUIRED", UiText.T("Enter the entity identifier."), 400, new Dictionary<string, string> { ["entityId"] = UiText.T("A GUID is required.") });
             return;
         }
 
@@ -277,9 +277,9 @@ public partial class Integrations
             {
                 _attProblem = new ApiProblem(
                     "WEB_FILE_TOO_LARGE",
-                    "The file may not exceed 25 MB.",
+                    UiText.T("The file may not exceed 25 MB."),
                     0,
-                    new Dictionary<string, string> { ["file"] = "At most 25 MB." });
+                    new Dictionary<string, string> { ["file"] = UiText.T("At most 25 MB.") });
                 return;
             }
 
@@ -318,7 +318,7 @@ public partial class Integrations
         {
             _attProblem = new ApiProblem(
                 "WEB_FILE_TOO_LARGE",
-                "The file could not be read within the 25 MB limit.",
+                UiText.T("The file could not be read within the 25 MB limit."),
                 0,
                 new Dictionary<string, string>());
         }
@@ -568,7 +568,7 @@ public partial class Integrations
         {
             if (_formEventTypes.Count >= MaxEventTypes && !_formEventTypes.Contains(eventType))
             {
-                _eventLimitNotice = "Selection limit reached. Clear an event type before choosing another, or use All events instead.";
+                _eventLimitNotice = UiText.T("Selection limit reached. Clear an event type before choosing another, or use All events instead.");
                 return;
             }
 
@@ -617,7 +617,7 @@ public partial class Integrations
 
         if (remaining <= 0)
         {
-            _eventLimitNotice = $"Cannot select all {ModuleLabel(group.Module)} event types because the {MaxEventTypes} event type limit is reached. Clear some selections or use All events instead.";
+            _eventLimitNotice = UiText.T("Cannot select all {0} event types because the {1} event type limit is reached. Clear some selections or use All events instead.", ModuleLabel(group.Module), MaxEventTypes);
             return;
         }
 
@@ -627,7 +627,7 @@ public partial class Integrations
         }
 
         _eventLimitNotice = remaining < missing.Length
-            ? $"Selected {remaining} of {missing.Length} remaining {ModuleLabel(group.Module)} event types to stay within the {MaxEventTypes} event type limit. Use All events to receive everything."
+            ? UiText.T("Selected {0} of {1} remaining {2} event types to stay within the {3} event type limit. Use All events to receive everything.", remaining, missing.Length, ModuleLabel(group.Module), MaxEventTypes)
             : null;
         ClearFormField("eventTypes");
     }
@@ -660,7 +660,7 @@ public partial class Integrations
 
         if (name.Length == 0)
         {
-            _formProblem = Missing("name", "Enter a name for the subscription.");
+            _formProblem = Missing("name", UiText.T("Enter a name for the subscription."));
             return;
         }
 
@@ -669,7 +669,7 @@ public partial class Integrations
             || parsed.Host.Length == 0
             || parsed.UserInfo.Length > 0)
         {
-            _formProblem = Missing("url", "Enter an absolute HTTP or HTTPS destination URL without credentials.");
+            _formProblem = Missing("url", UiText.T("Enter an absolute HTTP or HTTPS destination URL without credentials."));
             return;
         }
 
@@ -681,7 +681,7 @@ public partial class Integrations
 
         if (eventTypes.Length == 0)
         {
-            _formProblem = Missing("eventTypes", "Choose at least one event type or select All events.");
+            _formProblem = Missing("eventTypes", UiText.T("Choose at least one event type or select All events."));
             return;
         }
 
@@ -704,7 +704,7 @@ public partial class Integrations
                 return;
             }
 
-            _success = "Subscription updated.";
+            _success = UiText.T("Subscription updated.");
             CloseForm();
             await LoadPageAsync();
             return;
@@ -773,7 +773,7 @@ public partial class Integrations
 
         if (result.Value.Success)
         {
-            _success = "Test delivery succeeded.";
+            _success = UiText.T("Test delivery succeeded.");
         }
 
         await LoadPageAsync();
@@ -905,8 +905,8 @@ public partial class Integrations
             return;
         }
 
-        _success = "Delivery queued for retry.";
-        _deliveriesSuccess = "Delivery queued for retry.";
+        _success = UiText.T("Delivery queued for retry.");
+        _deliveriesSuccess = UiText.T("Delivery queued for retry.");
         await LoadDeliveriesAsync();
         await LoadPageAsync();
     }
@@ -1023,7 +1023,7 @@ public partial class Integrations
 
     private static string ModuleLabel(string module) => module switch
     {
-        "MasterData" => "Master data",
+        "MasterData" => UiText.T("Master data"),
         _ => Display.Label(module)
     };
 
@@ -1036,7 +1036,7 @@ public partial class Integrations
 
         if (eventType == "*")
         {
-            return "All events";
+            return UiText.T("All events");
         }
 
         if (eventType.Contains(':'))
@@ -1110,9 +1110,9 @@ public partial class Integrations
 
     private string DeliveryStatusLabel(WebhookDelivery delivery) =>
         IsDeliveryDisabled(delivery)
-            ? "Disabled"
+            ? UiText.T("Disabled")
             : IsRetryingDelivery(delivery)
-                ? "Retrying"
+                ? UiText.T("Retrying")
                 : Display.Label(delivery.Status);
 
     private string DeliveryBadgeClass(WebhookDelivery delivery)

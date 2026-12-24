@@ -19,7 +19,7 @@
             </span>
         </button>
     }
-    <button type="button" class="sr-only" tabindex="-1" aria-hidden="true" data-create-open="@HostId" @onclick="Open">Open @Label</button>
+    <button type="button" class="sr-only" tabindex="-1" aria-hidden="true" data-create-open="@HostId" @onclick="Open">@UiText.T("Open {0}", Label)</button>
     @if (_open)
     {
         <div data-create-dialog="@HostId"i
@@ -40,8 +40,8 @@
                     </div>
                     <button type="button"
                             class="inline-grid size-11 sm:size-8 shrink-0 cursor-pointer place-items-center rounded-control border border-line bg-surface text-muted transition-colors hover:bg-surface-2 hover:text-ink"
-                            title="Close (Esc)"
-                            aria-label="Close @Label"
+                            title="@UiText.T("Close (Esc)")"
+                            aria-label="@UiText.T("Close {0}", Label)"
                             data-modal-dismiss
                             @onclick="Dismiss">
                         <Blazicon Svg="@(Lucide.X.WithSize("15px"))" aria-hidden="true" focusable="false" />

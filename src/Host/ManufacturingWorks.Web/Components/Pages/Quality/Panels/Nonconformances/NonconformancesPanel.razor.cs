@@ -230,7 +230,7 @@ public partial class NonconformancesPanel
 
     private string OwnerLabel(Guid? ownerId) =>
         ownerId is not { } owner
-            ? "Unassigned"
+            ? UiText.T("Unassigned")
             : _members.FirstOrDefault(x => x.UserId == owner)?.Email
                 ?? (owner == Session.UserId ? Session.Email : null)
                 ?? QualitySupport.ShortId(owner);
@@ -262,7 +262,7 @@ public partial class NonconformancesPanel
     private async Task NonconformanceCreatedAsync(Nonconformance nonconformance)
     {
         _nonconformanceCreate?.Close();
-        _success = $"Nonconformance {nonconformance.NonconformanceNumber} recorded.";
+        _success = UiText.T("Nonconformance {0} recorded.", nonconformance.NonconformanceNumber);
         await LoadAsync();
     }
 
@@ -310,7 +310,7 @@ public partial class NonconformancesPanel
 
         if (!balances.Ok || balances.Value is null)
         {
-            _dispositionContextProblem = "Stock context unavailable.";
+            _dispositionContextProblem = UiText.T("Stock context unavailable.");
             _loadingDispositionContext = false;
             return;
         }
@@ -363,7 +363,7 @@ public partial class NonconformancesPanel
 
         if (lotId is not { } id)
         {
-            return ["No lot recorded"];
+            return [UiText.T("No lot recorded")];
         }
 
         var matching = _dispositionStockRows
@@ -377,7 +377,7 @@ public partial class NonconformancesPanel
 
         if (matching.Count == 0)
         {
-            return [$"Lot {lotLabel} · no stock on hand"];
+            return [UiText.T("Lot {0} · no stock on hand", lotLabel)];
         }
 
         return matching
@@ -387,7 +387,13 @@ public partial class NonconformancesPanel
                     ?? QualitySupport.ShortId(balance.WarehouseId);
                 var location = _dispositionLocationCodes.GetValueOrDefault(balance.StorageLocationId)
                     ?? QualitySupport.ShortId(balance.StorageLocationId);
-                return $"{lotLabel} · {warehouse} · {location} · {Display.Label(balance.StockStatus)} · on hand {Display.Quantity(balance.Quantity)}";
+                return UiText.T(
+                    "{0} · {1} · {2} · {3} · on hand {4}",
+                    lotLabel,
+                    warehouse,
+                    location,
+                    Display.Label(balance.StockStatus),
+                    Display.Quantity(balance.Quantity));
             })
             .ToList();
     }
@@ -509,7 +515,7 @@ public partial class NonconformancesPanel
         {
             if (!QualitySupport.TryDate(_editDueDate, out var parsedDueDate))
             {
-                _actionProblem = QualitySupport.Missing("dueDate", "Enter the due date as yyyy-MM-dd.");
+                _actionProblem = QualitySupport.Missing("dueDate", UiText.T("Enter the due date as yyyy-MM-dd."));
                 return;
             }
 
@@ -520,7 +526,7 @@ public partial class NonconformancesPanel
 
         if (containment is not null && containment.Length > 1024)
         {
-            _actionProblem = QualitySupport.Missing("containment", "Containment may not exceed 1024 characters.");
+            _actionProblem = QualitySupport.Missing("containment", UiText.T("Containment may not exceed 1024 characters."));
             return;
         }
 
@@ -545,7 +551,7 @@ public partial class NonconformancesPanel
             return;
         }
 
-        _success = $"Nonconformance {result.Value.NonconformanceNumber} updated.";
+        _success = UiText.T("Nonconformance {0} updated.", result.Value.NonconformanceNumber);
         CancelEdit();
         await LoadAsync();
     }
@@ -578,13 +584,13 @@ public partial class NonconformancesPanel
 
         if (string.IsNullOrWhiteSpace(_voidReason))
         {
-            _actionProblem = QualitySupport.Missing("reason", "Enter a void reason.");
+            _actionProblem = QualitySupport.Missing("reason", UiText.T("Enter a void reason."));
             return;
         }
 
         if (_voidReason.Trim().Length > 512)
         {
-            _actionProblem = QualitySupport.Missing("reason", "The void reason may not exceed 512 characters.");
+            _actionProblem = QualitySupport.Missing("reason", UiText.T("The void reason may not exceed 512 characters."));
             return;
         }
 
@@ -601,7 +607,7 @@ public partial class NonconformancesPanel
             return;
         }
 
-        _success = $"Nonconformance {nonconformance.NonconformanceNumber} voided and closed.";
+        _success = UiText.T("Nonconformance {0} voided and closed.", nonconformance.NonconformanceNumber);
         CancelVoid();
         await LoadAsync();
     }
@@ -644,14 +650,14 @@ public partial class NonconformancesPanel
         if (string.IsNullOrWhiteSpace(_correctionReasonCode)
             || !ActiveReasonCodes.Any(reason => string.Equals(reason.Code, _correctionReasonCode, StringComparison.OrdinalIgnoreCase)))
         {
-            _actionProblem = QualitySupport.Missing("reasonCode", "Choose an active correction reason code.");
+            _actionProblem = QualitySupport.Missing("reasonCode", UiText.T("Choose an active correction reason code."));
             return;
         }
 
         if (_correctionSuccessorId is { } successorId
             && !SuccessorOptions(nonconformance).Any(candidate => candidate.Id == successorId))
         {
-            _actionProblem = QualitySupport.Missing("successorNonconformanceId", "Choose an open successor nonconformance.");
+            _actionProblem = QualitySupport.Missing("successorNonconformanceId", UiText.T("Choose an open successor nonconformance."));
             return;
         }
 
@@ -672,7 +678,7 @@ public partial class NonconformancesPanel
             return;
         }
 
-        _success = $"Nonconformance {nonconformance.NonconformanceNumber} corrected and closed.";
+        _success = UiText.T("Nonconformance {0} corrected and closed.", nonconformance.NonconformanceNumber);
         CancelCorrection();
         await LoadAsync();
     }
@@ -689,7 +695,7 @@ public partial class NonconformancesPanel
 
         if (!QualitySupport.TryPositive(_dispositionQuantity, out _))
         {
-            _actionProblem = QualitySupport.Missing("quantity", "Enter a quantity greater than zero.");
+            _actionProblem = QualitySupport.Missing("quantity", UiText.T("Enter a quantity greater than zero."));
             return;
         }
 
@@ -703,7 +709,7 @@ public partial class NonconformancesPanel
                 || !DateOnly.TryParse(_reworkPlannedFinish, CultureInfo.InvariantCulture, DateTimeStyles.None, out reworkFinish)
                 || reworkStart > reworkFinish)
             {
-                _actionProblem = QualitySupport.Missing("plannedStart", "Enter rework planned start and finish dates with finish on or after start.");
+                _actionProblem = QualitySupport.Missing("plannedStart", UiText.T("Enter rework planned start and finish dates with finish on or after start."));
                 return;
             }
         }
@@ -751,8 +757,8 @@ public partial class NonconformancesPanel
             ? (reworkOrderId, result.Value.ReworkProductionOrderNumber ?? "", nonconformance.LegalEntityId)
             : null;
         _success = result.Value.ReworkProductionOrderNumber is { Length: > 0 } orderNumber
-            ? $"Disposition recorded on {nonconformance.NonconformanceNumber} · rework order {orderNumber} created."
-            : $"Disposition recorded on {nonconformance.NonconformanceNumber}.";
+            ? UiText.T("Disposition recorded on {0} · rework order {1} created.", nonconformance.NonconformanceNumber, orderNumber)
+            : UiText.T("Disposition recorded on {0}.", nonconformance.NonconformanceNumber);
         _dispositionNonconformance = null;
         _selectedNonconformance = null;
         await LoadAsync();

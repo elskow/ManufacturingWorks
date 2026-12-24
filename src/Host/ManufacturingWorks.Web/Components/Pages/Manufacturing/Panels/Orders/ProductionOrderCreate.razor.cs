@@ -68,19 +68,19 @@ public partial class ProductionOrderCreate
 
         if (EntityId is not { } entityId || _newFacilityId is not { } facilityId)
         {
-            _problem = Missing("facilityId", "Choose a production definition and a facility.");
+            _problem = Missing("facilityId", UiText.T("Choose a production definition and a facility."));
             return;
         }
 
         if (SelectedDefinition is not { } definition)
         {
-            _problem = Missing("definitionRevisionIds", "Choose an active production definition.");
+            _problem = Missing("definitionRevisionIds", UiText.T("Choose an active production definition."));
             return;
         }
 
         if (definition.ActiveRevisionId is not { } revisionId)
         {
-            _problem = Missing("definitionRevisionIds", "The definition has no active revision.");
+            _problem = Missing("definitionRevisionIds", UiText.T("The definition has no active revision."));
             return;
         }
 
@@ -88,20 +88,20 @@ public partial class ProductionOrderCreate
 
         if (item is null)
         {
-            _problem = Missing("outputItemId", "The definition's item is no longer in this list.");
+            _problem = Missing("outputItemId", UiText.T("The definition's item is no longer in this list."));
             return;
         }
 
         if (!TryQuantity(_newQuantity, out var quantity))
         {
-            _problem = Missing("plannedQuantity", "Enter a quantity greater than zero.");
+            _problem = Missing("plannedQuantity", UiText.T("Enter a quantity greater than zero."));
             return;
         }
 
         if (!DateOnly.TryParse(_newStart, CultureInfo.InvariantCulture, out _)
             || !DateOnly.TryParse(_newFinish, CultureInfo.InvariantCulture, out _))
         {
-            _problem = Missing("plannedStart", "Enter planned start and finish dates as yyyy-MM-dd.");
+            _problem = Missing("plannedStart", UiText.T("Enter planned start and finish dates as yyyy-MM-dd."));
             return;
         }
 
@@ -146,7 +146,7 @@ public partial class ProductionOrderCreate
     }
 
     private static string ShortId(Guid? id) =>
-        id is null ? "None" : id.Value.ToString()[..8];
+        id is null ? UiText.T("None") : id.Value.ToString()[..8];
 
     private static string NewKey(string kind) =>
         $"web:{kind}:{Guid.NewGuid():N}:1";
@@ -165,5 +165,5 @@ public partial class ProductionOrderCreate
     }
 
     private static ApiProblem Missing(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 }

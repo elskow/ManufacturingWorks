@@ -61,13 +61,13 @@ public partial class CorrectiveActionCreate
 
         if (_capaOwnerId is null || _capaNonconformanceId is null)
         {
-            _problem = QualitySupport.Missing("ownerId", "Choose an owner and a nonconformance.");
+            _problem = QualitySupport.Missing("ownerId", UiText.T("Choose an owner and a nonconformance."));
             return;
         }
 
         if (!QualitySupport.TryDate(_capaDueDate, out var dueDate))
         {
-            _problem = QualitySupport.Missing("dueDate", "Enter the due date as yyyy-MM-dd.");
+            _problem = QualitySupport.Missing("dueDate", UiText.T("Enter the due date as yyyy-MM-dd."));
             return;
         }
 

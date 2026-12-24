@@ -58,10 +58,10 @@ public partial class InspectionsPanel
 
     private IReadOnlyList<DistributionBar.Segment> InspectionOutcomes =>
     [
-        new("Passed", _inspections.Count(inspection => inspection.Status == "passed"), "ok"),
-        new("Failed", _inspections.Count(inspection => inspection.Status == "failed"), "danger"),
-        new("In progress", _inspections.Count(inspection => inspection.Status == "in_progress"), "accent"),
-        new("Pending", _inspections.Count(inspection => inspection.Status == "pending"), "warn")
+        new(UiText.T("Passed"), _inspections.Count(inspection => inspection.Status == "passed"), "ok"),
+        new(UiText.T("Failed"), _inspections.Count(inspection => inspection.Status == "failed"), "danger"),
+        new(UiText.T("In progress"), _inspections.Count(inspection => inspection.Status == "in_progress"), "accent"),
+        new(UiText.T("Pending"), _inspections.Count(inspection => inspection.Status == "pending"), "warn")
     ];
 
     protected override async Task OnParametersSetAsync()
@@ -215,7 +215,7 @@ public partial class InspectionsPanel
             return;
         }
 
-        _success = $"Released {Display.Quantity(result.Value.Quantity)} to available.";
+        _success = UiText.T("Released {0} to available.", Display.Quantity(result.Value.Quantity));
         await LoadAsync();
         _selectedInspection = _inspections.FirstOrDefault(x => x.Id == inspection.Id);
     }
@@ -239,7 +239,7 @@ public partial class InspectionsPanel
             return;
         }
 
-        _success = $"Returned {Display.Quantity(result.Value.Quantity)} to quality hold.";
+        _success = UiText.T("Returned {0} to quality hold.", Display.Quantity(result.Value.Quantity));
         await LoadAsync();
         _selectedInspection = _inspections.FirstOrDefault(x => x.Id == inspection.Id);
     }
@@ -276,7 +276,7 @@ public partial class InspectionsPanel
             return;
         }
 
-        _success = $"Re-inspection {result.Value.InspectionNumber} opened from {inspection.InspectionNumber}.";
+        _success = UiText.T("Re-inspection {0} opened from {1}.", result.Value.InspectionNumber, inspection.InspectionNumber);
         await LoadAsync();
         _selectedInspection = _inspections.FirstOrDefault(x => x.Id == result.Value.Id);
     }
@@ -284,7 +284,7 @@ public partial class InspectionsPanel
     private async Task InspectionAmendedAsync(Inspection updated)
     {
         _actionProblem = null;
-        _success = $"Inspection {updated.InspectionNumber} result amended.";
+        _success = UiText.T("Inspection {0} result amended.", updated.InspectionNumber);
         await LoadAsync();
         _selectedInspection = _inspections.FirstOrDefault(x => x.Id == updated.Id);
     }
@@ -303,7 +303,7 @@ public partial class InspectionsPanel
     private async Task InspectionCreatedAsync(Inspection inspection)
     {
         _inspectionCreate?.Close();
-        _success = $"Inspection {inspection.InspectionNumber} opened.";
+        _success = UiText.T("Inspection {0} opened.", inspection.InspectionNumber);
         await LoadAsync();
     }
 

@@ -1,10 +1,10 @@
         <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
             <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
-                <h2 id="work-centers">Work centers</h2>
+                <h2 id="work-centers">@UiText.T("Work centers")</h2>
                 <div class="flex flex-wrap items-center gap-2">
-                    <div class="inline-flex rounded-control border border-line overflow-hidden" role="tablist" aria-label="Work center views">
-                        <button type="button" role="tab" aria-selected="@(!IsLoadTab)" class="px-2.5 py-1 text-xs font-semibold border-0 cursor-pointer @(!IsLoadTab ? "bg-accent text-accent-ink" : "bg-surface text-muted hover:bg-surface-2")" @onclick='() => SetTab("overview")'>Work centers</button>
-                        <button type="button" role="tab" aria-selected="@IsLoadTab" class="px-2.5 py-1 text-xs font-semibold border-0 border-l border-line cursor-pointer @(IsLoadTab ? "bg-accent text-accent-ink" : "bg-surface text-muted hover:bg-surface-2")" @onclick='() => SetTab("load")'>Calendar, rates &amp; load</button>
+                    <div class="inline-flex rounded-control border border-line overflow-hidden" role="tablist" aria-label="@UiText.T("Work center views")">
+                        <button type="button" role="tab" aria-selected="@(!IsLoadTab)" class="px-2.5 py-1 text-xs font-semibold border-0 cursor-pointer @(!IsLoadTab ? "bg-accent text-accent-ink" : "bg-surface text-muted hover:bg-surface-2")" @onclick='() => SetTab("overview")'>@UiText.T("Work centers")</button>
+                        <button type="button" role="tab" aria-selected="@IsLoadTab" class="px-2.5 py-1 text-xs font-semibold border-0 border-l border-line cursor-pointer @(IsLoadTab ? "bg-accent text-accent-ink" : "bg-surface text-muted hover:bg-surface-2")" @onclick='() => SetTab("load")'>@UiText.T("Calendar, rates & load")</button>
                     </div>
                     @if (!_loading)
                     {
@@ -12,7 +12,7 @@
                     }
                     @if (_canRoutingManage && !IsLoadTab)
                     {
-                        <CreatePanelLink PanelId="create-work-center" Label="New work center" />
+                        <CreatePanelLink PanelId="create-work-center" Label="@UiText.T("New work center")" />
                     }
                 </div>
             </div>
@@ -33,23 +33,23 @@
                 <form class="mb-4 rounded-panel border border-line-strong bg-surface-2 p-3 max-sm:p-2.5" @onsubmit="SaveEditAsync" @onsubmit:preventDefault>
                     <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
                         <div>
-                            <h3 class="m-0">Edit work center · @editCenter.Code</h3>
-                            <p class="m-0 mt-0.5 text-xs text-muted">Change the code, name, or facility.</p>
+                            <h3 class="m-0">@UiText.T("Edit work center · {0}", editCenter.Code)</h3>
+                            <p class="m-0 mt-0.5 text-xs text-muted">@UiText.T("Change the code, name, or facility.")</p>
                         </div>
                     </div>
                     <div class="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] items-end gap-3">
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="edit-wc-code">Code</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="edit-wc-code">@UiText.T("Code")</label>
                             <input id="edit-wc-code" @bind="_editCode" maxlength="32" required />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="edit-wc-name">Name</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="edit-wc-name">@UiText.T("Name")</label>
                             <input id="edit-wc-name" @bind="_editName" maxlength="128" required />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="edit-wc-facility">Facility</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="edit-wc-facility">@UiText.T("Facility")</label>
                             <select id="edit-wc-facility" @bind="_editFacilityId" required>
-                                <option value="">Choose a facility</option>
+                                <option value="">@UiText.T("Choose a facility")</option>
                                 @foreach (var facility in FacilitiesForEntity)
                                 {
                                     <option value="@facility.Id">@facility.Code · @facility.Name</option>
@@ -59,9 +59,9 @@
                     </div>
                     <div class="mt-3 flex flex-wrap items-end gap-2">
                         <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_editBusy">
-                            <span>@(_editBusy ? "Saving…" : "Save work center")</span>
+                            <span>@(_editBusy ? UiText.T("Saving…") : UiText.T("Save work center"))</span>
                         </button>
-                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelEdit" disabled="@_editBusy">Cancel</button>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelEdit" disabled="@_editBusy">@UiText.T("Cancel")</button>
                     </div>
                 </form>
             }
@@ -72,38 +72,38 @@
                 <form class="mb-4 rounded-panel border border-line-strong bg-surface-2 p-3 max-sm:p-2.5" @onsubmit="SaveRateAsync" @onsubmit:preventDefault>
                     <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
                         <div>
-                            <h3 class="m-0">@(_editingRateId is null ? "Add" : "Edit") effective rate · @rateCenter.Code</h3>
-                            <p class="m-0 mt-0.5 text-xs text-muted">@rateCenter.Name · new rates may not overlap an existing period.</p>
+                            <h3 class="m-0">@(_editingRateId is null ? UiText.T("Add effective rate · {0}", rateCenter.Code) : UiText.T("Edit effective rate · {0}", rateCenter.Code))</h3>
+                            <p class="m-0 mt-0.5 text-xs text-muted">@UiText.T("{0} · new rates may not overlap an existing period.", rateCenter.Name)</p>
                         </div>
                         <span class="inline-flex items-center min-h-control rounded-control border border-line bg-surface px-2.5 font-mono text-xs font-semibold text-muted">@Currency</span>
                     </div>
                     <div class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] items-end gap-3">
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="rate-labor">Labor per hour</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="rate-labor">@UiText.T("Labor per hour")</label>
                             <input id="rate-labor" class="tabular-nums" @bind="_rateLabor" inputmode="decimal" placeholder="75000.00" required />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="rate-machine">Machine per hour</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="rate-machine">@UiText.T("Machine per hour")</label>
                             <input id="rate-machine" class="tabular-nums" @bind="_rateMachine" inputmode="decimal" placeholder="125000.00" required />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="rate-overhead">Overhead %</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="rate-overhead">@UiText.T("Overhead %")</label>
                             <input id="rate-overhead" class="tabular-nums" @bind="_rateOverhead" inputmode="decimal" placeholder="10" required />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="rate-from">Effective from</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="rate-from">@UiText.T("Effective from")</label>
                             <input id="rate-from" type="date" value="@_rateFrom" @onchange="e => _rateFrom = e.Value?.ToString() ?? string.Empty" required />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="rate-to">Effective to <span class="font-normal text-muted">· optional</span></label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="rate-to">@UiText.T("Effective to") <span class="font-normal text-muted">@UiText.T("· optional")</span></label>
                             <input id="rate-to" type="date" value="@_rateTo" @onchange="e => _rateTo = e.Value?.ToString() ?? string.Empty" />
                         </div>
                     </div>
                     <div class="mt-3 flex flex-wrap items-end gap-2">
                         <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_rateBusy">
-                            <span>@(_rateBusy ? "Saving…" : (_editingRateId is null ? "Add rate" : "Save rate"))</span>
+                            <span>@(_rateBusy ? UiText.T("Saving…") : (_editingRateId is null ? UiText.T("Add rate") : UiText.T("Save rate")))</span>
                         </button>
-                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelRate" disabled="@_rateBusy">Cancel</button>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelRate" disabled="@_rateBusy">@UiText.T("Cancel")</button>
                     </div>
                 </form>
             }
@@ -113,8 +113,8 @@
                 <form class="mb-4 rounded-panel border border-line-strong bg-surface-2 p-3 max-sm:p-2.5" @onsubmit="SaveCalendarAsync" @onsubmit:preventDefault>
                     <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
                         <div>
-                            <h3 class="m-0">Weekly calendar · @calendarCenter.Code</h3>
-                            <p class="m-0 mt-0.5 text-xs text-muted">@calendarCenter.Name · minutes available per weekday; exceptions override one date.</p>
+                            <h3 class="m-0">@UiText.T("Weekly calendar · {0}", calendarCenter.Code)</h3>
+                            <p class="m-0 mt-0.5 text-xs text-muted">@UiText.T("{0} · minutes available per weekday; exceptions override one date.", calendarCenter.Name)</p>
                         </div>
                     </div>
                     <div class="grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] items-end gap-3">
@@ -129,18 +129,18 @@
                     </div>
                     <div class="mt-3 grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] items-end gap-3">
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="cal-exception-date">Exception date</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="cal-exception-date">@UiText.T("Exception date")</label>
                             <input id="cal-exception-date" type="date" value="@_calExceptionDate" @onchange="e => _calExceptionDate = e.Value?.ToString() ?? string.Empty" />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="cal-exception-minutes">Minutes</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="cal-exception-minutes">@UiText.T("Minutes")</label>
                             <input id="cal-exception-minutes" class="tabular-nums" @bind="_calExceptionMinutes" inputmode="decimal" placeholder="0" />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="cal-exception-note">Note</label>
-                            <input id="cal-exception-note" @bind="_calExceptionNote" maxlength="128" placeholder="Holiday shutdown" />
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="cal-exception-note">@UiText.T("Note")</label>
+                            <input id="cal-exception-note" @bind="_calExceptionNote" maxlength="128" placeholder="@UiText.T("Holiday shutdown")" />
                         </div>
-                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 px-4 text-sm" @onclick="AddCalendarException">Add exception</button>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 px-4 text-sm" @onclick="AddCalendarException">@UiText.T("Add exception")</button>
                     </div>
                     @if (_calExceptions.Count > 0)
                     {
@@ -151,7 +151,7 @@
                                     <dt class="text-muted">@exception.Date.ToString("yyyy-MM-dd") · @exception.CapacityMinutes.ToString("0.####")</dt>
                                     <dd class="m-0 flex items-center gap-2">
                                         <span>@exception.Note</span>
-                                        <button type="button" class="text-danger-text underline" @onclick="() => RemoveCalendarException(exception.Date)">Remove</button>
+                                        <button type="button" class="text-danger-text underline" @onclick="() => RemoveCalendarException(exception.Date)">@UiText.T("Remove")</button>
                                     </dd>
                                 </div>
                             }
@@ -159,40 +159,40 @@
                     }
                     <div class="mt-3 flex flex-wrap items-end gap-2">
                         <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_calBusy">
-                            <span>@(_calBusy ? "Saving…" : "Save calendar")</span>
+                            <span>@(_calBusy ? UiText.T("Saving…") : UiText.T("Save calendar"))</span>
                         </button>
-                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelCalendar" disabled="@_calBusy">Cancel</button>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelCalendar" disabled="@_calBusy">@UiText.T("Cancel")</button>
                     </div>
                 </form>
             }
 
             @if (_loading)
             {
-                <LoadingState Inline="true" Label="Loading manufacturing…" />
+                <LoadingState Inline="true" Label="@UiText.T("Loading manufacturing…")" />
             }
             else
             {
             @if (_workCenters.Count == 0)
             {
                 <EmptyState Icon="Lucide.Wrench"
-                            Title="No work centers"
-                            Description="Create a work center to represent a production resource and its capacity." />
+                            Title="@UiText.T("No work centers")"
+                            Description="@UiText.T("Create a work center to represent a production resource and its capacity.")" />
             }
             else
             {
                 <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
                     <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
-                        <caption class="sr-only">Work centers</caption>
+                        <caption class="sr-only">@UiText.T("Work centers")</caption>
                         <thead>
                             <tr>
-                                <th scope="col">Code</th>
-                                <th scope="col">Name</th>
-                                <th scope="col">Facility</th>
-                                <th scope="col">Status</th>
-                                <th scope="col">Rates</th>
+                                <th scope="col">@UiText.T("Code")</th>
+                                <th scope="col">@UiText.T("Name")</th>
+                                <th scope="col">@UiText.T("Facility")</th>
+                                <th scope="col">@UiText.T("Status")</th>
+                                <th scope="col">@UiText.T("Rates")</th>
                                 @if (_canRoutingManage)
                                 {
-                                    <th scope="col">Actions</th>
+                                    <th scope="col">@UiText.T("Actions")</th>
                                 }
                             </tr>
                         </thead>
@@ -203,23 +203,23 @@
                                     <td class="font-mono text-[0.82em]">@center.Code</td>
                                     <td>@center.Name</td>
                                     <td class="font-mono text-[0.82em]">@FacilityCode(center.FacilityId)</td>
-                                    <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(center.Status == "active" ? "border-success-line bg-success-bg text-success before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1" : "border-line-strong bg-surface-2 text-muted before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1")">@center.Status</span></td>
+                                    <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(center.Status == "active" ? "border-success-line bg-success-bg text-success before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1" : "border-line-strong bg-surface-2 text-muted before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1")">@UiText.T(center.Status)</span></td>
                                     <td>@center.Rates.Count</td>
                                     @if (_canRoutingManage)
                                     {
                                         <td>
-                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => BeginEdit(center)" disabled="@(_centerBusy || _editBusy)">Edit</button>
-                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => BeginRate(center)" disabled="@_rateBusy">Add rate</button>
-                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => BeginCalendarAsync(center)" disabled="@_calBusy">Calendar</button>
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => BeginEdit(center)" disabled="@(_centerBusy || _editBusy)">@UiText.T("Edit")</button>
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => BeginRate(center)" disabled="@_rateBusy">@UiText.T("Add rate")</button>
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => BeginCalendarAsync(center)" disabled="@_calBusy">@UiText.T("Calendar")</button>
                                             @if (center.Status == "active")
                                             {
-                                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SetCenterActiveAsync(center, false)" disabled="@_centerBusy">Deactivate</button>
+                                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SetCenterActiveAsync(center, false)" disabled="@_centerBusy">@UiText.T("Deactivate")</button>
                                             }
                                             else
                                             {
-                                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SetCenterActiveAsync(center, true)" disabled="@_centerBusy">Reactivate</button>
+                                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SetCenterActiveAsync(center, true)" disabled="@_centerBusy">@UiText.T("Reactivate")</button>
                                             }
-                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => DeleteCenterAsync(center)" disabled="@_centerBusy">Delete</button>
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => DeleteCenterAsync(center)" disabled="@_centerBusy">@UiText.T("Delete")</button>
                                         </td>
                                     }
                                 </tr>
@@ -228,21 +228,21 @@
                     </table>
                 </div>
 
-                <h3 class="max-sm:hidden">Effective rates</h3>
+                <h3 class="max-sm:hidden">@UiText.T("Effective rates")</h3>
                 <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
                     <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
-                        <caption class="sr-only">Effective rates</caption>
+                        <caption class="sr-only">@UiText.T("Effective rates")</caption>
                         <thead>
                             <tr>
-                                <th scope="col">Work center</th>
-                                <th scope="col">From</th>
-                                <th scope="col">To</th>
-                                <th scope="col">Labor / hour</th>
-                                <th scope="col">Machine / hour</th>
-                                <th scope="col">Overhead</th>
+                                <th scope="col">@UiText.T("Work center")</th>
+                                <th scope="col">@UiText.T("From")</th>
+                                <th scope="col">@UiText.T("To")</th>
+                                <th scope="col">@UiText.T("Labor / hour")</th>
+                                <th scope="col">@UiText.T("Machine / hour")</th>
+                                <th scope="col">@UiText.T("Overhead")</th>
                                 @if (_canRoutingManage)
                                 {
-                                    <th scope="col">Actions</th>
+                                    <th scope="col">@UiText.T("Actions")</th>
                                 }
                             </tr>
                         </thead>
@@ -254,15 +254,15 @@
                                     <tr @key="rate.Id">
                                         <td class="font-mono text-[0.82em]">@center.Code</td>
                                         <td>@rate.EffectiveFrom.ToString("yyyy-MM-dd")</td>
-                                        <td>@(rate.EffectiveTo is { } to ? to.ToString("yyyy-MM-dd") : "Open")</td>
+                                        <td>@(rate.EffectiveTo is { } to ? to.ToString("yyyy-MM-dd") : UiText.T("WorkCenter.RateOpen"))</td>
                                         <td class="text-right tabular-nums">@Display.Money(rate.LaborRatePerHour)</td>
                                         <td class="text-right tabular-nums">@Display.Money(rate.MachineRatePerHour)</td>
                                         <td>@rate.OverheadPercentage%</td>
                                         @if (_canRoutingManage)
                                         {
                                             <td>
-                                                <button type="button" class="inline-flex items-center justify-center rounded-control border font-semibold leading-[1.2] border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2 text-xs cursor-pointer disabled:opacity-50" @onclick="() => BeginEditRate(center, rate)" disabled="@_centerBusy">Edit</button>
-                                                <button type="button" class="inline-flex items-center justify-center rounded-control border font-semibold leading-[1.2] border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2 text-xs cursor-pointer disabled:opacity-50" @onclick="() => DeleteRateAsync(center, rate)" disabled="@_centerBusy">Remove</button>
+                                                <button type="button" class="inline-flex items-center justify-center rounded-control border font-semibold leading-[1.2] border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2 text-xs cursor-pointer disabled:opacity-50" @onclick="() => BeginEditRate(center, rate)" disabled="@_centerBusy">@UiText.T("Edit")</button>
+                                                <button type="button" class="inline-flex items-center justify-center rounded-control border font-semibold leading-[1.2] border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2 text-xs cursor-pointer disabled:opacity-50" @onclick="() => DeleteRateAsync(center, rate)" disabled="@_centerBusy">@UiText.T("Remove")</button>
                                             </td>
                                         }
                                     </tr>
@@ -281,12 +281,12 @@
                                     <div class="font-mono text-[0.82em] font-medium">@center.Code</div>
                                     <div class="mt-0.5 text-sm font-semibold">@center.Name</div>
                                 </div>
-                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(center.Status == "active" ? "border-success-line bg-success-bg text-success before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1" : "border-line-strong bg-surface-2 text-muted before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1")">@center.Status</span>
+                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(center.Status == "active" ? "border-success-line bg-success-bg text-success before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1" : "border-line-strong bg-surface-2 text-muted before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1")">@UiText.T(center.Status)</span>
                             </div>
                             <div class="text-xs text-muted">@FacilityCode(center.FacilityId)</div>
                             @if (center.Rates.Count == 0)
                             {
-                                <p class="m-0 text-xs text-muted">No rate recorded yet.</p>
+                                <p class="m-0 text-xs text-muted">@UiText.T("No rate recorded yet.")</p>
                             }
                             else
                             {
@@ -294,8 +294,8 @@
                                     @foreach (var rate in center.Rates.OrderByDescending(x => x.EffectiveFrom))
                                     {
                                         <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-t border-line pt-1 first:border-t-0 first:pt-0">
-                                            <dt class="text-muted">@rate.EffectiveFrom.ToString("yyyy-MM-dd") → @(rate.EffectiveTo is { } to ? to.ToString("yyyy-MM-dd") : "open")</dt>
-                                            <dd class="m-0 tabular-nums">labor @Display.Money(rate.LaborRatePerHour)/h · machine @Display.Money(rate.MachineRatePerHour)/h · @OverheadText(rate.OverheadPercentage) overhead</dd>
+                                            <dt class="text-muted">@rate.EffectiveFrom.ToString("yyyy-MM-dd") → @(rate.EffectiveTo is { } to ? to.ToString("yyyy-MM-dd") : UiText.T("open"))</dt>
+                                            <dd class="m-0 tabular-nums">@UiText.T("labor {0}/h · machine {1}/h · {2} overhead", Display.Money(rate.LaborRatePerHour), Display.Money(rate.MachineRatePerHour), OverheadText(rate.OverheadPercentage))</dd>
                                         </div>
                                     }
                                 </dl>
@@ -303,18 +303,18 @@
                             @if (_canRoutingManage)
                             {
                                 <div class="flex flex-wrap gap-1.5">
-                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => BeginEdit(center)" disabled="@(_centerBusy || _editBusy)">Edit</button>
-                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => BeginRate(center)" disabled="@_rateBusy">Add rate</button>
-                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => BeginCalendarAsync(center)" disabled="@_calBusy">Calendar</button>
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => BeginEdit(center)" disabled="@(_centerBusy || _editBusy)">@UiText.T("Edit")</button>
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => BeginRate(center)" disabled="@_rateBusy">@UiText.T("Add rate")</button>
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => BeginCalendarAsync(center)" disabled="@_calBusy">@UiText.T("Calendar")</button>
                                     @if (center.Status == "active")
                                     {
-                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SetCenterActiveAsync(center, false)" disabled="@_centerBusy">Deactivate</button>
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SetCenterActiveAsync(center, false)" disabled="@_centerBusy">@UiText.T("Deactivate")</button>
                                     }
                                     else
                                     {
-                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SetCenterActiveAsync(center, true)" disabled="@_centerBusy">Reactivate</button>
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SetCenterActiveAsync(center, true)" disabled="@_centerBusy">@UiText.T("Reactivate")</button>
                                     }
-                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-danger-line text-danger-text hover:bg-danger-bg min-h-9 px-3 text-xs" @onclick="() => DeleteCenterAsync(center)" disabled="@_centerBusy">Delete</button>
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-danger-line text-danger-text hover:bg-danger-bg min-h-9 px-3 text-xs" @onclick="() => DeleteCenterAsync(center)" disabled="@_centerBusy">@UiText.T("Delete")</button>
                                 </div>
                             }
                         </li>
@@ -325,38 +325,38 @@
 
             <div class="mt-4 border-t border-line pt-3">
                 <div class="flex flex-wrap items-end gap-3">
-                    <h3 class="m-0 text-sm">Capacity</h3>
+                    <h3 class="m-0 text-sm">@UiText.T("Capacity")</h3>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="cap-from">From</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="cap-from">@UiText.T("From")</label>
                         <input id="cap-from" type="date" value="@_capFrom" @onchange="e => _capFrom = e.Value?.ToString() ?? string.Empty" />
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="cap-to">To</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="cap-to">@UiText.T("To")</label>
                         <input id="cap-to" type="date" value="@_capTo" @onchange="e => _capTo = e.Value?.ToString() ?? string.Empty" />
                     </div>
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 px-4 text-sm" @onclick="LoadCapacityAsync">Load capacity</button>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 px-4 text-sm" @onclick="LoadCapacityAsync">@UiText.T("Load capacity")</button>
                 </div>
                 @if (_capacityLoaded)
                 {
                     @if (_capacityRows.Count == 0)
                     {
-                        <p class="m-0 mt-2 text-xs text-muted">No work centers or dates in this range.</p>
+                        <p class="m-0 mt-2 text-xs text-muted">@UiText.T("No work centers or dates in this range.")</p>
                     }
                     else
                     {
                         <div class="mt-3 w-full overflow-auto rounded-control border border-line max-sm:hidden">
                             <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
-                                <caption class="sr-only">Capacity by work center and date</caption>
+                                <caption class="sr-only">@UiText.T("Capacity by work center and date")</caption>
                                 <thead>
                                     <tr>
-                                        <th scope="col">Work center</th>
-                                        <th scope="col">Date</th>
-                                        <th scope="col" class="text-right">Available</th>
-                                        <th scope="col" class="text-right">Planned</th>
-                                        <th scope="col" class="text-right">Labor actual</th>
-                                        <th scope="col" class="text-right">Machine actual</th>
-                                        <th scope="col" class="text-right">Utilization</th>
-                                        <th scope="col">Load</th>
+                                        <th scope="col">@UiText.T("Work center")</th>
+                                        <th scope="col">@UiText.T("Date")</th>
+                                        <th scope="col" class="text-right">@UiText.T("Available")</th>
+                                        <th scope="col" class="text-right">@UiText.T("Planned")</th>
+                                        <th scope="col" class="text-right">@UiText.T("Labor actual")</th>
+                                        <th scope="col" class="text-right">@UiText.T("Machine actual")</th>
+                                        <th scope="col" class="text-right">@UiText.T("Utilization")</th>
+                                        <th scope="col">@UiText.T("Load")</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -370,7 +370,7 @@
                                             <td class="text-right">@row.LaborMinutes.ToString("0.####")</td>
                                             <td class="text-right">@row.MachineMinutes.ToString("0.####")</td>
                                             <td class="text-right">@row.UtilizationPercent.ToString("0.##")%</td>
-                                            <td>@(row.Overloaded ? "Overloaded" : "Within capacity")</td>
+                                            <td>@(row.Overloaded ? UiText.T("Overloaded") : UiText.T("Within capacity"))</td>
                                         </tr>
                                     }
                                 </tbody>
@@ -394,24 +394,24 @@
                 <div class="grid gap-3">
                     <div class="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] items-end gap-3">
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="load-work-center">Work center</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="load-work-center">@UiText.T("Work center")</label>
                             <select id="load-work-center" value="@(_loadWorkCenterId?.ToString() ?? "")" @onchange="SelectLoadCenter">
-                                <option value="">Choose a work center</option>
+                                <option value="">@UiText.T("Choose a work center")</option>
                                 @foreach (var center in _workCenters.OrderBy(x => x.Code))
                                 {
-                                    <option value="@center.Id">@center.Code · @center.Name (@center.Status)</option>
+                                    <option value="@center.Id">@center.Code · @center.Name (@UiText.T(center.Status))</option>
                                 }
                             </select>
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="load-from">From</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="load-from">@UiText.T("From")</label>
                             <input id="load-from" type="date" value="@_loadFrom" @onchange="e => _loadFrom = e.Value?.ToString() ?? string.Empty" />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="load-to">To</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="load-to">@UiText.T("To")</label>
                             <input id="load-to" type="date" value="@_loadTo" @onchange="e => _loadTo = e.Value?.ToString() ?? string.Empty" />
                         </div>
-                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover px-4 text-sm" @onclick="LoadWorkCenterCapacityAsync" disabled="@_loadBusy">@(_loadBusy ? "Loading…" : "Show load")</button>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover px-4 text-sm" @onclick="LoadWorkCenterCapacityAsync" disabled="@_loadBusy">@(_loadBusy ? UiText.T("Loading…") : UiText.T("Show load"))</button>
                     </div>
 
                     <ProblemAlert Problem="@_loadProblem" />
@@ -420,7 +420,7 @@
                     {
                         <div class="grid gap-3 md:grid-cols-2">
                             <div class="rounded-control border border-line bg-surface-2/50 p-3">
-                                <h3 class="m-0 mb-2 text-sm">Calendar · @loadCenter.Code</h3>
+                                <h3 class="m-0 mb-2 text-sm">@UiText.T("Calendar · {0}", loadCenter.Code)</h3>
                                 @if (_loadCalendar?.Days is { Count: > 0 } days)
                                 {
                                     <dl class="m-0 grid grid-cols-2 gap-1 text-xs sm:grid-cols-4">
@@ -428,28 +428,28 @@
                                         {
                                             <div class="flex items-baseline justify-between gap-2 rounded border border-line bg-surface px-2 py-1">
                                                 <dt class="text-muted">@(WeekdayLabel(day.DayOfWeek - 1)[..3])</dt>
-                                                <dd class="m-0 tabular-nums">@day.CapacityMinutes.ToString("0.####") min</dd>
+                                                <dd class="m-0 tabular-nums">@UiText.T("{0} min", day.CapacityMinutes.ToString("0.####"))</dd>
                                             </div>
                                         }
                                     </dl>
                                 }
                                 else
                                 {
-                                    <p class="m-0 text-xs text-muted">@(_loadCalendar is null ? "Load the range to view the calendar." : "No weekly calendar is configured.")</p>
+                                    <p class="m-0 text-xs text-muted">@(_loadCalendar is null ? UiText.T("Load the range to view the calendar.") : UiText.T("No weekly calendar is configured."))</p>
                                 }
                                 @if (_loadCalendar?.Exceptions is { Count: > 0 } exceptions)
                                 {
                                     <p class="m-0 mt-2 text-xs text-muted">
-                                        Exceptions:
-                                        @string.Join(" · ", exceptions.OrderBy(x => x.Date).Select(x => $"{x.Date:yyyy-MM-dd} {x.CapacityMinutes:0.####} min{(string.IsNullOrWhiteSpace(x.Note) ? "" : $" ({x.Note})")}"))
+                                        @UiText.T("Exceptions:")
+                                        @string.Join(" · ", exceptions.OrderBy(x => x.Date).Select(x => $"{x.Date:yyyy-MM-dd} {UiText.T("{0} min", x.CapacityMinutes.ToString("0.####"))}{(string.IsNullOrWhiteSpace(x.Note) ? "" : $" ({x.Note})")}"))
                                     </p>
                                 }
                             </div>
                             <div class="rounded-control border border-line bg-surface-2/50 p-3">
-                                <h3 class="m-0 mb-2 text-sm">Rates · @loadCenter.Code</h3>
+                                <h3 class="m-0 mb-2 text-sm">@UiText.T("Rates · {0}", loadCenter.Code)</h3>
                                 @if (loadCenter.Rates.Count == 0)
                                 {
-                                    <p class="m-0 text-xs text-muted">No rate is effective for this work center.</p>
+                                    <p class="m-0 text-xs text-muted">@UiText.T("No rate is effective for this work center.")</p>
                                 }
                                 else
                                 {
@@ -457,8 +457,8 @@
                                         @foreach (var rate in loadCenter.Rates.OrderByDescending(x => x.EffectiveFrom))
                                         {
                                             <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-t border-line pt-1 first:border-t-0 first:pt-0">
-                                                <dt class="text-muted">@rate.EffectiveFrom.ToString("yyyy-MM-dd") → @(rate.EffectiveTo is { } to ? to.ToString("yyyy-MM-dd") : "open")</dt>
-                                                <dd class="m-0 tabular-nums">labor @Display.Money(rate.LaborRatePerHour)/h · machine @Display.Money(rate.MachineRatePerHour)/h · @OverheadText(rate.OverheadPercentage) overhead</dd>
+                                                <dt class="text-muted">@rate.EffectiveFrom.ToString("yyyy-MM-dd") → @(rate.EffectiveTo is { } to ? to.ToString("yyyy-MM-dd") : UiText.T("open"))</dt>
+                                                <dd class="m-0 tabular-nums">@UiText.T("labor {0}/h · machine {1}/h · {2} overhead", Display.Money(rate.LaborRatePerHour), Display.Money(rate.MachineRatePerHour), OverheadText(rate.OverheadPercentage))</dd>
                                             </div>
                                         }
                                     </dl>
@@ -470,20 +470,20 @@
                     @if (_loadCapacity is { } capacity)
                     {
                         <div class="flex flex-wrap items-center gap-2 text-xs">
-                            <span class="text-muted">Range @capacity.From.ToString("yyyy-MM-dd") → @capacity.To.ToString("yyyy-MM-dd")</span>
-                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(capacity.Overloaded ? "border-danger-line bg-danger-bg text-danger-text" : "border-success-line bg-success-bg text-success")">@(capacity.Overloaded ? "Overload in range" : "Within capacity")</span>
+                            <span class="text-muted">@UiText.T("Range {0} → {1}", capacity.From.ToString("yyyy-MM-dd"), capacity.To.ToString("yyyy-MM-dd"))</span>
+                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(capacity.Overloaded ? "border-danger-line bg-danger-bg text-danger-text" : "border-success-line bg-success-bg text-success")">@(capacity.Overloaded ? UiText.T("Overload in range") : UiText.T("Within capacity"))</span>
                         </div>
                         <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
                             <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
-                                <caption class="sr-only">Work center capacity and load</caption>
+                                <caption class="sr-only">@UiText.T("Work center capacity and load")</caption>
                                 <thead>
                                     <tr>
-                                        <th scope="col">Date</th>
-                                        <th scope="col" class="text-right">Capacity minutes</th>
-                                        <th scope="col">Source</th>
-                                        <th scope="col" class="text-right">Load minutes</th>
-                                        <th scope="col" class="text-right">Orders</th>
-                                        <th scope="col">State</th>
+                                        <th scope="col">@UiText.T("Date")</th>
+                                        <th scope="col" class="text-right">@UiText.T("Capacity minutes")</th>
+                                        <th scope="col">@UiText.T("Source")</th>
+                                        <th scope="col" class="text-right">@UiText.T("Load minutes")</th>
+                                        <th scope="col" class="text-right">@UiText.T("Orders")</th>
+                                        <th scope="col">@UiText.T("State")</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -499,11 +499,11 @@
                                             <td>
                                                 @if (load?.Overloaded == true)
                                                 {
-                                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-danger-line bg-danger-bg text-danger-text">Overloaded</span>
+                                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-danger-line bg-danger-bg text-danger-text">@UiText.T("Overloaded")</span>
                                                 }
                                                 else
                                                 {
-                                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line-strong bg-surface-2 text-muted">Within capacity</span>
+                                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line-strong bg-surface-2 text-muted">@UiText.T("Within capacity")</span>
                                                 }
                                             </td>
                                         </tr>
@@ -518,17 +518,17 @@
                                 <li @key="day.Date" class="grid gap-1 rounded-panel border border-line bg-surface p-3 text-xs">
                                     <div class="flex items-center justify-between gap-2">
                                         <span class="font-semibold">@day.Date.ToString("yyyy-MM-dd")</span>
-                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(load?.Overloaded == true ? "border-danger-line bg-danger-bg text-danger-text" : "border-line-strong bg-surface-2 text-muted")">@(load?.Overloaded == true ? "Overloaded" : "Within capacity")</span>
+                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(load?.Overloaded == true ? "border-danger-line bg-danger-bg text-danger-text" : "border-line-strong bg-surface-2 text-muted")">@(load?.Overloaded == true ? UiText.T("Overloaded") : UiText.T("Within capacity"))</span>
                                     </div>
-                                    <span class="text-muted">Capacity @day.CapacityMinutes.ToString("0.####") min · @SourceLabel(day.Source)</span>
-                                    <span class="text-muted">Load @(load?.LoadMinutes.ToString("0.####") ?? "0") min · @(load?.OrderCount ?? 0) order(s)</span>
+                                    <span class="text-muted">@UiText.T("Capacity {0} min · {1}", day.CapacityMinutes.ToString("0.####"), SourceLabel(day.Source))</span>
+                                    <span class="text-muted">@UiText.T("Load {0} min · {1} order(s)", load?.LoadMinutes.ToString("0.####") ?? "0", load?.OrderCount ?? 0)</span>
                                 </li>
                             }
                         </ul>
                     }
                     else if (LoadCenter is not null && !_loadBusy)
                     {
-                        <p class="m-0 text-xs text-muted">Choose a date range and load the work-center capacity.</p>
+                        <p class="m-0 text-xs text-muted">@UiText.T("Choose a date range and load the work-center capacity.")</p>
                     }
                 </div>
             }

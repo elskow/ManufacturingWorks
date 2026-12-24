@@ -8,12 +8,12 @@
         }
     </div>
     <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
-        <h2 id="inspections">Inspections</h2>
+        <h2 id="inspections">@UiText.T("Inspections")</h2>
         <div class="flex items-center gap-2">
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_inspections.Count</span>
             @if (_canRecord)
             {
-                <CreatePanelLink PanelId="create-inspection" Label="Open inspection" />
+                <CreatePanelLink PanelId="create-inspection" Label="@UiText.T("Open inspection")" />
             }
         </div>
     </div>
@@ -23,19 +23,19 @@
         <section class="mb-4 rounded-control border border-line bg-surface p-3">
             <div class="mb-2 flex flex-wrap items-start justify-between gap-2">
                 <div>
-                    <h3 class="m-0 text-sm font-semibold">Inspection history</h3>
-                    <p class="m-0 mt-0.5 text-xs text-muted">Filter by item, lot, source document, or date range, open linked records, or export the same columns as CSV.</p>
+                    <h3 class="m-0 text-sm font-semibold">@UiText.T("Inspection history")</h3>
+                    <p class="m-0 mt-0.5 text-xs text-muted">@UiText.T("Filter by item, lot, source document, or date range, open linked records, or export the same columns as CSV.")</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-1.5">
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="LoadHistoryAsync" disabled="@_historyBusy">@(_historyBusy ? "Working…" : "Load history")</button>
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ExportHistoryAsync" disabled="@_historyBusy">Export CSV</button>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="LoadHistoryAsync" disabled="@_historyBusy">@(_historyBusy ? UiText.T("Working…") : UiText.T("Load history"))</button>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ExportHistoryAsync" disabled="@_historyBusy">@UiText.T("Export CSV")</button>
                 </div>
             </div>
             <div class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-2">
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="history-item">Item</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="history-item">@UiText.T("Item")</label>
                     <select id="history-item" @bind="_historyItemId">
-                        <option value="">All items</option>
+                        <option value="">@UiText.T("All items")</option>
                         @foreach (var item in _items.OrderBy(x => x.Code))
                         {
                             <option value="@item.Id">@item.Code · @item.Name</option>
@@ -43,9 +43,9 @@
                     </select>
                 </div>
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="history-lot">Lot</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="history-lot">@UiText.T("Lot")</label>
                     <select id="history-lot" @bind="_historyLotId">
-                        <option value="">All lots</option>
+                        <option value="">@UiText.T("All lots")</option>
                         @foreach (var lot in _lots.OrderBy(x => x.Code))
                         {
                             <option value="@lot.Id">@lot.Code</option>
@@ -53,9 +53,9 @@
                     </select>
                 </div>
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="history-source-document">Source document</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="history-source-document">@UiText.T("Source document")</label>
                     <select id="history-source-document" @bind="_historySourceDocumentId">
-                        <option value="">All source documents</option>
+                        <option value="">@UiText.T("All source documents")</option>
                         @foreach (var documentId in HistorySourceDocumentIds)
                         {
                             <option value="@documentId">@QualitySupport.ShortId(documentId)</option>
@@ -63,11 +63,11 @@
                     </select>
                 </div>
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="history-from">From date</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="history-from">@UiText.T("From date")</label>
                     <input id="history-from" type="date" value="@_historyFrom" @onchange="e => _historyFrom = e.Value?.ToString() ?? string.Empty" />
                 </div>
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="history-to">To date</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="history-to">@UiText.T("To date")</label>
                     <input id="history-to" type="date" value="@_historyTo" @onchange="e => _historyTo = e.Value?.ToString() ?? string.Empty" />
                 </div>
             </div>
@@ -79,26 +79,26 @@
             {
                 @if (_history.Count == 0)
                 {
-                    <p class="m-0 mt-3 text-sm text-muted">No inspections match the history filters.</p>
+                    <p class="m-0 mt-3 text-sm text-muted">@UiText.T("No inspections match the history filters.")</p>
                 }
                 else
                 {
                     <div class="mt-3 w-full overflow-auto rounded-control border border-line">
                         <table class="w-full border-collapse text-[0.8125rem] tabular-nums">
-                            <caption class="sr-only">Inspection history</caption>
+                            <caption class="sr-only">@UiText.T("Inspection history")</caption>
                             <thead>
                                 <tr>
-                                    <th scope="col">Inspection</th>
-                                    <th scope="col">Plan revision</th>
-                                    <th scope="col">Samples</th>
-                                    <th scope="col">Item</th>
-                                    <th scope="col">Lot</th>
-                                    <th scope="col">Source</th>
-                                    <th scope="col">Status</th>
-                                    <th scope="col">Results</th>
-                                    <th scope="col">Nonconformances</th>
-                                    <th scope="col">Dispositions</th>
-                                    <th scope="col">Corrective actions</th>
+                                    <th scope="col">@UiText.T("Inspection")</th>
+                                    <th scope="col">@UiText.T("Plan revision")</th>
+                                    <th scope="col">@UiText.T("Samples")</th>
+                                    <th scope="col">@UiText.T("Item")</th>
+                                    <th scope="col">@UiText.T("Lot")</th>
+                                    <th scope="col">@UiText.T("Source")</th>
+                                    <th scope="col">@UiText.T("Status")</th>
+                                    <th scope="col">@UiText.T("Results")</th>
+                                    <th scope="col">@UiText.T("Nonconformances")</th>
+                                    <th scope="col">@UiText.T("Dispositions")</th>
+                                    <th scope="col">@UiText.T("Corrective actions")</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -106,7 +106,7 @@
                                 {
                                     <tr @key="entry.InspectionId" class="cursor-pointer" tabindex="0" data-row-click @onclick="() => SelectHistory(entry)">
                                         <td class="px-2 py-1 font-mono">@entry.InspectionNumber</td>
-                                        <td class="px-2 py-1">Rev @entry.PlanRevisionNumber</td>
+                                        <td class="px-2 py-1">@UiText.T("Rev {0}", entry.PlanRevisionNumber)</td>
                                         <td class="px-2 py-1 tabular-nums">@entry.SampleCount</td>
                                         <td class="px-2 py-1">@QualitySupport.ItemLabel(_items, entry.ItemId)</td>
                                         <td class="px-2 py-1">@QualitySupport.LotLabel(_lots, entry.LotId)</td>
@@ -125,13 +125,13 @@
                     {
                         <div class="mt-3 rounded-control border border-line bg-surface-2 p-3">
                             <div class="flex flex-wrap items-center justify-between gap-2">
-                                <h4 class="m-0 text-sm font-semibold">@historyDetail.InspectionNumber · plan revision @historyDetail.PlanRevisionNumber</h4>
-                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => _selectedHistory = null">Close</button>
+                                <h4 class="m-0 text-sm font-semibold">@UiText.T("{0} · plan revision {1}", historyDetail.InspectionNumber, historyDetail.PlanRevisionNumber)</h4>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => _selectedHistory = null">@UiText.T("Close")</button>
                             </div>
-                            <p class="m-0 mt-1 text-xs text-muted">Revision @historyDetail.PlanRevisionId · Sampling @QualitySupport.Text(historyDetail.SamplingRule) · Samples @historyDetail.SampleCount · @Display.Label(historyDetail.Status) · Opened @QualitySupport.Timestamp(historyDetail.OpenedAt, Timezone) · Completed @QualitySupport.Timestamp(historyDetail.CompletedAt, Timezone)</p>
+                            <p class="m-0 mt-1 text-xs text-muted">@UiText.T("Revision {0} · Sampling {1} · Samples {2} · {3} · Opened {4} · Completed {5}", historyDetail.PlanRevisionId, QualitySupport.Text(historyDetail.SamplingRule), historyDetail.SampleCount, Display.Label(historyDetail.Status), QualitySupport.Timestamp(historyDetail.OpenedAt, Timezone), QualitySupport.Timestamp(historyDetail.CompletedAt, Timezone))</p>
                             @if (historyDetail.ReinspectionOfInspectionId is { } originalInspectionId)
                             {
-                                <p class="m-0 mt-1 text-xs text-muted">Re-inspection of <a class="font-mono font-semibold text-accent-hover" href="@($"/quality/inspections?entity={EntityId}&inspection={originalInspectionId}")">@HistoryInspectionLabel(originalInspectionId)</a></p>
+                                <p class="m-0 mt-1 text-xs text-muted">@UiText.T("Re-inspection of") <a class="font-mono font-semibold text-accent-hover" href="@($"/quality/inspections?entity={EntityId}&inspection={originalInspectionId}")">@HistoryInspectionLabel(originalInspectionId)</a></p>
                             }
                             @if (historyDetail.SampleCount > 1)
                             {
@@ -139,33 +139,33 @@
                                     @foreach (var sample in historyDetail.Samples)
                                     {
                                         var failed = sample.Results.Any(x => !x.Passed);
-                                        var state = failed ? "Failed" : sample.Completed && sample.Passed ? "Passed" : sample.Results.Count > 0 ? "In progress" : "Pending";
-                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(failed ? "border-danger-line bg-danger-bg text-danger-text" : sample.Completed && sample.Passed ? "border-success-line bg-success-bg text-success" : "border-line-strong bg-surface-2 text-muted")">Sample @sample.SampleNumber · @state</span>
+                                        var state = failed ? UiText.T("Failed") : sample.Completed && sample.Passed ? UiText.T("Passed") : sample.Results.Count > 0 ? UiText.T("In progress") : UiText.T("Pending");
+                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(failed ? "border-danger-line bg-danger-bg text-danger-text" : sample.Completed && sample.Passed ? "border-success-line bg-success-bg text-success" : "border-line-strong bg-surface-2 text-muted")">@UiText.T("Sample {0} · {1}", sample.SampleNumber, state)</span>
                                     }
                                 </div>
                             }
                             <div class="mt-2 grid gap-2 sm:grid-cols-2">
                                 <section class="rounded-control border border-line bg-surface p-2">
-                                    <h5 class="m-0 mb-1 text-xs font-semibold uppercase tracking-[0.04em] text-muted">Results</h5>
+                                    <h5 class="m-0 mb-1 text-xs font-semibold uppercase tracking-[0.04em] text-muted">@UiText.T("Results")</h5>
                                     @if (historyDetail.Results.Count == 0)
                                     {
-                                        <p class="m-0 text-xs text-muted">No results recorded.</p>
+                                        <p class="m-0 text-xs text-muted">@UiText.T("No results recorded.")</p>
                                     }
                                     else
                                     {
                                         <ul class="m-0 grid list-none gap-1 p-0 text-xs">
                                             @foreach (var result in historyDetail.Results)
                                             {
-                                                <li><span class="font-mono">S@(result.SampleNumber) · @result.CharacteristicCode</span> · @(string.IsNullOrWhiteSpace(result.MeasuredValue) ? result.Observation : $"{result.MeasuredValue} {result.Uom}") · @(string.IsNullOrWhiteSpace(result.EquipmentCode) ? "No equipment" : $"Equipment {result.EquipmentCode}") · @(result.Passed ? "Passed" : "Failed")</li>
+                                                <li><span class="font-mono">S@(result.SampleNumber) · @result.CharacteristicCode</span> · @(string.IsNullOrWhiteSpace(result.MeasuredValue) ? result.Observation : $"{result.MeasuredValue} {result.Uom}") · @(string.IsNullOrWhiteSpace(result.EquipmentCode) ? UiText.T("No equipment") : UiText.T("Equipment {0}", result.EquipmentCode)) · @(result.Passed ? UiText.T("Passed") : UiText.T("Failed"))</li>
                                             }
                                         </ul>
                                     }
                                 </section>
                                 <section class="rounded-control border border-line bg-surface p-2">
-                                    <h5 class="m-0 mb-1 text-xs font-semibold uppercase tracking-[0.04em] text-muted">Linked nonconformances</h5>
+                                    <h5 class="m-0 mb-1 text-xs font-semibold uppercase tracking-[0.04em] text-muted">@UiText.T("Linked nonconformances")</h5>
                                     @if (historyDetail.Nonconformances.Count == 0)
                                     {
-                                        <p class="m-0 text-xs text-muted">No nonconformances linked.</p>
+                                        <p class="m-0 text-xs text-muted">@UiText.T("No nonconformances linked.")</p>
                                     }
                                     else
                                     {
@@ -178,10 +178,10 @@
                                     }
                                 </section>
                                 <section class="rounded-control border border-line bg-surface p-2">
-                                    <h5 class="m-0 mb-1 text-xs font-semibold uppercase tracking-[0.04em] text-muted">Dispositions</h5>
+                                    <h5 class="m-0 mb-1 text-xs font-semibold uppercase tracking-[0.04em] text-muted">@UiText.T("Dispositions")</h5>
                                     @if (historyDetail.Dispositions.Count == 0)
                                     {
-                                        <p class="m-0 text-xs text-muted">No dispositions recorded.</p>
+                                        <p class="m-0 text-xs text-muted">@UiText.T("No dispositions recorded.")</p>
                                     }
                                     else
                                     {
@@ -194,26 +194,26 @@
                                     }
                                 </section>
                                 <section class="rounded-control border border-line bg-surface p-2">
-                                    <h5 class="m-0 mb-1 text-xs font-semibold uppercase tracking-[0.04em] text-muted">Corrective actions</h5>
+                                    <h5 class="m-0 mb-1 text-xs font-semibold uppercase tracking-[0.04em] text-muted">@UiText.T("Corrective actions")</h5>
                                     @if (historyDetail.CorrectiveActions.Count == 0)
                                     {
-                                        <p class="m-0 text-xs text-muted">No corrective actions linked.</p>
+                                        <p class="m-0 text-xs text-muted">@UiText.T("No corrective actions linked.")</p>
                                     }
                                     else
                                     {
                                         <ul class="m-0 grid list-none gap-1 p-0 text-xs">
                                             @foreach (var action in historyDetail.CorrectiveActions)
                                             {
-                                                <li><span class="font-mono">@action.ActionNumber</span> · @Display.Label(action.Status) · due @action.DueDate.ToString("yyyy-MM-dd")</li>
+                                                <li><span class="font-mono">@action.ActionNumber</span> · @Display.Label(action.Status) · @UiText.T("due {0}", action.DueDate.ToString("yyyy-MM-dd"))</li>
                                             }
                                         </ul>
                                     }
                                 </section>
                                 <section class="rounded-control border border-line bg-surface p-2">
-                                    <h5 class="m-0 mb-1 text-xs font-semibold uppercase tracking-[0.04em] text-muted">Result amendments</h5>
+                                    <h5 class="m-0 mb-1 text-xs font-semibold uppercase tracking-[0.04em] text-muted">@UiText.T("Result amendments")</h5>
                                     @if (historyDetail.Amendments.Count == 0)
                                     {
-                                        <p class="m-0 text-xs text-muted">No amended results.</p>
+                                        <p class="m-0 text-xs text-muted">@UiText.T("No amended results.")</p>
                                     }
                                     else
                                     {
@@ -223,7 +223,7 @@
                                                 var amendedResult = historyDetail.Results.FirstOrDefault(x => x.Id == amendment.InspectionResultId);
                                                 <li>
                                                     <span class="font-mono">@(amendedResult?.CharacteristicCode ?? QualitySupport.ShortId(amendment.InspectionResultId))</span>
-                                                    · @(amendment.PreviousPassed ? "Pass" : "Fail") → @(amendment.NewPassed ? "Pass" : "Fail")
+                                                    · @(amendment.PreviousPassed ? UiText.T("Pass") : UiText.T("Fail")) → @(amendment.NewPassed ? UiText.T("Pass") : UiText.T("Fail"))
                                                     · @amendment.Reason
                                                     · @QualitySupport.Timestamp(amendment.AmendedAt, Timezone)
                                                 </li>
@@ -241,45 +241,45 @@
 
     @if (_inspections.Count > 0)
     {
-        <DistributionBar Segments="InspectionOutcomes" AriaLabel="Inspection outcomes" />
+        <DistributionBar Segments="InspectionOutcomes" AriaLabel="@UiText.T("Inspection outcomes")" />
     }
 
     @if (_inspections.Count == 0)
     {
         <EmptyState Icon="Lucide.SquareCheck"
-                    Title="No inspections"
-                    Description="Inspections appear when a receipt, production output, or delivery requires quality review." />
+                    Title="@UiText.T("No inspections")"
+                    Description="@UiText.T("Inspections appear when a receipt, production output, or delivery requires quality review.")" />
     }
     else
     {
         var filteredInspections = FilteredInspections;
-        <StatusChips Groups="InspectionStatusGroups" @bind-Value="_inspectionStatusFilter" Total="@_inspections.Count" AriaLabel="Filter inspections by status" />
+        <StatusChips Groups="InspectionStatusGroups" @bind-Value="_inspectionStatusFilter" Total="@_inspections.Count" AriaLabel="@UiText.T("Filter inspections by status")" />
         <div class="mb-3 flex flex-wrap items-center gap-2">
             <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
                 <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
-                <input class="pl-8" type="search" placeholder="Filter inspections" @bind="_inspectionFilter" @bind:event="oninput" aria-label="Filter inspections" />
+                <input class="pl-8" type="search" placeholder="@UiText.T("Filter inspections")" @bind="_inspectionFilter" @bind:event="oninput" aria-label="@UiText.T("Filter inspections")" />
             </div>
-            <span class="text-muted text-xs">@filteredInspections.Count of @_inspections.Count</span>
+            <span class="text-muted text-xs">@UiText.T("{0} of {1}", filteredInspections.Count, _inspections.Count)</span>
         </div>
         @if (filteredInspections.Count == 0)
         {
-            <p class="text-muted">No inspections match the current filter.</p>
+            <p class="text-muted">@UiText.T("No inspections match the current filter.")</p>
         }
         else
         {
         <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
             <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36">
-                <caption class="sr-only">Inspections</caption>
+                <caption class="sr-only">@UiText.T("Inspections")</caption>
                 <thead>
                     <tr>
-                        <th scope="col">Number</th>
-                        <th scope="col">Source</th>
-                        <th scope="col">Item</th>
-                        <th scope="col">Status</th>
-                        <th scope="col">Release</th>
-                        <th scope="col">Results</th>
-                        <th scope="col">Completed</th>
-                        <th scope="col">Actions</th>
+                        <th scope="col">@UiText.T("Number")</th>
+                        <th scope="col">@UiText.T("Source")</th>
+                        <th scope="col">@UiText.T("Item")</th>
+                        <th scope="col">@UiText.T("Status")</th>
+                        <th scope="col">@UiText.T("Quality.Release")</th>
+                        <th scope="col">@UiText.T("Results")</th>
+                        <th scope="col">@UiText.T("Completed")</th>
+                        <th scope="col">@UiText.T("Actions")</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -293,19 +293,19 @@
                             <td>
                                 @if (inspection.ReleasedAt is not null)
                                 {
-                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-success-line bg-success-bg text-success">Available</span>
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-success-line bg-success-bg text-success">@UiText.T("Available")</span>
                                 }
                                 else if (inspection.ReleasedQuantity.Amount > 0)
                                 {
-                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-warn-line bg-warn-bg text-warn-text" title="@($"Released {Display.Quantity(inspection.ReleasedQuantity)}")">Partially released</span>
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-warn-line bg-warn-bg text-warn-text" title="@UiText.T("Released {0}", Display.Quantity(inspection.ReleasedQuantity))">@UiText.T("Partially released")</span>
                                 }
                                 else if (inspection.ReleaseReversedAt is not null)
                                 {
-                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted" title="@($"Release reversed {QualitySupport.Timestamp(inspection.ReleaseReversedAt, Timezone)}")">Held · reversed</span>
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted" title="@UiText.T("Release reversed {0}", QualitySupport.Timestamp(inspection.ReleaseReversedAt, Timezone))">@UiText.T("Held · reversed")</span>
                                 }
                                 else if (inspection.Status == "passed")
                                 {
-                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">Held</span>
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@UiText.T("Held")</span>
                                 }
                                 else
                                 {
@@ -315,14 +315,14 @@
                             <td class="tabular-nums">@inspection.Results.Count</td>
                             <td>@QualitySupport.Timestamp(inspection.CompletedAt, Timezone)</td>
                             <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation>
-                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectInspection(inspection)" disabled="@_busy">View results</button>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectInspection(inspection)" disabled="@_busy">@UiText.T("View results")</button>
                                 @if ((inspection.Status is "pending" or "in_progress") && _canRecord)
                                 {
-                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => StartResultsAsync(inspection)" disabled="@_busy">Record results</button>
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => StartResultsAsync(inspection)" disabled="@_busy">@UiText.T("Record results")</button>
                                 }
                                 @if ((inspection.Status is "passed" or "failed") && _canRecord)
                                 {
-                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => ReinspectAsync(inspection)" disabled="@_busy">Re-inspect</button>
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => ReinspectAsync(inspection)" disabled="@_busy">@UiText.T("Re-inspect")</button>
                                 }
                             </td>
                         </tr>
@@ -343,18 +343,39 @@
                         <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(inspection.Status)">@Display.Label(inspection.Status)</span>
                     </div>
                     <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-muted">
-                        <span>@Display.Label(inspection.SourceType) · @inspection.Results.Count result(s)@(inspection.ReleasedAt is not null ? " · released" : inspection.ReleasedQuantity.Amount > 0 ? $" · partially released ({Display.Quantity(inspection.ReleasedQuantity)})" : inspection.ReleaseReversedAt is not null ? " · release reversed" : inspection.Status == "passed" ? " · held" : "")</span>
+                        <span>
+                            @if (inspection.ReleasedAt is not null)
+                            {
+                                @UiText.T("{0} · {1} result(s) · released", Display.Label(inspection.SourceType), inspection.Results.Count)
+                            }
+                            else if (inspection.ReleasedQuantity.Amount > 0)
+                            {
+                                @UiText.T("{0} · {1} result(s) · partially released ({2})", Display.Label(inspection.SourceType), inspection.Results.Count, Display.Quantity(inspection.ReleasedQuantity))
+                            }
+                            else if (inspection.ReleaseReversedAt is not null)
+                            {
+                                @UiText.T("{0} · {1} result(s) · release reversed", Display.Label(inspection.SourceType), inspection.Results.Count)
+                            }
+                            else if (inspection.Status == "passed")
+                            {
+                                @UiText.T("{0} · {1} result(s) · held", Display.Label(inspection.SourceType), inspection.Results.Count)
+                            }
+                            else
+                            {
+                                @UiText.T("{0} · {1} result(s)", Display.Label(inspection.SourceType), inspection.Results.Count)
+                            }
+                        </span>
                         <span>@QualitySupport.Timestamp(inspection.CompletedAt, Timezone)</span>
                     </div>
                     <div class="flex flex-wrap gap-1.5">
-                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectInspection(inspection)" disabled="@_busy">View results</button>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectInspection(inspection)" disabled="@_busy">@UiText.T("View results")</button>
                         @if ((inspection.Status is "pending" or "in_progress") && _canRecord)
                         {
-                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-9 px-3 text-xs" @onclick="() => StartResultsAsync(inspection)" disabled="@_busy">Record results</button>
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-9 px-3 text-xs" @onclick="() => StartResultsAsync(inspection)" disabled="@_busy">@UiText.T("Record results")</button>
                         }
                         @if ((inspection.Status is "passed" or "failed") && _canRecord)
                         {
-                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => ReinspectAsync(inspection)" disabled="@_busy">Re-inspect</button>
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => ReinspectAsync(inspection)" disabled="@_busy">@UiText.T("Re-inspect")</button>
                         }
                     </div>
                 </li>

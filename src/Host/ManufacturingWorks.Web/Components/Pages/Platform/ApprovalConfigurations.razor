@@ -3,17 +3,17 @@
 
 <PageTitle>@(AppCatalog.TitleFor("administration", "approval-configurations")) · ManufacturingWorks</PageTitle>
 
-<AppPageHeader Title="Approval configurations" Subtitle="Set approval thresholds, approver roles, effective dates, and segregation for document types per legal entity.">
+<AppPageHeader Title="@UiText.T("Approval configurations")" Subtitle="@UiText.T("Set approval thresholds, approver roles, effective dates, and segregation for document types per legal entity.")">
     <Tabs><ProcessFlow AppKey="administration" /></Tabs>
 </AppPageHeader>
 
 @if (!_canConfigure)
 {
-    <EmptyState Icon="Lucide.Shield" Title="Approval configuration is restricted" Description="Your role does not hold platform.approval.configure." />
+    <EmptyState Icon="Lucide.Shield" Title="@UiText.T("Approval configuration is restricted")" Description="@UiText.T("Your role does not hold platform.approval.configure.")" />
 }
 else if (_loading)
 {
-    <LoadingState Label="Loading approval configurations…" />
+    <LoadingState Label="@UiText.T("Loading approval configurations…")" />
 }
 else
 {
@@ -30,8 +30,8 @@ else
         <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
             <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line">
                 <div>
-                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Scope</p>
-                    <h2 class="m-0 text-base leading-[1.3] font-semibold">Legal entity</h2>
+                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Scope")</p>
+                    <h2 class="m-0 text-base leading-[1.3] font-semibold">@UiText.T("Legal entity")</h2>
                 </div>
                 @if (SelectedEntity is { } selectedEntity)
                 {
@@ -40,11 +40,11 @@ else
             </div>
             <div class="grid grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] items-end gap-3.5">
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="approval-entity">Legal entity</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="approval-entity">@UiText.T("Legal entity")</label>
                     <select id="approval-entity" @bind="_entityId" @bind:after="EntityChangedAsync">
                         @if (_entityId is null)
                         {
-                            <option value="">Choose a legal entity</option>
+                            <option value="">@UiText.T("Choose a legal entity")</option>
                         }
                         @foreach (var entity in ActiveEntities)
                         {
@@ -58,7 +58,7 @@ else
                 }
                 else
                 {
-                    <p class="m-0 text-xs text-muted">Saving a rule for the same document type deactivates the prior active rule. A higher threshold applies when the rounded money amount is at or above it.</p>
+                    <p class="m-0 text-xs text-muted">@UiText.T("Saving a rule for the same document type deactivates the prior active rule. A higher threshold applies when the rounded money amount is at or above it.")</p>
                 }
             </div>
         </section>
@@ -68,13 +68,13 @@ else
             <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
                 <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line">
                     <div>
-                        <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Rules</p>
-                        <h2 class="m-0 text-base leading-[1.3] font-semibold">Save an approval configuration</h2>
+                        <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Rules")</p>
+                        <h2 class="m-0 text-base leading-[1.3] font-semibold">@UiText.T("Save an approval configuration")</h2>
                     </div>
                 </div>
                 <form class="grid grid-cols-[repeat(auto-fit,minmax(11.5rem,1fr))] items-end gap-3.5" @onsubmit="SaveAsync" @onsubmit:preventDefault>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="approval-document-type">Document type</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="approval-document-type">@UiText.T("Document type")</label>
                         <input id="approval-document-type" list="approval-document-types" @bind="_documentType" maxlength="64" placeholder="purchase_order" required />
                         <datalist id="approval-document-types">
                             @foreach (var type in DocumentTypeOptions)
@@ -84,28 +84,28 @@ else
                         </datalist>
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="approval-threshold">Threshold <span class="font-normal text-muted">@(SelectedEntity?.BaseCurrency ?? "")</span></label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="approval-threshold">@UiText.T("Threshold") <span class="font-normal text-muted">@(SelectedEntity?.BaseCurrency ?? "")</span></label>
                         <input id="approval-threshold" inputmode="decimal" @bind="_threshold" placeholder="1000.0000" required />
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="approval-role">Approver role</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="approval-role">@UiText.T("Approver role")</label>
                         <select id="approval-role" @bind="_approverRole">
                             @foreach (var role in ApproverRoles)
                             {
-                                <option value="@role.Code">@role.Label (@role.Code)</option>
+                                <option value="@role.Code">@UiText.T(role.Label) (@role.Code)</option>
                             }
                         </select>
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="approval-effective">Effective from</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="approval-effective">@UiText.T("Effective from")</label>
                         <input id="approval-effective" type="date" value="@_effectiveFrom" @onchange="e => _effectiveFrom = e.Value?.ToString() ?? string.Empty" required />
                     </div>
                     <label class="flex items-center gap-2 min-h-control text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="approval-segregation">
                         <input id="approval-segregation" type="checkbox" @bind="_segregationRequired" />
-                        <span>Segregation required</span>
+                        <span>@UiText.T("Segregation required")</span>
                     </label>
                     <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" type="submit" disabled="@_busy">
-                        @(_busy ? "Saving…" : "Save configuration")
+                        @(_busy ? UiText.T("Saving…") : UiText.T("Save configuration"))
                     </button>
                 </form>
             </section>
@@ -113,25 +113,25 @@ else
             <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
                 <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line">
                     <div>
-                        <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Decision</p>
-                        <h2 class="m-0 text-base leading-[1.3] font-semibold">Preview an approval decision</h2>
+                        <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Decision")</p>
+                        <h2 class="m-0 text-base leading-[1.3] font-semibold">@UiText.T("Preview an approval decision")</h2>
                     </div>
                 </div>
-                <p class="mt-0 mb-3 text-xs text-muted">Uses the selected legal entity and the latest rule whose effective date is on or before the document date, mirroring posted document evaluation.</p>
+                <p class="mt-0 mb-3 text-xs text-muted">@UiText.T("Uses the selected legal entity and the latest rule whose effective date is on or before the document date, mirroring posted document evaluation.")</p>
                 <form class="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] items-end gap-3.5" @onsubmit="Preview" @onsubmit:preventDefault>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="approval-preview-type">Document type</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="approval-preview-type">@UiText.T("Document type")</label>
                         <input id="approval-preview-type" list="approval-document-types" @bind="_previewDocumentType" maxlength="64" placeholder="purchase_order" />
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="approval-preview-amount">Amount <span class="font-normal text-muted">@(SelectedEntity?.BaseCurrency ?? "")</span></label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="approval-preview-amount">@UiText.T("Amount") <span class="font-normal text-muted">@(SelectedEntity?.BaseCurrency ?? "")</span></label>
                         <input id="approval-preview-amount" inputmode="decimal" @bind="_previewAmount" placeholder="1000.00" />
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="approval-preview-date">Document date</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="approval-preview-date">@UiText.T("Document date")</label>
                         <input id="approval-preview-date" type="date" value="@_previewDate" @onchange="e => _previewDate = e.Value?.ToString() ?? string.Empty" />
                     </div>
-                    <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 px-4 text-sm" type="button" @onclick="Preview">Preview decision</button>
+                    <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 px-4 text-sm" type="button" @onclick="Preview">@UiText.T("Preview decision")</button>
                 </form>
                 @if (_previewHasDecision)
                 {
@@ -145,29 +145,29 @@ else
             <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
                 <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line">
                     <div>
-                        <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">History</p>
-                        <h2 class="m-0 text-base leading-[1.3] font-semibold">Configurations</h2>
+                        <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("History")</p>
+                        <h2 class="m-0 text-base leading-[1.3] font-semibold">@UiText.T("Configurations")</h2>
                     </div>
                     <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_configurations.Count</span>
                 </div>
                 @if (_configurations.Count == 0)
                 {
-                    <EmptyState Icon="Lucide.Shield" Title="No approval configurations yet" Description="Save a threshold rule to require approval for a document type in this legal entity." />
+                    <EmptyState Icon="Lucide.Shield" Title="@UiText.T("No approval configurations yet")" Description="@UiText.T("Save a threshold rule to require approval for a document type in this legal entity.")" />
                 }
                 else
                 {
                     <div class="w-full overflow-auto rounded-control border border-line">
                         <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
-                            <caption class="sr-only">Approval configurations for the selected legal entity</caption>
+                            <caption class="sr-only">@UiText.T("Approval configurations for the selected legal entity")</caption>
                             <thead>
                                 <tr>
-                                    <th scope="col">Document type</th>
-                                    <th scope="col" class="text-right">Threshold</th>
-                                    <th scope="col">Approver role</th>
-                                    <th scope="col">Effective from</th>
-                                    <th scope="col">Segregation</th>
-                                    <th scope="col">Status</th>
-                                    <th scope="col">Created</th>
+                                    <th scope="col">@UiText.T("Document type")</th>
+                                    <th scope="col" class="text-right">@UiText.T("Threshold")</th>
+                                    <th scope="col">@UiText.T("Approver role")</th>
+                                    <th scope="col">@UiText.T("Effective from")</th>
+                                    <th scope="col">@UiText.T("Segregation")</th>
+                                    <th scope="col">@UiText.T("Status")</th>
+                                    <th scope="col">@UiText.T("Created")</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -178,8 +178,8 @@ else
                                         <td class="text-right">@configuration.Threshold.ToString("0.0000", CultureInfo.InvariantCulture)</td>
                                         <td>@configuration.ApproverRoleCode</td>
                                         <td>@configuration.EffectiveFrom.ToString("yyyy-MM-dd")</td>
-                                        <td>@(configuration.SegregationRequired ? "Required" : "Not required")</td>
-                                        <td><span class="@ActiveClass(configuration.IsActive)">@(configuration.IsActive ? "Active" : "Inactive")</span></td>
+                                        <td>@(configuration.SegregationRequired ? UiText.T("Config.Required") : UiText.T("Config.NotRequired"))</td>
+                                        <td><span class="@ActiveClass(configuration.IsActive)">@(configuration.IsActive ? UiText.T("Active") : UiText.T("Inactive"))</span></td>
                                         <td>@configuration.CreatedAt.ToString("yyyy-MM-dd HH:mm")</td>
                                     </tr>
                                 }
@@ -191,56 +191,56 @@ else
             <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
                 <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line">
                     <div>
-                        <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Amount matrix</p>
-                        <h2 class="m-0 text-base leading-[1.3] font-semibold">Approval bands</h2>
+                        <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Amount matrix")</p>
+                        <h2 class="m-0 text-base leading-[1.3] font-semibold">@UiText.T("Approval bands")</h2>
                     </div>
                     <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_bands.Count</span>
                 </div>
 
-                <p class="mt-0 mb-3 text-xs text-muted">The band with the greatest minimum not exceeding the document amount applies instead of the single-step configuration. Steps decide in order; the same user cannot decide two steps.</p>
+                <p class="mt-0 mb-3 text-xs text-muted">@UiText.T("The band with the greatest minimum not exceeding the document amount applies instead of the single-step configuration. Steps decide in order; the same user cannot decide two steps.")</p>
 
                 @if (_canConfigure)
                 {
                     <form class="grid gap-3 border border-line rounded-control bg-surface-2 px-4 py-3 mb-3" @onsubmit="CreateBandAsync" @onsubmit:preventDefault>
                         <div class="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] items-end gap-3">
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="band-document-type">Document type</label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="band-document-type">@UiText.T("Document type")</label>
                                 <input id="band-document-type" list="approval-document-types" @bind="_bandDocumentType" maxlength="64" required />
                             </div>
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="band-min-amount">Minimum amount <span class="font-normal text-muted">@(SelectedEntity?.BaseCurrency ?? "")</span></label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="band-min-amount">@UiText.T("Minimum amount") <span class="font-normal text-muted">@(SelectedEntity?.BaseCurrency ?? "")</span></label>
                                 <input id="band-min-amount" inputmode="decimal" @bind="_bandMinAmount" placeholder="50000.00" required />
                             </div>
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="band-effective-from">Effective from</label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="band-effective-from">@UiText.T("Effective from")</label>
                                 <input id="band-effective-from" type="date" value="@_bandEffectiveFrom" @onchange="e => _bandEffectiveFrom = e.Value?.ToString() ?? string.Empty" required />
                             </div>
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="band-steps">Approver roles in order</label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="band-steps">@UiText.T("Approver roles in order")</label>
                                 <input id="band-steps" @bind="_bandSteps" placeholder="procurement-manager, controller" required />
                             </div>
                         </div>
                         <div class="flex items-center gap-2">
-                            <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-7 px-2.5 text-xs" type="submit" disabled="@_busy">@(_busy ? "Recording…" : "Record band")</button>
+                            <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-7 px-2.5 text-xs" type="submit" disabled="@_busy">@(_busy ? UiText.T("Recording…") : UiText.T("Record band"))</button>
                         </div>
                     </form>
                 }
 
                 @if (_bands.Count == 0)
                 {
-                    <EmptyState Icon="Lucide.Shield" Title="No amount bands yet" Description="Amounts fall back to the single-step configurations above until a band matches." />
+                    <EmptyState Icon="Lucide.Shield" Title="@UiText.T("No amount bands yet")" Description="@UiText.T("Amounts fall back to the single-step configurations above until a band matches.")" />
                 }
                 else
                 {
                     <div class="w-full overflow-auto rounded-control border border-line">
                         <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
-                            <caption class="sr-only">Approval bands for the selected legal entity</caption>
+                            <caption class="sr-only">@UiText.T("Approval bands for the selected legal entity")</caption>
                             <thead>
                                 <tr>
-                                    <th scope="col">Document type</th>
-                                    <th scope="col" class="text-right">Minimum amount</th>
-                                    <th scope="col">Steps</th>
-                                    <th scope="col">Effective from</th>
+                                    <th scope="col">@UiText.T("Document type")</th>
+                                    <th scope="col" class="text-right">@UiText.T("Minimum amount")</th>
+                                    <th scope="col">@UiText.T("Steps")</th>
+                                    <th scope="col">@UiText.T("Effective from")</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -261,7 +261,7 @@ else
         }
         else
         {
-            <EmptyState Icon="Lucide.Building" Title="No active legal entity" Description="Create an active legal entity before configuring approval thresholds." Href="/structure/entities" LinkLabel="Open legal entities" />
+            <EmptyState Icon="Lucide.Building" Title="@UiText.T("No active legal entity")" Description="@UiText.T("Create an active legal entity before configuring approval thresholds.")" Href="/structure/entities" LinkLabel="@UiText.T("Open legal entities")" />
         }
     </div>
 }

@@ -1,67 +1,67 @@
-<DetailPanel Eyebrow="Production definition" Title="@Shown.Code" Status="@Shown.Status" OnClose="OnClose"
+<DetailPanel Eyebrow="@UiText.T("Production definition")" Title="@Shown.Code" Status="@Shown.Status" OnClose="OnClose"
              Problem="@_problem" Notice="@_notice">
     <Actions>
         @if (SelectedRevision is { Status: "draft" } draft)
         {
-            <ConfirmAction Label="Activate revision" Variant="primary"
-                           Prompt="@($"Make revision {draft.RevisionCode} the active revision of {Shown.Code}? New production orders will build from it.")"
-                           ConfirmLabel="Activate"
+            <ConfirmAction Label="@UiText.T("Activate revision")" Variant="primary"
+                           Prompt="@UiText.T("Make revision {0} the active revision of {1}? New production orders will build from it.", draft.RevisionCode, Shown.Code)"
+                           ConfirmLabel="@UiText.T("Activate")"
                            Disabled="@_busy"
                            OnConfirm="ActivateAsync" />
         }
         @if (_canDefinitionManage)
         {
-            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="BeginEditMetadata" disabled="@(_busy || _metadataBusy || _lifecycleBusy)">Edit metadata</button>
+            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="BeginEditMetadata" disabled="@(_busy || _metadataBusy || _lifecycleBusy)">@UiText.T("Edit metadata")</button>
             @if (Shown.Status == "active")
             {
-                <ConfirmAction Label="Deactivate" Variant="secondary"
-                               Prompt="@($"Deactivate definition {Shown.Code}? Existing released orders stay valid, but it cannot start new orders until reactivated.")"
-                               ConfirmLabel="Deactivate definition"
+                <ConfirmAction Label="@UiText.T("Deactivate")" Variant="secondary"
+                               Prompt="@UiText.T("Deactivate definition {0}? Existing released orders stay valid, but it cannot start new orders until reactivated.", Shown.Code)"
+                               ConfirmLabel="@UiText.T("Deactivate definition")"
                                Disabled="@(_busy || _metadataBusy || _lifecycleBusy)"
                                OnConfirm="() => SetActiveAsync(false)" />
             }
             else
             {
-                <ConfirmAction Label="Reactivate" Variant="primary"
-                               Prompt="@($"Reactivate definition {Shown.Code}? New production orders can use its active revision again.")"
-                               ConfirmLabel="Reactivate definition"
+                <ConfirmAction Label="@UiText.T("Reactivate")" Variant="primary"
+                               Prompt="@UiText.T("Reactivate definition {0}? New production orders can use its active revision again.", Shown.Code)"
+                               ConfirmLabel="@UiText.T("Reactivate definition")"
                                Disabled="@(_busy || _metadataBusy || _lifecycleBusy)"
                                OnConfirm="() => SetActiveAsync(true)" />
             }
-            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="BeginNewRevision" disabled="@(_busy || _metadataBusy || _lifecycleBusy)">New revision</button>
+            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="BeginNewRevision" disabled="@(_busy || _metadataBusy || _lifecycleBusy)">@UiText.T("New revision")</button>
             @if (SelectedRevision is { Status: "draft" })
             {
-                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="BeginEditRevision" disabled="@(_busy || _metadataBusy || _lifecycleBusy)">Edit draft</button>
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="BeginEditRevision" disabled="@(_busy || _metadataBusy || _lifecycleBusy)">@UiText.T("Edit draft")</button>
             }
         }
     </Actions>
     <Facts>
         <div>
-            <dt class="text-[0.6875rem] font-semibold text-muted">Name</dt>
-            <dd class="m-0 mt-0.5">@Display.Text(Shown.Name)</dd>
+            <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Name")</dt>
+            <dd class="m-0 mt-0.5">@(string.IsNullOrWhiteSpace(Shown.Name) ? UiText.T("None") : Shown.Name)</dd>
         </div>
         <div>
-            <dt class="text-[0.6875rem] font-semibold text-muted">Output item</dt>
+            <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Output item")</dt>
             <dd class="m-0 mt-0.5">@ItemLabel(Shown.ItemId)</dd>
         </div>
         <div>
-            <dt class="text-[0.6875rem] font-semibold text-muted">Model</dt>
+            <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Model")</dt>
             <dd class="m-0 mt-0.5">@Display.Label(Shown.ProductionModel)</dd>
         </div>
         <div>
-            <dt class="text-[0.6875rem] font-semibold text-muted">Facility</dt>
-            <dd class="m-0 mt-0.5">@(Shown.FacilityId is { } facilityId ? FacilityCode(facilityId) : "Shared")</dd>
+            <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Facility")</dt>
+            <dd class="m-0 mt-0.5">@(Shown.FacilityId is { } facilityId ? FacilityCode(facilityId) : UiText.T("Shared"))</dd>
         </div>
         <div>
-            <dt class="text-[0.6875rem] font-semibold text-muted">Current revision</dt>
+            <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Current revision")</dt>
             <dd class="m-0 mt-0.5">@ActiveRevisionCode</dd>
         </div>
         <div>
-            <dt class="text-[0.6875rem] font-semibold text-muted">Output types</dt>
+            <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Output types")</dt>
             <dd class="m-0 mt-0.5">@OutputTypesText</dd>
         </div>
         <div>
-            <dt class="text-[0.6875rem] font-semibold text-muted">Active state</dt>
+            <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Active state")</dt>
             <dd class="m-0 mt-0.5">@Display.Label(Shown.Status)</dd>
         </div>
     </Facts>
@@ -69,22 +69,22 @@
         @if (_editingMetadata)
         {
             <form class="mb-3 grid gap-3 rounded-control border border-line-strong bg-surface-2 p-3" @onsubmit="SaveMetadataAsync" @onsubmit:preventDefault>
-                <h4 class="m-0">Edit definition metadata</h4>
+                <h4 class="m-0">@UiText.T("Edit definition metadata")</h4>
                 <div class="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] items-end gap-3">
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="definition-code">Code</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="definition-code">@UiText.T("Code")</label>
                         <input id="definition-code" @bind="_metaCode" maxlength="32" required />
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="definition-name">Name</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="definition-name">@UiText.T("Name")</label>
                         <input id="definition-name" @bind="_metaName" maxlength="128" required />
                     </div>
                 </div>
                 <div class="flex flex-wrap items-end gap-2">
                     <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_metadataBusy">
-                        <span>@(_metadataBusy ? "Saving…" : "Save metadata")</span>
+                        <span>@(_metadataBusy ? UiText.T("Saving…") : UiText.T("Save metadata"))</span>
                     </button>
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelMetadata" disabled="@_metadataBusy">Cancel</button>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelMetadata" disabled="@_metadataBusy">@UiText.T("Cancel")</button>
                 </div>
             </form>
         }
@@ -101,13 +101,13 @@
         }
         @if (Revisions.Count == 0)
         {
-            <p class="m-0 text-muted">This definition has no revision yet. Create one before releasing an order from it.</p>
+            <p class="m-0 text-muted">@UiText.T("This definition has no revision yet. Create one before releasing an order from it.")</p>
         }
         else
         {
             <div class="mb-3 flex flex-wrap items-end gap-3">
                 <div class="min-w-56">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="revision-picker">Revision</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="revision-picker">@UiText.T("Revision")</label>
                     <select id="revision-picker" @bind="_revisionId">
                         @foreach (var revision in Revisions.OrderByDescending(x => x.EffectiveFrom))
                         {
@@ -117,29 +117,29 @@
                 </div>
                 @if (SelectedRevision is { } chosen)
                 {
-                    <span class="text-xs text-muted">Effective @chosen.EffectiveFrom.ToString("yyyy-MM-dd")@(chosen.EffectiveTo is { } to ? $" to {to:yyyy-MM-dd}" : "")</span>
+                    <span class="text-xs text-muted">@(chosen.EffectiveTo is { } to ? UiText.T("Effective {0} to {1}", chosen.EffectiveFrom.ToString("yyyy-MM-dd"), to.ToString("yyyy-MM-dd")) : UiText.T("Effective {0}", chosen.EffectiveFrom.ToString("yyyy-MM-dd")))</span>
                 }
             </div>
 
             @if (SelectedRevision is { } current)
             {
-                <h4>Bill of material</h4>
+                <h4>@UiText.T("Bill of material")</h4>
                 @if (current.Lines.Count == 0)
                 {
-                    <p class="m-0 text-muted">This revision has no lines.</p>
+                    <p class="m-0 text-muted">@UiText.T("This revision has no lines.")</p>
                 }
                 else
                 {
                     <div class="w-full overflow-auto rounded-control border border-line">
                         <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-9 [&_thead_th]:px-3 [&_thead_th]:bg-surface-2/60 [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-[0.6875rem] [&_thead_th]:font-semibold [&_thead_th]:uppercase [&_thead_th]:tracking-[0.06em] [&_thead_th]:text-muted [&_thead_th]:text-left [&_td]:h-9 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0">
-                            <caption class="sr-only">Bill of material</caption>
+                            <caption class="sr-only">@UiText.T("Bill of material")</caption>
                             <thead>
                                 <tr>
-                                    <th scope="col">Line</th>
-                                    <th scope="col">Type</th>
-                                    <th scope="col">Item</th>
-                                    <th scope="col" class="text-right tabular-nums">Quantity</th>
-                                    <th scope="col">Policy / yield / allocation</th>
+                                    <th scope="col">@UiText.T("Line")</th>
+                                    <th scope="col">@UiText.T("Type")</th>
+                                    <th scope="col">@UiText.T("Item")</th>
+                                    <th scope="col" class="text-right tabular-nums">@UiText.T("Quantity")</th>
+                                    <th scope="col">@UiText.T("Policy / yield / allocation")</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -153,7 +153,7 @@
                                         <td>
                                             @if (line.OutputType is not null)
                                             {
-                                                <span>@Display.Label(line.OutputType) · yield @(line.PlannedYieldPercentage ?? "100.0000")% · allocation @(line.AllocationPercentage ?? "100.000000")%</span>
+                                                <span>@Display.Label(line.OutputType) · @UiText.T("yield {0}% · allocation {1}%", line.PlannedYieldPercentage ?? "100.0000", line.AllocationPercentage ?? "100.000000")</span>
                                             }
                                             else
                                             {
@@ -167,22 +167,22 @@
                     </div>
                 }
 
-                <h4 class="mt-4">Routing</h4>
+                <h4 class="mt-4">@UiText.T("Routing")</h4>
                 @if (current.Operations.Count == 0)
                 {
-                    <p class="m-0 text-muted">This revision has no operations.</p>
+                    <p class="m-0 text-muted">@UiText.T("This revision has no operations.")</p>
                 }
                 else
                 {
                     <div class="w-full overflow-auto rounded-control border border-line">
                         <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-9 [&_thead_th]:px-3 [&_thead_th]:bg-surface-2/60 [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-[0.6875rem] [&_thead_th]:font-semibold [&_thead_th]:uppercase [&_thead_th]:tracking-[0.06em] [&_thead_th]:text-muted [&_thead_th]:text-left [&_td]:h-9 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0">
-                            <caption class="sr-only">Routing operations</caption>
+                            <caption class="sr-only">@UiText.T("Routing operations")</caption>
                             <thead>
                                 <tr>
-                                    <th scope="col">Sequence</th>
-                                    <th scope="col">Work center</th>
-                                    <th scope="col" class="text-right tabular-nums">Setup minutes</th>
-                                    <th scope="col" class="text-right tabular-nums">Minutes per unit</th>
+                                    <th scope="col">@UiText.T("Sequence")</th>
+                                    <th scope="col">@UiText.T("Work center")</th>
+                                    <th scope="col" class="text-right tabular-nums">@UiText.T("Setup minutes")</th>
+                                    <th scope="col" class="text-right tabular-nums">@UiText.T("Minutes per unit")</th>
                                 </tr>
                             </thead>
                             <tbody>

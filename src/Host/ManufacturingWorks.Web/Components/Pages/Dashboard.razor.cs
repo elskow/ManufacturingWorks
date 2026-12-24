@@ -29,7 +29,7 @@ public partial class Dashboard
 
     private static readonly EntityFacts EmptyFacts = new(0, null, [], 0, [], [], []);
 
-    private static readonly (string Key, string Label)[] PipelineBuckets =
+    private static readonly (string Key, string LabelKey)[] PipelineBuckets =
     [
         ("done", "Fulfilled"),
         ("active", "In progress"),
@@ -70,7 +70,7 @@ public partial class Dashboard
     private IReadOnlyList<LegalEntity> ScopedEntities =>
         SelectedScopeEntity is { } selected && _selectedEntityId is not null ? [selected] : _entities;
 
-    private string ScopeLabel => SelectedScopeEntity?.Code ?? "All entities";
+    private string ScopeLabel => SelectedScopeEntity?.Code ?? UiText.T("All entities");
 
     private string ScopeCurrency => SelectedScopeEntity?.BaseCurrency ?? _tenant?.BaseCurrency ?? "";
 
@@ -112,7 +112,7 @@ public partial class Dashboard
             if (_salesPipelineLoaded)
             {
                 rows.Add(Pipeline(
-                    "Sales orders",
+                    UiText.T("Sales orders"),
                     PipelineHref("/sales/orders"),
                     entities.SelectMany(entity => FactsFor(entity).SalesOrderStatuses)));
             }
@@ -120,7 +120,7 @@ public partial class Dashboard
             if (_purchasePipelineLoaded)
             {
                 rows.Add(Pipeline(
-                    "Purchase orders",
+                    UiText.T("Purchase orders"),
                     PipelineHref("/procurement/orders"),
                     entities.SelectMany(entity => FactsFor(entity).PurchaseOrderStatuses)));
             }
@@ -128,7 +128,7 @@ public partial class Dashboard
             if (_productionPipelineLoaded)
             {
                 rows.Add(Pipeline(
-                    "Production orders",
+                    UiText.T("Production orders"),
                     PipelineHref("/manufacturing/orders"),
                     entities.SelectMany(entity => FactsFor(entity).ProductionOrderStatuses)));
             }
@@ -183,11 +183,11 @@ public partial class Dashboard
         if (_arranging)
         {
             EnsureAppOrder();
-            _announcement = "Arrange mode enabled.";
+            _announcement = UiText.T("Arrange mode enabled.");
             return;
         }
 
-        _announcement = "Layout saved.";
+        _announcement = UiText.T("Layout saved.");
         await SaveAppOrderAsync();
     }
 
@@ -195,7 +195,7 @@ public partial class Dashboard
     {
         _appOrder.Clear();
         EnsureAppOrder();
-        _announcement = "Layout reset.";
+        _announcement = UiText.T("Layout reset.");
         await SaveAppOrderAsync();
     }
 
@@ -333,7 +333,10 @@ public partial class Dashboard
         }
 
         (_appOrder[keyIndex], _appOrder[neighborKeyIndex]) = (_appOrder[neighborKeyIndex], _appOrder[keyIndex]);
-        _announcement = $"{apps[index].Name} moved {(direction < 0 ? "earlier" : "later")} to position {PositionOf(key)}.";
+        var position = PositionOf(key);
+        _announcement = direction < 0
+            ? UiText.T("{0} moved earlier to position {1}.", apps[index].Name, position)
+            : UiText.T("{0} moved later to position {1}.", apps[index].Name, position);
         await SaveAppOrderAsync();
     }
 
@@ -363,7 +366,7 @@ public partial class Dashboard
             return;
         }
 
-        _announcement = $"{name} moved to position {PositionOf(dragged)}.";
+        _announcement = UiText.T("{0} moved to position {1}.", name, PositionOf(dragged));
         await SaveAppOrderAsync();
     }
 
@@ -375,12 +378,12 @@ public partial class Dashboard
         if (_favorites.Contains(key))
         {
             _favorites.Remove(key);
-            _announcement = $"{name} unpinned from favorites.";
+            _announcement = UiText.T("{0} unpinned from favorites.", name);
         }
         else
         {
             _favorites.Add(key);
-            _announcement = $"{name} pinned to favorites.";
+            _announcement = UiText.T("{0} pinned to favorites.", name);
         }
 
         await CircuitClosed.IgnoreAsync(
@@ -427,7 +430,7 @@ public partial class Dashboard
     };
 
     private static string BucketLabel(string bucket) =>
-        PipelineBuckets.FirstOrDefault(entry => entry.Key == bucket).Label ?? "Other";
+        UiText.T(PipelineBuckets.FirstOrDefault(entry => entry.Key == bucket).LabelKey ?? "Other");
 
     private static IReadOnlyList<(string Key, string Label, int Count)> LegendFor(IReadOnlyList<PipelineRow> rows) =>
         rows
@@ -437,10 +440,16 @@ public partial class Dashboard
             .OrderBy(entry => Array.FindIndex(PipelineBuckets, bucket => bucket.Key == entry.Key))
             .ToArray();
 
-    private static string PipelineAria(PipelineRow row) =>
-        $"{row.Label}: {row.Total} live {(row.Total == 1 ? "document" : "documents")}" + (row.Segments.Count == 0
-            ? ""
-            : " — " + string.Join(", ", row.Segments.Select(segment => $"{segment.Label} {segment.Count}")));
+    private static string PipelineAria(PipelineRow row)
+    {
+        var summary = row.Total == 1
+            ? UiText.T("{0}: {1} live document", row.Label, row.Total)
+            : UiText.T("{0}: {1} live documents", row.Label, row.Total);
+
+        return row.Segments.Count == 0
+            ? summary
+            : UiText.T("{0}. {1}", summary, string.Join(", ", row.Segments.Select(segment => $"{segment.Label} {segment.Count}")));
+    }
 
     private static IReadOnlyList<CurrencyTotal> SumByCurrency(IEnumerable<(decimal Amount, string Currency)> values) =>
         values

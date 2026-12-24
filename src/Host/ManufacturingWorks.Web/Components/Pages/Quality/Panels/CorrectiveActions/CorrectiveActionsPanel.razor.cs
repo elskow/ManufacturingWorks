@@ -161,7 +161,7 @@ public partial class CorrectiveActionsPanel
 
         if (_linkNonconformanceId is not { } nonconformanceId)
         {
-            _actionProblem = QualitySupport.Missing("nonconformanceId", "Choose a nonconformance to link.");
+            _actionProblem = QualitySupport.Missing("nonconformanceId", UiText.T("Choose a nonconformance to link."));
             return;
         }
 
@@ -178,7 +178,7 @@ public partial class CorrectiveActionsPanel
             return;
         }
 
-        _success = $"Nonconformance linked to {result.Value.ActionNumber}.";
+        _success = UiText.T("Nonconformance linked to {0}.", result.Value.ActionNumber);
         CancelLink();
         await LoadAsync();
         _selectedAction = _correctiveActions.FirstOrDefault(candidate => candidate.Id == action.Id);
@@ -196,7 +196,7 @@ public partial class CorrectiveActionsPanel
 
         if (string.IsNullOrWhiteSpace(_capaVerificationNote))
         {
-            _actionProblem = QualitySupport.Missing("verificationNote", "Enter the verification note.");
+            _actionProblem = QualitySupport.Missing("verificationNote", UiText.T("Enter the verification note."));
             return;
         }
 
@@ -213,7 +213,7 @@ public partial class CorrectiveActionsPanel
             return;
         }
 
-        _success = $"Corrective action {result.Value.ActionNumber} closed.";
+        _success = UiText.T("Corrective action {0} closed.", result.Value.ActionNumber);
         _closingAction = null;
         await LoadAsync();
     }
@@ -221,7 +221,7 @@ public partial class CorrectiveActionsPanel
     private async Task CorrectiveActionCreatedAsync(CorrectiveAction action)
     {
         _correctiveActionCreate?.Close();
-        _success = $"Corrective action {action.ActionNumber} created.";
+        _success = UiText.T("Corrective action {0} created.", action.ActionNumber);
         await LoadAsync();
     }
 

@@ -8,12 +8,12 @@
         }
     </div>
     <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
-        <h2 id="corrective-actions">Corrective actions</h2>
+        <h2 id="corrective-actions">@UiText.T("Corrective actions")</h2>
         <div class="flex items-center gap-2">
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_correctiveActions.Count</span>
             @if (_canCapaManage)
             {
-                <CreatePanelLink PanelId="create-corrective-action" Label="New corrective action" />
+                <CreatePanelLink PanelId="create-corrective-action" Label="@UiText.T("New corrective action")" />
             }
         </div>
     </div>
@@ -21,38 +21,38 @@
     @if (_correctiveActions.Count == 0)
     {
         <EmptyState Icon="Lucide.Wrench"
-                    Title="No corrective actions"
-                    Description="Create a corrective action to remove the cause of a nonconformance." />
+                    Title="@UiText.T("No corrective actions")"
+                    Description="@UiText.T("Create a corrective action to remove the cause of a nonconformance.")" />
     }
     else
     {
         var filteredActions = FilteredCorrectiveActions;
-        <StatusChips Groups="CorrectiveActionStatusGroups" @bind-Value="_correctiveActionStatusFilter" Total="@_correctiveActions.Count" AriaLabel="Filter corrective actions by status" />
+        <StatusChips Groups="CorrectiveActionStatusGroups" @bind-Value="_correctiveActionStatusFilter" Total="@_correctiveActions.Count" AriaLabel="@UiText.T("Filter corrective actions by status")" />
         <div class="mb-3 flex flex-wrap items-center gap-2">
             <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
                 <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
-                <input class="pl-8" type="search" placeholder="Filter corrective actions" @bind="_correctiveActionFilter" @bind:event="oninput" aria-label="Filter corrective actions" />
+                <input class="pl-8" type="search" placeholder="@UiText.T("Filter corrective actions")" @bind="_correctiveActionFilter" @bind:event="oninput" aria-label="@UiText.T("Filter corrective actions")" />
             </div>
-            <span class="text-muted text-xs">@filteredActions.Count of @_correctiveActions.Count</span>
+            <span class="text-muted text-xs">@UiText.T("{0} of {1}", filteredActions.Count, _correctiveActions.Count)</span>
         </div>
         @if (filteredActions.Count == 0)
         {
-            <p class="text-muted">No corrective actions match the current filter.</p>
+            <p class="text-muted">@UiText.T("No corrective actions match the current filter.")</p>
         }
         else
         {
         <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
             <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36">
-                <caption class="sr-only">Corrective actions</caption>
+                <caption class="sr-only">@UiText.T("Corrective actions")</caption>
                 <thead>
                     <tr>
-                        <th scope="col">Number</th>
-                        <th scope="col">Owner</th>
-                        <th scope="col">Due date</th>
-                        <th scope="col">Status</th>
-                        <th scope="col">Nonconformances</th>
-                        <th scope="col">Closed</th>
-                        <th scope="col">Actions</th>
+                        <th scope="col">@UiText.T("Number")</th>
+                        <th scope="col">@UiText.T("Owner")</th>
+                        <th scope="col">@UiText.T("Due date")</th>
+                        <th scope="col">@UiText.T("Status")</th>
+                        <th scope="col">@UiText.T("Nonconformances")</th>
+                        <th scope="col">@UiText.T("Closed")</th>
+                        <th scope="col">@UiText.T("Actions")</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -65,14 +65,14 @@
                                 @action.DueDate.ToString("yyyy-MM-dd")
                                 @if (IsOverdue(action))
                                 {
-                                    <span class="ml-1 inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-danger-line bg-danger-bg text-danger-text">Overdue</span>
+                                    <span class="ml-1 inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-danger-line bg-danger-bg text-danger-text">@UiText.T("Overdue")</span>
                                 }
                             </td>
                             <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(action.Status)">@Display.Label(action.Status)</span></td>
                             <td class="tabular-nums">@action.NonconformanceIds.Count</td>
                             <td>@QualitySupport.Timestamp(action.ClosedAt, Timezone)</td>
                             <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation>
-                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectAction(action)" disabled="@_busy">Details</button>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectAction(action)" disabled="@_busy">@UiText.T("Details")</button>
                             </td>
                         </tr>
                     }
@@ -92,11 +92,11 @@
                         <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(action.Status)">@Display.Label(action.Status)</span>
                     </div>
                     <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-muted">
-                        <span class="tabular-nums @(IsOverdue(action) ? "text-danger-text font-semibold" : "")">Due @action.DueDate.ToString("yyyy-MM-dd") @(IsOverdue(action) ? "· Overdue" : "")</span>
-                        <span>@action.NonconformanceIds.Count nonconformance(s)</span>
+                        <span class="tabular-nums @(IsOverdue(action) ? "text-danger-text font-semibold" : "")">@UiText.T("Due {0}", action.DueDate.ToString("yyyy-MM-dd")) @(IsOverdue(action) ? UiText.T("· Overdue") : "")</span>
+                        <span>@UiText.T("{0} nonconformance(s)", action.NonconformanceIds.Count)</span>
                     </div>
                     <div class="flex flex-wrap gap-1.5">
-                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectAction(action)" disabled="@_busy">Details</button>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectAction(action)" disabled="@_busy">@UiText.T("Details")</button>
                     </div>
                 </li>
             }
@@ -111,20 +111,20 @@
 
     @if (_closingAction is { } closingAction && _canCapaManage)
     {
-        <DetailPanel Eyebrow="Corrective action" Title="@($"Close corrective action · {closingAction.ActionNumber}")" OnClose="CancelClose" Problem="@_actionProblem">
+        <DetailPanel Eyebrow="@UiText.T("Corrective action")" Title="@UiText.T("Close corrective action · {0}", closingAction.ActionNumber)" OnClose="CancelClose" Problem="@_actionProblem">
             <form @onsubmit="CloseCorrectiveActionAsync" @onsubmit:preventDefault>
                 <div class="grid gap-3 mb-3">
-                    <p class="m-0 text-[0.8125rem] text-muted">Confirm that the root cause and action taken address the linked nonconformance; the verification note is kept as the closure record.</p>
+                    <p class="m-0 text-[0.8125rem] text-muted">@UiText.T("Confirm that the root cause and action taken address the linked nonconformance; the verification note is kept as the closure record.")</p>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="capa-verification">Verification note</label>
-                        <textarea id="capa-verification" rows="3" @bind="_capaVerificationNote" maxlength="1024" placeholder="Describe how the effectiveness was verified." required></textarea>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="capa-verification">@UiText.T("Verification note")</label>
+                        <textarea id="capa-verification" rows="3" @bind="_capaVerificationNote" maxlength="1024" placeholder="@UiText.T("Describe how the effectiveness was verified.")" required></textarea>
                     </div>
                 </div>
                 <div class="flex flex-wrap items-end gap-2">
                     <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
-                        @(_busy ? "Working…" : "Close corrective action")
+                        @(_busy ? UiText.T("Working…") : UiText.T("Close corrective action"))
                     </button>
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelClose" disabled="@_busy">Cancel</button>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelClose" disabled="@_busy">@UiText.T("Cancel")</button>
                 </div>
             </form>
         </DetailPanel>
@@ -132,13 +132,13 @@
 
     @if (_linkingAction is { } linkTarget && _canCapaManage)
     {
-        <DetailPanel Eyebrow="Corrective action" Title="@($"Link nonconformance · {linkTarget.ActionNumber}")" OnClose="CancelLink" Problem="@_actionProblem">
+        <DetailPanel Eyebrow="@UiText.T("Corrective action")" Title="@UiText.T("Link nonconformance · {0}", linkTarget.ActionNumber)" OnClose="CancelLink" Problem="@_actionProblem">
             <form @onsubmit="LinkNonconformanceAsync" @onsubmit:preventDefault>
                 <div class="grid gap-3 mb-3">
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="capa-link-nonconformance">Open nonconformance</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="capa-link-nonconformance">@UiText.T("Open nonconformance")</label>
                         <select id="capa-link-nonconformance" @bind="_linkNonconformanceId" required>
-                            <option value="">Choose a nonconformance</option>
+                            <option value="">@UiText.T("Choose a nonconformance")</option>
                             @foreach (var nonconformance in LinkableNonconformances(linkTarget))
                             {
                                 <option value="@nonconformance.Id">@nonconformance.NonconformanceNumber · @Display.Label(nonconformance.Severity) · @nonconformance.ReasonCode</option>
@@ -146,15 +146,15 @@
                         </select>
                         @if (LinkableNonconformances(linkTarget).Count == 0)
                         {
-                            <span class="text-muted text-xs">No open nonconformance is available to link.</span>
+                            <span class="text-muted text-xs">@UiText.T("No open nonconformance is available to link.")</span>
                         }
                     </div>
                 </div>
                 <div class="flex flex-wrap items-end gap-2">
                     <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
-                        @(_busy ? "Working…" : "Link nonconformance")
+                        @(_busy ? UiText.T("Working…") : UiText.T("Link nonconformance"))
                     </button>
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelLink" disabled="@_busy">Cancel</button>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelLink" disabled="@_busy">@UiText.T("Cancel")</button>
                 </div>
             </form>
         </DetailPanel>

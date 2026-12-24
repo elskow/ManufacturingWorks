@@ -5,20 +5,20 @@
     <section class="grid max-h-[calc(100vh-2rem)] w-[min(48rem,100%)] gap-3 overflow-y-auto rounded-panel bg-surface p-5 shadow-dialog" role="dialog" aria-modal="true" aria-labelledby="results-sheet-title" @onclick:stopPropagation>
         <header class="flex items-start justify-between gap-4">
             <div>
-                <p class="m-0 mb-1 text-xs font-bold tracking-[0.06em] uppercase text-muted">Record inspection results</p>
+                <p class="m-0 mb-1 text-xs font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Record inspection results")</p>
                 <h2 id="results-sheet-title" class="m-0 text-base">@Inspection.InspectionNumber</h2>
                 <p class="mt-1 mb-0 text-xs text-muted">
                     @if (_sampleCount > 1)
                     {
-                        <span>Record every characteristic for each sample. The inspection closes after all @_sampleCount samples are complete.</span>
+                        <span>@UiText.T("Record every characteristic for each sample. The inspection closes after all {0} samples are complete.", _sampleCount)</span>
                     }
                     else
                     {
-                        <span>Choose Pass or Fail for each characteristic. Numeric measurements outside the limits fail automatically; observation-only checks use the outcome you choose. The inspection closes after the last result.</span>
+                        <span>@UiText.T("Choose Pass or Fail for each characteristic. Numeric measurements outside the limits fail automatically; observation-only checks use the outcome you choose. The inspection closes after the last result.")</span>
                     }
                 </p>
             </div>
-            <button type="button" class="inline-grid place-items-center size-8 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="Close result entry" @onclick="CancelAsync">
+            <button type="button" class="inline-grid place-items-center size-8 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="@UiText.T("Close result entry")" @onclick="CancelAsync">
                 <Blazicon Svg="@(Lucide.X.WithSize("16px"))" aria-hidden="true" focusable="false" />
             </button>
         </header>
@@ -27,17 +27,17 @@
 
         @if (_loading)
         {
-            <LoadingState Label="Loading the inspection plan…" />
+            <LoadingState Label="@UiText.T("Loading the inspection plan…")" />
         }
         else if (_characteristics.Count == 0)
         {
-            <p class="text-muted text-xs">The pinned plan revision has no available characteristics.</p>
+            <p class="text-muted text-xs">@UiText.T("The pinned plan revision has no available characteristics.")</p>
         }
         else
         {
             @if (_sampleCount > 1)
             {
-                <div class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Inspection samples">
+                <div class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="@UiText.T("Inspection samples")">
                     @for (var sampleNumber = 1; sampleNumber <= _sampleCount; sampleNumber++)
                     {
                         var number = sampleNumber;
@@ -46,7 +46,7 @@
                         <button type="button" role="tab" aria-selected="@(_selectedSample == number ? "true" : "false")"
                                 class="inline-flex items-center gap-1.5 min-h-8 rounded-control border px-2.5 text-xs font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 @SampleTabClass(number)"
                                 @onclick="() => SelectSampleAsync(number)" disabled="@_busy">
-                            <span>Sample @number</span>
+                            <span>@UiText.T("Sample {0}", number)</span>
                             <span>@state</span>
                             <span class="font-normal opacity-80">@recorded/@_characteristics.Count</span>
                         </button>
@@ -55,13 +55,13 @@
             }
             else
             {
-                <p class="m-0 text-xs text-muted">Sample 1 progress: @RecordedCount(1)/@_characteristics.Count recorded.</p>
+                <p class="m-0 text-xs text-muted">@UiText.T("Sample 1 progress: {0}/{1} recorded.", RecordedCount(1), _characteristics.Count)</p>
             }
 
             <div class="rounded-control border border-line bg-surface-2 p-3">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="result-equipment">Measuring equipment</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="result-equipment">@UiText.T("Measuring equipment")</label>
                 <select id="result-equipment" class="w-full max-w-md" @bind="_equipmentId" disabled="@_busy">
-                    <option value="">Not recorded</option>
+                    <option value="">@UiText.T("Not recorded")</option>
                     @foreach (var equipment in _equipment)
                     {
                         <option value="@equipment.Id">@equipment.Code · @equipment.Name · @Display.Label(equipment.Status)</option>
@@ -70,38 +70,38 @@
                 @if (SelectedEquipment is { } selected)
                 {
                     <p class="m-0 mt-1 text-xs text-muted">
-                        Calibration interval @selected.CalibrationIntervalDays days · next due @QualitySupport.Timestamp(selected.NextCalibrationDueAt, null)
+                        @UiText.T("Calibration interval {0} days · next due {1}", selected.CalibrationIntervalDays, QualitySupport.Timestamp(selected.NextCalibrationDueAt, null))
                         @if (selected.IsOverdue)
                         {
-                            <span class="ml-1 inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-danger-line bg-danger-bg text-danger-text">Overdue</span>
+                            <span class="ml-1 inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-danger-line bg-danger-bg text-danger-text">@UiText.T("Overdue")</span>
                         }
                     </p>
                 }
                 else
                 {
-                    <p class="m-0 mt-1 text-xs text-muted">Leave unrecorded or select the active measuring equipment used for this observation. Calibration must cover the observation date.</p>
+                    <p class="m-0 mt-1 text-xs text-muted">@UiText.T("Leave unrecorded or select the active measuring equipment used for this observation. Calibration must cover the observation date.")</p>
                 }
             </div>
 
             @if (_rows.Count == 0)
             {
                 <p class="text-muted text-xs">
-                    @(_sampleCount > 1 ? $"Sample {_selectedSample} is complete. Choose another sample or close." : "Every characteristic has a recorded result.")
+                    @(_sampleCount > 1 ? UiText.T("Sample {0} is complete. Choose another sample or close.", _selectedSample) : UiText.T("Every characteristic has a recorded result."))
                 </p>
             }
             else
             {
                 <div class="w-full overflow-auto rounded-control border border-line">
                     <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected">
-                        <caption class="sr-only">Remaining inspection characteristics for sample @_selectedSample</caption>
+                        <caption class="sr-only">@UiText.T("Remaining inspection characteristics for sample {0}", _selectedSample)</caption>
                         <thead>
                             <tr>
-                                <th scope="col">Characteristic</th>
-                                <th scope="col">Limits</th>
-                                <th scope="col" class="text-right tabular-nums">Measured</th>
-                                <th scope="col">UoM</th>
-                                <th scope="col">Observation</th>
-                                <th scope="col">Outcome</th>
+                                <th scope="col">@UiText.T("Characteristic")</th>
+                                <th scope="col">@UiText.T("Limits")</th>
+                                <th scope="col" class="text-right tabular-nums">@UiText.T("Measured")</th>
+                                <th scope="col">@UiText.T("UoM")</th>
+                                <th scope="col">@UiText.T("Observation")</th>
+                                <th scope="col">@UiText.T("Outcome")</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -112,34 +112,34 @@
                                     <td class="text-xs text-muted">@row.Limits</td>
                                     @if (row.IsObservationOnly)
                                     {
-                                        <td class="text-xs text-muted">Observation only</td>
+                                        <td class="text-xs text-muted">@UiText.T("Observation only")</td>
                                     }
                                     else
                                     {
                                         <td class="text-right">
                                             <input class="w-[6.5rem] text-right" inputmode="decimal" disabled="@_busy"
-                                                   aria-label="@($"Measured value for {row.Code}")"
+                                                   aria-label="@UiText.T("Measured value for {0}", row.Code)"
                                                    @bind="row.Measured" @bind:after="PersistDraftAsync" />
                                         </td>
                                     }
                                     <td>@(string.IsNullOrWhiteSpace(row.Uom) ? "—" : row.Uom)</td>
                                     <td>
                                         <input class="min-w-36" disabled="@_busy"
-                                               aria-label="@($"Observation for {row.Code}")"
-                                               placeholder="Observation" @bind="row.Observation" @bind:after="PersistDraftAsync" />
+                                               aria-label="@UiText.T("Observation for {0}", row.Code)"
+                                               placeholder="@UiText.T("Observation")" @bind="row.Observation" @bind:after="PersistDraftAsync" />
                                     </td>
                                     <td>
-                                        <div class="inline-flex rounded-control border border-line-strong bg-surface p-0.5" role="group" aria-label="@($"Outcome for {row.Code}")">
+                                        <div class="inline-flex rounded-control border border-line-strong bg-surface p-0.5" role="group" aria-label="@UiText.T("Outcome for {0}", row.Code)">
                                             <button type="button"
                                                     class="inline-flex min-h-7 items-center rounded-[0.3rem] border-0 px-2 text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 @(row.Passed ? "bg-success-bg text-success" : "bg-transparent text-muted hover:bg-surface-2")"
                                                     aria-pressed="@(row.Passed ? "true" : "false")"
                                                     disabled="@_busy"
-                                                    @onclick="() => SetOutcomeAsync(row, true)">Pass</button>
+                                                    @onclick="() => SetOutcomeAsync(row, true)">@UiText.T("Pass")</button>
                                             <button type="button"
                                                     class="inline-flex min-h-7 items-center rounded-[0.3rem] border-0 px-2 text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 @(!row.Passed ? "bg-danger-bg text-danger-text" : "bg-transparent text-muted hover:bg-surface-2")"
                                                     aria-pressed="@(!row.Passed ? "true" : "false")"
                                                     disabled="@_busy"
-                                                    @onclick="() => SetOutcomeAsync(row, false)">Fail</button>
+                                                    @onclick="() => SetOutcomeAsync(row, false)">@UiText.T("Fail")</button>
                                         </div>
                                     </td>
                                 </tr>
@@ -150,9 +150,9 @@
             }
 
             <footer class="flex flex-wrap justify-end gap-2">
-                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelAsync" disabled="@_busy">Cancel</button>
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelAsync" disabled="@_busy">@UiText.T("Cancel")</button>
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" @onclick="RecordAsync" disabled="@(_busy || _rows.Count == 0)">
-                    @(_busy ? "Recording…" : _sampleCount > 1 ? $"Record sample {_selectedSample}" : "Record results")
+                    @(_busy ? UiText.T("Recording…") : _sampleCount > 1 ? UiText.T("Record sample {0}", _selectedSample) : UiText.T("Record results"))
                 </button>
             </footer>
         }
@@ -221,7 +221,7 @@
         {
             _problem = new ApiProblem(
                 "WEB_INSPECTION_REVISION_MISSING",
-                "The pinned inspection plan revision is no longer available.",
+                UiText.T("The pinned inspection plan revision is no longer available."),
                 404,
                 new Dictionary<string, string>());
             _loading = false;
@@ -248,7 +248,7 @@
             return Display.Label(characteristic.CharacteristicType);
         }
 
-        return $"{(lower.Length == 0 ? "—" : lower)} to {(upper.Length == 0 ? "—" : upper)}";
+        return UiText.T("{0} to {1}", lower.Length == 0 ? "—" : lower, upper.Length == 0 ? "—" : upper);
     }
 
     private List<ResultRow> BuildRows(int sampleNumber)
@@ -280,12 +280,12 @@
 
     private string SampleState(int sampleNumber) =>
         SampleFailed(sampleNumber)
-            ? "Failed"
+            ? UiText.T("Failed")
             : IsSampleComplete(sampleNumber)
-                ? "Passed"
+                ? UiText.T("Passed")
                 : RecordedCount(sampleNumber) > 0
-                    ? "In progress"
-                    : "Pending";
+                    ? UiText.T("In progress")
+                    : UiText.T("Pending");
 
     private string SampleTabClass(int sampleNumber) =>
         sampleNumber == _selectedSample
@@ -392,9 +392,9 @@
             {
                 _problem = new ApiProblem(
                     "WEB_RESULT_VALUE_REQUIRED",
-                    $"{row.Code}: enter an observation.",
+                    UiText.T("{0}: enter an observation.", row.Code),
                     422,
-                    new Dictionary<string, string> { ["observation"] = "Observation required." });
+                    new Dictionary<string, string> { ["observation"] = UiText.T("Observation required.") });
                 return;
             }
 
@@ -402,9 +402,9 @@
             {
                 _problem = new ApiProblem(
                     "WEB_RESULT_VALUE_REQUIRED",
-                    $"{row.Code}: enter a measured value or an observation.",
+                    UiText.T("{0}: enter a measured value or an observation.", row.Code),
                     422,
-                    new Dictionary<string, string> { ["measuredValue"] = "Value or observation required." });
+                    new Dictionary<string, string> { ["measuredValue"] = UiText.T("Value or observation required.") });
                 return;
             }
         }
@@ -468,7 +468,7 @@
                     await JS.InvokeVoidAsync("mwShell.clearQualityDraft", DraftKey(sampleNumber));
                 }
             });
-            await OnCompleted.InvokeAsync($"Results recorded on {Inspection.InspectionNumber}.");
+            await OnCompleted.InvokeAsync(UiText.T("Results recorded on {0}.", Inspection.InspectionNumber));
             return;
         }
 

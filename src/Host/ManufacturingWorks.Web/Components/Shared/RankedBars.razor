@@ -42,7 +42,7 @@
             : $"{item.Value.ToString("0.##", CultureInfo.InvariantCulture)} {UnitFor(item.Value)}";
 
     private string UnitFor(decimal value) =>
-        value == 1 ? Unit : Unit + "s";
+        value == 1 ? Unit : UiText.T("{0}s", Unit);
 
     public sealed record Item(string Label, decimal Value);
 }

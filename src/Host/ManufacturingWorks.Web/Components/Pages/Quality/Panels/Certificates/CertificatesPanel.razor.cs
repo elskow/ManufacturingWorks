@@ -300,7 +300,7 @@ public partial class CertificatesPanel
         if (_createInspectionId is not { } inspectionId
             || _inspections.FirstOrDefault(x => x.Id == inspectionId) is not { } inspection)
         {
-            _formProblem = QualitySupport.Missing("inspectionId", "Choose a passed inspection.");
+            _formProblem = QualitySupport.Missing("inspectionId", UiText.T("Choose a passed inspection."));
             return;
         }
 
@@ -308,7 +308,7 @@ public partial class CertificatesPanel
 
         if (lotId is not { } chosenLot || !CreateLots.Any(x => x.Id == chosenLot))
         {
-            _formProblem = QualitySupport.Missing("lotId", "Choose a lot for the inspection item.");
+            _formProblem = QualitySupport.Missing("lotId", UiText.T("Choose a lot for the inspection item."));
             return;
         }
 
@@ -326,7 +326,7 @@ public partial class CertificatesPanel
 
         _showCreate = false;
         _selectedId = result.Value.Id;
-        _success = $"Draft certificate created for {result.Value.Snapshot.InspectionNumber}.";
+        _success = UiText.T("Draft certificate created for {0}.", result.Value.Snapshot.InspectionNumber);
         await LoadAsync();
         ApplyPreselect();
     }
@@ -356,7 +356,7 @@ public partial class CertificatesPanel
             }
 
             _selectedId = result.Value.Id;
-            _success = $"Issued certificate {result.Value.Number} for {result.Value.Snapshot.InspectionNumber}.";
+            _success = UiText.T("Issued certificate {0} for {1}.", result.Value.Number, result.Value.Snapshot.InspectionNumber);
             await LoadAsync();
         }
         finally
@@ -398,7 +398,7 @@ public partial class CertificatesPanel
 
         if (string.IsNullOrWhiteSpace(_voidReason))
         {
-            _formProblem = QualitySupport.Missing("reason", "Enter a reason for voiding the certificate.");
+            _formProblem = QualitySupport.Missing("reason", UiText.T("Enter a reason for voiding the certificate."));
             return;
         }
 
@@ -418,7 +418,7 @@ public partial class CertificatesPanel
         _showVoid = false;
         _voiding = null;
         _selectedId = result.Value.Id;
-        _success = $"Voided certificate {certificate.Number ?? "draft"}.";
+        _success = UiText.T("Voided certificate {0}.", certificate.Number ?? UiText.T("draft"));
         await LoadAsync();
     }
 
@@ -450,13 +450,13 @@ public partial class CertificatesPanel
             {
                 _actionProblem = new ApiProblem(
                     "WEB_PRINT_BLOCKED",
-                    "The browser blocked the print window. Allow pop-ups and try again.",
+                    UiText.T("The browser blocked the print window. Allow pop-ups and try again."),
                     0,
                     new Dictionary<string, string>());
                 return;
             }
 
-            _success = $"Opened printable document for {certificate.Number ?? "draft certificate"}.";
+            _success = UiText.T("Opened printable document for {0}.", certificate.Number ?? UiText.T("draft certificate"));
         }
         finally
         {

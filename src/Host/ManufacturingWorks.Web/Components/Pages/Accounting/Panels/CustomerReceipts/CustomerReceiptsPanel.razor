@@ -14,19 +14,19 @@
     </div>
 
     <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
-        <h2 id="customer-receipts">Customer receipt list</h2>
+        <h2 id="customer-receipts">@UiText.T("Customer receipt list")</h2>
         <div class="flex flex-wrap items-center gap-2">
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@FilteredReceipts.Count</span>
             @if (_customerReceipts.Count > 0)
             {
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ExportReceiptsAsync" disabled="@_exporting">
                     <Blazicon Svg="@(Lucide.Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                    <span>@(_exporting ? "Exporting…" : "Export CSV")</span>
+                    <span>@(_exporting ? UiText.T("Exporting…") : UiText.T("Export CSV"))</span>
                 </button>
             }
             @if (_canSubledgerManage)
             {
-                <CreatePanelLink PanelId="create-customer-receipt" Label="New receipt" />
+                <CreatePanelLink PanelId="create-customer-receipt" Label="@UiText.T("New receipt")" />
             }
         </div>
     </div>
@@ -34,43 +34,43 @@
     @if (_customerReceipts.Count > 0)
     {
         <div class="mb-3 flex flex-wrap items-center gap-2">
-            <label class="sr-only" for="customer-receipt-search">Filter customer receipts</label>
-            <input id="customer-receipt-search" type="search" placeholder="Filter by number, customer, or bank" @bind="_filter" @bind:event="oninput" class="min-w-[16rem] max-sm:min-w-0 max-sm:flex-1" />
-            <StatusChips Groups="ReceiptStatusGroups" Value="@_statusFilter" ValueChanged="StatusFilterChanged" Total="_customerReceipts.Count" AriaLabel="Filter customer receipts by status" />
+            <label class="sr-only" for="customer-receipt-search">@UiText.T("Filter customer receipts")</label>
+            <input id="customer-receipt-search" type="search" placeholder="@UiText.T("Filter by number, customer, or bank")" @bind="_filter" @bind:event="oninput" class="min-w-[16rem] max-sm:min-w-0 max-sm:flex-1" />
+            <StatusChips Groups="ReceiptStatusGroups" Value="@_statusFilter" ValueChanged="StatusFilterChanged" Total="_customerReceipts.Count" AriaLabel="@UiText.T("Filter customer receipts by status")" />
         </div>
     }
 
     @if (_customerReceipts.Count == 0)
     {
         <EmptyState Icon="Lucide.Banknote"
-                    Title="No customer receipts"
-                    Description="Record a receipt when a customer pays an invoice. Receipts allocate cash to open invoices.">
+                    Title="@UiText.T("No customer receipts")"
+                    Description="@UiText.T("Record a receipt when a customer pays an invoice. Receipts allocate cash to open invoices.")">
             <Actions>
                 @if (_canSubledgerManage)
                 {
-                    <CreatePanelLink PanelId="create-customer-receipt" Label="New receipt" />
+                    <CreatePanelLink PanelId="create-customer-receipt" Label="@UiText.T("New receipt")" />
                 }
             </Actions>
         </EmptyState>
     }
     else if (FilteredReceipts.Count == 0)
     {
-        <p class="m-0 py-4 text-sm text-muted">No customer receipt matches the current filter.</p>
+        <p class="m-0 py-4 text-sm text-muted">@UiText.T("No customer receipt matches the current filter.")</p>
     }
     else
     {
         <div class="hidden md:block w-full overflow-auto rounded-control border border-line">
             <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
-                <caption class="sr-only">Customer receipts</caption>
+                <caption class="sr-only">@UiText.T("Customer receipts")</caption>
                 <thead>
                     <tr>
-                        <th scope="col">Number</th>
-                        <th scope="col">Customer</th>
-                        <th scope="col">Value date</th>
-                        <th scope="col" class="text-right tabular-nums">Received</th>
-                        <th scope="col" class="text-right tabular-nums">Unapplied</th>
-                        <th scope="col">Status</th>
-                        <th scope="col">Actions</th>
+                        <th scope="col">@UiText.T("Number")</th>
+                        <th scope="col">@UiText.T("Customer")</th>
+                        <th scope="col">@UiText.T("Value date")</th>
+                        <th scope="col" class="text-right tabular-nums">@UiText.T("Received")</th>
+                        <th scope="col" class="text-right tabular-nums">@UiText.T("Unapplied")</th>
+                        <th scope="col">@UiText.T("Status")</th>
+                        <th scope="col">@UiText.T("Actions")</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -85,12 +85,12 @@
                             <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(receipt.Status)">@Display.Label(receipt.Status)</span></td>
                             <td @onclick:stopPropagation>
                                 <div class="flex flex-wrap gap-1.5">
-                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OpenReceipt(receipt)">Details</button>
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OpenReceipt(receipt)">@UiText.T("Details")</button>
                                     @if (receipt.Status == "draft" && _canLedgerPost)
                                     {
-                                        <ConfirmAction Label="Post" Variant="primary"
-                                                       Prompt="@($"Post customer receipt {receipt.DocumentNumber} · {Display.Money(receipt.ReceivedAmount)}? This posts the receipt and applies its invoice allocations.")"
-                                                       ConfirmLabel="Post receipt"
+                                        <ConfirmAction Label="@UiText.T("Post")" Variant="primary"
+                                                       Prompt="@UiText.T("Post customer receipt {0} · {1}? This posts the receipt and applies its invoice allocations.", receipt.DocumentNumber, Display.Money(receipt.ReceivedAmount))"
+                                                       ConfirmLabel="@UiText.T("Post receipt")"
                                                        Disabled="@_busy"
                                                        OnConfirm="@(() => PostCustomerReceiptAsync(receipt))" />
                                     }
@@ -113,17 +113,17 @@
                         <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(receipt.Status)">@Display.Label(receipt.Status)</span>
                     </div>
                     <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-                        <div><dt class="m-0 text-muted">Value date</dt><dd class="m-0 mt-0.5 text-ink">@receipt.ValueDate.ToString("yyyy-MM-dd")</dd></div>
-                        <div><dt class="m-0 text-muted">Received</dt><dd class="m-0 mt-0.5 font-semibold tabular-nums text-ink">@Display.Money(receipt.ReceivedAmount)</dd></div>
-                        <div><dt class="m-0 text-muted">Unapplied</dt><dd class="m-0 mt-0.5 tabular-nums text-ink">@Display.Money(receipt.UnappliedAmount)</dd></div>
+                        <div><dt class="m-0 text-muted">@UiText.T("Value date")</dt><dd class="m-0 mt-0.5 text-ink">@receipt.ValueDate.ToString("yyyy-MM-dd")</dd></div>
+                        <div><dt class="m-0 text-muted">@UiText.T("Received")</dt><dd class="m-0 mt-0.5 font-semibold tabular-nums text-ink">@Display.Money(receipt.ReceivedAmount)</dd></div>
+                        <div><dt class="m-0 text-muted">@UiText.T("Unapplied")</dt><dd class="m-0 mt-0.5 tabular-nums text-ink">@Display.Money(receipt.UnappliedAmount)</dd></div>
                     </dl>
                     <div class="mt-3 flex flex-wrap gap-2">
-                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs" @onclick="() => OpenReceipt(receipt)">Details</button>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs" @onclick="() => OpenReceipt(receipt)">@UiText.T("Details")</button>
                         @if (receipt.Status == "draft" && _canLedgerPost)
                         {
-                            <ConfirmAction Label="Post" Variant="primary"
-                                           Prompt="@($"Post customer receipt {receipt.DocumentNumber} · {Display.Money(receipt.ReceivedAmount)}? This posts the receipt and applies its invoice allocations.")"
-                                           ConfirmLabel="Post receipt"
+                            <ConfirmAction Label="@UiText.T("Post")" Variant="primary"
+                                           Prompt="@UiText.T("Post customer receipt {0} · {1}? This posts the receipt and applies its invoice allocations.", receipt.DocumentNumber, Display.Money(receipt.ReceivedAmount))"
+                                           ConfirmLabel="@UiText.T("Post receipt")"
                                            Disabled="@_busy"
                                            OnConfirm="@(() => PostCustomerReceiptAsync(receipt))" />
                         }
@@ -135,36 +135,36 @@
 
     @if (_selectedReceipt is { } selectedReceipt)
     {
-        <DetailPanel Eyebrow="Customer receipt" Title="@selectedReceipt.DocumentNumber" Status="@selectedReceipt.Status" OnClose="CloseReceipt">
+        <DetailPanel Eyebrow="@UiText.T("Customer receipt")" Title="@selectedReceipt.DocumentNumber" Status="@selectedReceipt.Status" OnClose="CloseReceipt">
             <Facts>
-                <div><dt>Customer</dt><dd>@PartnerLabel(selectedReceipt.CustomerId)</dd></div>
-                <div><dt>Value date</dt><dd>@selectedReceipt.ValueDate.ToString("yyyy-MM-dd")</dd></div>
-                <div><dt>Bank account</dt><dd class="text-xs">@AccountingInputs.AccountLabel(_accounts, selectedReceipt.BankAccountCode)</dd></div>
-                <div><dt>Received</dt><dd class="tabular-nums">@Display.Money(selectedReceipt.ReceivedAmount)</dd></div>
-                <div><dt>Unapplied</dt><dd class="tabular-nums">@Display.Money(selectedReceipt.UnappliedAmount)</dd></div>
+                <div><dt>@UiText.T("Customer")</dt><dd>@PartnerLabel(selectedReceipt.CustomerId)</dd></div>
+                <div><dt>@UiText.T("Value date")</dt><dd>@selectedReceipt.ValueDate.ToString("yyyy-MM-dd")</dd></div>
+                <div><dt>@UiText.T("Bank account")</dt><dd class="text-xs">@AccountingInputs.AccountLabel(_accounts, selectedReceipt.BankAccountCode)</dd></div>
+                <div><dt>@UiText.T("Received")</dt><dd class="tabular-nums">@Display.Money(selectedReceipt.ReceivedAmount)</dd></div>
+                <div><dt>@UiText.T("Unapplied")</dt><dd class="tabular-nums">@Display.Money(selectedReceipt.UnappliedAmount)</dd></div>
                 @if (selectedReceipt.PostedAt is { } postedAt)
                 {
-                    <div><dt>Posted at</dt><dd>@Display.Timestamp(postedAt)</dd></div>
+                    <div><dt>@UiText.T("Posted at")</dt><dd>@Display.Timestamp(postedAt)</dd></div>
                 }
                 <div>
-                    <dt>Journal entry</dt>
+                    <dt>@UiText.T("Journal entry")</dt>
                     <dd>
                         @if (selectedReceipt.JournalEntryId is { } journalId)
                         {
-                            <a class="font-mono text-xs font-semibold text-accent underline" href="@($"/accounting/journals?entity={selectedReceipt.LegalEntityId}&journal={journalId}")">Open journal</a>
+                            <a class="font-mono text-xs font-semibold text-accent underline" href="@($"/accounting/journals?entity={selectedReceipt.LegalEntityId}&journal={journalId}")">@UiText.T("Open journal")</a>
                         }
                         else
                         {
-                            <span class="text-muted">Not posted</span>
+                            <span class="text-muted">@UiText.T("Not posted")</span>
                         }
                     </dd>
                 </div>
             </Facts>
             <ChildContent>
-                <p class="m-0 mb-2 text-[0.6875rem] font-semibold uppercase tracking-[0.04em] text-muted">Invoice allocations</p>
+                <p class="m-0 mb-2 text-[0.6875rem] font-semibold uppercase tracking-[0.04em] text-muted">@UiText.T("Invoice allocations")</p>
                 @if (selectedReceipt.Allocations.Count == 0)
                 {
-                    <p class="m-0 text-xs text-muted">No invoice allocations were recorded for this receipt.</p>
+                    <p class="m-0 text-xs text-muted">@UiText.T("No invoice allocations were recorded for this receipt.")</p>
                 }
                 else
                 {
@@ -174,7 +174,7 @@
                             <div class="flex flex-wrap items-start justify-between gap-3 px-3 py-2.5">
                                 <div class="min-w-0">
                                     <a class="font-mono text-xs font-semibold text-accent underline" href="@($"/accounting/customer-invoices?entity={selectedReceipt.LegalEntityId}&document={allocation.CustomerInvoiceId}")">@InvoiceNumber(allocation.CustomerInvoiceId)</a>
-                                    <p class="m-0 mt-0.5 text-xs text-muted">Invoice outstanding now · @InvoiceOutstanding(allocation.CustomerInvoiceId)</p>
+                                    <p class="m-0 mt-0.5 text-xs text-muted">@UiText.T("Invoice outstanding now · {0}", InvoiceOutstanding(allocation.CustomerInvoiceId))</p>
                                 </div>
                                 <p class="m-0 shrink-0 text-xs font-semibold tabular-nums text-ink">@Display.Money(allocation.Amount)</p>
                             </div>
@@ -379,7 +379,7 @@
         _exporting = true;
         try
         {
-            var headers = new[] { "Number", "Customer", "Value date", "Bank account", "Currency", "Status", "Received", "Unapplied" };
+            var headers = new[] { UiText.T("Number"), UiText.T("Customer"), UiText.T("Value date"), UiText.T("Bank account"), UiText.T("Currency"), UiText.T("Status"), UiText.T("Received"), UiText.T("Unapplied") };
             var rows = FilteredReceipts
                 .Select(receipt => (IReadOnlyList<string>)new[]
                 {
@@ -440,13 +440,13 @@
             return;
         }
 
-        _success = $"Customer receipt {result.Value.DocumentNumber} posted.";
+        _success = UiText.T("Customer receipt {0} posted.", result.Value.DocumentNumber);
         await LoadAsync(receipt.LegalEntityId);
     }
 
     private async Task CustomerReceiptCreatedAsync(CustomerReceipt receipt)
     {
-        _success = $"Customer receipt {receipt.DocumentNumber} recorded as a draft.";
+        _success = UiText.T("Customer receipt {0} recorded as a draft.", receipt.DocumentNumber);
         await LoadAsync(receipt.LegalEntityId);
         _selectedReceipt = _customerReceipts.FirstOrDefault(x => x.Id == receipt.Id);
     }

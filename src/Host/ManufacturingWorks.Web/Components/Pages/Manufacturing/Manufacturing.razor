@@ -17,7 +17,7 @@
 
 @if (_loading)
 {
-    <LoadingState Label="Loading manufacturing…" />
+    <LoadingState Label="@UiText.T("Loading manufacturing…")" />
 }
 else
 {
@@ -26,17 +26,17 @@ else
         <ProblemAlert Problem="@_pageProblem" />
     </div>
 
-    <section class="mb-4 rounded-panel border border-line bg-surface px-4 py-3 max-sm:px-3" aria-label="Workspace scope">
+    <section class="mb-4 rounded-panel border border-line bg-surface px-4 py-3 max-sm:px-3" aria-label="@UiText.T("Workspace scope")">
         <div class="flex flex-wrap items-end justify-between gap-3">
             <div class="flex flex-wrap items-end gap-2.5 flex-1 min-w-64">
                 <div class="min-w-60 max-w-md flex-1">
                     <label class="flex items-center gap-1.5 mb-1 text-xs font-semibold text-ink" for="manufacturing-entity">
                         <Blazicon Svg="@(Lucide.Building.WithSize("13px"))" class="text-muted" aria-hidden="true"
                                   focusable="false" />
-                        <span>Legal entity</span>
+                        <span>@UiText.T("Legal entity")</span>
                     </label>
                     <select id="manufacturing-entity" @bind="_entityId" @bind:after="EntityChanged">
-                        <option value="">Choose a legal entity</option>
+                        <option value="">@UiText.T("Choose a legal entity")</option>
                         @foreach (var entity in _entities.Where(x => x.Status == "active"))
                         {
                             <option value="@entity.Id">@entity.Code — @entity.Name</option>
@@ -48,7 +48,7 @@ else
                 {
                     <span
                         class="inline-flex items-center min-h-control rounded-control border border-line bg-surface-2 px-2.5 font-mono text-xs font-semibold text-muted"
-                        title="Base currency">
+                        title="@UiText.T("Base currency")">
                         @EntityCurrency
                     </span>
                 }
@@ -58,7 +58,7 @@ else
             {
                 <p class="m-0 inline-flex items-center gap-1.5 text-xs text-muted">
                     <Blazicon Svg="@(Lucide.Info.WithSize("14px"))" aria-hidden="true" focusable="false" />
-                    <span>Select an active legal entity to load manufacturing workspaces.</span>
+                    <span>@UiText.T("Select an active legal entity to load manufacturing workspaces.")</span>
                 </p>
             }
         </div>
@@ -66,14 +66,14 @@ else
 
     @if (CurrentSection is null)
     {
-        <section class="rounded-panel border border-line bg-surface p-5 max-sm:p-3.5" aria-label="Manufacturing workspaces">
+        <section class="rounded-panel border border-line bg-surface p-5 max-sm:p-3.5" aria-label="@UiText.T("Manufacturing workspaces")">
             <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
                 <div>
-                    <h2 class="m-0 text-base font-semibold text-ink">Workspaces</h2>
-                    <p class="m-0 mt-0.5 text-xs text-muted">Open a module below or switch anytime from the top bar.</p>
+                    <h2 class="m-0 text-base font-semibold text-ink">@UiText.T("Workspaces")</h2>
+                    <p class="m-0 mt-0.5 text-xs text-muted">@UiText.T("Open a module below or switch anytime from the top bar.")</p>
                 </div>
                 <span class="rounded border border-line bg-surface-2 px-2 py-0.5 text-xs font-semibold text-muted tabular-nums">
-                    @Workspaces.Count workspaces
+                    @UiText.T("{0} workspaces", Workspaces.Count)
                 </span>
             </div>
 
@@ -94,13 +94,13 @@ else
                             <div class="min-w-0">
                                 <div class="flex flex-wrap items-center gap-2">
                                     <span
-                                    class="text-sm font-semibold text-ink group-hover:text-accent-hover">@workspace.Title</span>
+                                    class="text-sm font-semibold text-ink group-hover:text-accent-hover">@UiText.T(workspace.Title)</span>
                                     <span
                                         class="rounded border border-line bg-surface-2 px-1.5 py-0.5 text-[0.6875rem] font-medium text-muted">
-                                        @workspace.Category
+                                        @UiText.T(workspace.Category)
                                     </span>
                                 </div>
-                                <p class="m-0 mt-1 text-xs leading-relaxed text-muted">@workspace.Description</p>
+                                <p class="m-0 mt-1 text-xs leading-relaxed text-muted">@UiText.T(workspace.Description)</p>
                             </div>
                         </div>
 

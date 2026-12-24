@@ -88,16 +88,16 @@ public partial class NonconformanceCreate
                 .ToArray();
 
     private string MatchingInspectionsHint => _nonconformanceItemId is null
-        ? "Choose an item to see its inspections."
+        ? UiText.T("Choose an item to see its inspections.")
         : MatchingInspections.Count == 0
-            ? "No inspections exist for this item yet."
-            : $"{MatchingInspections.Count} inspection(s) for this item.";
+            ? UiText.T("No inspections exist for this item yet.")
+            : UiText.T("{0} inspection(s) for this item.", MatchingInspections.Count);
 
     private string MatchingLotsHint => _nonconformanceItemId is null
-        ? "Choose an item to see its lots."
+        ? UiText.T("Choose an item to see its lots.")
         : MatchingLots.Count == 0
-            ? "No lots are recorded for this item."
-            : $"{MatchingLots.Count} lot(s) for this item.";
+            ? UiText.T("No lots are recorded for this item.")
+            : UiText.T("{0} lot(s) for this item.", MatchingLots.Count);
 
     public void Close() => _panel?.Close();
 
@@ -110,8 +110,8 @@ public partial class NonconformanceCreate
         _nonconformanceInspectionId is null
             ? ""
             : SelectedInspectionLotId is { } lotId
-                ? $"Inspection lot: {Lots.FirstOrDefault(x => x.Id == lotId)?.Code ?? QualitySupport.ShortId(lotId)}"
-                : "The selected inspection has no lot.";
+                ? UiText.T("Inspection lot: {0}", Lots.FirstOrDefault(x => x.Id == lotId)?.Code ?? QualitySupport.ShortId(lotId))
+                : UiText.T("The selected inspection has no lot.");
 
     private static string DefaultDetectedAt() =>
         DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
@@ -188,7 +188,7 @@ public partial class NonconformanceCreate
 
         if (EntityId is not { } entityId || _nonconformanceItemId is not { } itemId)
         {
-            _problem = QualitySupport.Missing("itemId", "Choose an item.");
+            _problem = QualitySupport.Missing("itemId", UiText.T("Choose an item."));
             return;
         }
 
@@ -196,12 +196,12 @@ public partial class NonconformanceCreate
         {
             _problem = new ApiProblem(
                 "WEB_VALIDATION_FAILED",
-                "A nonconformance needs an inspection or a lot reference for the affected stock.",
+                UiText.T("A nonconformance needs an inspection or a lot reference for the affected stock."),
                 0,
                 new Dictionary<string, string>
                 {
-                    ["inspectionId"] = "Choose an inspection or a lot.",
-                    ["lotId"] = "Choose an inspection or a lot.",
+                    ["inspectionId"] = UiText.T("Choose an inspection or a lot."),
+                    ["lotId"] = UiText.T("Choose an inspection or a lot."),
                 });
             return;
         }
@@ -212,7 +212,7 @@ public partial class NonconformanceCreate
 
         if (_nonconformanceInspectionId is not null && selectedInspection is null)
         {
-            _problem = QualitySupport.Missing("inspectionId", "The inspection must belong to the selected item.");
+            _problem = QualitySupport.Missing("inspectionId", UiText.T("The inspection must belong to the selected item."));
             return;
         }
 
@@ -220,7 +220,7 @@ public partial class NonconformanceCreate
             && _nonconformanceLotId is { } chosenLot
             && chosenLot != inspectionLotId)
         {
-            _problem = QualitySupport.Missing("lotId", "The lot must match the selected inspection.");
+            _problem = QualitySupport.Missing("lotId", UiText.T("The lot must match the selected inspection."));
             return;
         }
 
@@ -229,7 +229,7 @@ public partial class NonconformanceCreate
         if (effectiveLotId is { } lotId
             && !Lots.Any(lot => lot.Id == lotId && lot.ItemId == itemId))
         {
-            _problem = QualitySupport.Missing("lotId", "The lot must belong to the selected item.");
+            _problem = QualitySupport.Missing("lotId", UiText.T("The lot must belong to the selected item."));
             return;
         }
 
@@ -237,20 +237,20 @@ public partial class NonconformanceCreate
 
         if (item is null || !QualitySupport.TryPositive(_nonconformanceQuantity, out _))
         {
-            _problem = QualitySupport.Missing("quantityAffected", "Choose an item and enter a quantity greater than zero.");
+            _problem = QualitySupport.Missing("quantityAffected", UiText.T("Choose an item and enter a quantity greater than zero."));
             return;
         }
 
         if (string.IsNullOrWhiteSpace(_nonconformanceReason)
             || !ActiveReasonCodes.Any(reason => string.Equals(reason.Code, _nonconformanceReason, StringComparison.OrdinalIgnoreCase)))
         {
-            _problem = QualitySupport.Missing("reasonCode", "Choose an active reason code.");
+            _problem = QualitySupport.Missing("reasonCode", UiText.T("Choose an active reason code."));
             return;
         }
 
         if (!TryDetectedAt(_detectedAt, out var detectedAtValue))
         {
-            _problem = QualitySupport.Missing("detectedAt", "Enter a valid detected-at date and time.");
+            _problem = QualitySupport.Missing("detectedAt", UiText.T("Enter a valid detected-at date and time."));
             return;
         }
 
@@ -260,7 +260,7 @@ public partial class NonconformanceCreate
         {
             if (!QualitySupport.TryDate(_dueDate, out var parsedDueDate))
             {
-                _problem = QualitySupport.Missing("dueDate", "Enter the due date as yyyy-MM-dd.");
+                _problem = QualitySupport.Missing("dueDate", UiText.T("Enter the due date as yyyy-MM-dd."));
                 return;
             }
 

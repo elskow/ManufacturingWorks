@@ -78,7 +78,7 @@ internal static class SalesPanelHelpers
         new("WEB_VALIDATION_FAILED", detail, 0, new Dictionary<string, string> { [field] = detail });
 
     public static string ShortId(Guid? id) =>
-        id is null ? "None" : id.Value.ToString()[..8];
+        id is null ? UiText.T("None") : id.Value.ToString()[..8];
 
     public static decimal RemainingToReserve(SalesOrderLine line) =>
         Math.Max(
@@ -105,7 +105,7 @@ internal static class SalesPanelHelpers
 
         if (priceBreakMinimumQuantity is not null)
         {
-            label = $"{label} · break {priceBreakMinimumQuantity.Amount.ToString("0.######", CultureInfo.InvariantCulture)}+ {priceBreakMinimumQuantity.Uom}";
+            label = $"{label} · {UiText.T("break {0}+ {1}", priceBreakMinimumQuantity.Amount.ToString("0.######", CultureInfo.InvariantCulture), priceBreakMinimumQuantity.Uom)}";
         }
 
         return label;
@@ -129,14 +129,14 @@ internal static class SalesPanelHelpers
     {
         var expiry = option.ExpiresAt is { } expiresAt
             ? expiresAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-            : "No expiry";
-        var suffix = option.IsReserved ? "reserved" : $"available {Display.Number(option.Available)}";
+            : UiText.T("No expiry");
+        var suffix = option.IsReserved ? UiText.T("reserved") : UiText.T("available {0}", Display.Number(option.Available));
         return $"{option.Code} · {expiry} · {suffix}";
     }
 
     public static string SerialOptionLabel(StockOption option)
     {
-        var suffix = option.IsReserved ? "reserved" : $"available {Display.Number(option.Available)}";
+        var suffix = option.IsReserved ? UiText.T("reserved") : UiText.T("available {0}", Display.Number(option.Available));
         return $"{option.Code} · {suffix}";
     }
 
@@ -163,7 +163,7 @@ internal static class SalesPanelHelpers
 
         if (!result.Ok || result.Value is null)
         {
-            return new StockOptionResult([], [], result.Problem?.Message ?? "Stock availability could not be loaded.");
+            return new StockOptionResult([], [], result.Problem?.Message ?? UiText.T("Stock availability could not be loaded."));
         }
 
         if (lotTracked)
@@ -257,7 +257,7 @@ internal static class SalesPanelHelpers
     public static string ItemLabel(IReadOnlyList<Item> items, Guid itemId)
     {
         var item = items.FirstOrDefault(x => x.Id == itemId);
-        return item is null ? "Unknown item" : $"{item.Code} · {item.Name}";
+        return item is null ? UiText.T("Unknown item") : $"{item.Code} · {item.Name}";
     }
 
     public static string WarehouseLabel(IReadOnlyList<Warehouse> warehouses, Guid warehouseId) =>
@@ -308,7 +308,7 @@ internal static class SalesPanelHelpers
         var required = delivery.Lines.Sum(line => line.RequestedQuantity.Amount);
         var picked = delivery.Lines.Sum(line => line.PickedQuantity.Amount);
         var packed = delivery.Lines.Sum(line => line.PackedQuantity.Amount);
-        return $"Pick {picked.ToString("0.##", CultureInfo.InvariantCulture)}/{required.ToString("0.##", CultureInfo.InvariantCulture)} · Pack {packed.ToString("0.##", CultureInfo.InvariantCulture)}/{required.ToString("0.##", CultureInfo.InvariantCulture)}";
+        return UiText.T("Pick {0}/{1} · Pack {2}/{3}", picked.ToString("0.##", CultureInfo.InvariantCulture), required.ToString("0.##", CultureInfo.InvariantCulture), packed.ToString("0.##", CultureInfo.InvariantCulture), required.ToString("0.##", CultureInfo.InvariantCulture));
     }
 
     public static DeliveryRequest? LatestDeliveryFor(IReadOnlyList<DeliveryRequest> deliveries, Guid orderId) =>
@@ -330,7 +330,7 @@ internal static class SalesPanelHelpers
             return;
         }
 
-        steps.Add(new("Delivery", delivery.DeliveryRequestNumber, Lucide.Truck, delivery.Status, DeliveryHref(delivery)));
+        steps.Add(new(UiText.T("Delivery"), delivery.DeliveryRequestNumber, Lucide.Truck, delivery.Status, DeliveryHref(delivery)));
         AddInvoiceStep(steps, legalEntityId, delivery, invoiceRequests);
     }
 
@@ -346,29 +346,29 @@ internal static class SalesPanelHelpers
         {
             if (invoiceRequest is { Status: "failed" })
             {
-                steps.Add(new("Invoice", invoiceRequest.FailureCode ?? "Failed", Lucide.Receipt, invoiceRequest.Status, InvoicesHref(legalEntityId)));
+                steps.Add(new(UiText.T("Invoice"), invoiceRequest.FailureCode ?? UiText.T("Failed"), Lucide.Receipt, invoiceRequest.Status, InvoicesHref(legalEntityId)));
                 return;
             }
 
             if (invoiceRequest is { Status: "requested" })
             {
-                steps.Add(new("Invoice", "Requested", Lucide.Receipt, invoiceRequest.Status, InvoicesHref(legalEntityId)));
+                steps.Add(new(UiText.T("Invoice"), UiText.T("Requested"), Lucide.Receipt, invoiceRequest.Status, InvoicesHref(legalEntityId)));
                 return;
             }
 
-            steps.Add(new("Invoice", "Not issued", Lucide.Receipt, Muted: true));
+            steps.Add(new(UiText.T("Invoice"), UiText.T("Invoice.NotIssued"), Lucide.Receipt, Muted: true));
             return;
         }
 
         var status = invoiceRequest?.Status
             ?? invoiceRequests.FirstOrDefault(x => x.InvoiceNumber == delivery.InvoiceNumber)?.Status;
-        steps.Add(new("Invoice", delivery.InvoiceNumber, Lucide.Receipt, status, AccountingInvoicesHref(legalEntityId)));
+        steps.Add(new(UiText.T("Invoice"), delivery.InvoiceNumber, Lucide.Receipt, status, AccountingInvoicesHref(legalEntityId)));
     }
 
     public static void AddEmptyDeliveryTail(List<DocumentFlow.Step> steps)
     {
-        steps.Add(new("Delivery", "Not created", Lucide.Truck, Muted: true));
-        steps.Add(new("Invoice", "Not issued", Lucide.Receipt, Muted: true));
+        steps.Add(new(UiText.T("Delivery"), UiText.T("Not created"), Lucide.Truck, Muted: true));
+        steps.Add(new(UiText.T("Invoice"), UiText.T("Invoice.NotIssued"), Lucide.Receipt, Muted: true));
     }
 }
 

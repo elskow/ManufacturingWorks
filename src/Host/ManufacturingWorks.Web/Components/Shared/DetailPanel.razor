@@ -14,26 +14,26 @@
                 <p class="mx-0 mt-0 mb-0.5 text-xs font-semibold text-muted">@Eyebrow</p>
                 <div class="flex items-center gap-1">
                     <h2 id="@TitleId" class="m-0 truncate text-base font-semibold leading-[1.3] text-ink">@Title</h2>
-                    <button type="button" class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" title="Copy title"
-                            aria-label="@(_copied ? "Copied" : "Copy title")"
+                    <button type="button" class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" title="@UiText.T("Copy title")"
+                            aria-label="@(_copied ? UiText.T("Copied") : UiText.T("Copy title"))"
                             @onclick="CopyTitleAsync">
                         <Blazicon Svg="@((_copied ? Lucide.CircleCheck : Lucide.Clipboard).WithSize("13px"))" aria-hidden="true" focusable="false" />
                     </button>
-                    <span class="sr-only" role="status">@(_copied ? "Copied" : "")</span>
+                    <span class="sr-only" role="status">@(_copied ? UiText.T("Copied") : "")</span>
                 </div>
             </div>
             <div class="flex flex-wrap items-center gap-2">
                 @if (OnPrevious.HasDelegate || OnNext.HasDelegate)
                 {
-                    <span class="inline-flex items-center gap-0.5 p-0.5 border border-line rounded-lg bg-surface" role="group" aria-label="Record navigation">
-                        <button type="button" class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="Previous record" disabled="@(!HasPrevious)" @onclick="OnPrevious">
+                    <span class="inline-flex items-center gap-0.5 p-0.5 border border-line rounded-lg bg-surface" role="group" aria-label="@UiText.T("Record navigation")">
+                        <button type="button" class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="@UiText.T("Previous record")" disabled="@(!HasPrevious)" @onclick="OnPrevious">
                             <Blazicon Svg="@(Lucide.ChevronLeft.WithSize("14px"))" aria-hidden="true" focusable="false" />
                         </button>
                         @if (!string.IsNullOrWhiteSpace(Position))
                         {
                             <span class="px-1 text-xs text-muted tabular-nums" aria-live="polite">@Position</span>
                         }
-                        <button type="button" class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="Next record" disabled="@(!HasNext)" @onclick="OnNext">
+                        <button type="button" class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="@UiText.T("Next record")" disabled="@(!HasNext)" @onclick="OnNext">
                             <Blazicon Svg="@(Lucide.ChevronRight.WithSize("14px"))" aria-hidden="true" focusable="false" />
                         </button>
                     </span>
@@ -48,7 +48,7 @@
                 }
                 @if (OnClose.HasDelegate)
                 {
-                    <button type="button" data-detail-close data-modal-dismiss class="inline-grid size-8 shrink-0 place-items-center rounded-control border border-line bg-surface text-muted transition-colors hover:bg-surface-2 hover:text-ink cursor-pointer pointer-coarse:min-h-11 pointer-coarse:min-w-11" title="Close (Esc)" aria-label="Close details" @onclick="CloseAsync">
+                    <button type="button" data-detail-close data-modal-dismiss class="inline-grid size-8 shrink-0 place-items-center rounded-control border border-line bg-surface text-muted transition-colors hover:bg-surface-2 hover:text-ink cursor-pointer pointer-coarse:min-h-11 pointer-coarse:min-w-11" title="@UiText.T("Close (Esc)")" aria-label="@UiText.T("Close details")" @onclick="CloseAsync">
                         <Blazicon Svg="@(Lucide.X.WithSize("15px"))" aria-hidden="true" focusable="false" />
                     </button>
                 }

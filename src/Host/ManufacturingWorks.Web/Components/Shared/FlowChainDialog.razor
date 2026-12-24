@@ -49,12 +49,12 @@
             }
         }
 
-        <p class="m-0 text-[0.8125rem] leading-[1.45] text-muted">Steps already posted stay posted if a later step fails.</p>
+        <p class="m-0 text-[0.8125rem] leading-[1.45] text-muted">@UiText.T("Steps already posted stay posted if a later step fails.")</p>
 
         <div class="flex justify-end gap-2">
-            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" disabled="@Busy" @onclick="OnClose">Close</button>
+            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" disabled="@Busy" @onclick="OnClose">@UiText.T("Close")</button>
             <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@Busy" @onclick="OnConfirm">
-                @(Busy ? "Working…" : Plan.ConfirmLabel)
+                @(Busy ? UiText.T("Working…") : Plan.ConfirmLabel)
             </button>
         </div>
     </section>
@@ -75,7 +75,7 @@
 
     [Parameter] public string? ProblemHref { get; set; }
 
-    [Parameter] public string ProblemHrefLabel { get; set; } = "Open the page that resolves this";
+    [Parameter] public string ProblemHrefLabel { get; set; } = UiText.T("Open the page that resolves this");
 
     private ChainStepResult? ResultOf(ChainStep step) =>
         Progress?.FirstOrDefault(result => string.Equals(result.Key, step.Key, StringComparison.Ordinal));
@@ -110,10 +110,10 @@
 
     private static string LabelOf(ChainStepState state) => state switch
     {
-        ChainStepState.Running => "Running",
-        ChainStepState.Done => "Done",
-        ChainStepState.Skipped => "Skipped",
-        ChainStepState.Failed => "Failed",
-        _ => "Waiting"
+        ChainStepState.Running => UiText.T("Running"),
+        ChainStepState.Done => UiText.T("Done"),
+        ChainStepState.Skipped => UiText.T("Skipped"),
+        ChainStepState.Failed => UiText.T("Failed"),
+        _ => UiText.T("Waiting")
     };
 }

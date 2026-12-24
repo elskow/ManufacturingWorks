@@ -21,8 +21,8 @@ public partial class PlanDetail
             return current is null
                 ? "—"
                 : Plan.CurrentRevisionPinned
-                    ? $"Revision {current.RevisionNumber} · pinned"
-                    : $"Revision {current.RevisionNumber}";
+                    ? UiText.T("Revision {0} · pinned", current.RevisionNumber)
+                    : UiText.T("Revision {0}", current.RevisionNumber);
         }
     }
 }

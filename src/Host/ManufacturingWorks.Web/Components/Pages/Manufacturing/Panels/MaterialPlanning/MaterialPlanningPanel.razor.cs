@@ -247,7 +247,7 @@ public partial class MaterialPlanningPanel
                 || !DateOnly.TryParse(_planningEnd, CultureInfo.InvariantCulture, out var parsedEnd)
                 || parsedEnd < parsedStart)))
         {
-            _actionProblem = Missing("horizon", "Enter both horizon dates as yyyy-MM-dd with the end on or after the start, or leave both blank for the default 90 days.");
+            _actionProblem = Missing("horizon", UiText.T("Enter both horizon dates as yyyy-MM-dd with the end on or after the start, or leave both blank for the default 90 days."));
             return;
         }
 
@@ -257,19 +257,19 @@ public partial class MaterialPlanningPanel
         {
             if (line.ItemId is not { } itemId)
             {
-                _actionProblem = Missing("demand.itemId", "Choose an item on every demand line.");
+                _actionProblem = Missing("demand.itemId", UiText.T("Choose an item on every demand line."));
                 return;
             }
 
             if (!TryQuantity(line.Quantity, out var quantity))
             {
-                _actionProblem = Missing("demand.quantity", "Enter a quantity greater than zero on every demand line.");
+                _actionProblem = Missing("demand.quantity", UiText.T("Enter a quantity greater than zero on every demand line."));
                 return;
             }
 
             if (!DateOnly.TryParse(line.NeedDate, CultureInfo.InvariantCulture, out _))
             {
-                _actionProblem = Missing("demand.needDate", "Enter a need date on every demand line.");
+                _actionProblem = Missing("demand.needDate", UiText.T("Enter a need date on every demand line."));
                 return;
             }
 
@@ -277,7 +277,7 @@ public partial class MaterialPlanningPanel
 
             if (item is null)
             {
-                _actionProblem = Missing("demand.itemId", "A demand item is no longer in this list.");
+                _actionProblem = Missing("demand.itemId", UiText.T("A demand item is no longer in this list."));
                 return;
             }
 
@@ -301,19 +301,19 @@ public partial class MaterialPlanningPanel
 
             if (line.ItemId is not { } supplyItemId)
             {
-                _actionProblem = Missing("supply.itemId", "Choose an item on every supply line.");
+                _actionProblem = Missing("supply.itemId", UiText.T("Choose an item on every supply line."));
                 return;
             }
 
             if (!TryQuantity(line.Quantity, out var supplyQuantity))
             {
-                _actionProblem = Missing("supply.quantity", "Enter a quantity greater than zero on every supply line.");
+                _actionProblem = Missing("supply.quantity", UiText.T("Enter a quantity greater than zero on every supply line."));
                 return;
             }
 
             if (!DateOnly.TryParse(line.DueDate, CultureInfo.InvariantCulture, out _))
             {
-                _actionProblem = Missing("supply.dueDate", "Enter a due date on every supply line.");
+                _actionProblem = Missing("supply.dueDate", UiText.T("Enter a due date on every supply line."));
                 return;
             }
 
@@ -321,7 +321,7 @@ public partial class MaterialPlanningPanel
 
             if (supplyItem is null)
             {
-                _actionProblem = Missing("supply.itemId", "A supply item is no longer in this list.");
+                _actionProblem = Missing("supply.itemId", UiText.T("A supply item is no longer in this list."));
                 return;
             }
 
@@ -368,7 +368,7 @@ public partial class MaterialPlanningPanel
             return;
         }
 
-        _success = $"Material plan completed with {result.Value.PurchaseSuggestionCount} purchase suggestions.";
+        _success = UiText.T("Material plan completed with {0} purchase suggestions.", result.Value.PurchaseSuggestionCount);
         _lastPlan = result.Value;
         _selectedPlanId = result.Value.Id;
         _plans = _plans
@@ -411,8 +411,8 @@ public partial class MaterialPlanningPanel
         }
 
         _success = result.Value.ProductionOrderId is { } productionOrderId
-            ? $"Planned order confirmed as production order {OrderNumber(productionOrderId)}."
-            : "Planned order confirmed.";
+            ? UiText.T("Planned order confirmed as production order {0}.", OrderNumber(productionOrderId))
+            : UiText.T("Planned order confirmed.");
         await ReloadPlanAsync(plan.Id);
         await RefreshOrdersAsync();
     }
@@ -440,7 +440,7 @@ public partial class MaterialPlanningPanel
             return;
         }
 
-        _success = "Planned order ignored.";
+        _success = UiText.T("Planned order ignored.");
         await ReloadPlanAsync(plan.Id);
     }
 
@@ -465,7 +465,7 @@ public partial class MaterialPlanningPanel
             return;
         }
 
-        _success = $"Purchase suggestions retried: {result.Value.PurchaseSuggestionStatus}.";
+        _success = UiText.T("Purchase suggestions retried: {0}.", result.Value.PurchaseSuggestionStatus);
         await ReloadPlanAsync(plan.Id);
     }
 
@@ -512,13 +512,13 @@ public partial class MaterialPlanningPanel
 
         if (_requisitionDepartmentId is not { } departmentId)
         {
-            _requisitionProblem = Missing("departmentId", "Choose the requesting department.");
+            _requisitionProblem = Missing("departmentId", UiText.T("Choose the requesting department."));
             return;
         }
 
         if (!DateOnly.TryParse(_requisitionRequiredDate, CultureInfo.InvariantCulture, out _))
         {
-            _requisitionProblem = Missing("requiredDate", "Enter a required date as yyyy-MM-dd.");
+            _requisitionProblem = Missing("requiredDate", UiText.T("Enter a required date as yyyy-MM-dd."));
             return;
         }
 
@@ -564,7 +564,7 @@ public partial class MaterialPlanningPanel
             .Prepend(result.Value)
             .ToList();
         _requisitionLine = null;
-        _success = $"Requisition {result.Value.DocumentNumber} created for {ItemLabel(line.ItemId)}.";
+        _success = UiText.T("Requisition {0} created for {1}.", result.Value.DocumentNumber, ItemLabel(line.ItemId));
     }
 
     private PurchaseRequisition? RequisitionFor(MaterialPlan plan, MaterialPlanLine line)
@@ -588,7 +588,7 @@ public partial class MaterialPlanningPanel
         _orders.FirstOrDefault(x => x.Id == orderId)?.OrderNumber ?? ShortId(orderId);
 
     private static string ShortId(Guid? id) =>
-        id is null ? "None" : id.Value.ToString()[..8];
+        id is null ? UiText.T("None") : id.Value.ToString()[..8];
 
     private static string? NullIfEmpty(string value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
@@ -613,7 +613,7 @@ public partial class MaterialPlanningPanel
     }
 
     private static ApiProblem Missing(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 
     private sealed class DemandLineDraft
     {

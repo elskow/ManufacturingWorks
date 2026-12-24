@@ -264,7 +264,7 @@ public partial class ComposeOrder
             if (TryDecimal(existing.Quantity, out var quantity))
             {
                 existing.Quantity = Amount(quantity + 1);
-                _trayAnnouncement = $"{item.Name} quantity raised to {existing.Quantity}.";
+                _trayAnnouncement = UiText.T("{0} quantity raised to {1}.", item.Name, existing.Quantity);
             }
 
             return;
@@ -280,13 +280,17 @@ public partial class ComposeOrder
             UnitPrice = ""
         });
 
-        _trayAnnouncement = $"{item.Name} added. {_lines.Count} {(_lines.Count == 1 ? "line" : "lines")} in the order tray.";
+        _trayAnnouncement = _lines.Count == 1
+            ? UiText.T("{0} added. {1} line in the order tray.", item.Name, _lines.Count)
+            : UiText.T("{0} added. {1} lines in the order tray.", item.Name, _lines.Count);
     }
 
     private void RemoveLine(ComposeLine line)
     {
         _lines.Remove(line);
-        _trayAnnouncement = $"{line.ItemName} removed. {_lines.Count} {(_lines.Count == 1 ? "line" : "lines")} in the order tray.";
+        _trayAnnouncement = _lines.Count == 1
+            ? UiText.T("{0} removed. {1} line in the order tray.", line.ItemName, _lines.Count)
+            : UiText.T("{0} removed. {1} lines in the order tray.", line.ItemName, _lines.Count);
     }
 
     private async Task EntityChangedAsync()
@@ -310,31 +314,31 @@ public partial class ComposeOrder
 
         if (_entityId is not { } entityId)
         {
-            _actionProblem = Problem("sales.legalEntityId", "Choose a legal entity.");
+            _actionProblem = Problem("sales.legalEntityId", UiText.T("Choose a legal entity."));
             return;
         }
 
         if (_customerId is not { } customerId)
         {
-            _actionProblem = Problem("sales.customerId", "Choose a customer before creating the order.");
+            _actionProblem = Problem("sales.customerId", UiText.T("Choose a customer before creating the order."));
             return;
         }
 
         if (_warehouseId is not { } warehouseId)
         {
-            _actionProblem = Problem("sales.warehouseId", "This legal entity has no active warehouse.");
+            _actionProblem = Problem("sales.warehouseId", UiText.T("This legal entity has no active warehouse."));
             return;
         }
 
         if (_lines.Count == 0)
         {
-            _actionProblem = Problem("sales.lines", "Drag at least one item into the order tray.");
+            _actionProblem = Problem("sales.lines", UiText.T("Drag at least one item into the order tray."));
             return;
         }
 
         if (!SheetInputs.TryDate(_orderDate, out var orderDate) || !SheetInputs.TryDate(_deliveryDate, out var deliveryDate))
         {
-            _actionProblem = Problem("sales.orderDate", "Enter both dates as yyyy-MM-dd.");
+            _actionProblem = Problem("sales.orderDate", UiText.T("Enter both dates as yyyy-MM-dd."));
             return;
         }
 
@@ -345,13 +349,13 @@ public partial class ComposeOrder
         {
             if (!TryDecimal(line.Quantity, out var quantity) || quantity <= 0)
             {
-                _actionProblem = Problem("sales.lines.quantity", $"{line.ItemName}: enter a quantity greater than zero.");
+                _actionProblem = Problem("sales.lines.quantity", UiText.T("{0}: enter a quantity greater than zero.", line.ItemName));
                 return;
             }
 
             if (!TryDecimal(line.UnitPrice, out var price) || price < 0)
             {
-                _actionProblem = Problem("sales.lines.unitPrice", $"{line.ItemName}: enter an explicit unit price.");
+                _actionProblem = Problem("sales.lines.unitPrice", UiText.T("{0}: enter an explicit unit price.", line.ItemName));
                 return;
             }
 

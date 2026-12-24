@@ -6,16 +6,16 @@
 @inject SessionStore Session
 @inject NavigationManager Nav
 
-<PageTitle>@(_createMode ? "Create partner" : "Partners") · ManufacturingWorks</PageTitle>
+<PageTitle>@(_createMode ? UiText.T("Create partner") : UiText.T("Partners")) · ManufacturingWorks</PageTitle>
 
-<AppPageHeader Title="@(_createMode ? "Create partner" : "Partners")"
-               Subtitle="@(_createMode ? "Register the tenant-wide identity first; addresses, contacts, and commercial profiles follow." : "Business partner identities are tenant-wide; customer and supplier profiles carry legal-entity defaults.")">
+<AppPageHeader Title="@(_createMode ? UiText.T("Create partner") : UiText.T("Partners"))"
+               Subtitle="@(_createMode ? UiText.T("Register the tenant-wide identity first; addresses, contacts, and commercial profiles follow.") : UiText.T("Business partner identities are tenant-wide; customer and supplier profiles carry legal-entity defaults."))">
     <Tabs><ProcessFlow AppKey="masterdata" /></Tabs>
 </AppPageHeader>
 
 @if (_loading)
 {
-    <LoadingState Label="Loading partners…" />
+    <LoadingState Label="@UiText.T("Loading partners…")" />
 }
 else
 {
@@ -34,14 +34,14 @@ else
         <div class="mb-3.5 flex flex-wrap items-center justify-between gap-3">
             <div class="inline-flex items-center rounded-control border border-line bg-surface p-0.5"
                  role="tablist"
-                 aria-label="Business partner sections">
+                 aria-label="@UiText.T("Business partner sections")">
                 <button type="button"
                         role="tab"
                         aria-selected="@(_workspaceTab == "partners" ? "true" : "false")"
                         class="inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-[0.375rem] border-0 px-3 text-xs font-semibold transition-colors @(_workspaceTab == "partners" ? "bg-accent-soft text-accent" : "bg-transparent text-muted hover:text-ink")"
                         @onclick='() => _workspaceTab = "partners"'>
                     <Blazicon Svg="@(Lucide.Users.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                    <span>Directory</span>
+                    <span>@UiText.T("Directory")</span>
                     <span class="font-mono text-[0.6875rem] tabular-nums">@_partners.Count</span>
                 </button>
 
@@ -51,7 +51,7 @@ else
                         class="inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-[0.375rem] border-0 px-3 text-xs font-semibold transition-colors @(_workspaceTab == "terms" ? "bg-accent-soft text-accent" : "bg-transparent text-muted hover:text-ink")"
                         @onclick='() => _workspaceTab = "terms"'>
                     <Blazicon Svg="@(Lucide.Receipt.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                    <span>Payment terms</span>
+                    <span>@UiText.T("Payment terms")</span>
                     <span class="font-mono text-[0.6875rem] tabular-nums">@_terms.Count</span>
                 </button>
             </div>
@@ -61,7 +61,7 @@ else
                 <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-7 px-3 text-xs"
                    href="/partners/new">
                     <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
-                    <span>Create partner</span>
+                    <span>@UiText.T("Create partner")</span>
                 </a>
             }
         </div>
@@ -77,26 +77,26 @@ else
             <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
                 <div class="m-0 mb-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2.5 [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
                     <div class="flex items-center gap-2">
-                        <h2>Partner directory</h2>
+                        <h2>@UiText.T("Partner directory")</h2>
                         <span class="inline-flex min-h-5 items-center rounded border border-line bg-surface-2 px-1.5 text-xs font-semibold whitespace-nowrap text-muted">
-                            @(HasPartnerFilters ? $"{visiblePartners.Length} of {_partners.Count}" : $"{_partners.Count}")
+                            @(HasPartnerFilters ? UiText.T("{0} of {1}", visiblePartners.Length, _partners.Count) : $"{_partners.Count}")
                         </span>
                     </div>
-                    <span class="text-xs text-muted">Click any partner row to view or edit details</span>
+                    <span class="text-xs text-muted">@UiText.T("Click any partner row to view or edit details")</span>
                 </div>
 
                 @if (_partners.Count > 0)
                 {
                     
                     <div class="mb-3.5 grid gap-2 rounded-control border border-line bg-page px-3.5 py-2.5">
-                        <DistributionBar Segments="PartnersByProfile" ShowLegend="false" AriaLabel="Partners by profile" />
+                        <DistributionBar Segments="PartnersByProfile" ShowLegend="false" AriaLabel="@UiText.T("Partners by profile")" />
 
-                        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by partner role">
+                        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="@UiText.T("Filter by partner role")">
                             <button type="button"
                                     class="inline-flex min-h-6 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors @(_roleFilter == "all" ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface text-muted hover:border-line-strong hover:text-ink")"
                                     aria-pressed="@(_roleFilter == "all" ? "true" : "false")"
                                     @onclick='() => _roleFilter = "all"'>
-                                <span>All</span>
+                                <span>@UiText.T("All")</span>
                                 <span class="font-mono text-[0.6875rem] tabular-nums">@_partners.Count</span>
                             </button>
 
@@ -104,7 +104,7 @@ else
                                     class="inline-flex min-h-6 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors @(_roleFilter == "customer" ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface text-muted hover:border-line-strong hover:text-ink")"
                                     aria-pressed="@(_roleFilter == "customer" ? "true" : "false")"
                                     @onclick='() => ToggleRoleFilter("customer")'>
-                                <span>Customers</span>
+                                <span>@UiText.T("Customers")</span>
                                 <span class="font-mono text-[0.6875rem] tabular-nums">@customerCount</span>
                             </button>
 
@@ -112,7 +112,7 @@ else
                                     class="inline-flex min-h-6 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors @(_roleFilter == "supplier" ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface text-muted hover:border-line-strong hover:text-ink")"
                                     aria-pressed="@(_roleFilter == "supplier" ? "true" : "false")"
                                     @onclick='() => ToggleRoleFilter("supplier")'>
-                                <span>Suppliers</span>
+                                <span>@UiText.T("Suppliers")</span>
                                 <span class="font-mono text-[0.6875rem] tabular-nums">@supplierCount</span>
                             </button>
 
@@ -122,7 +122,7 @@ else
                                         class="inline-flex min-h-6 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors @(_roleFilter == "both" ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface text-muted hover:border-line-strong hover:text-ink")"
                                         aria-pressed="@(_roleFilter == "both" ? "true" : "false")"
                                         @onclick='() => ToggleRoleFilter("both")'>
-                                    <span>Both</span>
+                                    <span>@UiText.T("Both")</span>
                                     <span class="font-mono text-[0.6875rem] tabular-nums">@bothCount</span>
                                 </button>
                             }
@@ -133,7 +133,7 @@ else
                                         class="inline-flex min-h-6 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors @(_roleFilter == "none" ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface text-muted hover:border-line-strong hover:text-ink")"
                                         aria-pressed="@(_roleFilter == "none" ? "true" : "false")"
                                         @onclick='() => ToggleRoleFilter("none")'>
-                                    <span>No role</span>
+                                    <span>@UiText.T("No role")</span>
                                     <span class="font-mono text-[0.6875rem] tabular-nums">@noRoleCount</span>
                                 </button>
                             }
@@ -149,17 +149,17 @@ else
                                     <Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" />
                                 </span>
                                 <input id="partner-filter-search"
-                                       aria-label="Filter partners by code or name"
+                                       aria-label="@UiText.T("Filter partners by code or name")"
                                        @bind="_search"
                                        @bind:event="oninput"
-                                       placeholder="Search code or name…"
+                                       placeholder="@UiText.T("Search code or name…")"
                                        style="padding-left: 2rem; padding-right: 2rem;" />
                                 @if (!string.IsNullOrEmpty(_search))
                                 {
                                     <button type="button"
                                             class="absolute inline-flex cursor-pointer items-center border-0 bg-transparent px-1.5 text-muted hover:text-ink"
                                             style="top: 0; bottom: 0; right: 0.25rem;"
-                                            aria-label="Clear search"
+                                            aria-label="@UiText.T("Clear search")"
                                             @onclick='() => _search = ""'>
                                         <Blazicon Svg="@(Lucide.X.WithSize("13px"))" aria-hidden="true" focusable="false" />
                                     </button>
@@ -168,8 +168,8 @@ else
 
                             <div class="inline-flex items-center rounded-control border border-line bg-page p-0.5"
                                  role="group"
-                                 aria-label="Filter by active state">
-                                @foreach (var state in new[] { ("all", "All"), ("active", "Active"), ("inactive", "Inactive") })
+                                 aria-label="@UiText.T("Filter by active state")">
+                                @foreach (var state in new[] { ("all", UiText.T("All")), ("active", UiText.T("Active")), ("inactive", UiText.T("Inactive")) })
                                 {
                                     var isSelected = _activeFilter == state.Item1;
                                     <button type="button"
@@ -188,7 +188,7 @@ else
                                     class="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink"
                                     @onclick="ResetPartnerFilters">
                                 <Blazicon Svg="@(Lucide.X.WithSize("12px"))" aria-hidden="true" focusable="false" />
-                                <span>Reset</span>
+                                <span>@UiText.T("Reset")</span>
                             </button>
                         }
                     </div>
@@ -198,14 +198,14 @@ else
                 {
                     <div class="w-full overflow-auto rounded-control border border-line">
                         <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-32 [&_td:first-child]:min-w-32 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
-                            <caption class="sr-only">Partner list</caption>
+                            <caption class="sr-only">@UiText.T("Partner list")</caption>
                             <thead>
                                 <tr>
-                                    <th scope="col">Code</th>
-                                    <th scope="col">Name</th>
-                                    <th scope="col">Country</th>
-                                    <th scope="col">Roles</th>
-                                    <th scope="col" class="text-right">Status</th>
+                                    <th scope="col">@UiText.T("Code")</th>
+                                    <th scope="col">@UiText.T("Name")</th>
+                                    <th scope="col">@UiText.T("Country")</th>
+                                    <th scope="col">@UiText.T("Roles")</th>
+                                    <th scope="col" class="text-right">@UiText.T("Status")</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -234,25 +234,25 @@ else
                                                 @if (partner.IsCustomer)
                                                 {
                                                     <span class="inline-flex min-h-5 items-center rounded border border-accent bg-accent-soft px-1.5 text-[0.6875rem] font-semibold text-accent">
-                                                        Customer
+                                                        @UiText.T("Customer")
                                                     </span>
                                                 }
                                                 @if (partner.IsSupplier)
                                                 {
                                                     <span class="inline-flex min-h-5 items-center rounded border border-success-line bg-success-bg px-1.5 text-[0.6875rem] font-semibold text-success">
-                                                        Supplier
+                                                        @UiText.T("Supplier")
                                                     </span>
                                                 }
                                                 @if (!partner.IsCustomer && !partner.IsSupplier)
                                                 {
-                                                    <span class="text-xs text-muted">No role</span>
+                                                    <span class="text-xs text-muted">@UiText.T("No role")</span>
                                                 }
                                             </div>
                                         </td>
                                         <td class="text-right">
                                             <div class="inline-flex items-center justify-end gap-2">
                                                 <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1 @(partner.IsActive ? "border-success-line bg-success-bg text-success" : "border-line-strong bg-surface-2 text-muted")">
-                                                    @(partner.IsActive ? "Active" : "Inactive")
+                                                    @(partner.IsActive ? UiText.T("Active") : UiText.T("Inactive"))
                                                 </span>
                                                 <span class="inline-flex items-center text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-ink" aria-hidden="true">
                                                     <Blazicon Svg="@(Lucide.ChevronRight.WithSize("14px"))" focusable="false" />
@@ -268,20 +268,20 @@ else
                 else if (_partners.Count == 0)
                 {
                     <EmptyState Icon="Lucide.Users"
-                                Title="No business partners yet"
-                                Description="Create your first customer or supplier to start managing commercial profiles."
+                                Title="@UiText.T("No business partners yet")"
+                                Description="@UiText.T("Create your first customer or supplier to start managing commercial profiles.")"
                                 Href="@(_canManage ? "/partners/new" : null)"
-                                LinkLabel="@(_canManage ? "Create partner" : null)" />
+                                LinkLabel="@(_canManage ? UiText.T("Create partner") : null)" />
                 }
                 else
                 {
                     <div class="grid justify-items-center gap-2 rounded-control border border-dashed border-line bg-page px-4 py-8 text-center">
-                        <p class="m-0 text-sm font-semibold text-ink">No partners match your filters</p>
-                        <p class="m-0 max-w-[38ch] text-xs text-muted">Try clearing your search or switching back to all partner roles.</p>
+                        <p class="m-0 text-sm font-semibold text-ink">@UiText.T("No partners match your filters")</p>
+                        <p class="m-0 max-w-[38ch] text-xs text-muted">@UiText.T("Try clearing your search or switching back to all partner roles.")</p>
                         <button type="button"
                                 class="mt-1 inline-flex min-h-7 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold text-accent-hover transition-colors hover:bg-surface-2"
                                 @onclick="ResetPartnerFilters">
-                            Reset filters
+                            @UiText.T("Reset filters")
                         </button>
                     </div>
                 }
@@ -307,7 +307,7 @@ else
                                     <span class="font-mono text-xs font-semibold text-accent">@selected.Code</span>
                                     <span class="inline-flex min-h-5 items-center rounded border border-line bg-surface-2 px-1.5 font-mono text-[0.6875rem] font-semibold text-muted">v@(selected.Version)</span>
                                     <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1 @(selected.IsActive ? "border-success-line bg-success-bg text-success" : "border-line-strong bg-surface-2 text-muted")">
-                                        @(selected.IsActive ? "Active" : "Inactive")
+                                        @(selected.IsActive ? UiText.T("Active") : UiText.T("Inactive"))
                                     </span>
                                 </div>
                                 <h2 id="partner-modal-title" class="m-0 mt-1 truncate text-base font-semibold leading-[1.3] text-ink">@selected.Name</h2>
@@ -315,8 +315,8 @@ else
 
                             <button type="button"
                                     class="inline-grid size-8 shrink-0 cursor-pointer place-items-center rounded-control border border-line bg-surface text-muted transition-colors hover:bg-surface-2 hover:text-ink"
-                                    title="Close (Esc)"
-                                    aria-label="Close partner details"
+                                    title="@UiText.T("Close (Esc)")"
+                                    aria-label="@UiText.T("Close partner details")"
                                     data-modal-dismiss
                                     @onclick="CloseModal">
                                 <Blazicon Svg="@(Lucide.X.WithSize("15px"))" aria-hidden="true" focusable="false" />
@@ -327,13 +327,13 @@ else
                         <div class="shrink-0 border-b border-line bg-page px-5 py-2 max-sm:px-4">
                             <div class="inline-flex flex-wrap items-center gap-1 rounded-control border border-line bg-surface p-0.5"
                                  role="tablist"
-                                 aria-label="Partner detail sections">
+                                 aria-label="@UiText.T("Partner detail sections")">
                                 <button type="button"
                                         role="tab"
                                         aria-selected="@(_inspectorTab == "identity" ? "true" : "false")"
                                         class="min-h-7 cursor-pointer rounded-[0.375rem] border-0 px-2.5 text-xs font-semibold transition-colors @(_inspectorTab == "identity" ? "bg-accent-soft text-accent" : "bg-transparent text-muted hover:text-ink")"
                                         @onclick='() => _inspectorTab = "identity"'>
-                                    Identity
+                                    @UiText.T("Identity")
                                 </button>
 
                                 <button type="button"
@@ -341,7 +341,7 @@ else
                                         aria-selected="@(_inspectorTab == "profiles" ? "true" : "false")"
                                         class="min-h-7 cursor-pointer rounded-[0.375rem] border-0 px-2.5 text-xs font-semibold transition-colors @(_inspectorTab == "profiles" ? "bg-accent-soft text-accent" : "bg-transparent text-muted hover:text-ink")"
                                         @onclick='() => _inspectorTab = "profiles"'>
-                                    Profiles
+                                    @UiText.T("Profiles")
                                 </button>
 
                                 <button type="button"
@@ -349,7 +349,7 @@ else
                                         aria-selected="@(_inspectorTab == "addresses" ? "true" : "false")"
                                         class="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-[0.375rem] border-0 px-2.5 text-xs font-semibold transition-colors @(_inspectorTab == "addresses" ? "bg-accent-soft text-accent" : "bg-transparent text-muted hover:text-ink")"
                                         @onclick='() => _inspectorTab = "addresses"'>
-                                    <span>Addresses</span>
+                                    <span>@UiText.T("Addresses")</span>
                                     <span class="font-mono text-[0.6875rem] text-muted">@_addresses.Count</span>
                                 </button>
 
@@ -358,7 +358,7 @@ else
                                         aria-selected="@(_inspectorTab == "contacts" ? "true" : "false")"
                                         class="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-[0.375rem] border-0 px-2.5 text-xs font-semibold transition-colors @(_inspectorTab == "contacts" ? "bg-accent-soft text-accent" : "bg-transparent text-muted hover:text-ink")"
                                         @onclick='() => _inspectorTab = "contacts"'>
-                                    <span>Contacts</span>
+                                    <span>@UiText.T("Contacts")</span>
                                     <span class="font-mono text-[0.6875rem] text-muted">@_contacts.Count</span>
                                 </button>
 
@@ -367,7 +367,7 @@ else
                                         aria-selected="@(_inspectorTab == "tax" ? "true" : "false")"
                                         class="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-[0.375rem] border-0 px-2.5 text-xs font-semibold transition-colors @(_inspectorTab == "tax" ? "bg-accent-soft text-accent" : "bg-transparent text-muted hover:text-ink")"
                                         @onclick='() => _inspectorTab = "tax"'>
-                                    <span>Tax</span>
+                                    <span>@UiText.T("Tax")</span>
                                     <span class="font-mono text-[0.6875rem] text-muted">@_taxes.Count</span>
                                 </button>
 
@@ -376,7 +376,7 @@ else
                                         aria-selected="@(_inspectorTab == "bank" ? "true" : "false")"
                                         class="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-[0.375rem] border-0 px-2.5 text-xs font-semibold transition-colors @(_inspectorTab == "bank" ? "bg-accent-soft text-accent" : "bg-transparent text-muted hover:text-ink")"
                                         @onclick='() => _inspectorTab = "bank"'>
-                                    <span>Bank accounts</span>
+                                    <span>@UiText.T("Bank accounts")</span>
                                     <span class="font-mono text-[0.6875rem] text-muted">@_bankAccounts.Count</span>
                                 </button>
                             </div>
@@ -386,7 +386,7 @@ else
                         <div class="flex-1 overflow-y-auto px-5 py-4 max-sm:px-4">
                             @if (_loadingDetail && _inspectorTab != "identity")
                             {
-                                <LoadingState Label="Loading partner details…" />
+                                <LoadingState Label="@UiText.T("Loading partner details…")" />
                             }
                             else if (_inspectorTab == "identity")
                             {
@@ -395,17 +395,17 @@ else
                                     <form class="grid gap-3.5" @onsubmit="UpdatePartnerAsync" @onsubmit:preventDefault>
                                         <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3.5">
                                             <div class="min-w-0">
-                                                <label class="block mb-1 text-xs font-semibold text-ink" for="partner-edit-name">Legal name</label>
+                                                <label class="block mb-1 text-xs font-semibold text-ink" for="partner-edit-name">@UiText.T("Legal name")</label>
                                                 <input id="partner-edit-name" @bind="_editName" maxlength="200" required />
                                             </div>
                                             <div class="min-w-0">
-                                                <label class="block mb-1 text-xs font-semibold text-ink" for="partner-edit-country">Country code</label>
+                                                <label class="block mb-1 text-xs font-semibold text-ink" for="partner-edit-country">@UiText.T("Country code")</label>
                                                 <input id="partner-edit-country" @bind="_editCountry" maxlength="2" required />
                                             </div>
                                             <div class="min-w-0">
-                                                <label class="block mb-1 text-xs font-semibold text-ink" for="partner-edit-legal-entity">Represents legal entity</label>
+                                                <label class="block mb-1 text-xs font-semibold text-ink" for="partner-edit-legal-entity">@UiText.T("Represents legal entity")</label>
                                                 <select id="partner-edit-legal-entity" @bind="_editLegalEntityId">
-                                                    <option value="">External partner</option>
+                                                    <option value="">@UiText.T("External partner")</option>
                                                     @foreach (var entity in _entities.Where(x => x.Status == "active"))
                                                     {
                                                         <option value="@entity.Id">@entity.Code · @entity.Name</option>
@@ -415,19 +415,19 @@ else
                                         </div>
 
                                         <div class="grid gap-2 rounded-control border border-line bg-page p-3">
-                                            <span class="text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">Roles &amp; status</span>
+                                            <span class="text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">@UiText.T("Roles & status")</span>
                                             <div class="flex flex-wrap gap-x-5 gap-y-1.5">
                                                 <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="partner-edit-customer">
                                                     <input id="partner-edit-customer" type="checkbox" @bind="_editIsCustomer" />
-                                                    <span>Customer role</span>
+                                                    <span>@UiText.T("Customer role")</span>
                                                 </label>
                                                 <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="partner-edit-supplier">
                                                     <input id="partner-edit-supplier" type="checkbox" @bind="_editIsSupplier" />
-                                                    <span>Supplier role</span>
+                                                    <span>@UiText.T("Supplier role")</span>
                                                 </label>
                                                 <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="partner-edit-active">
                                                     <input id="partner-edit-active" type="checkbox" @bind="_editIsActive" />
-                                                    <span>Active</span>
+                                                    <span>@UiText.T("Active")</span>
                                                 </label>
                                             </div>
                                         </div>
@@ -436,12 +436,12 @@ else
                                             <button type="button"
                                                     class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] transition-colors cursor-pointer bg-surface border-line-strong text-ink hover:bg-surface-2"
                                                     @onclick="CloseModal">
-                                                Close
+                                                @UiText.T("Close")
                                             </button>
                                             <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
                                                     type="submit"
                                                     disabled="@_busy">
-                                                @(_busy ? "Saving…" : "Save identity")
+                                                @(_busy ? UiText.T("Saving…") : UiText.T("Save identity"))
                                             </button>
                                         </div>
                                     </form>
@@ -449,12 +449,12 @@ else
                                 else
                                 {
                                     <dl class="grid gap-2 m-0 [&>div]:grid [&>div]:grid-cols-[12rem_minmax(0,1fr)] [&>div]:gap-3 [&>div]:pb-2 [&>div]:border-b [&>div]:border-line [&>div:last-child]:pb-0 [&>div:last-child]:border-b-0 [&_dt]:text-xs [&_dt]:font-semibold [&_dt]:text-muted [&_dd]:m-0 [&_dd]:text-[0.8125rem] max-sm:[&>div]:grid-cols-1">
-                                        <div><dt>Code</dt><dd class="font-mono text-[0.82em]">@selected.Code</dd></div>
-                                        <div><dt>Name</dt><dd>@selected.Name</dd></div>
-                                        <div><dt>Country</dt><dd>@selected.CountryCode</dd></div>
-                                        <div><dt>Represents legal entity</dt><dd>@(selected.LegalEntityId is { } linked ? (_entities.FirstOrDefault(x => x.Id == linked) is { } entity ? $"{entity.Code} · {entity.Name}" : linked.ToString()) : "External partner")</dd></div>
-                                        <div><dt>Customer role</dt><dd>@(selected.IsCustomer ? "Yes" : "No")</dd></div>
-                                        <div><dt>Supplier role</dt><dd>@(selected.IsSupplier ? "Yes" : "No")</dd></div>
+                                        <div><dt>@UiText.T("Code")</dt><dd class="font-mono text-[0.82em]">@selected.Code</dd></div>
+                                        <div><dt>@UiText.T("Name")</dt><dd>@selected.Name</dd></div>
+                                        <div><dt>@UiText.T("Country")</dt><dd>@selected.CountryCode</dd></div>
+                                        <div><dt>@UiText.T("Represents legal entity")</dt><dd>@(selected.LegalEntityId is { } linked ? (_entities.FirstOrDefault(x => x.Id == linked) is { } entity ? $"{entity.Code} · {entity.Name}" : linked.ToString()) : UiText.T("External partner"))</dd></div>
+                                        <div><dt>@UiText.T("Customer role")</dt><dd>@(selected.IsCustomer ? UiText.T("Yes") : UiText.T("No"))</dd></div>
+                                        <div><dt>@UiText.T("Supplier role")</dt><dd>@(selected.IsSupplier ? UiText.T("Yes") : UiText.T("No"))</dd></div>
                                     </dl>
                                 }
                             }
@@ -465,28 +465,28 @@ else
                                     <div class="grid gap-3 rounded-control border border-line bg-page p-3.5">
                                         <div class="flex items-center justify-between gap-2">
                                             <div>
-                                                <p class="m-0 text-xs font-semibold text-ink">Customer profile</p>
-                                                <p class="m-0 text-[0.75rem] text-muted">Credit limit, payment terms, and tax defaults per legal entity.</p>
+                                                <p class="m-0 text-xs font-semibold text-ink">@UiText.T("Customer profile")</p>
+                                                <p class="m-0 text-[0.75rem] text-muted">@UiText.T("Credit limit, payment terms, and tax defaults per legal entity.")</p>
                                             </div>
                                             @if (selected.IsCustomer)
                                             {
-                                                <span class="inline-flex min-h-5 items-center rounded border border-accent bg-accent-soft px-1.5 text-[0.6875rem] font-semibold text-accent">Enabled</span>
+                                                <span class="inline-flex min-h-5 items-center rounded border border-accent bg-accent-soft px-1.5 text-[0.6875rem] font-semibold text-accent">@UiText.T("Enabled")</span>
                                             }
                                         </div>
 
                                         @if (!selected.IsCustomer)
                                         {
                                             <p class="m-0 rounded-control border border-dashed border-line bg-surface px-3 py-2.5 text-xs text-muted">
-                                                Enable the <strong class="text-ink">Customer role</strong> on the Identity tab first.
+                                                @((Microsoft.AspNetCore.Components.MarkupString)UiText.T("Enable the {0} on the Identity tab first.", "<strong class='text-ink'>" + UiText.T("Customer role") + "</strong>"))
                                             </p>
                                         }
                                         else if (_canManage)
                                         {
                                             <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3" @onsubmit="SaveCustomerProfileAsync" @onsubmit:preventDefault>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="customer-entity">Legal entity</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="customer-entity">@UiText.T("Legal entity")</label>
                                                     <select id="customer-entity" @bind="_customerEntityId" @bind:after="CustomerEntityChangedAsync" required>
-                                                        <option value="">Choose an entity</option>
+                                                        <option value="">@UiText.T("Choose an entity")</option>
                                                         @foreach (var entity in _entities.Where(x => x.Status == "active"))
                                                         {
                                                             <option value="@entity.Id">@entity.Code · @entity.Name</option>
@@ -494,34 +494,34 @@ else
                                                     </select>
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="customer-credit-limit">Credit limit</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="customer-credit-limit">@UiText.T("Credit limit")</label>
                                                     <input id="customer-credit-limit" @bind="_customerCreditLimit" inputmode="decimal" placeholder="0.0000" />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="customer-terms">Payment terms</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="customer-terms">@UiText.T("Payment terms")</label>
                                                     <select id="customer-terms" @bind="_customerTermCode">
-                                                        <option value="">No payment terms</option>
+                                                        <option value="">@UiText.T("No payment terms")</option>
                                                         @foreach (var term in TermOptions(_customerTermCode))
                                                         {
-                                                            <option value="@term.Code">@term.Code · @term.Name@(term.IsActive ? "" : " (inactive)")</option>
+                                                            <option value="@term.Code">@term.Code · @term.Name@(term.IsActive ? "" : " " + UiText.T("(inactive)"))</option>
                                                         }
                                                     </select>
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="customer-tax">Tax code</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="customer-tax">@UiText.T("Tax code")</label>
                                                     <input id="customer-tax" @bind="_customerTaxCode" maxlength="32" />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="customer-currency">Sales currency</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="customer-currency">@UiText.T("Sales currency")</label>
                                                     <input id="customer-currency" @bind="_customerSalesCurrency" maxlength="3" placeholder="ISO 4217" />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="customer-price-list">Price list</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="customer-price-list">@UiText.T("Price list")</label>
                                                     <select id="customer-price-list" @bind="_customerPriceListId">
-                                                        <option value="">No price list</option>
+                                                        <option value="">@UiText.T("No price list")</option>
                                                         @if (_customerPriceListId is { } currentPriceListId && _customerPriceLists.All(x => x.Id != currentPriceListId))
                                                         {
-                                                            <option value="@currentPriceListId">Current price list</option>
+                                                            <option value="@currentPriceListId">@UiText.T("Current price list")</option>
                                                         }
                                                         @foreach (var priceList in CustomerPriceListOptions)
                                                         {
@@ -530,18 +530,18 @@ else
                                                     </select>
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="customer-credit-reference">Credit limit reference</label>
-                                                    <input id="customer-credit-reference" @bind="_customerCreditLimitReference" maxlength="64" placeholder="Optional" />
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="customer-credit-reference">@UiText.T("Credit limit reference")</label>
+                                                    <input id="customer-credit-reference" @bind="_customerCreditLimitReference" maxlength="64" placeholder="@UiText.T("Optional")" />
                                                 </div>
                                                 <div class="col-span-full flex flex-wrap items-center justify-between gap-2 pt-1">
                                                     <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="customer-active">
                                                         <input id="customer-active" type="checkbox" @bind="_customerActive" />
-                                                        <span>Active for this entity</span>
+                                                        <span>@UiText.T("Active for this entity")</span>
                                                     </label>
                                                     <button class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-3 text-xs font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
                                                             type="submit"
                                                             disabled="@_busy">
-                                                        @(_busy ? "Saving…" : "Save customer profile")
+                                                        @(_busy ? UiText.T("Saving…") : UiText.T("Save customer profile"))
                                                     </button>
                                                 </div>
                                             </form>
@@ -549,19 +549,19 @@ else
                                         else if (_customerProfile is not null)
                                         {
                                             <dl class="grid gap-2 m-0 [&>div]:grid [&>div]:grid-cols-[12rem_minmax(0,1fr)] [&>div]:gap-3 [&>div]:pb-2 [&>div]:border-b [&>div]:border-line [&>div:last-child]:pb-0 [&>div:last-child]:border-b-0 [&_dt]:text-xs [&_dt]:font-semibold [&_dt]:text-muted [&_dd]:m-0 [&_dd]:text-[0.8125rem]">
-                                                <div><dt>Legal entity</dt><dd class="font-mono text-[0.82em]">@EntityCode(_customerProfile.LegalEntityId)</dd></div>
-                                                <div><dt>Credit limit</dt><dd>@(_customerProfile.CreditLimit is { } limit ? limit.ToString("0.0000", CultureInfo.InvariantCulture) : "None")</dd></div>
-                                                <div><dt>Payment terms</dt><dd>@Display.Text(_customerProfile.PaymentTermCode)</dd></div>
-                                                <div><dt>Tax code</dt><dd>@Display.Text(_customerProfile.TaxCode)</dd></div>
-                                                <div><dt>Sales currency</dt><dd>@Display.Text(_customerProfile.SalesCurrencyCode)</dd></div>
-                                                <div><dt>Price list</dt><dd>@PriceListLabel(_customerProfile.PriceListId)</dd></div>
-                                                <div><dt>Credit limit reference</dt><dd>@Display.Text(_customerProfile.CreditLimitReference)</dd></div>
-                                                <div><dt>Due date preview</dt><dd>@(_customerProfile.DueDatePreview is { } due ? due.ToString("yyyy-MM-dd") : "None")</dd></div>
+                                                <div><dt>@UiText.T("Legal entity")</dt><dd class="font-mono text-[0.82em]">@EntityCode(_customerProfile.LegalEntityId)</dd></div>
+                                                <div><dt>@UiText.T("Credit limit")</dt><dd>@(_customerProfile.CreditLimit is { } limit ? limit.ToString("0.0000", CultureInfo.InvariantCulture) : UiText.T("None"))</dd></div>
+                                                <div><dt>@UiText.T("Payment terms")</dt><dd>@Display.Text(_customerProfile.PaymentTermCode)</dd></div>
+                                                <div><dt>@UiText.T("Tax code")</dt><dd>@Display.Text(_customerProfile.TaxCode)</dd></div>
+                                                <div><dt>@UiText.T("Sales currency")</dt><dd>@Display.Text(_customerProfile.SalesCurrencyCode)</dd></div>
+                                                <div><dt>@UiText.T("Price list")</dt><dd>@PriceListLabel(_customerProfile.PriceListId)</dd></div>
+                                                <div><dt>@UiText.T("Credit limit reference")</dt><dd>@Display.Text(_customerProfile.CreditLimitReference)</dd></div>
+                                                <div><dt>@UiText.T("Due date preview")</dt><dd>@(_customerProfile.DueDatePreview is { } due ? due.ToString("yyyy-MM-dd") : UiText.T("None"))</dd></div>
                                             </dl>
                                         }
                                         else
                                         {
-                                            <p class="m-0 text-xs text-muted">No customer profile is stored for this legal entity.</p>
+                                            <p class="m-0 text-xs text-muted">@UiText.T("No customer profile is stored for this legal entity.")</p>
                                         }
                                     </div>
 
@@ -569,28 +569,28 @@ else
                                     <div class="grid gap-3 rounded-control border border-line bg-page p-3.5">
                                         <div class="flex items-center justify-between gap-2">
                                             <div>
-                                                <p class="m-0 text-xs font-semibold text-ink">Supplier profile</p>
-                                                <p class="m-0 text-[0.75rem] text-muted">Purchasing payment terms per legal entity.</p>
+                                                <p class="m-0 text-xs font-semibold text-ink">@UiText.T("Supplier profile")</p>
+                                                <p class="m-0 text-[0.75rem] text-muted">@UiText.T("Purchasing payment terms per legal entity.")</p>
                                             </div>
                                             @if (selected.IsSupplier)
                                             {
-                                                <span class="inline-flex min-h-5 items-center rounded border border-success-line bg-success-bg px-1.5 text-[0.6875rem] font-semibold text-success">Enabled</span>
+                                                <span class="inline-flex min-h-5 items-center rounded border border-success-line bg-success-bg px-1.5 text-[0.6875rem] font-semibold text-success">@UiText.T("Enabled")</span>
                                             }
                                         </div>
 
                                         @if (!selected.IsSupplier)
                                         {
                                             <p class="m-0 rounded-control border border-dashed border-line bg-surface px-3 py-2.5 text-xs text-muted">
-                                                Enable the <strong class="text-ink">Supplier role</strong> on the Identity tab first.
+                                                @((Microsoft.AspNetCore.Components.MarkupString)UiText.T("Enable the {0} on the Identity tab first.", "<strong class='text-ink'>" + UiText.T("Supplier role") + "</strong>"))
                                             </p>
                                         }
                                         else if (_canManage)
                                         {
                                             <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3" @onsubmit="SaveSupplierProfileAsync" @onsubmit:preventDefault>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-entity">Legal entity</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-entity">@UiText.T("Legal entity")</label>
                                                     <select id="supplier-entity" @bind="_supplierEntityId" @bind:after="SupplierEntityChangedAsync" required>
-                                                        <option value="">Choose an entity</option>
+                                                        <option value="">@UiText.T("Choose an entity")</option>
                                                         @foreach (var entity in _entities.Where(x => x.Status == "active"))
                                                         {
                                                             <option value="@entity.Id">@entity.Code · @entity.Name</option>
@@ -598,42 +598,42 @@ else
                                                     </select>
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-terms">Payment terms</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-terms">@UiText.T("Payment terms")</label>
                                                     <select id="supplier-terms" @bind="_supplierTermCode">
-                                                        <option value="">No payment terms</option>
+                                                        <option value="">@UiText.T("No payment terms")</option>
                                                         @foreach (var term in TermOptions(_supplierTermCode))
                                                         {
-                                                            <option value="@term.Code">@term.Code · @term.Name@(term.IsActive ? "" : " (inactive)")</option>
+                                                            <option value="@term.Code">@term.Code · @term.Name@(term.IsActive ? "" : " " + UiText.T("(inactive)"))</option>
                                                         }
                                                     </select>
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-currency">Purchasing currency</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-currency">@UiText.T("Purchasing currency")</label>
                                                     <input id="supplier-currency" @bind="_supplierPurchasingCurrency" maxlength="3" placeholder="ISO 4217" />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-tax-registration">Tax registration</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-tax-registration">@UiText.T("Tax registration")</label>
                                                     <select id="supplier-tax-registration" @bind="_supplierTaxRegistrationId">
-                                                        <option value="">No tax registration</option>
+                                                        <option value="">@UiText.T("No tax registration")</option>
                                                         @if (_supplierTaxRegistrationId is { } currentRegistrationId && _taxes.All(x => x.Id != currentRegistrationId))
                                                         {
-                                                            <option value="@currentRegistrationId">Current tax registration</option>
+                                                            <option value="@currentRegistrationId">@UiText.T("Current tax registration")</option>
                                                         }
                                                         @foreach (var registration in SelectableTaxRegistrations)
                                                         {
-                                                            <option value="@registration.Id">@registration.CountryCode · @registration.TaxType · @registration.Number@(registration.IsActive ? "" : " (inactive)")</option>
+                                                            <option value="@registration.Id">@registration.CountryCode · @registration.TaxType · @registration.Number@(registration.IsActive ? "" : " " + UiText.T("(inactive)"))</option>
                                                         }
                                                     </select>
                                                 </div>
                                                 <div class="col-span-full flex flex-wrap items-center justify-between gap-2 pt-1">
                                                     <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="supplier-active">
                                                         <input id="supplier-active" type="checkbox" @bind="_supplierActive" />
-                                                        <span>Active for this entity</span>
+                                                        <span>@UiText.T("Active for this entity")</span>
                                                     </label>
                                                     <button class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-3 text-xs font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
                                                             type="submit"
                                                             disabled="@_busy">
-                                                        @(_busy ? "Saving…" : "Save supplier profile")
+                                                        @(_busy ? UiText.T("Saving…") : UiText.T("Save supplier profile"))
                                                     </button>
                                                 </div>
                                             </form>
@@ -641,16 +641,16 @@ else
                                         else if (_supplierProfile is not null)
                                         {
                                             <dl class="grid gap-2 m-0 [&>div]:grid [&>div]:grid-cols-[12rem_minmax(0,1fr)] [&>div]:gap-3 [&>div]:pb-2 [&>div]:border-b [&>div]:border-line [&>div:last-child]:pb-0 [&>div:last-child]:border-b-0 [&_dt]:text-xs [&_dt]:font-semibold [&_dt]:text-muted [&_dd]:m-0 [&_dd]:text-[0.8125rem]">
-                                                <div><dt>Legal entity</dt><dd class="font-mono text-[0.82em]">@EntityCode(_supplierProfile.LegalEntityId)</dd></div>
-                                                <div><dt>Payment terms</dt><dd>@Display.Text(_supplierProfile.PaymentTermCode)</dd></div>
-                                                <div><dt>Purchasing currency</dt><dd>@Display.Text(_supplierProfile.PurchasingCurrencyCode)</dd></div>
-                                                <div><dt>Tax registration</dt><dd>@TaxRegistrationLabel(_supplierProfile.TaxRegistrationId)</dd></div>
-                                                <div><dt>Active</dt><dd>@(_supplierProfile.IsActive ? "Yes" : "No")</dd></div>
+                                                <div><dt>@UiText.T("Legal entity")</dt><dd class="font-mono text-[0.82em]">@EntityCode(_supplierProfile.LegalEntityId)</dd></div>
+                                                <div><dt>@UiText.T("Payment terms")</dt><dd>@Display.Text(_supplierProfile.PaymentTermCode)</dd></div>
+                                                <div><dt>@UiText.T("Purchasing currency")</dt><dd>@Display.Text(_supplierProfile.PurchasingCurrencyCode)</dd></div>
+                                                <div><dt>@UiText.T("Tax registration")</dt><dd>@TaxRegistrationLabel(_supplierProfile.TaxRegistrationId)</dd></div>
+                                                <div><dt>@UiText.T("Active")</dt><dd>@(_supplierProfile.IsActive ? UiText.T("Yes") : UiText.T("No"))</dd></div>
                                             </dl>
                                         }
                                         else
                                         {
-                                            <p class="m-0 text-xs text-muted">No supplier profile is stored for this legal entity.</p>
+                                            <p class="m-0 text-xs text-muted">@UiText.T("No supplier profile is stored for this legal entity.")</p>
                                         }
                                     </div>
                                 </div>
@@ -659,17 +659,17 @@ else
                             {
                                 <div class="grid gap-4">
                                     <div class="flex flex-wrap items-center justify-between gap-2">
-                                        <p class="m-0 text-xs text-muted">One default billing and one default shipping address per legal entity; inactive rows stay for history.</p>
+                                        <p class="m-0 text-xs text-muted">@UiText.T("One default billing and one default shipping address per legal entity; inactive rows stay for history.")</p>
                                         <label class="flex items-center gap-2 min-h-7 text-xs font-semibold text-muted cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="addresses-show-inactive">
                                             <input id="addresses-show-inactive" type="checkbox" @bind="_showInactiveAddresses" />
-                                            <span>Show inactive</span>
+                                            <span>@UiText.T("Show inactive")</span>
                                         </label>
                                     </div>
 
                                     @if (_addresses.Count == 0)
                                     {
                                         <div class="rounded-control border border-dashed border-line bg-page px-4 py-6 text-center">
-                                            <p class="m-0 text-xs text-muted">No addresses stored for this partner yet.</p>
+                                            <p class="m-0 text-xs text-muted">@UiText.T("No addresses stored for this partner yet.")</p>
                                         </div>
                                     }
                                     else
@@ -679,22 +679,22 @@ else
                                         if (visibleAddresses.Length == 0)
                                         {
                                             <div class="rounded-control border border-dashed border-line bg-page px-4 py-6 text-center">
-                                                <p class="m-0 text-xs text-muted">No active addresses. Toggle Show inactive to view inactive rows.</p>
+                                                <p class="m-0 text-xs text-muted">@UiText.T("No active addresses. Toggle Show inactive to view inactive rows.")</p>
                                             </div>
                                         }
                                         else
                                         {
                                             <div class="w-full overflow-auto rounded-control border border-line">
                                                 <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
-                                                    <caption class="sr-only">Addresses</caption>
+                                                    <caption class="sr-only">@UiText.T("Addresses")</caption>
                                                     <thead>
                                                         <tr>
-                                                            <th scope="col">Role</th>
-                                                            <th scope="col">Entity</th>
-                                                            <th scope="col">Address</th>
-                                                            <th scope="col">Defaults</th>
-                                                            <th scope="col">Status</th>
-                                                            <th scope="col" class="text-right">Actions</th>
+                                                            <th scope="col">@UiText.T("Role")</th>
+                                                            <th scope="col">@UiText.T("Entity")</th>
+                                                            <th scope="col">@UiText.T("Address")</th>
+                                                            <th scope="col">@UiText.T("Defaults")</th>
+                                                            <th scope="col">@UiText.T("Status")</th>
+                                                            <th scope="col" class="text-right">@UiText.T("Actions")</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody>
@@ -709,16 +709,16 @@ else
                                                                 </td>
                                                                 <td class="text-xs text-muted">@AddressDefaults(address)</td>
                                                                 <td>
-                                                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(address.IsActive ? "border-success-line bg-success-bg text-success" : "border-line bg-surface-2 text-muted")">@(address.IsActive ? "Active" : "Inactive")</span>
+                                                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(address.IsActive ? "border-success-line bg-success-bg text-success" : "border-line bg-surface-2 text-muted")">@(address.IsActive ? UiText.T("Active") : UiText.T("Inactive"))</span>
                                                                 </td>
                                                                 <td>
                                                                     <div class="flex flex-wrap items-center justify-end gap-1.5">
                                                                         @if (_canManage)
                                                                         {
-                                                                            <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="() => StartEditAddress(address)">Edit</button>
+                                                                            <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="() => StartEditAddress(address)">@UiText.T("Edit")</button>
                                                                             @if (address.IsActive)
                                                                             {
-                                                                                <ConfirmAction Label="Deactivate" Prompt="@($"Deactivate the {address.Role} address at {address.Line1}?")" ConfirmLabel="Deactivate" Disabled="@_busy" OnConfirm="() => DeactivateAddressAsync(address)" />
+                                                                                <ConfirmAction Label="@UiText.T("Deactivate")" Prompt="@(UiText.T("Deactivate the {0} address at {1}?", Display.Label(address.Role), address.Line1))" ConfirmLabel="@UiText.T("Deactivate")" Disabled="@_busy" OnConfirm="() => DeactivateAddressAsync(address)" />
                                                                             }
                                                                         }
                                                                     </div>
@@ -735,22 +735,22 @@ else
                                     {
                                         <form class="grid gap-3 rounded-control border border-line bg-page p-3.5" @onsubmit="SaveAddressAsync" @onsubmit:preventDefault>
                                             <div class="flex items-center justify-between gap-2">
-                                                <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">Edit address</p>
-                                                <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="CancelEditAddress" disabled="@_busy">Cancel</button>
+                                                <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">@UiText.T("Edit address")</p>
+                                                <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="CancelEditAddress" disabled="@_busy">@UiText.T("Cancel")</button>
                                             </div>
                                             <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3">
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-address-role">Role</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-address-role">@UiText.T("Role")</label>
                                                     <select id="edit-address-role" @bind="_editAddressRole" @bind:after="OnEditAddressRoleChanged">
-                                                        <option value="billing">Billing</option>
-                                                        <option value="shipping">Shipping</option>
-                                                        <option value="registered">Registered</option>
+                                                        <option value="billing">@UiText.T("Billing")</option>
+                                                        <option value="shipping">@UiText.T("Shipping")</option>
+                                                        <option value="registered">@UiText.T("Registered")</option>
                                                     </select>
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-address-entity">Legal entity</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-address-entity">@UiText.T("Legal entity")</label>
                                                     <select id="edit-address-entity" @bind="_editAddressEntityId" required>
-                                                        <option value="">Choose an entity</option>
+                                                        <option value="">@UiText.T("Choose an entity")</option>
                                                         @foreach (var entity in _entities.Where(x => x.Status == "active" || x.Id == _editAddressEntityId))
                                                         {
                                                             <option value="@entity.Id">@entity.Code · @entity.Name</option>
@@ -758,23 +758,23 @@ else
                                                     </select>
                                                 </div>
                                                 <div class="min-w-0 col-span-full">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-address-line1">Line 1</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-address-line1">@UiText.T("Line 1")</label>
                                                     <input id="edit-address-line1" @bind="_editAddressLine1" maxlength="200" required />
                                                 </div>
                                                 <div class="min-w-0 col-span-full">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-address-line2">Line 2 <span class="font-normal text-muted">(optional)</span></label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-address-line2">@UiText.T("Line 2") <span class="font-normal text-muted">@UiText.T("(optional)")</span></label>
                                                     <input id="edit-address-line2" @bind="_editAddressLine2" maxlength="200" />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-address-city">City</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-address-city">@UiText.T("City")</label>
                                                     <input id="edit-address-city" @bind="_editAddressCity" maxlength="120" required />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-address-postal">Postal code</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-address-postal">@UiText.T("Postal code")</label>
                                                     <input id="edit-address-postal" @bind="_editAddressPostal" maxlength="20" />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-address-country">Country code</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-address-country">@UiText.T("Country code")</label>
                                                     <input id="edit-address-country" @bind="_editAddressCountry" maxlength="2" required />
                                                 </div>
                                             </div>
@@ -784,29 +784,29 @@ else
                                                     {
                                                         <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="edit-address-billing">
                                                             <input id="edit-address-billing" type="checkbox" @bind="_editAddressBilling" />
-                                                            <span>Default billing</span>
+                                                            <span>@UiText.T("Default billing")</span>
                                                         </label>
                                                     }
                                                     else if (_editAddressRole == "shipping")
                                                     {
                                                         <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="edit-address-shipping">
                                                             <input id="edit-address-shipping" type="checkbox" @bind="_editAddressShipping" />
-                                                            <span>Default shipping</span>
+                                                            <span>@UiText.T("Default shipping")</span>
                                                         </label>
                                                     }
                                                     else
                                                     {
-                                                        <span class="flex items-center min-h-7 text-[0.8125rem] text-muted">Registered addresses never carry a default flag.</span>
+                                                        <span class="flex items-center min-h-7 text-[0.8125rem] text-muted">@UiText.T("Registered addresses never carry a default flag.")</span>
                                                     }
                                                     <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="edit-address-active">
                                                         <input id="edit-address-active" type="checkbox" @bind="_editAddressActive" />
-                                                        <span>Active</span>
+                                                        <span>@UiText.T("Active")</span>
                                                     </label>
                                                 </div>
                                                 <button class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-3 text-xs font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
                                                         type="submit"
                                                         disabled="@_busy">
-                                                    @(_busy ? "Saving…" : "Save address")
+                                                    @(_busy ? UiText.T("Saving…") : UiText.T("Save address"))
                                                 </button>
                                             </div>
                                         </form>
@@ -815,20 +815,20 @@ else
                                     @if (_canManage)
                                     {
                                         <form class="grid gap-3 rounded-control border border-line bg-page p-3.5" @onsubmit="AddAddressAsync" @onsubmit:preventDefault>
-                                            <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">Add address</p>
+                                            <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">@UiText.T("Add address")</p>
                                             <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3">
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-role">Role</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-role">@UiText.T("Role")</label>
                                                     <select id="address-role" @bind="_addressRole" @bind:after="OnAddressRoleChanged">
-                                                        <option value="billing">Billing</option>
-                                                        <option value="shipping">Shipping</option>
-                                                        <option value="registered">Registered</option>
+                                                        <option value="billing">@UiText.T("Billing")</option>
+                                                        <option value="shipping">@UiText.T("Shipping")</option>
+                                                        <option value="registered">@UiText.T("Registered")</option>
                                                     </select>
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-entity">Legal entity</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-entity">@UiText.T("Legal entity")</label>
                                                     <select id="address-entity" @bind="_addressEntityId" required>
-                                                        <option value="">Choose an entity</option>
+                                                        <option value="">@UiText.T("Choose an entity")</option>
                                                         @foreach (var entity in _entities.Where(x => x.Status == "active"))
                                                         {
                                                             <option value="@entity.Id">@entity.Code · @entity.Name</option>
@@ -836,23 +836,23 @@ else
                                                     </select>
                                                 </div>
                                                 <div class="min-w-0 col-span-full">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-line1">Line 1</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-line1">@UiText.T("Line 1")</label>
                                                     <input id="address-line1" @bind="_addressLine1" maxlength="200" required />
                                                 </div>
                                                 <div class="min-w-0 col-span-full">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-line2">Line 2 <span class="font-normal text-muted">(optional)</span></label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-line2">@UiText.T("Line 2") <span class="font-normal text-muted">@UiText.T("(optional)")</span></label>
                                                     <input id="address-line2" @bind="_addressLine2" maxlength="200" />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-city">City</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-city">@UiText.T("City")</label>
                                                     <input id="address-city" @bind="_addressCity" maxlength="120" required />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-postal">Postal code</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-postal">@UiText.T("Postal code")</label>
                                                     <input id="address-postal" @bind="_addressPostal" maxlength="20" />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-country">Country code</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-country">@UiText.T("Country code")</label>
                                                     <input id="address-country" @bind="_addressCountry" maxlength="2" placeholder="ID" required />
                                                 </div>
                                             </div>
@@ -863,26 +863,26 @@ else
                                                     {
                                                         <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="address-billing">
                                                             <input id="address-billing" type="checkbox" @bind="_addressBilling" />
-                                                            <span>Default billing</span>
+                                                            <span>@UiText.T("Default billing")</span>
                                                         </label>
                                                     }
                                                     else if (_addressRole == "shipping")
                                                     {
                                                         <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="address-shipping">
                                                             <input id="address-shipping" type="checkbox" @bind="_addressShipping" />
-                                                            <span>Default shipping</span>
+                                                            <span>@UiText.T("Default shipping")</span>
                                                         </label>
                                                     }
                                                     else
                                                     {
-                                                        <span class="flex items-center min-h-7 text-[0.8125rem] text-muted">Registered addresses never carry a default flag.</span>
+                                                        <span class="flex items-center min-h-7 text-[0.8125rem] text-muted">@UiText.T("Registered addresses never carry a default flag.")</span>
                                                     }
                                                 </div>
                                                 <button class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-3 text-xs font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
                                                         type="submit"
                                                         disabled="@_busy">
                                                     <Blazicon Svg="@(Lucide.Plus.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                                                    <span>Add address</span>
+                                                    <span>@UiText.T("Add address")</span>
                                                 </button>
                                             </div>
                                         </form>
@@ -893,17 +893,17 @@ else
                             {
                                 <div class="grid gap-4">
                                     <div class="flex flex-wrap items-center justify-between gap-2">
-                                        <p class="m-0 text-xs text-muted">Contacts keep a reachable email address or telephone number.</p>
+                                        <p class="m-0 text-xs text-muted">@UiText.T("Contacts keep a reachable email address or telephone number.")</p>
                                         <label class="flex items-center gap-2 min-h-7 text-xs font-semibold text-muted cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="contacts-show-inactive">
                                             <input id="contacts-show-inactive" type="checkbox" @bind="_showInactiveContacts" />
-                                            <span>Show inactive</span>
+                                            <span>@UiText.T("Show inactive")</span>
                                         </label>
                                     </div>
 
                                     @if (_contacts.Count == 0)
                                     {
                                         <div class="rounded-control border border-dashed border-line bg-page px-4 py-6 text-center">
-                                            <p class="m-0 text-xs text-muted">No contacts stored for this partner yet.</p>
+                                            <p class="m-0 text-xs text-muted">@UiText.T("No contacts stored for this partner yet.")</p>
                                         </div>
                                     }
                                     else
@@ -913,22 +913,22 @@ else
                                         if (visibleContacts.Length == 0)
                                         {
                                             <div class="rounded-control border border-dashed border-line bg-page px-4 py-6 text-center">
-                                                <p class="m-0 text-xs text-muted">No active contacts. Toggle Show inactive to view inactive rows.</p>
+                                                <p class="m-0 text-xs text-muted">@UiText.T("No active contacts. Toggle Show inactive to view inactive rows.")</p>
                                             </div>
                                         }
                                         else
                                         {
                                             <div class="w-full overflow-auto rounded-control border border-line">
                                                 <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
-                                                    <caption class="sr-only">Contacts</caption>
+                                                    <caption class="sr-only">@UiText.T("Contacts")</caption>
                                                     <thead>
                                                         <tr>
-                                                            <th scope="col">Name</th>
-                                                            <th scope="col">Email</th>
-                                                            <th scope="col">Phone</th>
-                                                            <th scope="col">Role</th>
-                                                            <th scope="col">Status</th>
-                                                            <th scope="col" class="text-right">Actions</th>
+                                                            <th scope="col">@UiText.T("Name")</th>
+                                                            <th scope="col">@UiText.T("Email")</th>
+                                                            <th scope="col">@UiText.T("Phone")</th>
+                                                            <th scope="col">@UiText.T("Role")</th>
+                                                            <th scope="col">@UiText.T("Status")</th>
+                                                            <th scope="col" class="text-right">@UiText.T("Actions")</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody>
@@ -940,16 +940,16 @@ else
                                                                 <td class="font-mono text-[0.82em]">@Display.Text(contact.Phone)</td>
                                                                 <td class="text-muted">@Display.Text(contact.Role)</td>
                                                                 <td>
-                                                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(contact.IsActive ? "border-success-line bg-success-bg text-success" : "border-line bg-surface-2 text-muted")">@(contact.IsActive ? "Active" : "Inactive")</span>
+                                                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(contact.IsActive ? "border-success-line bg-success-bg text-success" : "border-line bg-surface-2 text-muted")">@(contact.IsActive ? UiText.T("Active") : UiText.T("Inactive"))</span>
                                                                 </td>
                                                                 <td>
                                                                     <div class="flex flex-wrap items-center justify-end gap-1.5">
                                                                         @if (_canManage)
                                                                         {
-                                                                            <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="() => StartEditContact(contact)">Edit</button>
+                                                                            <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="() => StartEditContact(contact)">@UiText.T("Edit")</button>
                                                                             @if (contact.IsActive)
                                                                             {
-                                                                                <ConfirmAction Label="Deactivate" Prompt="@($"Deactivate contact {contact.Name}?")" ConfirmLabel="Deactivate" Disabled="@_busy" OnConfirm="() => DeactivateContactAsync(contact)" />
+                                                                                <ConfirmAction Label="@UiText.T("Deactivate")" Prompt="@(UiText.T("Deactivate contact {0}?", contact.Name))" ConfirmLabel="@UiText.T("Deactivate")" Disabled="@_busy" OnConfirm="() => DeactivateContactAsync(contact)" />
                                                                             }
                                                                         }
                                                                     </div>
@@ -966,36 +966,36 @@ else
                                     {
                                         <form class="grid gap-3 rounded-control border border-line bg-page p-3.5" @onsubmit="SaveContactAsync" @onsubmit:preventDefault>
                                             <div class="flex items-center justify-between gap-2">
-                                                <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">Edit contact</p>
-                                                <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="CancelEditContact" disabled="@_busy">Cancel</button>
+                                                <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">@UiText.T("Edit contact")</p>
+                                                <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="CancelEditContact" disabled="@_busy">@UiText.T("Cancel")</button>
                                             </div>
                                             <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3">
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-contact-name">Name</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-contact-name">@UiText.T("Name")</label>
                                                     <input id="edit-contact-name" @bind="_editContactName" maxlength="120" required />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-contact-role">Role <span class="font-normal text-muted">(optional)</span></label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-contact-role">@UiText.T("Role") <span class="font-normal text-muted">@UiText.T("(optional)")</span></label>
                                                     <input id="edit-contact-role" @bind="_editContactRole" maxlength="32" />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-contact-email">Email</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-contact-email">@UiText.T("Email")</label>
                                                     <input id="edit-contact-email" type="email" @bind="_editContactEmail" maxlength="254" />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-contact-phone">Phone</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-contact-phone">@UiText.T("Phone")</label>
                                                     <input id="edit-contact-phone" @bind="_editContactPhone" maxlength="32" />
                                                 </div>
                                             </div>
                                             <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
                                                 <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="edit-contact-active">
                                                     <input id="edit-contact-active" type="checkbox" @bind="_editContactActive" />
-                                                    <span>Active</span>
+                                                    <span>@UiText.T("Active")</span>
                                                 </label>
                                                 <button class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-3 text-xs font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
                                                         type="submit"
                                                         disabled="@_busy">
-                                                    @(_busy ? "Saving…" : "Save contact")
+                                                    @(_busy ? UiText.T("Saving…") : UiText.T("Save contact"))
                                                 </button>
                                             </div>
                                         </form>
@@ -1004,22 +1004,22 @@ else
                                     @if (_canManage)
                                     {
                                         <form class="grid gap-3 rounded-control border border-line bg-page p-3.5" @onsubmit="AddContactAsync" @onsubmit:preventDefault>
-                                            <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">Add contact</p>
+                                            <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">@UiText.T("Add contact")</p>
                                             <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3">
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="contact-name">Name</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="contact-name">@UiText.T("Name")</label>
                                                     <input id="contact-name" @bind="_contactName" maxlength="120" required />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="contact-role">Role <span class="font-normal text-muted">(optional)</span></label>
-                                                    <input id="contact-role" @bind="_contactRole" maxlength="32" placeholder="e.g. Purchasing" />
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="contact-role">@UiText.T("Role") <span class="font-normal text-muted">@UiText.T("(optional)")</span></label>
+                                                    <input id="contact-role" @bind="_contactRole" maxlength="32" placeholder="@UiText.T("e.g. Purchasing")" />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="contact-email">Email</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="contact-email">@UiText.T("Email")</label>
                                                     <input id="contact-email" type="email" @bind="_contactEmail" maxlength="254" />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="contact-phone">Phone</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="contact-phone">@UiText.T("Phone")</label>
                                                     <input id="contact-phone" @bind="_contactPhone" maxlength="32" />
                                                 </div>
                                             </div>
@@ -1028,7 +1028,7 @@ else
                                                         type="submit"
                                                         disabled="@_busy">
                                                     <Blazicon Svg="@(Lucide.Plus.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                                                    <span>Add contact</span>
+                                                    <span>@UiText.T("Add contact")</span>
                                                 </button>
                                             </div>
                                         </form>
@@ -1039,17 +1039,17 @@ else
                             {
                                 <div class="grid gap-4">
                                     <div class="flex flex-wrap items-center justify-between gap-2">
-                                        <p class="m-0 text-xs text-muted">Tax registrations are unique per partner, country, and tax type.</p>
+                                        <p class="m-0 text-xs text-muted">@UiText.T("Tax registrations are unique per partner, country, and tax type.")</p>
                                         <label class="flex items-center gap-2 min-h-7 text-xs font-semibold text-muted cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="taxes-show-inactive">
                                             <input id="taxes-show-inactive" type="checkbox" @bind="_showInactiveTaxes" />
-                                            <span>Show inactive</span>
+                                            <span>@UiText.T("Show inactive")</span>
                                         </label>
                                     </div>
 
                                     @if (_taxes.Count == 0)
                                     {
                                         <div class="rounded-control border border-dashed border-line bg-page px-4 py-6 text-center">
-                                            <p class="m-0 text-xs text-muted">No tax registrations stored for this partner yet.</p>
+                                            <p class="m-0 text-xs text-muted">@UiText.T("No tax registrations stored for this partner yet.")</p>
                                         </div>
                                     }
                                     else
@@ -1059,21 +1059,21 @@ else
                                         if (visibleTaxes.Length == 0)
                                         {
                                             <div class="rounded-control border border-dashed border-line bg-page px-4 py-6 text-center">
-                                                <p class="m-0 text-xs text-muted">No active tax registrations. Toggle Show inactive to view inactive rows.</p>
+                                                <p class="m-0 text-xs text-muted">@UiText.T("No active tax registrations. Toggle Show inactive to view inactive rows.")</p>
                                             </div>
                                         }
                                         else
                                         {
                                             <div class="w-full overflow-auto rounded-control border border-line">
                                                 <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
-                                                    <caption class="sr-only">Tax registrations</caption>
+                                                    <caption class="sr-only">@UiText.T("Tax registrations")</caption>
                                                     <thead>
                                                         <tr>
-                                                            <th scope="col">Country</th>
-                                                            <th scope="col">Type</th>
-                                                            <th scope="col">Number</th>
-                                                            <th scope="col">Status</th>
-                                                            <th scope="col" class="text-right">Actions</th>
+                                                            <th scope="col">@UiText.T("Country")</th>
+                                                            <th scope="col">@UiText.T("Type")</th>
+                                                            <th scope="col">@UiText.T("Number")</th>
+                                                            <th scope="col">@UiText.T("Status")</th>
+                                                            <th scope="col" class="text-right">@UiText.T("Actions")</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody>
@@ -1084,16 +1084,16 @@ else
                                                                 <td class="font-semibold text-ink">@tax.TaxType</td>
                                                                 <td class="font-mono text-[0.82em]">@tax.Number</td>
                                                                 <td>
-                                                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(tax.IsActive ? "border-success-line bg-success-bg text-success" : "border-line bg-surface-2 text-muted")">@(tax.IsActive ? "Active" : "Inactive")</span>
+                                                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(tax.IsActive ? "border-success-line bg-success-bg text-success" : "border-line bg-surface-2 text-muted")">@(tax.IsActive ? UiText.T("Active") : UiText.T("Inactive"))</span>
                                                                 </td>
                                                                 <td>
                                                                     <div class="flex flex-wrap items-center justify-end gap-1.5">
                                                                         @if (_canManage)
                                                                         {
-                                                                            <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="() => StartEditTax(tax)">Edit</button>
+                                                                            <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="() => StartEditTax(tax)">@UiText.T("Edit")</button>
                                                                             @if (tax.IsActive)
                                                                             {
-                                                                                <ConfirmAction Label="Deactivate" Prompt="@($"Deactivate {tax.TaxType} registration {tax.Number}?")" ConfirmLabel="Deactivate" Disabled="@_busy" OnConfirm="() => DeactivateTaxRegistrationAsync(tax)" />
+                                                                                <ConfirmAction Label="@UiText.T("Deactivate")" Prompt="@(UiText.T("Deactivate {0} registration {1}?", tax.TaxType, tax.Number))" ConfirmLabel="@UiText.T("Deactivate")" Disabled="@_busy" OnConfirm="() => DeactivateTaxRegistrationAsync(tax)" />
                                                                             }
                                                                         }
                                                                     </div>
@@ -1110,38 +1110,38 @@ else
                                     {
                                         <form class="grid gap-3 rounded-control border border-line bg-page p-3.5" @onsubmit="SaveTaxRegistrationAsync" @onsubmit:preventDefault>
                                             <div class="flex items-center justify-between gap-2">
-                                                <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">Edit tax registration</p>
-                                                <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="CancelEditTax" disabled="@_busy">Cancel</button>
+                                                <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">@UiText.T("Edit tax registration")</p>
+                                                <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="CancelEditTax" disabled="@_busy">@UiText.T("Cancel")</button>
                                             </div>
                                             <div class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3">
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-tax-country">Country code</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-tax-country">@UiText.T("Country code")</label>
                                                     <input id="edit-tax-country" @bind="_editTaxCountry" maxlength="2" required />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-tax-type">Tax type</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-tax-type">@UiText.T("Tax type")</label>
                                                     <select id="edit-tax-type" @bind="_editTaxType">
-                                                        <option value="VAT">VAT</option>
-                                                        <option value="EXCISE">Excise</option>
-                                                        <option value="OTHER">Other</option>
+                                                        <option value="VAT">@UiText.T("VAT")</option>
+                                                        <option value="EXCISE">@UiText.T("Excise")</option>
+                                                        <option value="OTHER">@UiText.T("Other")</option>
                                                         <option value="NPWP">NPWP</option>
                                                         <option value="NIK">NIK</option>
                                                     </select>
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-tax-number">Number</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-tax-number">@UiText.T("Number")</label>
                                                     <input id="edit-tax-number" @bind="_editTaxNumber" maxlength="32" required />
                                                 </div>
                                             </div>
                                             <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
                                                 <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="edit-tax-active">
                                                     <input id="edit-tax-active" type="checkbox" @bind="_editTaxActive" />
-                                                    <span>Active</span>
+                                                    <span>@UiText.T("Active")</span>
                                                 </label>
                                                 <button class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-3 text-xs font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
                                                         type="submit"
                                                         disabled="@_busy">
-                                                    @(_busy ? "Saving…" : "Save registration")
+                                                    @(_busy ? UiText.T("Saving…") : UiText.T("Save registration"))
                                                 </button>
                                             </div>
                                         </form>
@@ -1150,24 +1150,24 @@ else
                                     @if (_canManage)
                                     {
                                         <form class="grid gap-3 rounded-control border border-line bg-page p-3.5" @onsubmit="AddTaxRegistrationAsync" @onsubmit:preventDefault>
-                                            <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">Add tax registration</p>
+                                            <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">@UiText.T("Add tax registration")</p>
                                             <div class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3">
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="tax-country">Country code</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="tax-country">@UiText.T("Country code")</label>
                                                     <input id="tax-country" @bind="_taxCountry" maxlength="2" placeholder="ID" required />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="tax-type">Tax type</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="tax-type">@UiText.T("Tax type")</label>
                                                     <select id="tax-type" @bind="_taxType">
-                                                        <option value="VAT">VAT</option>
-                                                        <option value="EXCISE">Excise</option>
-                                                        <option value="OTHER">Other</option>
+                                                        <option value="VAT">@UiText.T("VAT")</option>
+                                                        <option value="EXCISE">@UiText.T("Excise")</option>
+                                                        <option value="OTHER">@UiText.T("Other")</option>
                                                         <option value="NPWP">NPWP</option>
                                                         <option value="NIK">NIK</option>
                                                     </select>
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="tax-number">Number</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="tax-number">@UiText.T("Number")</label>
                                                     <input id="tax-number" @bind="_taxNumber" maxlength="32" required />
                                                 </div>
                                             </div>
@@ -1176,7 +1176,7 @@ else
                                                         type="submit"
                                                         disabled="@_busy">
                                                     <Blazicon Svg="@(Lucide.Plus.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                                                    <span>Add registration</span>
+                                                    <span>@UiText.T("Add registration")</span>
                                                 </button>
                                             </div>
                                         </form>
@@ -1187,17 +1187,17 @@ else
                             {
                                 <div class="grid gap-4">
                                     <div class="flex flex-wrap items-center justify-between gap-2">
-                                        <p class="m-0 text-xs text-muted">Bank accounts are unique per partner and account number. Setting an account primary clears any previous primary.</p>
+                                        <p class="m-0 text-xs text-muted">@UiText.T("Bank accounts are unique per partner and account number. Setting an account primary clears any previous primary.")</p>
                                         <label class="flex items-center gap-2 min-h-7 text-xs font-semibold text-muted cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="bank-show-inactive">
                                             <input id="bank-show-inactive" type="checkbox" @bind="_showInactiveBankAccounts" />
-                                            <span>Show inactive</span>
+                                            <span>@UiText.T("Show inactive")</span>
                                         </label>
                                     </div>
 
                                     @if (_bankAccounts.Count == 0)
                                     {
                                         <div class="rounded-control border border-dashed border-line bg-page px-4 py-6 text-center">
-                                            <p class="m-0 text-xs text-muted">No bank accounts stored for this partner yet.</p>
+                                            <p class="m-0 text-xs text-muted">@UiText.T("No bank accounts stored for this partner yet.")</p>
                                         </div>
                                     }
                                     else
@@ -1207,24 +1207,24 @@ else
                                         if (visibleBankAccounts.Length == 0)
                                         {
                                             <div class="rounded-control border border-dashed border-line bg-page px-4 py-6 text-center">
-                                                <p class="m-0 text-xs text-muted">No active bank accounts. Toggle Show inactive to view inactive rows.</p>
+                                                <p class="m-0 text-xs text-muted">@UiText.T("No active bank accounts. Toggle Show inactive to view inactive rows.")</p>
                                             </div>
                                         }
                                         else
                                         {
                                             <div class="w-full overflow-auto rounded-control border border-line">
                                                 <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
-                                                    <caption class="sr-only">Partner bank accounts</caption>
+                                                    <caption class="sr-only">@UiText.T("Partner bank accounts")</caption>
                                                     <thead>
                                                         <tr>
-                                                            <th scope="col">Bank</th>
-                                                            <th scope="col">Account</th>
-                                                            <th scope="col">Holder</th>
-                                                            <th scope="col">SWIFT</th>
-                                                            <th scope="col">Currency</th>
-                                                            <th scope="col">Primary</th>
-                                                            <th scope="col">Status</th>
-                                                            <th scope="col" class="text-right">Actions</th>
+                                                            <th scope="col">@UiText.T("Bank")</th>
+                                                            <th scope="col">@UiText.T("Account")</th>
+                                                            <th scope="col">@UiText.T("Holder")</th>
+                                                            <th scope="col">@UiText.T("SWIFT")</th>
+                                                            <th scope="col">@UiText.T("Currency")</th>
+                                                            <th scope="col">@UiText.T("Primary")</th>
+                                                            <th scope="col">@UiText.T("Status")</th>
+                                                            <th scope="col" class="text-right">@UiText.T("Actions")</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody>
@@ -1239,7 +1239,7 @@ else
                                                                 <td>
                                                                     @if (account.IsPrimary)
                                                                     {
-                                                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-accent bg-accent-soft text-accent">Primary</span>
+                                                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-accent bg-accent-soft text-accent">@UiText.T("Primary")</span>
                                                                     }
                                                                     else
                                                                     {
@@ -1247,18 +1247,18 @@ else
                                                                     }
                                                                 </td>
                                                                 <td>
-                                                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(account.IsActive ? "border-success-line bg-success-bg text-success" : "border-line bg-surface-2 text-muted")">@(account.IsActive ? "Active" : "Inactive")</span>
+                                                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(account.IsActive ? "border-success-line bg-success-bg text-success" : "border-line bg-surface-2 text-muted")">@(account.IsActive ? UiText.T("Active") : UiText.T("Inactive"))</span>
                                                                 </td>
                                                                 <td>
                                                                     <div class="flex flex-wrap items-center justify-end gap-1.5">
                                                                         @if (_canManage)
                                                                         {
-                                                                            <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="() => StartEditBankAccount(account)">Edit</button>
+                                                                            <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="() => StartEditBankAccount(account)">@UiText.T("Edit")</button>
                                                                             @if (account.IsActive && !account.IsPrimary)
                                                                             {
-                                                                                <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" disabled="@_busy" @onclick="() => SetBankAccountPrimaryAsync(account)">Set primary</button>
+                                                                                <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" disabled="@_busy" @onclick="() => SetBankAccountPrimaryAsync(account)">@UiText.T("Set primary")</button>
                                                                             }
-                                                                            <ConfirmAction Label="Delete" Prompt="@($"Delete bank account {account.AccountNumber} of {account.BankName}?")" ConfirmLabel="Delete" Disabled="@_busy" OnConfirm="() => DeleteBankAccountAsync(account)" />
+                                                                            <ConfirmAction Label="@UiText.T("Delete")" Prompt="@(UiText.T("Delete bank account {0} of {1}?", account.AccountNumber, account.BankName))" ConfirmLabel="@UiText.T("Delete")" Disabled="@_busy" OnConfirm="() => DeleteBankAccountAsync(account)" />
                                                                         }
                                                                     </div>
                                                                 </td>
@@ -1274,32 +1274,32 @@ else
                                     {
                                         <form class="grid gap-3 rounded-control border border-line bg-page p-3.5" @onsubmit="SaveBankAccountAsync" @onsubmit:preventDefault>
                                             <div class="flex items-center justify-between gap-2">
-                                                <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">Edit bank account</p>
-                                                <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="CancelEditBankAccount" disabled="@_busy">Cancel</button>
+                                                <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">@UiText.T("Edit bank account")</p>
+                                                <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="CancelEditBankAccount" disabled="@_busy">@UiText.T("Cancel")</button>
                                             </div>
                                             <div class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3">
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-bank-name">Bank name</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-bank-name">@UiText.T("Bank name")</label>
                                                     <input id="edit-bank-name" @bind="_editBankName" maxlength="120" required />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-bank-account">Account number</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-bank-account">@UiText.T("Account number")</label>
                                                     <input id="edit-bank-account" @bind="_editBankAccountNumber" maxlength="64" required />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-bank-holder">Account holder</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-bank-holder">@UiText.T("Account holder")</label>
                                                     <input id="edit-bank-holder" @bind="_editBankAccountHolderName" maxlength="200" required />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-bank-branch">Branch</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-bank-branch">@UiText.T("Branch")</label>
                                                     <input id="edit-bank-branch" @bind="_editBankBranch" maxlength="120" />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-bank-swift">SWIFT code</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-bank-swift">@UiText.T("SWIFT code")</label>
                                                     <input id="edit-bank-swift" @bind="_editBankSwift" maxlength="11" />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-bank-currency">Currency</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-bank-currency">@UiText.T("Currency")</label>
                                                     <input id="edit-bank-currency" @bind="_editBankCurrency" maxlength="3" />
                                                 </div>
                                             </div>
@@ -1307,17 +1307,17 @@ else
                                                 <div class="flex flex-wrap gap-x-5 gap-y-1.5">
                                                     <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="edit-bank-primary">
                                                         <input id="edit-bank-primary" type="checkbox" @bind="_editBankPrimary" />
-                                                        <span>Primary</span>
+                                                        <span>@UiText.T("Primary")</span>
                                                     </label>
                                                     <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="edit-bank-active">
                                                         <input id="edit-bank-active" type="checkbox" @bind="_editBankActive" />
-                                                        <span>Active</span>
+                                                        <span>@UiText.T("Active")</span>
                                                     </label>
                                                 </div>
                                                 <button class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-3 text-xs font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
                                                         type="submit"
                                                         disabled="@_busy">
-                                                    @(_busy ? "Saving…" : "Save bank account")
+                                                    @(_busy ? UiText.T("Saving…") : UiText.T("Save bank account"))
                                                 </button>
                                             </div>
                                         </form>
@@ -1327,44 +1327,44 @@ else
                                     {
                                         <form class="grid gap-3 rounded-control border border-line bg-page p-3.5" @onsubmit="CreateBankAccountAsync" @onsubmit:preventDefault>
                                             <div class="flex items-center justify-between gap-2">
-                                                <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">Add bank account</p>
+                                                <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">@UiText.T("Add bank account")</p>
                                             </div>
                                             <div class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3">
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="bank-name">Bank name</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="bank-name">@UiText.T("Bank name")</label>
                                                     <input id="bank-name" @bind="_newBankName" maxlength="120" placeholder="Bank Mandiri" required />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="bank-account">Account number</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="bank-account">@UiText.T("Account number")</label>
                                                     <input id="bank-account" @bind="_newBankAccountNumber" maxlength="64" required />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="bank-holder">Account holder</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="bank-holder">@UiText.T("Account holder")</label>
                                                     <input id="bank-holder" @bind="_newBankAccountHolderName" maxlength="200" required />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="bank-branch">Branch <span class="font-normal text-muted">(optional)</span></label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="bank-branch">@UiText.T("Branch") <span class="font-normal text-muted">@UiText.T("(optional)")</span></label>
                                                     <input id="bank-branch" @bind="_newBankBranch" maxlength="120" />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="bank-swift">SWIFT code <span class="font-normal text-muted">(optional)</span></label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="bank-swift">@UiText.T("SWIFT code") <span class="font-normal text-muted">@UiText.T("(optional)")</span></label>
                                                     <input id="bank-swift" @bind="_newBankSwift" maxlength="11" placeholder="DEUTDEFF" />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="bank-currency">Currency <span class="font-normal text-muted">(optional)</span></label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="bank-currency">@UiText.T("Currency") <span class="font-normal text-muted">@UiText.T("(optional)")</span></label>
                                                     <input id="bank-currency" @bind="_newBankCurrency" maxlength="3" placeholder="IDR" />
                                                 </div>
                                             </div>
                                             <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
                                                 <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="bank-primary">
                                                     <input id="bank-primary" type="checkbox" @bind="_newBankPrimary" />
-                                                    <span>Primary account</span>
+                                                    <span>@UiText.T("Primary account")</span>
                                                 </label>
                                                 <button class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-3 text-xs font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
                                                         type="submit"
                                                         disabled="@_busy">
                                                     <Blazicon Svg="@(Lucide.Plus.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                                                    <span>Add bank account</span>
+                                                    <span>@UiText.T("Add bank account")</span>
                                                 </button>
                                             </div>
                                         </form>
@@ -1384,21 +1384,21 @@ else
                 <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
                     <div class="m-0 mb-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2.5 [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
                         <div class="flex items-center gap-2">
-                            <h2>Payment terms</h2>
+                            <h2>@UiText.T("Payment terms")</h2>
                             <span class="inline-flex min-h-5 items-center rounded border border-line bg-surface-2 px-1.5 text-xs font-semibold whitespace-nowrap text-muted">@_terms.Count</span>
                         </div>
                         @if (_canReadTerms && _terms.Count > 0)
                         {
                             <label class="flex items-center gap-2 min-h-7 text-xs font-semibold text-muted cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="terms-show-inactive">
                                 <input id="terms-show-inactive" type="checkbox" @bind="_showInactiveTerms" />
-                                <span>Show inactive</span>
+                                <span>@UiText.T("Show inactive")</span>
                             </label>
                         }
                     </div>
 
                     @if (!_canReadTerms)
                     {
-                        <p class="m-0 text-xs text-muted">Payment terms are visible with <code>masterdata.payment-term.read</code>.</p>
+                        <p class="m-0 text-xs text-muted">@((Microsoft.AspNetCore.Components.MarkupString)UiText.T("Payment terms are visible with {0}.", "<code>masterdata.payment-term.read</code>"))</p>
                     }
                     else if (_termsProblem is not null)
                     {
@@ -1407,8 +1407,8 @@ else
                     else if (_terms.Count == 0)
                     {
                         <div class="rounded-control border border-dashed border-line bg-page px-4 py-8 text-center">
-                            <p class="m-0 text-sm font-semibold text-ink">No payment terms yet</p>
-                            <p class="m-0 mt-1 text-xs text-muted">Create standard net terms on the right to assign them to customer and supplier profiles.</p>
+                            <p class="m-0 text-sm font-semibold text-ink">@UiText.T("No payment terms yet")</p>
+                            <p class="m-0 mt-1 text-xs text-muted">@UiText.T("Create standard net terms on the right to assign them to customer and supplier profiles.")</p>
                         </div>
                     }
                     else
@@ -1418,23 +1418,23 @@ else
                         if (visibleTerms.Length == 0)
                         {
                             <div class="rounded-control border border-dashed border-line bg-page px-4 py-8 text-center">
-                                <p class="m-0 text-xs text-muted">No active payment terms. Toggle Show inactive to view inactive rows.</p>
+                                <p class="m-0 text-xs text-muted">@UiText.T("No active payment terms. Toggle Show inactive to view inactive rows.")</p>
                             </div>
                         }
                         else
                         {
                             <div class="w-full overflow-auto rounded-control border border-line">
                                 <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
-                                    <caption class="sr-only">Payment terms</caption>
+                                    <caption class="sr-only">@UiText.T("Payment terms")</caption>
                                     <thead>
                                         <tr>
-                                            <th scope="col">Code</th>
-                                            <th scope="col">Name</th>
-                                            <th scope="col" class="text-right">Net days</th>
-                                            <th scope="col">Due date rule</th>
-                                            <th scope="col">Early discount</th>
-                                            <th scope="col">Status</th>
-                                            <th scope="col" class="text-right">Actions</th>
+                                            <th scope="col">@UiText.T("Code")</th>
+                                            <th scope="col">@UiText.T("Name")</th>
+                                            <th scope="col" class="text-right">@UiText.T("Net days")</th>
+                                            <th scope="col">@UiText.T("Due date rule")</th>
+                                            <th scope="col">@UiText.T("Early discount")</th>
+                                            <th scope="col">@UiText.T("Status")</th>
+                                            <th scope="col" class="text-right">@UiText.T("Actions")</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -1447,22 +1447,22 @@ else
                                                     </span>
                                                 </td>
                                                 <td class="font-semibold text-ink">@term.Name</td>
-                                                <td class="text-right font-mono font-semibold text-ink">@term.NetDays d</td>
+                                                <td class="text-right font-mono font-semibold text-ink">@UiText.T("{0} d", term.NetDays)</td>
                                                 <td class="text-muted">@Display.Label(term.DueDateRule)</td>
                                                 <td class="text-muted">
-                                                    @(term.DiscountPercent is { } percent ? $"{percent.ToString("0.####", CultureInfo.InvariantCulture)}% in {term.DiscountDays}d" : "—")
+                                                    @(term.DiscountPercent is { } percent ? UiText.T("{0}% in {1} d", percent.ToString("0.####", CultureInfo.InvariantCulture), term.DiscountDays) : "—")
                                                 </td>
                                                 <td>
                                                     <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1 @(term.IsActive ? "border-success-line bg-success-bg text-success" : "border-line-strong bg-surface-2 text-muted")">
-                                                        @(term.IsActive ? "Active" : "Inactive")
+                                                        @(term.IsActive ? UiText.T("Active") : UiText.T("Inactive"))
                                                     </span>
                                                 </td>
                                                 <td>
                                                     <div class="flex flex-wrap items-center justify-end gap-1.5">
-                                                        <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="() => StartEditTerm(term)">Edit</button>
+                                                        <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="() => StartEditTerm(term)">@UiText.T("Edit")</button>
                                                         @if (term.IsActive)
                                                         {
-                                                            <ConfirmAction Label="Deactivate" Prompt="@($"Deactivate payment terms {term.Code}? Profiles that already reference it keep their historical terms.")" ConfirmLabel="Deactivate" Disabled="@_busy" OnConfirm="() => DeactivateTermAsync(term)" />
+                                                            <ConfirmAction Label="@UiText.T("Deactivate")" Prompt="@(UiText.T("Deactivate payment terms {0}? Profiles that already reference it keep their historical terms.", term.Code))" ConfirmLabel="@UiText.T("Deactivate")" Disabled="@_busy" OnConfirm="() => DeactivateTermAsync(term)" />
                                                         }
                                                     </div>
                                                 </td>
@@ -1477,42 +1477,42 @@ else
                         {
                             <form class="mt-4 grid gap-3 rounded-control border border-line bg-page p-3.5" @onsubmit="SaveTermAsync" @onsubmit:preventDefault>
                                 <div class="flex items-center justify-between gap-2">
-                                    <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">Edit payment terms</p>
-                                    <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="CancelEditTerm" disabled="@_busy">Cancel</button>
+                                    <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">@UiText.T("Edit payment terms")</p>
+                                    <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="CancelEditTerm" disabled="@_busy">@UiText.T("Cancel")</button>
                                 </div>
                                 <div class="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
                                     <div class="min-w-0">
-                                        <label class="block mb-1 text-xs font-semibold text-ink" for="edit-term-name">Name</label>
+                                        <label class="block mb-1 text-xs font-semibold text-ink" for="edit-term-name">@UiText.T("Name")</label>
                                         <input id="edit-term-name" @bind="_editTermName" maxlength="200" required />
                                     </div>
                                     <div class="min-w-0">
-                                        <label class="block mb-1 text-xs font-semibold text-ink" for="edit-term-net-days">Net days</label>
+                                        <label class="block mb-1 text-xs font-semibold text-ink" for="edit-term-net-days">@UiText.T("Net days")</label>
                                         <input id="edit-term-net-days" type="number" min="0" max="365" @bind="_editTermNetDays" required />
                                     </div>
                                 </div>
                                 <div class="min-w-0">
-                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-term-rule">Due date rule</label>
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-term-rule">@UiText.T("Due date rule")</label>
                                     <select id="edit-term-rule" @bind="_editTermRule">
-                                        <option value="invoice_date">Invoice date</option>
-                                        <option value="end_of_month">End of month</option>
+                                        <option value="invoice_date">@UiText.T("Invoice date")</option>
+                                        <option value="end_of_month">@UiText.T("End of month")</option>
                                     </select>
                                 </div>
                                 <div class="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
                                     <div class="min-w-0">
-                                        <label class="block mb-1 text-xs font-semibold text-ink" for="edit-term-discount-days">Discount days <span class="font-normal text-muted">(opt.)</span></label>
+                                        <label class="block mb-1 text-xs font-semibold text-ink" for="edit-term-discount-days">@UiText.T("Discount days") <span class="font-normal text-muted">@UiText.T("(opt.)")</span></label>
                                         <input id="edit-term-discount-days" type="number" min="0" max="365" @bind="_editTermDiscountDays" placeholder="10" />
                                     </div>
                                     <div class="min-w-0">
-                                        <label class="block mb-1 text-xs font-semibold text-ink" for="edit-term-discount">Discount % <span class="font-normal text-muted">(opt.)</span></label>
+                                        <label class="block mb-1 text-xs font-semibold text-ink" for="edit-term-discount">@UiText.T("Discount %") <span class="font-normal text-muted">@UiText.T("(opt.)")</span></label>
                                         <input id="edit-term-discount" @bind="_editTermDiscountPercent" placeholder="2.0000" />
                                     </div>
                                 </div>
-                                <p class="m-0 text-[0.75rem] text-muted">Set both discount days and percent to keep an early-payment discount, or clear both to remove it.</p>
+                                <p class="m-0 text-[0.75rem] text-muted">@UiText.T("Set both discount days and percent to keep an early-payment discount, or clear both to remove it.")</p>
                                 <div class="flex justify-end pt-1">
                                     <button class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-3 text-xs font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
                                             type="submit"
                                             disabled="@_busy">
-                                        @(_busy ? "Saving…" : "Save terms")
+                                        @(_busy ? UiText.T("Saving…") : UiText.T("Save terms"))
                                     </button>
                                 </div>
                             </form>
@@ -1524,42 +1524,42 @@ else
                 {
                     <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
                         <div class="m-0 mb-3 border-b border-line pb-2.5 [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
-                            <h2>Create payment terms</h2>
-                            <p class="m-0 mt-0.5 text-[0.75rem] text-muted">Define net days and optional early-payment discounts.</p>
+                            <h2>@UiText.T("Create payment terms")</h2>
+                            <p class="m-0 mt-0.5 text-[0.75rem] text-muted">@UiText.T("Define net days and optional early-payment discounts.")</p>
                         </div>
 
                         <form class="grid gap-3" @onsubmit="CreatePaymentTermsAsync" @onsubmit:preventDefault>
                             <div class="grid grid-cols-2 gap-3">
                                 <div class="min-w-0">
-                                    <label class="block mb-1 text-xs font-semibold text-ink" for="terms-code">Code</label>
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="terms-code">@UiText.T("Code")</label>
                                     <input id="terms-code" @bind="_newTermCode" maxlength="32" pattern="[A-Za-z0-9._-]+" placeholder="NET45" required />
                                 </div>
                                 <div class="min-w-0">
-                                    <label class="block mb-1 text-xs font-semibold text-ink" for="terms-net-days">Net days</label>
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="terms-net-days">@UiText.T("Net days")</label>
                                     <input id="terms-net-days" type="number" min="0" max="365" @bind="_newTermNetDays" required />
                                 </div>
                             </div>
 
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="terms-name">Name</label>
-                                <input id="terms-name" @bind="_newTermName" maxlength="200" placeholder="Net 45 days" required />
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="terms-name">@UiText.T("Name")</label>
+                                <input id="terms-name" @bind="_newTermName" maxlength="200" placeholder="@UiText.T("Net 45 days")" required />
                             </div>
 
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="terms-rule">Due date rule</label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="terms-rule">@UiText.T("Due date rule")</label>
                                 <select id="terms-rule" @bind="_newTermRule">
-                                    <option value="invoice_date">Invoice date</option>
-                                    <option value="end_of_month">End of month</option>
+                                    <option value="invoice_date">@UiText.T("Invoice date")</option>
+                                    <option value="end_of_month">@UiText.T("End of month")</option>
                                 </select>
                             </div>
 
                             <div class="grid grid-cols-2 gap-3">
                                 <div class="min-w-0">
-                                    <label class="block mb-1 text-xs font-semibold text-ink" for="terms-discount-days">Discount days <span class="font-normal text-muted">(opt.)</span></label>
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="terms-discount-days">@UiText.T("Discount days") <span class="font-normal text-muted">@UiText.T("(opt.)")</span></label>
                                     <input id="terms-discount-days" type="number" min="1" max="364" @bind="_newTermDiscountDays" placeholder="10" />
                                 </div>
                                 <div class="min-w-0">
-                                    <label class="block mb-1 text-xs font-semibold text-ink" for="terms-discount">Discount % <span class="font-normal text-muted">(opt.)</span></label>
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="terms-discount">@UiText.T("Discount %") <span class="font-normal text-muted">@UiText.T("(opt.)")</span></label>
                                     <input id="terms-discount" @bind="_newTermDiscountPercent" placeholder="2.0000" />
                                 </div>
                             </div>
@@ -1569,7 +1569,7 @@ else
                                         type="submit"
                                         disabled="@_busy">
                                     <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
-                                    <span>@(_busy ? "Creating…" : "Create terms")</span>
+                                    <span>@(_busy ? UiText.T("Creating…") : UiText.T("Create terms"))</span>
                                 </button>
                             </div>
                         </form>
@@ -1584,35 +1584,35 @@ else
     {
         <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
             <div class="m-0 mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2.5 [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
-                <h2>New business partner</h2>
+                <h2>@UiText.T("New business partner")</h2>
                 <a class="inline-flex items-center gap-1.5 text-xs font-semibold text-muted no-underline hover:text-ink hover:no-underline"
                    href="/partners">
                     <Blazicon Svg="@(Lucide.ArrowLeft.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                    <span>Back to partners</span>
+                    <span>@UiText.T("Back to partners")</span>
                 </a>
             </div>
 
             <form class="grid gap-4" @onsubmit="CreatePartnerAsync" @onsubmit:preventDefault>
                 <div class="grid gap-3 rounded-control border border-line bg-page p-3.5">
-                    <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">Identity &amp; roles</p>
+                    <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">@UiText.T("Identity & roles")</p>
 
                     <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3.5">
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-code">Code</label>
-                            <input id="partner-code" autofocus @bind="_newCode" maxlength="32" pattern="[A-Za-z0-9._-]+" placeholder="e.g. CUST-ACME" required />
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-code">@UiText.T("Code")</label>
+                            <input id="partner-code" autofocus @bind="_newCode" maxlength="32" pattern="[A-Za-z0-9._-]+" placeholder="@UiText.T("e.g. CUST-ACME")" required />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-name">Legal name</label>
-                            <input id="partner-name" @bind="_newName" maxlength="200" placeholder="e.g. PT Nusantara Presisi" required />
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-name">@UiText.T("Legal name")</label>
+                            <input id="partner-name" @bind="_newName" maxlength="200" placeholder="@UiText.T("e.g. PT Nusantara Presisi")" required />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-country">Country code</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-country">@UiText.T("Country code")</label>
                             <input id="partner-country" @bind="_newCountry" maxlength="2" placeholder="ID" required />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-legal-entity">Represents legal entity <span class="font-normal text-muted">(intercompany, optional)</span></label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-legal-entity">@UiText.T("Represents legal entity") <span class="font-normal text-muted">@UiText.T("(intercompany, optional)")</span></label>
                             <select id="partner-legal-entity" @bind="_newLegalEntityId">
-                                <option value="">External partner</option>
+                                <option value="">@UiText.T("External partner")</option>
                                 @foreach (var entity in _entities.Where(x => x.Status == "active"))
                                 {
                                     <option value="@entity.Id">@entity.Code · @entity.Name</option>
@@ -1622,14 +1622,14 @@ else
                     </div>
 
                     <div class="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line pt-2.5">
-                        <span class="text-xs font-semibold text-muted">Roles:</span>
+                        <span class="text-xs font-semibold text-muted">@UiText.T("Roles:")</span>
                         <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="partner-is-customer">
                             <input id="partner-is-customer" type="checkbox" @bind="_newIsCustomer" />
-                            <span>Customer</span>
+                            <span>@UiText.T("Customer")</span>
                         </label>
                         <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="partner-is-supplier">
                             <input id="partner-is-supplier" type="checkbox" @bind="_newIsSupplier" />
-                            <span>Supplier</span>
+                            <span>@UiText.T("Supplier")</span>
                         </label>
                     </div>
                 </div>
@@ -1637,24 +1637,24 @@ else
                 <div class="grid gap-3 rounded-control border border-line bg-page p-3.5">
                     <div>
                         <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">
-                            First address <span class="font-normal tracking-normal normal-case">(optional)</span>
+                            @UiText.T("First address") <span class="font-normal tracking-normal normal-case">@UiText.T("(optional)")</span>
                         </p>
-                        <p class="m-0 mt-0.5 text-xs text-muted">A billing, shipping, or registered address scoped to a legal entity.</p>
+                        <p class="m-0 mt-0.5 text-xs text-muted">@UiText.T("A billing, shipping, or registered address scoped to a legal entity.")</p>
                     </div>
 
                     <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3.5">
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-address-role">Address role</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-address-role">@UiText.T("Address role")</label>
                             <select id="partner-address-role" @bind="_newAddressRole">
-                                <option value="billing">Billing</option>
-                                <option value="shipping">Shipping</option>
-                                <option value="registered">Registered</option>
+                                <option value="billing">@UiText.T("Billing")</option>
+                                <option value="shipping">@UiText.T("Shipping")</option>
+                                <option value="registered">@UiText.T("Registered")</option>
                             </select>
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-address-entity">Legal entity</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-address-entity">@UiText.T("Legal entity")</label>
                             <select id="partner-address-entity" @bind="_newAddressEntityId">
-                                <option value="">No address</option>
+                                <option value="">@UiText.T("No address")</option>
                                 @foreach (var entity in _entities.Where(x => x.Status == "active"))
                                 {
                                     <option value="@entity.Id">@entity.Code · @entity.Name</option>
@@ -1662,19 +1662,19 @@ else
                             </select>
                         </div>
                         <div class="min-w-0 col-span-full">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-address-line1">Address line 1</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-address-line1">@UiText.T("Address line 1")</label>
                             <input id="partner-address-line1" @bind="_newAddressLine1" maxlength="200" />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-address-city">City</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-address-city">@UiText.T("City")</label>
                             <input id="partner-address-city" @bind="_newAddressCity" maxlength="120" />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-address-postal">Postal code</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-address-postal">@UiText.T("Postal code")</label>
                             <input id="partner-address-postal" @bind="_newAddressPostal" maxlength="20" />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-address-country">Address country code</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-address-country">@UiText.T("Address country code")</label>
                             <input id="partner-address-country" @bind="_newAddressCountry" maxlength="2" placeholder="ID" />
                         </div>
                     </div>
@@ -1682,11 +1682,11 @@ else
                     <div class="flex flex-wrap gap-x-5 gap-y-2 border-t border-line pt-2.5">
                         <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="partner-address-billing">
                             <input id="partner-address-billing" type="checkbox" @bind="_newAddressBilling" />
-                            <span class="whitespace-nowrap">Default billing address</span>
+                            <span class="whitespace-nowrap">@UiText.T("Default billing address")</span>
                         </label>
                         <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="partner-address-shipping">
                             <input id="partner-address-shipping" type="checkbox" @bind="_newAddressShipping" />
-                            <span class="whitespace-nowrap">Default shipping address</span>
+                            <span class="whitespace-nowrap">@UiText.T("Default shipping address")</span>
                         </label>
                     </div>
                 </div>
@@ -1694,22 +1694,22 @@ else
                 <div class="grid gap-3 rounded-control border border-line bg-page p-3.5">
                     <div>
                         <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">
-                            First contact <span class="font-normal tracking-normal normal-case">(optional)</span>
+                            @UiText.T("First contact") <span class="font-normal tracking-normal normal-case">@UiText.T("(optional)")</span>
                         </p>
-                        <p class="m-0 mt-0.5 text-xs text-muted">A primary person who can be reached for this partner.</p>
+                        <p class="m-0 mt-0.5 text-xs text-muted">@UiText.T("A primary person who can be reached for this partner.")</p>
                     </div>
 
                     <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3.5">
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-contact-name">Contact name</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-contact-name">@UiText.T("Contact name")</label>
                             <input id="partner-contact-name" @bind="_newContactName" maxlength="120" />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-contact-email">Contact email</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-contact-email">@UiText.T("Contact email")</label>
                             <input id="partner-contact-email" type="email" @bind="_newContactEmail" maxlength="254" />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-contact-phone">Contact phone</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-contact-phone">@UiText.T("Contact phone")</label>
                             <input id="partner-contact-phone" @bind="_newContactPhone" maxlength="32" />
                         </div>
                     </div>
@@ -1718,13 +1718,13 @@ else
                 <div class="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-3">
                     <a class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 bg-surface border-line-strong text-ink hover:bg-surface-2 hover:no-underline"
                        href="/partners">
-                        Cancel
+                        @UiText.T("Cancel")
                     </a>
                     <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
                             type="submit"
                             disabled="@_busy">
                         <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
-                        <span>@(_busy ? "Creating…" : "Create partner")</span>
+                        <span>@(_busy ? UiText.T("Creating…") : UiText.T("Create partner"))</span>
                     </button>
                 </div>
             </form>

@@ -248,7 +248,7 @@ public partial class SupplierInvoiceCreate
 
         if (_supplierInvoiceSupplierId is not { } supplierId)
         {
-            _problem = AccountingInputs.Missing("supplierId", "Choose a supplier.");
+            _problem = AccountingInputs.Missing("supplierId", UiText.T("Choose a supplier."));
             return;
         }
 
@@ -256,25 +256,25 @@ public partial class SupplierInvoiceCreate
 
         if (supplierInvoiceNumber.Length == 0)
         {
-            _problem = AccountingInputs.Missing("supplierInvoiceNumber", "Enter the supplier invoice number.");
+            _problem = AccountingInputs.Missing("supplierInvoiceNumber", UiText.T("Enter the supplier invoice number."));
             return;
         }
 
         if (!DateOnly.TryParse(_supplierInvoiceDate, CultureInfo.InvariantCulture, out var invoiceDate))
         {
-            _problem = AccountingInputs.Missing("invoiceDate", "Enter the invoice date as yyyy-MM-dd.");
+            _problem = AccountingInputs.Missing("invoiceDate", UiText.T("Enter the invoice date as yyyy-MM-dd."));
             return;
         }
 
         if (!DateOnly.TryParse(_supplierInvoiceDueDate, CultureInfo.InvariantCulture, out var dueDate))
         {
-            _problem = AccountingInputs.Missing("dueDate", "Enter the due date as yyyy-MM-dd.");
+            _problem = AccountingInputs.Missing("dueDate", UiText.T("Enter the due date as yyyy-MM-dd."));
             return;
         }
 
         if (dueDate < invoiceDate)
         {
-            _problem = AccountingInputs.Missing("dueDate", "The due date must be on or after the invoice date.");
+            _problem = AccountingInputs.Missing("dueDate", UiText.T("The due date must be on or after the invoice date."));
             return;
         }
 
@@ -282,7 +282,7 @@ public partial class SupplierInvoiceCreate
 
         if (currency.Length != 3)
         {
-            _problem = AccountingInputs.Missing("currency", "Enter a three-letter currency code.");
+            _problem = AccountingInputs.Missing("currency", UiText.T("Enter a three-letter currency code."));
             return;
         }
 
@@ -292,13 +292,13 @@ public partial class SupplierInvoiceCreate
         {
             if (draft.ItemId is not { } itemId)
             {
-                _problem = AccountingInputs.Missing("lines.itemId", "Choose an item on every line.");
+                _problem = AccountingInputs.Missing("lines.itemId", UiText.T("Choose an item on every line."));
                 return;
             }
 
             if (!AccountingInputs.TryPositiveAmount(draft.Quantity, out var quantity))
             {
-                _problem = AccountingInputs.Missing("lines.quantity", "Enter a quantity greater than zero on every line.");
+                _problem = AccountingInputs.Missing("lines.quantity", UiText.T("Enter a quantity greater than zero on every line."));
                 return;
             }
 
@@ -306,13 +306,13 @@ public partial class SupplierInvoiceCreate
 
             if (uom.Length == 0)
             {
-                _problem = AccountingInputs.Missing("lines.uom", "Enter a unit of measure on every line.");
+                _problem = AccountingInputs.Missing("lines.uom", UiText.T("Enter a unit of measure on every line."));
                 return;
             }
 
             if (!AccountingInputs.TryPositiveMoney(draft.UnitPrice, currency, out var unitPrice))
             {
-                _problem = AccountingInputs.Missing("lines.unitPrice", "Enter a unit price greater than zero on every line.");
+                _problem = AccountingInputs.Missing("lines.unitPrice", UiText.T("Enter a unit price greater than zero on every line."));
                 return;
             }
 
@@ -320,7 +320,7 @@ public partial class SupplierInvoiceCreate
 
             if (taxCode.Length == 0)
             {
-                _problem = AccountingInputs.Missing("lines.taxCode", "Choose a tax code on every line.");
+                _problem = AccountingInputs.Missing("lines.taxCode", UiText.T("Choose a tax code on every line."));
                 return;
             }
 
@@ -338,7 +338,7 @@ public partial class SupplierInvoiceCreate
 
         if (lines.Count == 0)
         {
-            _problem = AccountingInputs.Missing("lines", "Add at least one line.");
+            _problem = AccountingInputs.Missing("lines", UiText.T("Add at least one line."));
             return;
         }
 

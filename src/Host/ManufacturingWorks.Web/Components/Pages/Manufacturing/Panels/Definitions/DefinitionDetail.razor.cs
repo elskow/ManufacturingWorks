@@ -48,7 +48,7 @@ public partial class DefinitionDetail
         Revisions.FirstOrDefault(revision => revision.Id == _revisionId);
 
     private string ActiveRevisionCode =>
-        Revisions.FirstOrDefault(revision => revision.Id == Shown.ActiveRevisionId)?.RevisionCode ?? "None";
+        Revisions.FirstOrDefault(revision => revision.Id == Shown.ActiveRevisionId)?.RevisionCode ?? UiText.T("None");
 
     private string OutputTypesText
     {
@@ -62,7 +62,7 @@ public partial class DefinitionDetail
                 .Distinct()
                 .ToList();
 
-            return outputTypes.Count == 0 ? "None" : string.Join(", ", outputTypes);
+            return outputTypes.Count == 0 ? UiText.T("None") : string.Join(", ", outputTypes);
         }
     }
 
@@ -127,7 +127,7 @@ public partial class DefinitionDetail
             return;
         }
 
-        _notice = $"Revision {revision.RevisionCode} is now active.";
+        _notice = UiText.T("Revision {0} is now active.", revision.RevisionCode);
         await OnChanged.InvokeAsync(result.Value);
     }
 
@@ -186,9 +186,9 @@ public partial class DefinitionDetail
         {
             _problem = new ApiProblem(
                 "WEB_FIELD_REQUIRED",
-                "Give the definition a code and a name.",
+                UiText.T("Give the definition a code and a name."),
                 400,
-                new Dictionary<string, string> { ["code"] = "Required.", ["name"] = "Required." });
+                new Dictionary<string, string> { ["code"] = UiText.T("Required."), ["name"] = UiText.T("Required.") });
             return;
         }
 
@@ -211,7 +211,7 @@ public partial class DefinitionDetail
 
         _editingMetadata = false;
         _detailed = result.Value;
-        _notice = $"Definition metadata saved for {result.Value.Code}.";
+        _notice = UiText.T("Definition metadata saved for {0}.", result.Value.Code);
         await OnChanged.InvokeAsync(result.Value);
     }
 
@@ -236,8 +236,8 @@ public partial class DefinitionDetail
 
         _detailed = result.Value;
         _notice = activate
-            ? $"Definition {result.Value.Code} is active again."
-            : $"Definition {result.Value.Code} is inactive and cannot start new orders.";
+            ? UiText.T("Definition {0} is active again.", result.Value.Code)
+            : UiText.T("Definition {0} is inactive and cannot start new orders.", result.Value.Code);
         await OnChanged.InvokeAsync(result.Value);
     }
 
@@ -257,7 +257,7 @@ public partial class DefinitionDetail
 
         _detailed = loaded.Value;
         _revisionId = revisionId;
-        _notice = "Revision saved as draft. Activate it when it is ready.";
+        _notice = UiText.T("Revision saved as draft. Activate it when it is ready.");
         await OnChanged.InvokeAsync(loaded.Value);
     }
 
@@ -274,5 +274,5 @@ public partial class DefinitionDetail
         WorkCenters.FirstOrDefault(x => x.Id == workCenterId)?.Name ?? ShortId(workCenterId);
 
     private static string ShortId(Guid? id) =>
-        id is null ? "None" : id.Value.ToString()[..8];
+        id is null ? UiText.T("None") : id.Value.ToString()[..8];
 }

@@ -13,19 +13,19 @@
     </div>
 
     <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
-        <h2 id="posting-rules">Rule list</h2>
+        <h2 id="posting-rules">@UiText.T("Rule list")</h2>
         <div class="flex flex-wrap items-center gap-2">
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_postingRules.Count</span>
             @if (_postingRules.Count > 0)
             {
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ExportAsync" disabled="@_exporting">
                     <Blazicon Svg="@(Lucide.Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                    <span>@(_exporting ? "Exporting…" : "Export CSV")</span>
+                    <span>@(_exporting ? UiText.T("Exporting…") : UiText.T("Export CSV"))</span>
                 </button>
             }
             @if (_canAccountManage)
             {
-                <CreatePanelLink PanelId="create-posting-rule" Label="New rule" />
+                <CreatePanelLink PanelId="create-posting-rule" Label="@UiText.T("New rule")" />
             }
         </div>
     </div>
@@ -35,35 +35,35 @@
         <div class="mb-3 flex flex-wrap items-center gap-2">
             <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
                 <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
-                <input class="pl-8" type="search" placeholder="Filter by event, module, or account" @bind="_filter" @bind:event="oninput" aria-label="Filter posting rules" />
+                <input class="pl-8" type="search" placeholder="@UiText.T("Filter by event, module, or account")" @bind="_filter" @bind:event="oninput" aria-label="@UiText.T("Filter posting rules")" />
             </div>
-            <span class="text-muted text-xs">@FilteredRules.Count of @_postingRules.Count</span>
+            <span class="text-muted text-xs">@UiText.T("{0} of {1}", FilteredRules.Count, _postingRules.Count)</span>
         </div>
     }
 
     @if (_postingRules.Count == 0)
     {
         <EmptyState Icon="Lucide.Settings"
-                    Title="No posting rules"
-                    Description="Define how operational events map to debit and credit accounts." />
+                    Title="@UiText.T("No posting rules")"
+                    Description="@UiText.T("Define how operational events map to debit and credit accounts.")" />
     }
     else if (FilteredRules.Count == 0)
     {
-        <p class="m-0 py-4 text-sm text-muted">No posting rule matches the current filter.</p>
+        <p class="m-0 py-4 text-sm text-muted">@UiText.T("No posting rule matches the current filter.")</p>
     }
     else
     {
         <div class="hidden md:block w-full overflow-auto rounded-control border border-line">
             <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
-                <caption class="sr-only">Posting rules by source event</caption>
+                <caption class="sr-only">@UiText.T("Posting rules by source event")</caption>
                 <thead>
                     <tr>
-                        <th scope="col">Event</th>
-                        <th scope="col">Debit account</th>
-                        <th scope="col">Credit account</th>
-                        <th scope="col">Control account</th>
-                        <th scope="col">Effective from</th>
-                        <th scope="col">Actions</th>
+                        <th scope="col">@UiText.T("Event")</th>
+                        <th scope="col">@UiText.T("Debit account")</th>
+                        <th scope="col">@UiText.T("Credit account")</th>
+                        <th scope="col">@UiText.T("Control account")</th>
+                        <th scope="col">@UiText.T("Effective from")</th>
+                        <th scope="col">@UiText.T("Actions")</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -81,12 +81,12 @@
                             <td @onclick:stopPropagation>
                                 <div class="flex flex-wrap gap-1.5">
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OpenHistoryAsync(rule)" disabled="@_busy">
-                                        History
+                                        @UiText.T("History")
                                     </button>
                                     @if (_canAccountManage)
                                     {
                                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectRuleVersionAsync(rule)" disabled="@_busy">
-                                            New version
+                                            @UiText.T("New version")
                                         </button>
                                     }
                                 </div>
@@ -107,19 +107,19 @@
                         </div>
                     </div>
                     <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-                        <div><dt class="m-0 text-muted">Debit</dt><dd class="m-0 mt-0.5 text-ink">@AccountLabel(rule.DebitAccountCode)</dd></div>
-                        <div><dt class="m-0 text-muted">Credit</dt><dd class="m-0 mt-0.5 text-ink">@AccountLabel(rule.CreditAccountCode)</dd></div>
-                        <div><dt class="m-0 text-muted">Control</dt><dd class="m-0 mt-0.5 text-ink">@(rule.ControlAccountCode is { Length: > 0 } control ? AccountLabel(control) : "—")</dd></div>
-                        <div><dt class="m-0 text-muted">Effective from</dt><dd class="m-0 mt-0.5 text-ink">@AccountingInputs.Timestamp(rule.EffectiveFrom)</dd></div>
+                        <div><dt class="m-0 text-muted">@UiText.T("Debit")</dt><dd class="m-0 mt-0.5 text-ink">@AccountLabel(rule.DebitAccountCode)</dd></div>
+                        <div><dt class="m-0 text-muted">@UiText.T("Credit")</dt><dd class="m-0 mt-0.5 text-ink">@AccountLabel(rule.CreditAccountCode)</dd></div>
+                        <div><dt class="m-0 text-muted">@UiText.T("Control")</dt><dd class="m-0 mt-0.5 text-ink">@(rule.ControlAccountCode is { Length: > 0 } control ? AccountLabel(control) : "—")</dd></div>
+                        <div><dt class="m-0 text-muted">@UiText.T("Effective from")</dt><dd class="m-0 mt-0.5 text-ink">@AccountingInputs.Timestamp(rule.EffectiveFrom)</dd></div>
                     </dl>
                     <div class="mt-3 flex flex-wrap gap-2">
                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs" @onclick="() => OpenHistoryAsync(rule)" disabled="@_busy">
-                            History
+                            @UiText.T("History")
                         </button>
                         @if (_canAccountManage)
                         {
                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs" @onclick="() => SelectRuleVersionAsync(rule)" disabled="@_busy">
-                                New version
+                                @UiText.T("New version")
                             </button>
                         }
                     </div>
@@ -130,27 +130,28 @@
 
     @if (_canAccountManage)
     {
-        <CreatePanel Id="create-posting-rule-version" Label="Activate a rule version" Description="Publish a new version for this event. The event type stays fixed." Icon="Lucide.Settings" Compact="true">
+        <CreatePanel Id="create-posting-rule-version" Label="@UiText.T("Activate a rule version")" Description="@UiText.T("Publish a new version for this event. The event type stays fixed.")" Icon="Lucide.Settings" Compact="true">
             <ProblemAlert Problem="@_ruleProblem" />
             @if (_selectedRule is { } rule)
             {
                 var definition = EventDefinition(rule.SourceEventType);
+                var mappingControl = rule.ControlAccountCode is { Length: > 0 } currentControl ? AccountLabel(currentControl) : "—";
                 <div class="mb-4 rounded-control border border-line bg-field p-3">
-                    <p class="m-0 text-xs font-semibold uppercase tracking-[0.04em] text-muted">Event · locked</p>
-                    <p class="m-0 mt-1 text-sm font-semibold text-ink">@(definition?.Label ?? Display.Label(rule.SourceEventType))</p>
-                    <p class="m-0 mt-0.5 text-xs text-muted">@EventModule(rule.SourceEventType) · current version v@(rule.ActiveVersion)</p>
+                    <p class="m-0 text-xs font-semibold uppercase tracking-[0.04em] text-muted">@UiText.T("Event · locked")</p>
+                    <p class="m-0 mt-1 text-sm font-semibold text-ink">@EventLabel(rule.SourceEventType)</p>
+                    <p class="m-0 mt-0.5 text-xs text-muted">@UiText.T("{0} · current version v{1}", EventModule(rule.SourceEventType), rule.ActiveVersion)</p>
                     <p class="m-0 mt-0.5 font-mono text-xs text-muted">@rule.SourceEventType</p>
                     @if (definition is not null)
                     {
-                        <p class="m-0 mt-1.5 text-xs text-muted">@definition.Description</p>
+                        <p class="m-0 mt-1.5 text-xs text-muted">@AccountingInputs.PostingEventDescription(definition.Description)</p>
                     }
-                    <p class="m-0 mt-2 text-xs text-muted">Current mapping · Dr @AccountLabel(rule.DebitAccountCode) · Cr @AccountLabel(rule.CreditAccountCode) · Control @(rule.ControlAccountCode is { Length: > 0 } currentControl ? AccountLabel(currentControl) : "—")</p>
+                    <p class="m-0 mt-2 text-xs text-muted">@UiText.T("Current mapping · Dr {0} · Cr {1} · Control {2}", AccountLabel(rule.DebitAccountCode), AccountLabel(rule.CreditAccountCode), mappingControl)</p>
                 </div>
                 <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="CreateRuleVersionAsync" @onsubmit:preventDefault novalidate>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="rule-debit">New debit account <span class="text-danger-text">*</span></label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="rule-debit">@UiText.T("New debit account") <span class="text-danger-text">*</span></label>
                         <select id="rule-debit" @bind="_ruleDebitCode" required aria-invalid="@AccountingInputs.Invalid(_ruleProblem, "debitAccountCode")">
-                            <option value="">Choose an account</option>
+                            <option value="">@UiText.T("Choose an account")</option>
                             @foreach (var account in ActiveAccounts)
                             {
                                 <option value="@account.Code">@account.Code · @account.Name</option>
@@ -158,9 +159,9 @@
                         </select>
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="rule-credit">New credit account <span class="text-danger-text">*</span></label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="rule-credit">@UiText.T("New credit account") <span class="text-danger-text">*</span></label>
                         <select id="rule-credit" @bind="_ruleCreditCode" required aria-invalid="@AccountingInputs.Invalid(_ruleProblem, "creditAccountCode")">
-                            <option value="">Choose an account</option>
+                            <option value="">@UiText.T("Choose an account")</option>
                             @foreach (var account in ActiveAccounts)
                             {
                                 <option value="@account.Code">@account.Code · @account.Name</option>
@@ -168,9 +169,9 @@
                         </select>
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="rule-control">New control account</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="rule-control">@UiText.T("New control account")</label>
                         <select id="rule-control" @bind="_ruleControlCode" aria-invalid="@AccountingInputs.Invalid(_ruleProblem, "controlAccountCode")">
-                            <option value="">No control account</option>
+                            <option value="">@UiText.T("No control account")</option>
                             @foreach (var account in ControlAccounts)
                             {
                                 <option value="@account.Code">@account.Code · @account.Name (@AccountingInputs.RoleLabel(account.ControlRole))</option>
@@ -180,32 +181,32 @@
                     <div class="min-w-0 col-span-full">
                         @if (!HasRuleChanges)
                         {
-                            <p class="m-0 mb-3 text-xs text-muted">Change at least one account to activate version @(rule.ActiveVersion + 1).</p>
+                            <p class="m-0 mb-3 text-xs text-muted">@UiText.T("Change at least one account to activate version {0}.", rule.ActiveVersion + 1)</p>
                         }
                         <div class="flex flex-wrap items-center gap-2">
                             <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@(_busy || !HasRuleChanges)">
-                                @(_busy ? "Working…" : $"Activate version {rule.ActiveVersion + 1}")
+                                @(_busy ? UiText.T("Working…") : UiText.T("Activate version {0}", rule.ActiveVersion + 1))
                             </button>
-                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CloseRuleVersionAsync" disabled="@_busy">Cancel</button>
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CloseRuleVersionAsync" disabled="@_busy">@UiText.T("Cancel")</button>
                         </div>
                     </div>
                 </form>
             }
         </CreatePanel>
 
-        <CreatePanel Id="create-posting-rule" Label="Create a posting rule" Description="Choose a registered event and map it to accounts for this legal entity." Icon="Lucide.Plus" Compact="true">
+        <CreatePanel Id="create-posting-rule" Label="@UiText.T("Create a posting rule")" Description="@UiText.T("Choose a registered event and map it to accounts for this legal entity.")" Icon="Lucide.Plus" Compact="true">
             <ProblemAlert Problem="@_newRuleProblem" />
             <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="CreatePostingRuleAsync" @onsubmit:preventDefault novalidate>
                 <div class="min-w-0 col-span-full">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="posting-rule-event">Source event <span class="text-danger-text">*</span></label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="posting-rule-event">@UiText.T("Source event") <span class="text-danger-text">*</span></label>
                     <select id="posting-rule-event" @bind="_newPostingEvent" required aria-invalid="@AccountingInputs.Invalid(_newRuleProblem, "sourceEventType")" aria-describedby="posting-rule-event-hint">
-                        <option value="">Choose a posting event</option>
+                        <option value="">@UiText.T("Choose a posting event")</option>
                         @foreach (var module in _events.GroupBy(entry => entry.Module).OrderBy(group => group.Key, StringComparer.Ordinal))
                         {
-                            <optgroup label="@module.Key">
+                            <optgroup label="@AccountingInputs.ModuleLabel(module.Key)">
                                 @foreach (var postingEvent in module)
                                 {
-                                    <option value="@postingEvent.EventType">@postingEvent.Label</option>
+                                    <option value="@postingEvent.EventType">@AccountingInputs.PostingEventLabel(postingEvent.EventType, postingEvent.Label)</option>
                                 }
                             </optgroup>
                         }
@@ -213,21 +214,21 @@
                     @if (SelectedNewEvent is { } selectedEvent)
                     {
                         <div id="posting-rule-event-hint" class="mt-2 rounded-control border border-line bg-field p-2.5 text-xs text-muted">
-                            <p class="m-0 font-semibold text-ink">@selectedEvent.Label</p>
-                            <p class="m-0 mt-0.5">@selectedEvent.Description</p>
-                            <p class="m-0 mt-1">Triggered by: @selectedEvent.ExampleDocument</p>
+                            <p class="m-0 font-semibold text-ink">@AccountingInputs.PostingEventLabel(selectedEvent.EventType, selectedEvent.Label)</p>
+                            <p class="m-0 mt-0.5">@AccountingInputs.PostingEventDescription(selectedEvent.Description)</p>
+                            <p class="m-0 mt-1">@UiText.T("Triggered by: {0}", AccountingInputs.PostingEventExample(selectedEvent.ExampleDocument))</p>
                             <p class="m-0 mt-1 font-mono text-[0.6875rem] text-muted">@selectedEvent.EventType</p>
                         </div>
                     }
                     else
                     {
-                        <p id="posting-rule-event-hint" class="m-0 mt-1 text-xs text-muted">Choose the business event an operational module emits. Its debit and credit accounts decide where the entry posts.</p>
+                        <p id="posting-rule-event-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Choose the business event an operational module emits. Its debit and credit accounts decide where the entry posts.")</p>
                     }
                 </div>
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="posting-rule-debit">Debit account <span class="text-danger-text">*</span></label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="posting-rule-debit">@UiText.T("Debit account") <span class="text-danger-text">*</span></label>
                     <select id="posting-rule-debit" @bind="_newPostingDebit" required aria-invalid="@AccountingInputs.Invalid(_newRuleProblem, "debitAccountCode")">
-                        <option value="">Choose an account</option>
+                        <option value="">@UiText.T("Choose an account")</option>
                         @foreach (var account in ActiveAccounts)
                         {
                             <option value="@account.Code">@account.Code · @account.Name</option>
@@ -235,9 +236,9 @@
                     </select>
                 </div>
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="posting-rule-credit">Credit account <span class="text-danger-text">*</span></label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="posting-rule-credit">@UiText.T("Credit account") <span class="text-danger-text">*</span></label>
                     <select id="posting-rule-credit" @bind="_newPostingCredit" required aria-invalid="@AccountingInputs.Invalid(_newRuleProblem, "creditAccountCode")">
-                        <option value="">Choose an account</option>
+                        <option value="">@UiText.T("Choose an account")</option>
                         @foreach (var account in ActiveAccounts)
                         {
                             <option value="@account.Code">@account.Code · @account.Name</option>
@@ -245,33 +246,33 @@
                     </select>
                 </div>
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="posting-rule-control">Control account</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="posting-rule-control">@UiText.T("Control account")</label>
                     <select id="posting-rule-control" @bind="_newPostingControl" aria-describedby="posting-rule-control-hint" aria-invalid="@AccountingInputs.Invalid(_newRuleProblem, "controlAccountCode")">
-                        <option value="">No control account</option>
+                        <option value="">@UiText.T("No control account")</option>
                         @foreach (var account in ControlAccounts)
                         {
                             <option value="@account.Code">@account.Code · @account.Name (@AccountingInputs.RoleLabel(account.ControlRole))</option>
                         }
                     </select>
-                    <p id="posting-rule-control-hint" class="m-0 mt-1 text-xs text-muted">Only active accounts with a control role can be selected.</p>
+                    <p id="posting-rule-control-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Only active accounts with a control role can be selected.")</p>
                 </div>
                 <div class="min-w-0 col-span-full">
-                    <p class="m-0 mb-3 text-xs text-muted">Debit and credit receive the entry. The optional control account tracks the subledger balance so it can be reconciled later.</p>
+                    <p class="m-0 mb-3 text-xs text-muted">@UiText.T("Debit and credit receive the entry. The optional control account tracks the subledger balance so it can be reconciled later.")</p>
                 </div>
                 <div class="min-w-0 col-span-full flex flex-wrap items-center gap-2">
                     <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
-                        @(_busy ? "Working…" : "Create posting rule")
+                        @(_busy ? UiText.T("Working…") : UiText.T("Create posting rule"))
                     </button>
                 </div>
             </form>
         </CreatePanel>
     }
 
-    <CreatePanel Id="posting-rule-history" Label="Posting rule history" Description="Every version of a posting rule, including superseded mappings." Icon="Lucide.Settings" Compact="true">
+    <CreatePanel Id="posting-rule-history" Label="@UiText.T("Posting rule history")" Description="@UiText.T("Every version of a posting rule, including superseded mappings.")" Icon="Lucide.Settings" Compact="true">
         <ProblemAlert Problem="@_historyProblem" />
         @if (_historyLoading)
         {
-            <p class="m-0 text-xs text-muted">Loading rule history…</p>
+            <p class="m-0 text-xs text-muted">@UiText.T("Loading rule history…")</p>
         }
         else if (_historyRule is { } historyRule)
         {
@@ -282,7 +283,7 @@
             </div>
             @if (_historyVersions.Count == 0)
             {
-                <p class="m-0 py-2 text-xs text-muted">No versions are recorded for this rule.</p>
+                <p class="m-0 py-2 text-xs text-muted">@UiText.T("No versions are recorded for this rule.")</p>
             }
             else
             {
@@ -292,24 +293,24 @@
                         <article @key="version.Id" class="rounded-control border border-line bg-surface p-3">
                             <div class="flex flex-wrap items-start justify-between gap-2">
                                 <div class="min-w-0">
-                                    <p class="m-0 text-sm font-semibold text-ink">Version @version.Version</p>
+                                    <p class="m-0 text-sm font-semibold text-ink">@UiText.T("Version {0}", version.Version)</p>
                                     <p class="m-0 mt-0.5 text-xs text-muted">
-                                        Effective @AccountingInputs.Timestamp(version.EffectiveFrom)@(version.SupersededAt is { } superseded ? $" · Superseded {AccountingInputs.Timestamp(superseded)}" : "")
+                                        @(version.SupersededAt is { } superseded ? UiText.T("Effective {0} · Superseded {1}", AccountingInputs.Timestamp(version.EffectiveFrom), AccountingInputs.Timestamp(superseded)) : UiText.T("Effective {0}", AccountingInputs.Timestamp(version.EffectiveFrom)))
                                     </p>
                                 </div>
-                                <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(version.Active ? "border-success-line bg-success-bg text-success" : "border-line bg-surface-2 text-muted")">@(version.Active ? "Active" : "Superseded")</span>
+                                <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(version.Active ? "border-success-line bg-success-bg text-success" : "border-line bg-surface-2 text-muted")">@(version.Active ? UiText.T("Active") : UiText.T("Superseded"))</span>
                             </div>
                             <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs sm:grid-cols-3">
-                                <div><dt class="m-0 text-muted">Debit</dt><dd class="m-0 mt-0.5 break-words text-ink">@AccountLabel(version.DebitAccountCode)</dd></div>
-                                <div><dt class="m-0 text-muted">Credit</dt><dd class="m-0 mt-0.5 break-words text-ink">@AccountLabel(version.CreditAccountCode)</dd></div>
-                                <div><dt class="m-0 text-muted">Control</dt><dd class="m-0 mt-0.5 break-words text-ink">@(version.ControlAccountCode is { Length: > 0 } control ? AccountLabel(control) : "—")</dd></div>
+                                <div><dt class="m-0 text-muted">@UiText.T("Debit")</dt><dd class="m-0 mt-0.5 break-words text-ink">@AccountLabel(version.DebitAccountCode)</dd></div>
+                                <div><dt class="m-0 text-muted">@UiText.T("Credit")</dt><dd class="m-0 mt-0.5 break-words text-ink">@AccountLabel(version.CreditAccountCode)</dd></div>
+                                <div><dt class="m-0 text-muted">@UiText.T("Control")</dt><dd class="m-0 mt-0.5 break-words text-ink">@(version.ControlAccountCode is { Length: > 0 } control ? AccountLabel(control) : "—")</dd></div>
                             </dl>
                         </article>
                     }
                 </div>
             }
             <div class="mt-3">
-                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CloseHistoryAsync">Close</button>
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CloseHistoryAsync">@UiText.T("Close")</button>
             </div>
         }
     </CreatePanel>
@@ -451,10 +452,10 @@
         _events.FirstOrDefault(entry => string.Equals(entry.EventType, eventType, StringComparison.Ordinal));
 
     private string EventLabel(string eventType) =>
-        EventDefinition(eventType)?.Label ?? Display.Label(eventType.Split('.').Last());
+        AccountingInputs.PostingEventLabel(eventType, EventDefinition(eventType)?.Label);
 
     private string EventModule(string eventType) =>
-        EventDefinition(eventType)?.Module ?? "Other";
+        AccountingInputs.ModuleLabel(EventDefinition(eventType)?.Module ?? "other");
 
     private string AccountLabel(string? code)
     {
@@ -548,7 +549,7 @@
             return;
         }
 
-        _success = $"Posting rule for {EventLabel(result.Value.SourceEventType)} created at version {result.Value.ActiveVersion}.";
+        _success = UiText.T("Posting rule for {0} created at version {1}.", EventLabel(result.Value.SourceEventType), result.Value.ActiveVersion);
         _newPostingEvent = "";
         _newPostingDebit = "";
         _newPostingCredit = "";
@@ -567,7 +568,16 @@
         _exporting = true;
         try
         {
-            var headers = new[] { "Module", "Event", "Debit account", "Credit account", "Control account", "Version", "Effective from" };
+            var headers = new[]
+            {
+                UiText.T("Module"),
+                UiText.T("Event"),
+                UiText.T("Debit account"),
+                UiText.T("Credit account"),
+                UiText.T("Control account"),
+                UiText.T("Version"),
+                UiText.T("Effective from"),
+            };
             var rows = FilteredRules
                 .Select(rule => (IReadOnlyList<string>)new[]
                 {
@@ -601,7 +611,7 @@
 
         if (!HasRuleChanges)
         {
-            _ruleProblem = new ApiProblem("WEB_VALIDATION_FAILED", "Change at least one account before activating a new version.", 400, new Dictionary<string, string>());
+            _ruleProblem = new ApiProblem("WEB_VALIDATION_FAILED", UiText.T("Change at least one account before activating a new version."), 400, new Dictionary<string, string>());
             return;
         }
 
@@ -626,7 +636,7 @@
             return;
         }
 
-        _success = $"Posting rule {EventLabel(result.Value.SourceEventType)} version {result.Value.Version} activated.";
+        _success = UiText.T("Posting rule {0} version {1} activated.", EventLabel(result.Value.SourceEventType), result.Value.Version);
         _selectedRule = null;
         await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-posting-rule-version");
         await LoadAsync(rule.LegalEntityId);

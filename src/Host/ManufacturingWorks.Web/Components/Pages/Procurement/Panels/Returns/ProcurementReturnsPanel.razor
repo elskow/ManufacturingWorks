@@ -8,12 +8,12 @@
 
         <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
             <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
-                <h2 id="returns">Return list</h2>
+                <h2 id="returns">@UiText.T("Return list")</h2>
                 <div class="flex items-center gap-2">
                     <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_returns.Count</span>
                     @if (_canReturnManage && ReturnableOrders.Any())
                     {
-                        <CreatePanelLink PanelId="create-purchase-return" Label="New return" />
+                        <CreatePanelLink PanelId="create-purchase-return" Label="@UiText.T("New return")" />
                     }
                 </div>
             </div>
@@ -31,24 +31,24 @@
             @if (_returns.Count == 0)
             {
                 <EmptyState Icon="Lucide.Undo2"
-                            Title="No purchase returns"
-                            Description="Return received goods to a supplier when stock must leave inventory." />
+                            Title="@UiText.T("No purchase returns")"
+                            Description="@UiText.T("Return received goods to a supplier when stock must leave inventory.")" />
             }
             else
             {
                 <div class="w-full overflow-auto rounded-panel border border-line bg-surface max-sm:overflow-visible max-sm:border-0 max-sm:bg-transparent">
                     <table class="w-full border-collapse text-[0.8125rem] tabular-nums max-sm:block">
-                        <caption class="sr-only">Purchase return list</caption>
+                        <caption class="sr-only">@UiText.T("Purchase return list")</caption>
                         <thead class="max-sm:hidden">
                             <tr>
-                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Number</th>
-                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Purchase order</th>
-                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Line</th>
-                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Quantity</th>
-                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Reason</th>
-                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Ownership</th>
-                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Status</th>
-                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Created</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Number")</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Purchase order")</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Line")</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Quantity")</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Reason")</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Ownership")</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Status")</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Created")</th>
                             </tr>
                         </thead>
                         <tbody class="max-sm:block max-sm:space-y-2">

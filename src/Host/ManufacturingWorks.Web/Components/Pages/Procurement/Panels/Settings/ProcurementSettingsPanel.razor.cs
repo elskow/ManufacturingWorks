@@ -66,20 +66,20 @@ public partial class ProcurementSettingsPanel
 
         if (!TryTolerance(_priceTolerance, 4, out var priceTolerance))
         {
-            _actionProblem = Missing("priceTolerance", "Enter a non-negative price tolerance with at most four decimal places.");
+            _actionProblem = Missing("priceTolerance", UiText.T("Enter a non-negative price tolerance with at most four decimal places."));
             return;
         }
 
         if (!TryTolerance(_quantityTolerance, 6, out var quantityTolerance))
         {
-            _actionProblem = Missing("quantityTolerance", "Enter a non-negative quantity tolerance with at most six decimal places.");
+            _actionProblem = Missing("quantityTolerance", UiText.T("Enter a non-negative quantity tolerance with at most six decimal places."));
             return;
         }
 
         if (!TryTolerance(_overReceiptTolerancePercent, 4, out var overReceiptTolerancePercent)
             || overReceiptTolerancePercent > 100m)
         {
-            _actionProblem = Missing("overReceiptTolerancePercent", "Enter an over-receipt tolerance from 0 to 100 with at most four decimal places.");
+            _actionProblem = Missing("overReceiptTolerancePercent", UiText.T("Enter an over-receipt tolerance from 0 to 100 with at most four decimal places."));
             return;
         }
 
@@ -104,7 +104,7 @@ public partial class ProcurementSettingsPanel
         }
 
         ApplySettings(result.Value);
-        _success = $"Procurement settings saved (version {result.Value.Version}).";
+        _success = UiText.T("Procurement settings saved (version {0}).", result.Value.Version);
     }
 
     private static bool TryTolerance(string raw, int decimals, out decimal value)
@@ -127,5 +127,5 @@ public partial class ProcurementSettingsPanel
     }
 
     private static ApiProblem Missing(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 }

@@ -44,7 +44,7 @@ public partial class PlanCreate
 
         if (_planItemId is null)
         {
-            _problem = QualitySupport.Missing("itemId", "Choose an item.");
+            _problem = QualitySupport.Missing("itemId", UiText.T("Choose an item."));
             return;
         }
 
@@ -56,7 +56,7 @@ public partial class PlanCreate
 
         if (_planSampleSize is < 1 or > 10000)
         {
-            _problem = QualitySupport.Missing("sampleSize", "Sample size must be between 1 and 10000.");
+            _problem = QualitySupport.Missing("sampleSize", UiText.T("Sample size must be between 1 and 10000."));
             return;
         }
 

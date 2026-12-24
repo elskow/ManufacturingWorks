@@ -1,35 +1,35 @@
 @using System.Globalization
-<DetailPanel Eyebrow="Delivery request" Title="@Delivery.DeliveryRequestNumber" Status="@Delivery.Status" OnClose="OnClose">
+<DetailPanel Eyebrow="@UiText.T("Delivery request")" Title="@Delivery.DeliveryRequestNumber" Status="@Delivery.Status" OnClose="OnClose">
     <Actions>
         @if (Delivery.Status == "open" && _canDelivery && !IsPickActive)
         {
-            <ConfirmAction Label="Confirm" Variant="primary"
-                           Prompt="Confirm this delivery, issue stock, and create the customer invoice?"
-                           ConfirmLabel="Confirm delivery"
+            <ConfirmAction Label="@UiText.T("Confirm")" Variant="primary"
+                           Prompt="@UiText.T("Confirm this delivery, issue stock, and create the customer invoice?")"
+                           ConfirmLabel="@UiText.T("Confirm delivery")"
                            Disabled="@Busy"
                            OnConfirm="@(() => OnConfirm.InvokeAsync(Delivery))" />
         }
         else if (Delivery.Status is "confirmed" or "delivered" && _canDelivery && InvoiceRequestFor(Delivery.Id) is { Status: "requested" })
         {
-            <ConfirmAction Label="Retry invoice" Variant="primary"
-                           Prompt="Reconfirm this delivery to resume its pending customer invoice with the stored idempotency key?"
-                           ConfirmLabel="Retry invoice"
+            <ConfirmAction Label="@UiText.T("Retry invoice")" Variant="primary"
+                           Prompt="@UiText.T("Reconfirm this delivery to resume its pending customer invoice with the stored idempotency key?")"
+                           ConfirmLabel="@UiText.T("Retry invoice")"
                            Disabled="@Busy"
                            OnConfirm="@(() => OnConfirm.InvokeAsync(Delivery))" />
         }
         @if (CanShip)
         {
-            <ConfirmAction Label="Dispatch" Variant="primary"
-                           Prompt="@($"Dispatch delivery {Delivery.DeliveryRequestNumber} via {Delivery.Carrier ?? "the carrier"}, post goods issue once, and create the customer invoice?")"
-                           ConfirmLabel="Dispatch delivery"
+            <ConfirmAction Label="@UiText.T("Dispatch")" Variant="primary"
+                           Prompt="@UiText.T("Dispatch delivery {0} via {1}, post goods issue once, and create the customer invoice?", Delivery.DeliveryRequestNumber, Delivery.Carrier ?? UiText.T("the carrier"))"
+                           ConfirmLabel="@UiText.T("Dispatch delivery")"
                            Disabled="@(Busy || _localBusy || string.IsNullOrWhiteSpace(Delivery.Carrier))"
                            OnConfirm="ShipDeliveryAsync" />
         }
         @if (Delivery.Status == "open" && _canDelivery)
         {
-            <ConfirmAction Label="Cancel delivery" Variant="secondary"
-                           Prompt="@($"Cancel delivery request {Delivery.DeliveryRequestNumber} and release its reservations?")"
-                           ConfirmLabel="Cancel delivery"
+            <ConfirmAction Label="@UiText.T("Cancel delivery")" Variant="secondary"
+                           Prompt="@UiText.T("Cancel delivery request {0} and release its reservations?", Delivery.DeliveryRequestNumber)"
+                           ConfirmLabel="@UiText.T("Cancel delivery")"
                            Disabled="@Busy"
                            OnConfirm="@(() => OnCancel.InvokeAsync(Delivery))" />
         }
@@ -38,7 +38,7 @@
                 disabled="@(_localBusy || Busy)"
                 @onclick="PrintDocumentAsync">
             <Blazicon Svg="@(Lucide.FileText.WithSize("13px"))" aria-hidden="true" focusable="false" />
-            <span>@(_localBusy ? "Preparing…" : "Print / Download")</span>
+            <span>@(_localBusy ? UiText.T("Preparing…") : UiText.T("Print / Download"))</span>
         </button>
     </Actions>
     <ChildContent>
@@ -66,21 +66,21 @@
         }
         <dl class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3 m-0 mb-3 text-[0.8125rem]">
             <div>
-                <dt class="text-[0.6875rem] font-semibold text-muted">Sales order</dt>
+                <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Sales order")</dt>
                 <dd class="m-0 mt-0.5 font-mono text-[0.82em]">
                     <a href="@($"/sales/orders?entity={Delivery.LegalEntityId}&order={Delivery.SalesOrderId}")">@OrderNumber(Delivery.SalesOrderId)</a>
                 </dd>
             </div>
             <div>
-                <dt class="text-[0.6875rem] font-semibold text-muted">Warehouse</dt>
+                <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Warehouse")</dt>
                 <dd class="m-0 mt-0.5 font-mono text-[0.82em]">@WarehouseLabel(Delivery.WarehouseId)</dd>
             </div>
             <div>
-                <dt class="text-[0.6875rem] font-semibold text-muted">Planned ship date</dt>
+                <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Planned ship date")</dt>
                 <dd class="m-0 mt-0.5 tabular-nums">@Delivery.ShipDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</dd>
             </div>
             <div>
-                <dt class="text-[0.6875rem] font-semibold text-muted">Goods issue</dt>
+                <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Goods issue")</dt>
                 <dd class="m-0 mt-0.5 tabular-nums">
                     @if (Delivery.GoodsIssueDate is { } goodsIssueDate)
                     {
@@ -92,12 +92,12 @@
                     }
                     else
                     {
-                        <span class="text-muted">Not issued</span>
+                        <span class="text-muted">@UiText.T("Delivery.NotIssued")</span>
                     }
                 </dd>
             </div>
             <div>
-                <dt class="text-[0.6875rem] font-semibold text-muted">Invoice date</dt>
+                <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Invoice date")</dt>
                 <dd class="m-0 mt-0.5 tabular-nums">
                     @if (displayInvoiceDate is { } invoiceDate)
                     {
@@ -110,12 +110,12 @@
                 </dd>
             </div>
             <div>
-                <dt class="text-[0.6875rem] font-semibold text-muted">Invoice</dt>
+                <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Invoice")</dt>
                 <dd class="m-0 mt-0.5 font-mono text-[0.82em]">
                     @if (invoiceRequest is { Status: "failed" })
                     {
-                        <span class="text-danger-text font-semibold">Failed · @invoiceRequest.FailureCode</span>
-                        <a class="ml-1.5" href="@($"/sales/invoices?entity={Delivery.LegalEntityId}")">Retry</a>
+                        <span class="text-danger-text font-semibold">@UiText.T("Failed") · @invoiceRequest.FailureCode</span>
+                        <a class="ml-1.5" href="@($"/sales/invoices?entity={Delivery.LegalEntityId}")">@UiText.T("Retry")</a>
                     }
                     else if (!string.IsNullOrWhiteSpace(Delivery.InvoiceNumber))
                     {
@@ -127,20 +127,20 @@
                     }
                     else
                     {
-                        <span class="text-muted">None</span>
+                        <span class="text-muted">@UiText.T("None")</span>
                     }
                 </dd>
             </div>
             <div>
-                <dt class="text-[0.6875rem] font-semibold text-muted">Pick / pack</dt>
+                <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Pick / pack")</dt>
                 <dd class="m-0 mt-0.5 text-xs">@PickProgressText() · @PackProgressText()</dd>
             </div>
             <div>
-                <dt class="text-[0.6875rem] font-semibold text-muted">Carrier / tracking</dt>
+                <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Carrier / tracking")</dt>
                 <dd class="m-0 mt-0.5">
                     @if (!string.IsNullOrWhiteSpace(Delivery.Carrier) || !string.IsNullOrWhiteSpace(Delivery.TrackingNumber))
                     {
-                        <span>@(string.IsNullOrWhiteSpace(Delivery.Carrier) ? "No carrier" : Delivery.Carrier)</span>
+                        <span>@(string.IsNullOrWhiteSpace(Delivery.Carrier) ? UiText.T("No carrier") : Delivery.Carrier)</span>
                         @if (!string.IsNullOrWhiteSpace(Delivery.TrackingNumber))
                         {
                             <span class="block font-mono text-[0.75rem] text-muted">@Delivery.TrackingNumber</span>
@@ -153,14 +153,14 @@
                 </dd>
             </div>
             <div>
-                <dt class="text-[0.6875rem] font-semibold text-muted">Version</dt>
+                <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Version")</dt>
                 <dd class="m-0 mt-0.5 tabular-nums">@Delivery.Version</dd>
             </div>
         </dl>
 
         @if (!string.IsNullOrWhiteSpace(Delivery.CancellationReason))
         {
-            <p class="text-muted text-xs mt-0 mb-3">Cancellation reason: @Delivery.CancellationReason</p>
+            <p class="text-muted text-xs mt-0 mb-3">@UiText.T("Cancellation reason: {0}", Delivery.CancellationReason)</p>
         }
         @if (!string.IsNullOrWhiteSpace(order?.CustomerPurchaseOrderNumber)
             || order?.CustomerPurchaseOrderDate is not null
@@ -168,7 +168,7 @@
         {
             <dl class="grid grid-cols-1 gap-3 m-0 mb-3 text-[0.8125rem] sm:grid-cols-2">
                 <div>
-                    <dt class="text-[0.6875rem] font-semibold text-muted">Customer PO</dt>
+                    <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Customer PO")</dt>
                     <dd class="m-0 mt-0.5 flex flex-wrap gap-x-2">
                         @if (!string.IsNullOrWhiteSpace(order?.CustomerPurchaseOrderNumber))
                         {
@@ -185,7 +185,7 @@
                     </dd>
                 </div>
                 <div>
-                    <dt class="text-[0.6875rem] font-semibold text-muted">Ship-to</dt>
+                    <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Ship-to")</dt>
                     <dd class="m-0 mt-0.5">
                         @if (Delivery.ShipTo is { } shipTo)
                         {
@@ -209,16 +209,16 @@
             </dl>
         }
 
-        <StatusTrack Steps="DeliveryProgressSteps" CurrentIndex="DeliveryProgressIndex(Delivery.Status)" AriaLabel="Delivery progress" />
-        <DocumentFlow Steps="DeliveryFlow(Delivery)" AriaLabel="Delivery document flow" />
+        <StatusTrack Steps="DeliveryProgressSteps" CurrentIndex="DeliveryProgressIndex(Delivery.Status)" AriaLabel="@UiText.T("Delivery progress")" />
+        <DocumentFlow Steps="DeliveryFlow(Delivery)" AriaLabel="@UiText.T("Delivery document flow")" />
         @if (Delivery.ConfirmedAt is not null || Delivery.StockPostingId is not null)
         {
             <p class="text-muted text-xs mt-2 mb-3">
                 @if (Delivery.ConfirmedAt is not null)
                 {
-                    <span>Confirmed @Display.Timestamp(Delivery.ConfirmedAt) · </span>
+                    <span>@UiText.T("Confirmed {0} ·", Display.Timestamp(Delivery.ConfirmedAt))</span>
                 }
-                stock posting @Display.Text(Delivery.StockPostingNumber)
+                @UiText.T("stock posting {0}", Display.Text(Delivery.StockPostingNumber))
                 <StockPostingStatusBadge PostingId="Delivery.StockPostingId" />
             </p>
         }
@@ -226,7 +226,7 @@
         <section class="mb-3 rounded-control border border-line bg-surface p-3">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <div class="flex flex-wrap items-baseline gap-2">
-                    <h3 class="m-0 text-sm font-semibold text-ink">Pick task</h3>
+                    <h3 class="m-0 text-sm font-semibold text-ink">@UiText.T("Pick task")</h3>
                     @if (_pickTask is not null)
                     {
                         <span class="text-xs text-muted">@_pickTask.Number · @Display.Label(_pickTask.Status)</span>
@@ -240,7 +240,7 @@
                                 @onclick="PrintPickListAsync"
                                 disabled="@_localBusy">
                             <Blazicon Svg="@(Lucide.Package.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                            <span>Print pick list</span>
+                            <span>@UiText.T("Print pick list")</span>
                         </button>
                     }
                     @if (Delivery.Status == "open" && !IsPickActive && _canDelivery)
@@ -250,7 +250,7 @@
                                 @onclick="GeneratePickTaskAsync"
                                 disabled="@(Busy || _localBusy)">
                             <Blazicon Svg="@(Lucide.Clipboard.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                            <span>@(_localBusy ? "Working…" : "Generate pick task")</span>
+                            <span>@(_localBusy ? UiText.T("Working…") : UiText.T("Generate pick task"))</span>
                         </button>
                     }
                 </div>
@@ -258,31 +258,31 @@
 
             @if (_pickTask is null)
             {
-                <p class="m-0 text-xs text-muted">No pick task has been generated for this delivery request.</p>
+                <p class="m-0 text-xs text-muted">@UiText.T("No pick task has been generated for this delivery request.")</p>
             }
             else
             {
                 @if (IsPickActive && _canDelivery)
                 {
                     <div class="mb-2 max-w-md">
-                        <ScanInput Label="Scan picked item"
-                                   Placeholder="Scan barcode or item code"
+                        <ScanInput Label="@UiText.T("Scan picked item")"
+                                   Placeholder="@UiText.T("Scan barcode or item code")"
                                    Disabled="@_localBusy"
                                    OnResolved="ApplyPickScanAsync" />
                     </div>
                 }
                 <div class="w-full overflow-auto rounded-control border border-line">
                     <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-8 [&_thead_th]:px-2.5 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-9 [&_td]:px-2.5 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0">
-                        <caption class="sr-only">Pick task lines</caption>
+                        <caption class="sr-only">@UiText.T("Pick task lines")</caption>
                         <thead>
                             <tr>
-                                <th scope="col">Line</th>
-                                <th scope="col" class="min-w-40">Item</th>
-                                <th scope="col">Location</th>
-                                <th scope="col">Lot / serial</th>
-                                <th scope="col" class="text-right tabular-nums">Required</th>
-                                <th scope="col" class="text-right tabular-nums">Picked</th>
-                                <th scope="col" class="text-right tabular-nums">Record</th>
+                                <th scope="col">@UiText.T("Line")</th>
+                                <th scope="col" class="min-w-40">@UiText.T("Item")</th>
+                                <th scope="col">@UiText.T("Location")</th>
+                                <th scope="col">@UiText.T("Lot / serial")</th>
+                                <th scope="col" class="text-right tabular-nums">@UiText.T("Required")</th>
+                                <th scope="col" class="text-right tabular-nums">@UiText.T("Picked")</th>
+                                <th scope="col" class="text-right tabular-nums">@UiText.T("PickTask.Record")</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -298,7 +298,7 @@
                                     <td class="text-right">
                                         @if (IsPickActive && _canDelivery)
                                         {
-                                            <input class="w-24 text-right" inputmode="decimal" aria-label="@($"Picked quantity for pick line {line.LineNumber}")"
+                                            <input class="w-24 text-right" inputmode="decimal" aria-label="@UiText.T("Picked quantity for pick line {0}", line.LineNumber)"
                                                    value="@_pickInputs.GetValueOrDefault(line.Id, "")"
                                                    @oninput="e => _pickInputs[line.Id] = e.Value?.ToString() ?? string.Empty"
                                                    disabled="@_localBusy" />
@@ -320,19 +320,19 @@
                                 class="inline-flex items-center justify-center gap-1.5 min-h-7 max-sm:min-h-11 rounded-control border px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
                                 @onclick="RecordPicksAsync"
                                 disabled="@_localBusy">
-                            <span>@(_localBusy ? "Working…" : "Record picks")</span>
+                            <span>@(_localBusy ? UiText.T("Working…") : UiText.T("Record picks"))</span>
                         </button>
                         <button type="button"
                                 class="inline-flex items-center justify-center gap-1.5 min-h-7 max-sm:min-h-11 rounded-control border px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-surface border-line-strong text-accent-hover hover:bg-surface-2"
                                 @onclick="CompletePickTaskAsync"
                                 disabled="@(_localBusy || _pickTask.Lines.Any(line => ParseDecimal(line.PickedQuantity.Value) < ParseDecimal(line.Quantity.Value)))">
-                            <span>Complete picking</span>
+                            <span>@UiText.T("Complete picking")</span>
                         </button>
                         <button type="button"
                                 class="inline-flex items-center justify-center gap-1.5 min-h-7 max-sm:min-h-11 rounded-control border px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-surface border-danger-line text-danger-text hover:bg-danger-bg"
                                 @onclick="CancelPickTaskAsync"
                                 disabled="@_localBusy">
-                            <span>Cancel pick task</span>
+                            <span>@UiText.T("Cancel pick task")</span>
                         </button>
                     </div>
                 }
@@ -345,7 +345,7 @@
             <section class="mb-3 rounded-control border border-line bg-surface p-3">
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
                     <div class="flex flex-wrap items-baseline gap-2">
-                        <h3 class="m-0 text-sm font-semibold text-ink">Packing</h3>
+                        <h3 class="m-0 text-sm font-semibold text-ink">@UiText.T("Packing")</h3>
                         <span class="text-xs text-muted">@PackProgressText()</span>
                     </div>
                     @if (CanPack && !_showPackForm)
@@ -354,7 +354,7 @@
                                 class="inline-flex items-center justify-center gap-1.5 min-h-7 max-sm:min-h-11 rounded-control border px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
                                 @onclick="OpenNewPack"
                                 disabled="@_localBusy">
-                            <span>Add package</span>
+                            <span>@UiText.T("Add package")</span>
                         </button>
                     }
                 </div>
@@ -363,16 +363,16 @@
                 {
                     <div class="w-full overflow-auto rounded-control border border-line">
                         <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-8 [&_thead_th]:px-2.5 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-9 [&_td]:px-2.5 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0">
-                            <caption class="sr-only">Pack records</caption>
+                            <caption class="sr-only">@UiText.T("Pack records")</caption>
                             <thead>
                                 <tr>
-                                    <th scope="col">Package</th>
-                                    <th scope="col">Type</th>
-                                    <th scope="col" class="text-right tabular-nums">Count</th>
-                                    <th scope="col">Contents</th>
-                                    <th scope="col">Gross weight</th>
-                                    <th scope="col">Dimensions</th>
-                                    <th scope="col">Actions</th>
+                                    <th scope="col">@UiText.T("Package")</th>
+                                    <th scope="col">@UiText.T("Type")</th>
+                                    <th scope="col" class="text-right tabular-nums">@UiText.T("ShipmentPackage.Count")</th>
+                                    <th scope="col">@UiText.T("Contents")</th>
+                                    <th scope="col">@UiText.T("Gross weight")</th>
+                                    <th scope="col">@UiText.T("Dimensions")</th>
+                                    <th scope="col">@UiText.T("Actions")</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -392,7 +392,7 @@
                                                         class="inline-flex items-center justify-center gap-1.5 min-h-7 max-sm:min-h-11 rounded-control border px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-surface border-line-strong text-accent-hover hover:bg-surface-2"
                                                         @onclick="() => OpenEditPack(pack)"
                                                         disabled="@_localBusy">
-                                                    <span>Edit</span>
+                                                    <span>@UiText.T("Edit")</span>
                                                 </button>
                                             }
                                             else
@@ -408,47 +408,47 @@
                 }
                 else
                 {
-                    <p class="m-0 text-xs text-muted">No packages have been recorded.</p>
+                    <p class="m-0 text-xs text-muted">@UiText.T("No packages have been recorded.")</p>
                 }
 
                 @if (_showPackForm && CanPack && _packing is not null)
                 {
                     <form class="mt-3 rounded-control border border-line p-3" @onsubmit="SavePackAsync" @onsubmit:preventDefault>
-                        <p class="m-0 mb-2 text-xs font-semibold text-ink">@(_packEditingId is null ? "New package" : "Edit package")</p>
+                        <p class="m-0 mb-2 text-xs font-semibold text-ink">@(_packEditingId is null ? UiText.T("New package") : UiText.T("Edit package"))</p>
                         <div class="mb-3 max-w-md">
-                            <ScanInput Label="Scan item to pack"
-                                       Placeholder="Scan barcode or item code"
+                            <ScanInput Label="@UiText.T("Scan item to pack")"
+                                       Placeholder="@UiText.T("Scan barcode or item code")"
                                        Disabled="@_localBusy"
                                        OnResolved="ApplyPackScanAsync" />
                         </div>
                         <div class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] items-end gap-3 mb-3">
                             <div>
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="pack-type">Package type</label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="pack-type">@UiText.T("Package type")</label>
                                 <input id="pack-type" @bind="_packType" required disabled="@_localBusy" />
                             </div>
                             <div>
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="pack-count">Package count</label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="pack-count">@UiText.T("Package count")</label>
                                 <input id="pack-count" inputmode="decimal" @bind="_packQuantity" disabled="@_localBusy" />
                             </div>
                             <div>
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="pack-weight">Gross weight</label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="pack-weight">@UiText.T("Gross weight")</label>
                                 <input id="pack-weight" inputmode="decimal" @bind="_packGrossWeight" disabled="@_localBusy" />
                             </div>
                             <div>
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="pack-dimensions">Dimensions</label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="pack-dimensions">@UiText.T("Dimensions")</label>
                                 <input id="pack-dimensions" @bind="_packDimensions" disabled="@_localBusy" />
                             </div>
                         </div>
                         <div class="w-full overflow-auto rounded-control border border-line">
                             <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-8 [&_thead_th]:px-2.5 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-9 [&_td]:px-2.5 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0">
-                                <caption class="sr-only">Package contents</caption>
+                                <caption class="sr-only">@UiText.T("Package contents")</caption>
                                 <thead>
                                     <tr>
-                                        <th scope="col" class="min-w-40">Item</th>
-                                        <th scope="col" class="text-right tabular-nums">Requested</th>
-                                        <th scope="col" class="text-right tabular-nums">Packed</th>
-                                        <th scope="col" class="text-right tabular-nums">Remaining</th>
-                                        <th scope="col" class="text-right tabular-nums">This package</th>
+                                        <th scope="col" class="min-w-40">@UiText.T("Item")</th>
+                                        <th scope="col" class="text-right tabular-nums">@UiText.T("Requested")</th>
+                                        <th scope="col" class="text-right tabular-nums">@UiText.T("Packed")</th>
+                                        <th scope="col" class="text-right tabular-nums">@UiText.T("Remaining")</th>
+                                        <th scope="col" class="text-right tabular-nums">@UiText.T("This package")</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -461,7 +461,7 @@
                                             <td class="text-right tabular-nums">@Display.Quantity(line.RemainingQuantity)</td>
                                             <td class="text-right">
                                                 <input class="w-24 text-right" inputmode="decimal"
-                                                       aria-label="@($"Packed quantity for {ItemLabel(line.ItemId)}")"
+                                                       aria-label="@UiText.T("Packed quantity for {0}", ItemLabel(line.ItemId))"
                                                        value="@_packContentInputs.GetValueOrDefault(line.DeliveryRequestLineId, "")"
                                                        @oninput="e => _packContentInputs[line.DeliveryRequestLineId] = e.Value?.ToString() ?? string.Empty"
                                                        disabled="@_localBusy" />
@@ -475,13 +475,13 @@
                             <button type="submit"
                                     class="inline-flex items-center justify-center gap-1.5 min-h-7 max-sm:min-h-11 rounded-control border px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
                                     disabled="@_localBusy">
-                                <span>@(_localBusy ? "Working…" : "Save package")</span>
+                                <span>@(_localBusy ? UiText.T("Working…") : UiText.T("Save package"))</span>
                             </button>
                             <button type="button"
                                     class="inline-flex items-center justify-center gap-1.5 min-h-7 max-sm:min-h-11 rounded-control border px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-surface border-line-strong text-accent-hover hover:bg-surface-2"
                                     @onclick="ClosePackForm"
                                     disabled="@_localBusy">
-                                <span>Cancel</span>
+                                <span>@UiText.T("Cancel")</span>
                             </button>
                         </div>
                     </form>
@@ -490,32 +490,32 @@
         }
 
         <section class="mb-3 rounded-control border border-line bg-surface p-3">
-            <h3 class="m-0 mb-2 text-sm font-semibold text-ink">Shipping instructions</h3>
+            <h3 class="m-0 mb-2 text-sm font-semibold text-ink">@UiText.T("Shipping instructions")</h3>
             @if (CanEditInstructions)
             {
                 <form @onsubmit="SaveInstructionsAsync" @onsubmit:preventDefault>
                     <div class="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] items-end gap-3 mb-3">
                         <div>
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="delivery-carrier">Carrier</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="delivery-carrier">@UiText.T("Carrier")</label>
                             <input id="delivery-carrier" @bind="_carrier" maxlength="128" disabled="@_localBusy" />
                         </div>
                         <div>
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="delivery-tracking">Tracking number</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="delivery-tracking">@UiText.T("Tracking number")</label>
                             <input id="delivery-tracking" @bind="_trackingNumber" maxlength="128" disabled="@_localBusy" />
                         </div>
                         <div>
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="delivery-special">Special handling</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="delivery-special">@UiText.T("Special handling")</label>
                             <input id="delivery-special" @bind="_specialHandling" maxlength="500" disabled="@_localBusy" />
                         </div>
                     </div>
                     <div class="mb-3">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="delivery-instructions">Shipping instructions</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="delivery-instructions">@UiText.T("Shipping instructions")</label>
                         <textarea id="delivery-instructions" rows="3" maxlength="2000" @bind="_shippingInstructions" disabled="@_localBusy"></textarea>
                     </div>
                     <button type="submit"
                             class="inline-flex items-center justify-center gap-1.5 min-h-7 max-sm:min-h-11 rounded-control border px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
                             disabled="@(Busy || _localBusy)">
-                        <span>@(_localBusy ? "Working…" : "Save instructions")</span>
+                        <span>@(_localBusy ? UiText.T("Working…") : UiText.T("Save instructions"))</span>
                     </button>
                 </form>
             }
@@ -523,19 +523,19 @@
             {
                 <dl class="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-3 m-0 text-[0.8125rem]">
                     <div>
-                        <dt class="text-[0.6875rem] font-semibold text-muted">Carrier</dt>
+                        <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Carrier")</dt>
                         <dd class="m-0 mt-0.5">@(string.IsNullOrWhiteSpace(Delivery.Carrier) ? "—" : Delivery.Carrier)</dd>
                     </div>
                     <div>
-                        <dt class="text-[0.6875rem] font-semibold text-muted">Tracking number</dt>
+                        <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Tracking number")</dt>
                         <dd class="m-0 mt-0.5 font-mono text-[0.82em]">@(string.IsNullOrWhiteSpace(Delivery.TrackingNumber) ? "—" : Delivery.TrackingNumber)</dd>
                     </div>
                     <div>
-                        <dt class="text-[0.6875rem] font-semibold text-muted">Special handling</dt>
+                        <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Special handling")</dt>
                         <dd class="m-0 mt-0.5">@(string.IsNullOrWhiteSpace(Delivery.SpecialHandling) ? "—" : Delivery.SpecialHandling)</dd>
                     </div>
                     <div class="sm:col-span-2">
-                        <dt class="text-[0.6875rem] font-semibold text-muted">Shipping instructions</dt>
+                        <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Shipping instructions")</dt>
                         <dd class="m-0 mt-0.5 whitespace-pre-wrap">@(string.IsNullOrWhiteSpace(Delivery.ShippingInstructions) ? "—" : Delivery.ShippingInstructions)</dd>
                     </div>
                 </dl>
@@ -546,19 +546,19 @@
 
         <div class="w-full overflow-auto rounded-control border border-line bg-surface">
             <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-9 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-9 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
-                <caption class="sr-only">Delivery request lines</caption>
+                <caption class="sr-only">@UiText.T("Delivery request lines")</caption>
                 <thead>
                     <tr>
-                        <th scope="col">Line</th>
-                        <th scope="col" class="min-w-56">Item</th>
-                        <th scope="col">Location</th>
-                        <th scope="col">Lot / serial</th>
-                        <th scope="col" class="text-right tabular-nums">Requested</th>
-                        <th scope="col" class="text-right tabular-nums">Picked</th>
-                        <th scope="col" class="text-right tabular-nums">Packed</th>
-                        <th scope="col" class="text-right tabular-nums">Delivered</th>
-                        <th scope="col" class="text-right tabular-nums">Unit price</th>
-                        <th scope="col" class="text-right tabular-nums">Line amount</th>
+                        <th scope="col">@UiText.T("Line")</th>
+                        <th scope="col" class="min-w-56">@UiText.T("Item")</th>
+                        <th scope="col">@UiText.T("Location")</th>
+                        <th scope="col">@UiText.T("Lot / serial")</th>
+                        <th scope="col" class="text-right tabular-nums">@UiText.T("Requested")</th>
+                        <th scope="col" class="text-right tabular-nums">@UiText.T("Picked")</th>
+                        <th scope="col" class="text-right tabular-nums">@UiText.T("Packed")</th>
+                        <th scope="col" class="text-right tabular-nums">@UiText.T("Delivered")</th>
+                        <th scope="col" class="text-right tabular-nums">@UiText.T("Unit price")</th>
+                        <th scope="col" class="text-right tabular-nums">@UiText.T("Line amount")</th>
                     </tr>
                 </thead>
                 <tbody>

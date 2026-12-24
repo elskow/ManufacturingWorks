@@ -1,9 +1,9 @@
 @page "/platform/security"
 @inject ApiClient Api
 
-<PageTitle>Security · ManufacturingWorks</PageTitle>
+<PageTitle>@UiText.T("Security") · ManufacturingWorks</PageTitle>
 
-<AppPageHeader Title="Security" Subtitle="Protect your account with a time-based authenticator app.">
+<AppPageHeader Title="@UiText.T("Security")" Subtitle="@UiText.T("Protect your account with a time-based authenticator app.")">
     <Tabs><ProcessFlow AppKey="administration" /></Tabs>
 </AppPageHeader>
 
@@ -18,21 +18,21 @@
 <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
     <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
         <div>
-            <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Account</p>
-            <h2>Authenticator app</h2>
+            <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Account")</p>
+            <h2>@UiText.T("Authenticator app")</h2>
         </div>
         <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(_confirmed ? "border-success-line bg-success-bg text-success" : "border-line bg-surface-2 text-muted")">
-            @(_confirmed ? "Confirmed" : "Not confirmed")
+            @(_confirmed ? UiText.T("Confirmed") : UiText.T("Not confirmed"))
         </span>
     </div>
 
-    <p class="text-muted">Use a 6-digit time-based code from an authenticator app when your tenant requires multi-factor authentication. Enrollment produces a secret and provisioning URI; the factor is not active until you confirm a code.</p>
+    <p class="text-muted">@UiText.T("Use a 6-digit time-based code from an authenticator app when your tenant requires multi-factor authentication. Enrollment produces a secret and provisioning URI; the factor is not active until you confirm a code.")</p>
 
     @if (!_confirmed && _enrollment is null)
     {
         <div class="flex flex-wrap items-end gap-2">
             <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" type="button" @onclick="EnrollAsync" disabled="@_enrolling">
-                @(_enrolling ? "Starting enrollment…" : "Start enrollment")
+                @(_enrolling ? UiText.T("Starting enrollment…") : UiText.T("Start enrollment"))
             </button>
         </div>
     }
@@ -41,21 +41,21 @@
     {
         <div class="grid gap-4">
             <div>
-                <p class="m-0 mb-1 text-xs font-semibold text-ink">Secret</p>
+                <p class="m-0 mb-1 text-xs font-semibold text-ink">@UiText.T("Secret")</p>
                 <code class="block select-all break-all rounded-panel border border-line bg-page p-3 font-mono text-[0.8125rem] text-ink">@_enrollment.Secret</code>
             </div>
             <div>
-                <p class="m-0 mb-1 text-xs font-semibold text-ink">Provisioning URI</p>
+                <p class="m-0 mb-1 text-xs font-semibold text-ink">@UiText.T("Provisioning URI")</p>
                 <code class="block select-all break-all rounded-panel border border-line bg-page p-3 font-mono text-xs text-ink">@_enrollment.OtpauthUri</code>
-                <p class="m-0 mt-1 text-xs text-muted">Add the secret manually or paste the URI into an authenticator app that supports provisioning links.</p>
+                <p class="m-0 mt-1 text-xs text-muted">@UiText.T("Add the secret manually or paste the URI into an authenticator app that supports provisioning links.")</p>
             </div>
             <form class="grid grid-cols-[minmax(0,12rem)_auto] items-end gap-2 max-sm:grid-cols-1" @onsubmit="ConfirmAsync" @onsubmit:preventDefault>
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="totp-confirm-code">Authenticator code</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="totp-confirm-code">@UiText.T("Authenticator code")</label>
                     <input id="totp-confirm-code" class="min-h-10" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="123456" @bind="_code" />
                 </div>
                 <button class="inline-flex items-center justify-center gap-1.5 min-h-10 rounded-control border border-transparent bg-accent px-5 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" type="submit" disabled="@_confirming">
-                    @(_confirming ? "Confirming…" : "Confirm code")
+                    @(_confirming ? UiText.T("Confirming…") : UiText.T("Confirm code"))
                 </button>
             </form>
         </div>

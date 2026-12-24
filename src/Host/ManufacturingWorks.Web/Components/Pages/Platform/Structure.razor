@@ -12,7 +12,7 @@
 
 @if (_loading)
 {
-    <LoadingState Label="Loading structure…" />
+    <LoadingState Label="@UiText.T("Loading structure…")" />
 }
 else
 {
@@ -31,12 +31,12 @@ else
             <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
                 <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
                     <div>
-                        <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Administration</p>
-                        <h2>Choose an area</h2>
+                        <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Administration")</p>
+                        <h2>@UiText.T("Choose an area")</h2>
                     </div>
-                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@Areas.Count areas</span>
+                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@UiText.T("{0} areas", Areas.Count)</span>
                 </div>
-                <p class="text-muted">Set up the legal entities, facilities, warehouses, storage locations, and departments that scope every operational document.</p>
+                <p class="text-muted">@UiText.T("Set up the legal entities, facilities, warehouses, storage locations, and departments that scope every operational document.")</p>
                 <div class="grid grid-cols-2 gap-4 max-sm:grid-cols-1">
                     @foreach (var area in Areas)
                     {
@@ -47,7 +47,7 @@ else
                             <span class="flex flex-col gap-0.5 min-w-0 flex-1">
                                 <span class="text-[0.8125rem] font-semibold">@area.Label</span>
                                 <span class="text-xs leading-[1.35] text-muted">@area.Description</span>
-                                <span class="text-xs text-muted">@area.Active active · @area.Inactive inactive</span>
+                                <span class="text-xs text-muted">@UiText.T("{0} active · {1} inactive", area.Active, area.Inactive)</span>
                             </span>
                             <span class="text-lg font-semibold leading-none tabular-nums text-ink">@area.Count</span>
                             <span class="text-muted">
@@ -59,7 +59,7 @@ else
 
                 <div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-control border border-line bg-page px-3.5 py-3 max-sm:flex-col max-sm:items-start">
                     <div class="min-w-0">
-                        <p class="m-0 text-[0.6875rem] font-bold uppercase tracking-[0.06em] text-muted">Next step</p>
+                        <p class="m-0 text-[0.6875rem] font-bold uppercase tracking-[0.06em] text-muted">@UiText.T("Next step")</p>
                         <p class="m-0 mt-0.5 text-[0.8125rem] text-ink">@NextStep.Text</p>
                     </div>
                     <a class="inline-flex items-center justify-center rounded-control border border-line-strong bg-surface px-3 min-h-8 max-sm:min-h-11 text-xs font-semibold text-accent-hover no-underline hover:bg-surface-2" href="@NextStep.Href">@NextStep.LinkLabel</a>
@@ -68,7 +68,7 @@ else
                 @if (GovernanceLinks.Count > 0)
                 {
                     <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
-                        <span class="font-semibold text-muted">Governance</span>
+                        <span class="font-semibold text-muted">@UiText.T("Governance")</span>
                         @foreach (var link in GovernanceLinks)
                         {
                             <a class="inline-flex items-center justify-center rounded-control border border-line bg-surface px-2.5 min-h-7 max-sm:min-h-11 font-semibold text-accent-hover no-underline hover:bg-surface-2" href="@link.Href">@link.Label</a>
@@ -77,32 +77,32 @@ else
                 }
 
                 <div class="mt-4">
-                    <p class="m-0 mb-2 text-[0.6875rem] font-bold uppercase tracking-[0.06em] text-muted">Facilities and warehouses by legal entity</p>
+                    <p class="m-0 mb-2 text-[0.6875rem] font-bold uppercase tracking-[0.06em] text-muted">@UiText.T("Facilities and warehouses by legal entity")</p>
                     @if (_entities.Count == 0)
                     {
                         <EmptyState Icon="Lucide.Building"
-                                    Title="No legal entities yet"
-                                    Description="Create the first legal entity to start mapping facilities and warehouses.">
+                                    Title="@UiText.T("No legal entities yet")"
+                                    Description="@UiText.T("Create the first legal entity to start mapping facilities and warehouses.")">
                             <Actions>
-                                <CreatePanelLink PanelId="create-legal-entity" Label="Create legal entity" />
+                                <CreatePanelLink PanelId="create-legal-entity" Label="@UiText.T("Create legal entity")" />
                             </Actions>
                         </EmptyState>
                     }
                     else if (EntityFootprint.Count == 0)
                     {
                         <EmptyState Icon="Lucide.Factory"
-                                    Title="No facilities or warehouses yet"
-                                    Description="Create a facility under an active legal entity to start the footprint.">
+                                    Title="@UiText.T("No facilities or warehouses yet")"
+                                    Description="@UiText.T("Create a facility under an active legal entity to start the footprint.")">
                             <Actions>
-                                <CreatePanelLink PanelId="create-facility" Label="Create facility" />
+                                <CreatePanelLink PanelId="create-facility" Label="@UiText.T("Create facility")" />
                             </Actions>
                         </EmptyState>
                     }
                     else
                     {
                         <div class="mb-3 flex flex-wrap gap-x-[0.875rem] gap-y-1.5 text-[0.75rem] text-muted">
-                            <span class="inline-flex items-center gap-1.5"><span class="flex-[0_0_0.5rem] size-2 rounded-full bg-accent"></span>Facilities</span>
-                            <span class="inline-flex items-center gap-1.5"><span class="flex-[0_0_0.5rem] size-2 rounded-full bg-success"></span>Warehouses</span>
+                            <span class="inline-flex items-center gap-1.5"><span class="flex-[0_0_0.5rem] size-2 rounded-full bg-accent"></span>@UiText.T("Facilities")</span>
+                            <span class="inline-flex items-center gap-1.5"><span class="flex-[0_0_0.5rem] size-2 rounded-full bg-success"></span>@UiText.T("Warehouses")</span>
                         </div>
                         <div class="grid gap-2.5">
                             @foreach (var row in EntityFootprint)
@@ -110,9 +110,9 @@ else
                                 <div class="grid gap-1">
                                     <div class="flex items-baseline justify-between gap-3 text-[0.8125rem]">
                                         <span class="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-ink">@row.Label</span>
-                                        <span class="shrink-0 text-[0.75rem] font-semibold tabular-nums text-muted">@row.Total @(row.Total == 1 ? "element" : "elements")</span>
+                                        <span class="shrink-0 text-[0.75rem] font-semibold tabular-nums text-muted">@UiText.T(row.Total == 1 ? "{0} element" : "{0} elements", row.Total)</span>
                                     </div>
-                                    <DistributionBar Segments="row.Segments" ShowLegend="false" AriaLabel="@($"{row.Label} structure footprint")" />
+                                    <DistributionBar Segments="row.Segments" ShowLegend="false" AriaLabel="@UiText.T("{0} structure footprint", row.Label)" />
                                     <p class="m-0 text-[0.75rem] text-muted">@string.Join(" · ", row.Segments.Select(segment => $"{segment.Label} {segment.Count}"))</p>
                                 </div>
                             }
@@ -125,23 +125,23 @@ else
         <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!IsSection("entities"))">
             <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
                 <div>
-                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Organisation</p>
-                    <h2>Legal entities</h2>
+                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Organisation")</p>
+                    <h2>@UiText.T("Legal entities")</h2>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_entities.Count</span>
-                    <CreatePanelLink PanelId="create-organization" Label="New organization" />
-                    <CreatePanelLink PanelId="create-legal-entity" Label="New legal entity" />
+                    <CreatePanelLink PanelId="create-organization" Label="@UiText.T("New organization")" />
+                    <CreatePanelLink PanelId="create-legal-entity" Label="@UiText.T("New legal entity")" />
                 </div>
             </div>
 
             @if (_entities.Count == 0)
             {
                 <EmptyState Icon="Lucide.Building"
-                            Title="No legal entities yet"
-                            Description="Create a legal entity to define tax identity, time zone, and base currency.">
+                            Title="@UiText.T("No legal entities yet")"
+                            Description="@UiText.T("Create a legal entity to define tax identity, time zone, and base currency.")">
                     <Actions>
-                        <CreatePanelLink PanelId="create-legal-entity" Label="Create legal entity" />
+                        <CreatePanelLink PanelId="create-legal-entity" Label="@UiText.T("Create legal entity")" />
                     </Actions>
                 </EmptyState>
             }
@@ -150,30 +150,30 @@ else
                 <div class="mb-3 flex flex-wrap items-center gap-2">
                     <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
                         <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
-                        <input class="pl-8" type="search" placeholder="Filter by code, name, country, currency, tax, or status" @bind="_entityFilter" @bind:event="oninput" aria-label="Filter legal entities" />
+                        <input class="pl-8" type="search" placeholder="@UiText.T("Filter by code, name, country, currency, tax, or status")" @bind="_entityFilter" @bind:event="oninput" aria-label="@UiText.T("Filter legal entities")" />
                     </div>
-                    <span class="text-muted text-xs">@FilteredEntities.Count of @_entities.Count</span>
+                    <span class="text-muted text-xs">@UiText.T("{0} of {1}", FilteredEntities.Count, _entities.Count)</span>
                 </div>
 
                 @if (FilteredEntities.Count == 0)
                 {
-                    <p class="m-0 py-4 text-sm text-muted">No legal entity matches the current filter.</p>
+                    <p class="m-0 py-4 text-sm text-muted">@UiText.T("No legal entity matches the current filter.")</p>
                 }
                 else
                 {
                     <div class="hidden md:block w-full overflow-auto rounded-control border border-line">
                         <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
-                            <caption class="sr-only">Legal entities</caption>
+                            <caption class="sr-only">@UiText.T("Legal entities")</caption>
                             <thead>
                                 <tr>
-                                    <th scope="col">Code</th>
-                                    <th scope="col">Name</th>
-                                    <th scope="col">Country</th>
-                                    <th scope="col">Time zone</th>
-                                    <th scope="col">Currency</th>
-                                    <th scope="col">Tax identity</th>
-                                    <th scope="col">Status</th>
-                                    <th scope="col">Actions</th>
+                                    <th scope="col">@UiText.T("Code")</th>
+                                    <th scope="col">@UiText.T("Name")</th>
+                                    <th scope="col">@UiText.T("Country")</th>
+                                    <th scope="col">@UiText.T("Time zone")</th>
+                                    <th scope="col">@UiText.T("Currency")</th>
+                                    <th scope="col">@UiText.T("Tax identity")</th>
+                                    <th scope="col">@UiText.T("Status")</th>
+                                    <th scope="col">@UiText.T("Actions")</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -191,13 +191,13 @@ else
                                             <div class="flex flex-wrap gap-1.5">
                                                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs" @onclick="() => StartEditEntity(entity)" disabled="@_busy">
                                                     <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                                                    <span>Edit</span>
+                                                    <span>@UiText.T("Edit")</span>
                                                 </button>
                                                 @if (entity.Status == "active")
                                                 {
-                                                    <ConfirmAction Label="Deactivate"
+                                                    <ConfirmAction Label="@UiText.T("Deactivate")"
                                                                    Prompt="@DeactivateEntityPrompt(entity)"
-                                                                   ConfirmLabel="Deactivate legal entity"
+                                                                   ConfirmLabel="@UiText.T("Deactivate legal entity")"
                                                                    Disabled="@_busy"
                                                                    OnConfirm="@(() => DeactivateEntityAsync(entity))" />
                                                 }
@@ -205,7 +205,7 @@ else
                                                 {
                                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs" @onclick="() => ReactivateEntityAsync(entity)" disabled="@_busy">
                                                         <Blazicon Svg="@(Lucide.RefreshCw.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                                                        <span>Reactivate</span>
+                                                        <span>@UiText.T("Reactivate")</span>
                                                     </button>
                                                 }
                                             </div>
@@ -228,24 +228,24 @@ else
                                     <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(entity.Status)">@Display.Label(entity.Status)</span>
                                 </div>
                                 <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-                                    <div class="min-w-0"><dt class="m-0 text-muted">Country</dt><dd class="m-0 mt-0.5 break-words text-ink">@entity.CountryCode</dd></div>
-                                    <div class="min-w-0"><dt class="m-0 text-muted">Currency</dt><dd class="m-0 mt-0.5 break-words text-ink">@entity.BaseCurrency</dd></div>
-                                    <div class="col-span-2 min-w-0"><dt class="m-0 text-muted">Time zone</dt><dd class="m-0 mt-0.5 break-words text-ink">@entity.TimeZone</dd></div>
-                                    <div class="min-w-0"><dt class="m-0 text-muted">Tax registration</dt><dd class="m-0 mt-0.5 break-words text-ink">@(string.IsNullOrWhiteSpace(entity.TaxRegistrationNumber) ? "None" : entity.TaxRegistrationNumber)</dd></div>
-                                    <div class="min-w-0"><dt class="m-0 text-muted">VAT registered</dt><dd class="m-0 mt-0.5 break-words text-ink">@(entity.IsVatRegistered ? "Yes" : "No")</dd></div>
-                                    <div class="min-w-0"><dt class="m-0 text-muted">Tax office</dt><dd class="m-0 mt-0.5 break-words text-ink">@(string.IsNullOrWhiteSpace(entity.TaxOfficeCode) ? "None" : entity.TaxOfficeCode)</dd></div>
-                                    <div class="col-span-2 min-w-0"><dt class="m-0 text-muted">Registered address</dt><dd class="m-0 mt-0.5 break-words text-ink">@(string.IsNullOrWhiteSpace(entity.RegisteredAddress) ? "None" : entity.RegisteredAddress)</dd></div>
+                                    <div class="min-w-0"><dt class="m-0 text-muted">@UiText.T("Country")</dt><dd class="m-0 mt-0.5 break-words text-ink">@entity.CountryCode</dd></div>
+                                    <div class="min-w-0"><dt class="m-0 text-muted">@UiText.T("Currency")</dt><dd class="m-0 mt-0.5 break-words text-ink">@entity.BaseCurrency</dd></div>
+                                    <div class="col-span-2 min-w-0"><dt class="m-0 text-muted">@UiText.T("Time zone")</dt><dd class="m-0 mt-0.5 break-words text-ink">@entity.TimeZone</dd></div>
+                                    <div class="min-w-0"><dt class="m-0 text-muted">@UiText.T("Tax registration")</dt><dd class="m-0 mt-0.5 break-words text-ink">@(string.IsNullOrWhiteSpace(entity.TaxRegistrationNumber) ? UiText.T("None") : entity.TaxRegistrationNumber)</dd></div>
+                                    <div class="min-w-0"><dt class="m-0 text-muted">@UiText.T("VAT registered")</dt><dd class="m-0 mt-0.5 break-words text-ink">@(entity.IsVatRegistered ? UiText.T("Yes") : UiText.T("No"))</dd></div>
+                                    <div class="min-w-0"><dt class="m-0 text-muted">@UiText.T("Tax office")</dt><dd class="m-0 mt-0.5 break-words text-ink">@(string.IsNullOrWhiteSpace(entity.TaxOfficeCode) ? UiText.T("None") : entity.TaxOfficeCode)</dd></div>
+                                    <div class="col-span-2 min-w-0"><dt class="m-0 text-muted">@UiText.T("Registered address")</dt><dd class="m-0 mt-0.5 break-words text-ink">@(string.IsNullOrWhiteSpace(entity.RegisteredAddress) ? UiText.T("None") : entity.RegisteredAddress)</dd></div>
                                 </dl>
                                 <div class="mt-3 flex flex-wrap gap-2">
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-11 px-2.5 text-xs" @onclick="() => StartEditEntity(entity)" disabled="@_busy">
                                         <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                                        <span>Edit</span>
+                                        <span>@UiText.T("Edit")</span>
                                     </button>
                                     @if (entity.Status == "active")
                                     {
-                                        <ConfirmAction Label="Deactivate"
+                                        <ConfirmAction Label="@UiText.T("Deactivate")"
                                                        Prompt="@DeactivateEntityPrompt(entity)"
-                                                       ConfirmLabel="Deactivate legal entity"
+                                                       ConfirmLabel="@UiText.T("Deactivate legal entity")"
                                                        Disabled="@_busy"
                                                        OnConfirm="@(() => DeactivateEntityAsync(entity))" />
                                     }
@@ -253,7 +253,7 @@ else
                                     {
                                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-11 px-2.5 text-xs" @onclick="() => ReactivateEntityAsync(entity)" disabled="@_busy">
                                             <Blazicon Svg="@(Lucide.RefreshCw.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                                            <span>Reactivate</span>
+                                            <span>@UiText.T("Reactivate")</span>
                                         </button>
                                     }
                                 </div>
@@ -267,22 +267,22 @@ else
         <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!IsSection("facilities"))">
             <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
                 <div>
-                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Organisation</p>
-                    <h2>Facilities</h2>
+                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Organisation")</p>
+                    <h2>@UiText.T("Facilities")</h2>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_facilities.Count</span>
-                    <CreatePanelLink PanelId="create-facility" Label="New facility" />
+                    <CreatePanelLink PanelId="create-facility" Label="@UiText.T("New facility")" />
                 </div>
             </div>
 
             @if (_facilities.Count == 0)
             {
                 <EmptyState Icon="Lucide.Factory"
-                            Title="No facilities yet"
-                            Description="Create a facility under an active legal entity to site plants and operational work.">
+                            Title="@UiText.T("No facilities yet")"
+                            Description="@UiText.T("Create a facility under an active legal entity to site plants and operational work.")">
                     <Actions>
-                        <CreatePanelLink PanelId="create-facility" Label="Create facility" />
+                        <CreatePanelLink PanelId="create-facility" Label="@UiText.T("Create facility")" />
                     </Actions>
                 </EmptyState>
             }
@@ -291,28 +291,28 @@ else
                 <div class="mb-3 flex flex-wrap items-center gap-2">
                     <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
                         <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
-                        <input class="pl-8" type="search" placeholder="Filter by code, name, entity, address, or status" @bind="_facilityFilter" @bind:event="oninput" aria-label="Filter facilities" />
+                        <input class="pl-8" type="search" placeholder="@UiText.T("Filter by code, name, entity, address, or status")" @bind="_facilityFilter" @bind:event="oninput" aria-label="@UiText.T("Filter facilities")" />
                     </div>
-                    <span class="text-muted text-xs">@FilteredFacilities.Count of @_facilities.Count</span>
+                    <span class="text-muted text-xs">@UiText.T("{0} of {1}", FilteredFacilities.Count, _facilities.Count)</span>
                 </div>
 
                 @if (FilteredFacilities.Count == 0)
                 {
-                    <p class="m-0 py-4 text-sm text-muted">No facility matches the current filter.</p>
+                    <p class="m-0 py-4 text-sm text-muted">@UiText.T("No facility matches the current filter.")</p>
                 }
                 else
                 {
                     <div class="hidden md:block w-full overflow-auto rounded-control border border-line">
                         <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
-                            <caption class="sr-only">Facilities</caption>
+                            <caption class="sr-only">@UiText.T("Facilities")</caption>
                             <thead>
                                 <tr>
-                                    <th scope="col">Code</th>
-                                    <th scope="col">Name</th>
-                                    <th scope="col">Legal entity</th>
-                                    <th scope="col">Address</th>
-                                    <th scope="col">Status</th>
-                                    <th scope="col">Actions</th>
+                                    <th scope="col">@UiText.T("Code")</th>
+                                    <th scope="col">@UiText.T("Name")</th>
+                                    <th scope="col">@UiText.T("Legal entity")</th>
+                                    <th scope="col">@UiText.T("Address")</th>
+                                    <th scope="col">@UiText.T("Status")</th>
+                                    <th scope="col">@UiText.T("Actions")</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -328,13 +328,13 @@ else
                                             <div class="flex flex-wrap gap-1.5">
                                                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs" @onclick="() => StartEditFacility(facility)" disabled="@_busy">
                                                     <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                                                    <span>Edit</span>
+                                                    <span>@UiText.T("Edit")</span>
                                                 </button>
                                                 @if (facility.Status == "active")
                                                 {
-                                                    <ConfirmAction Label="Deactivate"
+                                                    <ConfirmAction Label="@UiText.T("Deactivate")"
                                                                    Prompt="@DeactivateFacilityPrompt(facility)"
-                                                                   ConfirmLabel="Deactivate facility"
+                                                                   ConfirmLabel="@UiText.T("Deactivate facility")"
                                                                    Disabled="@_busy"
                                                                    OnConfirm="@(() => DeactivateFacilityAsync(facility))" />
                                                 }
@@ -342,7 +342,7 @@ else
                                                 {
                                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs" @onclick="() => ReactivateFacilityAsync(facility)" disabled="@_busy">
                                                         <Blazicon Svg="@(Lucide.RefreshCw.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                                                        <span>Reactivate</span>
+                                                        <span>@UiText.T("Reactivate")</span>
                                                     </button>
                                                 }
                                             </div>
@@ -365,19 +365,19 @@ else
                                     <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(facility.Status)">@Display.Label(facility.Status)</span>
                                 </div>
                                 <dl class="mt-3 grid grid-cols-1 gap-x-3 gap-y-2 text-xs">
-                                    <div class="min-w-0"><dt class="m-0 text-muted">Legal entity</dt><dd class="m-0 mt-0.5 break-words text-ink">@EntityLabel(facility.LegalEntityId)</dd></div>
-                                    <div class="min-w-0"><dt class="m-0 text-muted">Address</dt><dd class="m-0 mt-0.5 break-words text-ink">@AddressText(facility.Address)</dd></div>
+                                    <div class="min-w-0"><dt class="m-0 text-muted">@UiText.T("Legal entity")</dt><dd class="m-0 mt-0.5 break-words text-ink">@EntityLabel(facility.LegalEntityId)</dd></div>
+                                    <div class="min-w-0"><dt class="m-0 text-muted">@UiText.T("Address")</dt><dd class="m-0 mt-0.5 break-words text-ink">@AddressText(facility.Address)</dd></div>
                                 </dl>
                                 <div class="mt-3 flex flex-wrap gap-2">
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-11 px-2.5 text-xs" @onclick="() => StartEditFacility(facility)" disabled="@_busy">
                                         <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                                        <span>Edit</span>
+                                        <span>@UiText.T("Edit")</span>
                                     </button>
                                     @if (facility.Status == "active")
                                     {
-                                        <ConfirmAction Label="Deactivate"
+                                        <ConfirmAction Label="@UiText.T("Deactivate")"
                                                        Prompt="@DeactivateFacilityPrompt(facility)"
-                                                       ConfirmLabel="Deactivate facility"
+                                                       ConfirmLabel="@UiText.T("Deactivate facility")"
                                                        Disabled="@_busy"
                                                        OnConfirm="@(() => DeactivateFacilityAsync(facility))" />
                                     }
@@ -385,7 +385,7 @@ else
                                     {
                                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-11 px-2.5 text-xs" @onclick="() => ReactivateFacilityAsync(facility)" disabled="@_busy">
                                             <Blazicon Svg="@(Lucide.RefreshCw.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                                            <span>Reactivate</span>
+                                            <span>@UiText.T("Reactivate")</span>
                                         </button>
                                     }
                                 </div>
@@ -399,22 +399,22 @@ else
         <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!IsSection("warehouses"))">
             <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
                 <div>
-                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Logistics</p>
-                    <h2>Warehouses</h2>
+                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Logistics")</p>
+                    <h2>@UiText.T("Warehouses")</h2>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_warehouses.Count</span>
-                    <CreatePanelLink PanelId="create-warehouse" Label="New warehouse" />
+                    <CreatePanelLink PanelId="create-warehouse" Label="@UiText.T("New warehouse")" />
                 </div>
             </div>
 
             @if (_warehouses.Count == 0)
             {
                 <EmptyState Icon="Lucide.Warehouse"
-                            Title="No warehouses yet"
-                            Description="Create a warehouse under an active facility; each one starts with a default storage location.">
+                            Title="@UiText.T("No warehouses yet")"
+                            Description="@UiText.T("Create a warehouse under an active facility; each one starts with a default storage location.")">
                     <Actions>
-                        <CreatePanelLink PanelId="create-warehouse" Label="Create warehouse" />
+                        <CreatePanelLink PanelId="create-warehouse" Label="@UiText.T("Create warehouse")" />
                     </Actions>
                 </EmptyState>
             }
@@ -423,28 +423,28 @@ else
                 <div class="mb-3 flex flex-wrap items-center gap-2">
                     <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
                         <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
-                        <input class="pl-8" type="search" placeholder="Filter by code, name, entity, facility, or status" @bind="_warehouseFilter" @bind:event="oninput" aria-label="Filter warehouses" />
+                        <input class="pl-8" type="search" placeholder="@UiText.T("Filter by code, name, entity, facility, or status")" @bind="_warehouseFilter" @bind:event="oninput" aria-label="@UiText.T("Filter warehouses")" />
                     </div>
-                    <span class="text-muted text-xs">@FilteredWarehouses.Count of @_warehouses.Count</span>
+                    <span class="text-muted text-xs">@UiText.T("{0} of {1}", FilteredWarehouses.Count, _warehouses.Count)</span>
                 </div>
 
                 @if (FilteredWarehouses.Count == 0)
                 {
-                    <p class="m-0 py-4 text-sm text-muted">No warehouse matches the current filter.</p>
+                    <p class="m-0 py-4 text-sm text-muted">@UiText.T("No warehouse matches the current filter.")</p>
                 }
                 else
                 {
                     <div class="hidden md:block w-full overflow-auto rounded-control border border-line">
                         <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
-                            <caption class="sr-only">Warehouses</caption>
+                            <caption class="sr-only">@UiText.T("Warehouses")</caption>
                             <thead>
                                 <tr>
-                                    <th scope="col">Code</th>
-                                    <th scope="col">Name</th>
-                                    <th scope="col">Legal entity</th>
-                                    <th scope="col">Facility</th>
-                                    <th scope="col">Status</th>
-                                    <th scope="col">Actions</th>
+                                    <th scope="col">@UiText.T("Code")</th>
+                                    <th scope="col">@UiText.T("Name")</th>
+                                    <th scope="col">@UiText.T("Legal entity")</th>
+                                    <th scope="col">@UiText.T("Facility")</th>
+                                    <th scope="col">@UiText.T("Status")</th>
+                                    <th scope="col">@UiText.T("Actions")</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -460,13 +460,13 @@ else
                                             <div class="flex flex-wrap gap-1.5">
                                                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs" @onclick="() => StartEditWarehouse(warehouse)" disabled="@_busy">
                                                     <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                                                    <span>Edit</span>
+                                                    <span>@UiText.T("Edit")</span>
                                                 </button>
                                                 @if (warehouse.Status == "active")
                                                 {
-                                                    <ConfirmAction Label="Deactivate"
+                                                    <ConfirmAction Label="@UiText.T("Deactivate")"
                                                                    Prompt="@DeactivateWarehousePrompt(warehouse)"
-                                                                   ConfirmLabel="Deactivate warehouse"
+                                                                   ConfirmLabel="@UiText.T("Deactivate warehouse")"
                                                                    Disabled="@_busy"
                                                                    OnConfirm="@(() => DeactivateWarehouseAsync(warehouse))" />
                                                 }
@@ -474,7 +474,7 @@ else
                                                 {
                                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs" @onclick="() => ReactivateWarehouseAsync(warehouse)" disabled="@_busy">
                                                         <Blazicon Svg="@(Lucide.RefreshCw.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                                                        <span>Reactivate</span>
+                                                        <span>@UiText.T("Reactivate")</span>
                                                     </button>
                                                 }
                                             </div>
@@ -497,19 +497,19 @@ else
                                     <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(warehouse.Status)">@Display.Label(warehouse.Status)</span>
                                 </div>
                                 <dl class="mt-3 grid grid-cols-1 gap-x-3 gap-y-2 text-xs">
-                                    <div class="min-w-0"><dt class="m-0 text-muted">Legal entity</dt><dd class="m-0 mt-0.5 break-words text-ink">@EntityLabel(warehouse.LegalEntityId)</dd></div>
-                                    <div class="min-w-0"><dt class="m-0 text-muted">Facility</dt><dd class="m-0 mt-0.5 break-words text-ink">@FacilityLabel(warehouse.FacilityId)</dd></div>
+                                    <div class="min-w-0"><dt class="m-0 text-muted">@UiText.T("Legal entity")</dt><dd class="m-0 mt-0.5 break-words text-ink">@EntityLabel(warehouse.LegalEntityId)</dd></div>
+                                    <div class="min-w-0"><dt class="m-0 text-muted">@UiText.T("Facility")</dt><dd class="m-0 mt-0.5 break-words text-ink">@FacilityLabel(warehouse.FacilityId)</dd></div>
                                 </dl>
                                 <div class="mt-3 flex flex-wrap gap-2">
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-11 px-2.5 text-xs" @onclick="() => StartEditWarehouse(warehouse)" disabled="@_busy">
                                         <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                                        <span>Edit</span>
+                                        <span>@UiText.T("Edit")</span>
                                     </button>
                                     @if (warehouse.Status == "active")
                                     {
-                                        <ConfirmAction Label="Deactivate"
+                                        <ConfirmAction Label="@UiText.T("Deactivate")"
                                                        Prompt="@DeactivateWarehousePrompt(warehouse)"
-                                                       ConfirmLabel="Deactivate warehouse"
+                                                       ConfirmLabel="@UiText.T("Deactivate warehouse")"
                                                        Disabled="@_busy"
                                                        OnConfirm="@(() => DeactivateWarehouseAsync(warehouse))" />
                                     }
@@ -517,7 +517,7 @@ else
                                     {
                                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-11 px-2.5 text-xs" @onclick="() => ReactivateWarehouseAsync(warehouse)" disabled="@_busy">
                                             <Blazicon Svg="@(Lucide.RefreshCw.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                                            <span>Reactivate</span>
+                                            <span>@UiText.T("Reactivate")</span>
                                         </button>
                                     }
                                 </div>
@@ -531,19 +531,19 @@ else
         <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!IsSection("locations"))">
             <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
                 <div>
-                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Logistics</p>
-                    <h2>Storage locations</h2>
+                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Logistics")</p>
+                    <h2>@UiText.T("Storage locations")</h2>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
-                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted" title="Across all warehouses">@_locationTotal total<span class="sr-only"> storage locations across all warehouses</span></span>
-                    <CreatePanelLink PanelId="create-storage-location" Label="New storage location" />
+                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted" title="@UiText.T("Across all warehouses")">@UiText.T("{0} total", _locationTotal)<span class="sr-only"> @UiText.T("storage locations across all warehouses")</span></span>
+                    <CreatePanelLink PanelId="create-storage-location" Label="@UiText.T("New storage location")" />
                 </div>
             </div>
 
             <div class="mb-3 min-w-0 max-w-md">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="location-warehouse">Warehouse</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="location-warehouse">@UiText.T("Warehouse")</label>
                 <select id="location-warehouse" @bind="_selectedWarehouseId" @bind:after="WarehouseSelectionChanged">
-                    <option value="">Choose a warehouse</option>
+                    <option value="">@UiText.T("Choose a warehouse")</option>
                     @foreach (var warehouse in _warehouses)
                     {
                         <option value="@warehouse.Id">@($"{warehouse.Code} · {warehouse.Name} ({LocationCountLabel(warehouse.Id)})")</option>
@@ -554,26 +554,26 @@ else
             @if (_warehouses.Count == 0)
             {
                 <EmptyState Icon="Lucide.Warehouse"
-                            Title="No warehouses yet"
-                            Description="Each warehouse starts with a default storage location. Create a warehouse first.">
+                            Title="@UiText.T("No warehouses yet")"
+                            Description="@UiText.T("Each warehouse starts with a default storage location. Create a warehouse first.")">
                     <Actions>
-                        <CreatePanelLink PanelId="create-warehouse" Label="Create warehouse" />
+                        <CreatePanelLink PanelId="create-warehouse" Label="@UiText.T("Create warehouse")" />
                     </Actions>
                 </EmptyState>
             }
             else if (_selectedWarehouseId is null)
             {
                 <EmptyState Icon="Lucide.MapPin"
-                            Title="Choose a warehouse"
-                            Description="Select a warehouse to inspect its storage locations." />
+                            Title="@UiText.T("Choose a warehouse")"
+                            Description="@UiText.T("Select a warehouse to inspect its storage locations.")" />
             }
             else if (SelectedLocations.Count == 0)
             {
                 <EmptyState Icon="Lucide.MapPin"
-                            Title="No storage locations here"
-                            Description="This warehouse has no storage locations yet.">
+                            Title="@UiText.T("No storage locations here")"
+                            Description="@UiText.T("This warehouse has no storage locations yet.")">
                     <Actions>
-                        <CreatePanelLink PanelId="create-storage-location" Label="Create storage location" />
+                        <CreatePanelLink PanelId="create-storage-location" Label="@UiText.T("Create storage location")" />
                     </Actions>
                 </EmptyState>
             }
@@ -582,28 +582,28 @@ else
                 <div class="mb-3 flex flex-wrap items-center gap-2">
                     <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
                         <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
-                        <input class="pl-8" type="search" placeholder="Filter by code, name, warehouse, or status" @bind="_locationFilter" @bind:event="oninput" aria-label="Filter storage locations" />
+                        <input class="pl-8" type="search" placeholder="@UiText.T("Filter by code, name, warehouse, or status")" @bind="_locationFilter" @bind:event="oninput" aria-label="@UiText.T("Filter storage locations")" />
                     </div>
-                    <span class="text-muted text-xs">@FilteredLocations.Count of @SelectedLocations.Count</span>
+                    <span class="text-muted text-xs">@UiText.T("{0} of {1}", FilteredLocations.Count, SelectedLocations.Count)</span>
                 </div>
 
                 @if (FilteredLocations.Count == 0)
                 {
-                    <p class="m-0 py-4 text-sm text-muted">No storage location matches the current filter.</p>
+                    <p class="m-0 py-4 text-sm text-muted">@UiText.T("No storage location matches the current filter.")</p>
                 }
                 else
                 {
                     <div class="hidden md:block w-full overflow-auto rounded-control border border-line">
                         <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
-                            <caption class="sr-only">Storage locations</caption>
+                            <caption class="sr-only">@UiText.T("Storage locations")</caption>
                             <thead>
                                 <tr>
-                                    <th scope="col">Warehouse</th>
-                                    <th scope="col">Code</th>
-                                    <th scope="col">Name</th>
-                                    <th scope="col">Default</th>
-                                    <th scope="col">Status</th>
-                                    <th scope="col">Actions</th>
+                                    <th scope="col">@UiText.T("Warehouse")</th>
+                                    <th scope="col">@UiText.T("Code")</th>
+                                    <th scope="col">@UiText.T("Name")</th>
+                                    <th scope="col">@UiText.T("Default")</th>
+                                    <th scope="col">@UiText.T("Status")</th>
+                                    <th scope="col">@UiText.T("Actions")</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -616,12 +616,12 @@ else
                                         <td>
                                             @if (location.IsDefault)
                                             {
-                                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line-strong bg-surface-2 text-muted">Default</span>
+                                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line-strong bg-surface-2 text-muted">@UiText.T("Default")</span>
                                             }
                                             else
                                             {
                                                 <span class="text-muted" aria-hidden="true">—</span>
-                                                <span class="sr-only">Not default</span>
+                                                <span class="sr-only">@UiText.T("Not default")</span>
                                             }
                                         </td>
                                         <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(location.Status)">@Display.Label(location.Status)</span></td>
@@ -629,19 +629,19 @@ else
                                             <div class="flex flex-wrap items-center gap-1.5">
                                                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs" @onclick="() => StartEditLocation(location)" disabled="@_busy">
                                                     <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                                                    <span>Edit</span>
+                                                    <span>@UiText.T("Edit")</span>
                                                 </button>
                                                 @if (location.Status == "active")
                                                 {
-                                                    <ConfirmAction Label="Deactivate"
+                                                    <ConfirmAction Label="@UiText.T("Deactivate")"
                                                                    Prompt="@DeactivateLocationPrompt(location)"
-                                                                   ConfirmLabel="Deactivate storage location"
+                                                                   ConfirmLabel="@UiText.T("Deactivate storage location")"
                                                                    Disabled="@_busy"
                                                                    OnConfirm="@(() => DeactivateLocationAsync(location))" />
                                                 }
                                                 else
                                                 {
-                                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs" @onclick="() => ReactivateLocationAsync(location)" disabled="@_busy">Reactivate</button>
+                                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs" @onclick="() => ReactivateLocationAsync(location)" disabled="@_busy">@UiText.T("Reactivate")</button>
                                                 }
                                             </div>
                                         </td>
@@ -663,18 +663,18 @@ else
                                     <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(location.Status)">@Display.Label(location.Status)</span>
                                 </div>
                                 <dl class="mt-3 grid grid-cols-1 gap-x-3 gap-y-2 text-xs">
-                                    <div class="min-w-0"><dt class="m-0 text-muted">Warehouse</dt><dd class="m-0 mt-0.5 break-words text-ink">@WarehouseLabel(location.WarehouseId)</dd></div>
+                                    <div class="min-w-0"><dt class="m-0 text-muted">@UiText.T("Warehouse")</dt><dd class="m-0 mt-0.5 break-words text-ink">@WarehouseLabel(location.WarehouseId)</dd></div>
                                     <div class="min-w-0">
-                                        <dt class="m-0 text-muted">Default</dt>
+                                        <dt class="m-0 text-muted">@UiText.T("Default")</dt>
                                         <dd class="m-0 mt-0.5 text-ink">
                                             @if (location.IsDefault)
                                             {
-                                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line-strong bg-surface-2 text-muted">Default</span>
+                                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line-strong bg-surface-2 text-muted">@UiText.T("Default")</span>
                                             }
                                             else
                                             {
                                                 <span class="text-muted" aria-hidden="true">—</span>
-                                                <span class="sr-only">Not default</span>
+                                                <span class="sr-only">@UiText.T("Not default")</span>
                                             }
                                         </dd>
                                     </div>
@@ -682,19 +682,19 @@ else
                                 <div class="mt-3 flex flex-wrap gap-2">
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-11 px-2.5 text-xs" @onclick="() => StartEditLocation(location)" disabled="@_busy">
                                         <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                                        <span>Edit</span>
+                                        <span>@UiText.T("Edit")</span>
                                     </button>
                                     @if (location.Status == "active")
                                     {
-                                        <ConfirmAction Label="Deactivate"
+                                        <ConfirmAction Label="@UiText.T("Deactivate")"
                                                        Prompt="@DeactivateLocationPrompt(location)"
-                                                       ConfirmLabel="Deactivate storage location"
+                                                       ConfirmLabel="@UiText.T("Deactivate storage location")"
                                                        Disabled="@_busy"
                                                        OnConfirm="@(() => DeactivateLocationAsync(location))" />
                                     }
                                     else
                                     {
-                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-11 px-2.5 text-xs" @onclick="() => ReactivateLocationAsync(location)" disabled="@_busy">Reactivate</button>
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-11 px-2.5 text-xs" @onclick="() => ReactivateLocationAsync(location)" disabled="@_busy">@UiText.T("Reactivate")</button>
                                     }
                                 </div>
                             </article>
@@ -707,22 +707,22 @@ else
         <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!IsSection("departments"))">
             <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
                 <div>
-                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Organisation</p>
-                    <h2>Departments</h2>
+                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Organisation")</p>
+                    <h2>@UiText.T("Departments")</h2>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_departments.Count</span>
-                    <CreatePanelLink PanelId="create-department" Label="New department" />
+                    <CreatePanelLink PanelId="create-department" Label="@UiText.T("New department")" />
                 </div>
             </div>
 
             @if (_departments.Count == 0)
             {
                 <EmptyState Icon="Lucide.Users"
-                            Title="No departments yet"
-                            Description="Create departments and cost centers so requisitions and production orders can route to an owner.">
+                            Title="@UiText.T("No departments yet")"
+                            Description="@UiText.T("Create departments and cost centers so requisitions and production orders can route to an owner.")">
                     <Actions>
-                        <CreatePanelLink PanelId="create-department" Label="Create department" />
+                        <CreatePanelLink PanelId="create-department" Label="@UiText.T("Create department")" />
                     </Actions>
                 </EmptyState>
             }
@@ -730,9 +730,9 @@ else
             {
                 <div class="mb-3 flex flex-wrap items-end gap-2">
                     <div class="min-w-[12rem]">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="department-filter-entity">Legal entity</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="department-filter-entity">@UiText.T("Legal entity")</label>
                         <select id="department-filter-entity" @bind="_departmentEntityFilter" @bind:after="DepartmentEntityFilterChanged">
-                            <option value="">All legal entities</option>
+                            <option value="">@UiText.T("All legal entities")</option>
                             @foreach (var entity in _entities)
                             {
                                 <option value="@entity.Id">@entity.Code · @entity.Name</option>
@@ -740,9 +740,9 @@ else
                         </select>
                     </div>
                     <div class="min-w-[12rem]">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="department-filter-facility">Facility</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="department-filter-facility">@UiText.T("Facility")</label>
                         <select id="department-filter-facility" @bind="_departmentFacilityFilter">
-                            <option value="">All facilities</option>
+                            <option value="">@UiText.T("All facilities")</option>
                             @foreach (var facility in DepartmentFilterFacilities)
                             {
                                 <option value="@facility.Id">@facility.Code · @facility.Name</option>
@@ -751,29 +751,29 @@ else
                     </div>
                     <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
                         <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
-                        <input class="pl-8" type="search" placeholder="Filter by code, name, cost center, or status" @bind="_departmentFilter" @bind:event="oninput" aria-label="Filter departments" />
+                        <input class="pl-8" type="search" placeholder="@UiText.T("Filter by code, name, cost center, or status")" @bind="_departmentFilter" @bind:event="oninput" aria-label="@UiText.T("Filter departments")" />
                     </div>
-                    <span class="text-muted text-xs">@FilteredDepartments.Count of @_departments.Count</span>
+                    <span class="text-muted text-xs">@UiText.T("{0} of {1}", FilteredDepartments.Count, _departments.Count)</span>
                 </div>
 
                 @if (FilteredDepartments.Count == 0)
                 {
-                    <p class="m-0 py-4 text-sm text-muted">No department matches the current filter.</p>
+                    <p class="m-0 py-4 text-sm text-muted">@UiText.T("No department matches the current filter.")</p>
                 }
                 else
                 {
                     <div class="hidden md:block w-full overflow-auto rounded-control border border-line">
                         <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
-                            <caption class="sr-only">Departments</caption>
+                            <caption class="sr-only">@UiText.T("Departments")</caption>
                             <thead>
                                 <tr>
-                                    <th scope="col">Code</th>
-                                    <th scope="col">Name</th>
-                                    <th scope="col">Legal entity</th>
-                                    <th scope="col">Facility</th>
-                                    <th scope="col">Cost center</th>
-                                    <th scope="col">Status</th>
-                                    <th scope="col">Actions</th>
+                                    <th scope="col">@UiText.T("Code")</th>
+                                    <th scope="col">@UiText.T("Name")</th>
+                                    <th scope="col">@UiText.T("Legal entity")</th>
+                                    <th scope="col">@UiText.T("Facility")</th>
+                                    <th scope="col">@UiText.T("Cost center")</th>
+                                    <th scope="col">@UiText.T("Status")</th>
+                                    <th scope="col">@UiText.T("Actions")</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -790,19 +790,19 @@ else
                                             <div class="flex flex-wrap items-center gap-1.5">
                                                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs" @onclick="() => StartEditDepartment(department)" disabled="@_busy">
                                                     <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                                                    <span>Edit</span>
+                                                    <span>@UiText.T("Edit")</span>
                                                 </button>
                                                 @if (department.Status == "active")
                                                 {
-                                                    <ConfirmAction Label="Deactivate"
+                                                    <ConfirmAction Label="@UiText.T("Deactivate")"
                                                                    Prompt="@DeactivateDepartmentPrompt(department)"
-                                                                   ConfirmLabel="Deactivate department"
+                                                                   ConfirmLabel="@UiText.T("Deactivate department")"
                                                                    Disabled="@_busy"
                                                                    OnConfirm="@(() => DeactivateDepartmentAsync(department))" />
                                                 }
                                                 else
                                                 {
-                                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs" @onclick="() => ReactivateDepartmentAsync(department)" disabled="@_busy">Reactivate</button>
+                                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs" @onclick="() => ReactivateDepartmentAsync(department)" disabled="@_busy">@UiText.T("Reactivate")</button>
                                                 }
                                             </div>
                                         </td>
@@ -824,26 +824,26 @@ else
                                     <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(department.Status)">@Display.Label(department.Status)</span>
                                 </div>
                                 <dl class="mt-3 grid grid-cols-1 gap-x-3 gap-y-2 text-xs">
-                                    <div class="min-w-0"><dt class="m-0 text-muted">Legal entity</dt><dd class="m-0 mt-0.5 break-words text-ink">@EntityLabel(department.LegalEntityId)</dd></div>
-                                    <div class="min-w-0"><dt class="m-0 text-muted">Facility</dt><dd class="m-0 mt-0.5 break-words text-ink">@DepartmentFacilityLabel(department.FacilityId)</dd></div>
-                                    <div class="min-w-0"><dt class="m-0 text-muted">Cost center</dt><dd class="m-0 mt-0.5 break-words text-ink">@(department.CostCenterCode ?? "—")</dd></div>
+                                    <div class="min-w-0"><dt class="m-0 text-muted">@UiText.T("Legal entity")</dt><dd class="m-0 mt-0.5 break-words text-ink">@EntityLabel(department.LegalEntityId)</dd></div>
+                                    <div class="min-w-0"><dt class="m-0 text-muted">@UiText.T("Facility")</dt><dd class="m-0 mt-0.5 break-words text-ink">@DepartmentFacilityLabel(department.FacilityId)</dd></div>
+                                    <div class="min-w-0"><dt class="m-0 text-muted">@UiText.T("Cost center")</dt><dd class="m-0 mt-0.5 break-words text-ink">@(department.CostCenterCode ?? "—")</dd></div>
                                 </dl>
                                 <div class="mt-3 flex flex-wrap gap-2">
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-11 px-2.5 text-xs" @onclick="() => StartEditDepartment(department)" disabled="@_busy">
                                         <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                                        <span>Edit</span>
+                                        <span>@UiText.T("Edit")</span>
                                     </button>
                                     @if (department.Status == "active")
                                     {
-                                        <ConfirmAction Label="Deactivate"
+                                        <ConfirmAction Label="@UiText.T("Deactivate")"
                                                        Prompt="@DeactivateDepartmentPrompt(department)"
-                                                       ConfirmLabel="Deactivate department"
+                                                       ConfirmLabel="@UiText.T("Deactivate department")"
                                                        Disabled="@_busy"
                                                        OnConfirm="@(() => DeactivateDepartmentAsync(department))" />
                                     }
                                     else
                                     {
-                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-11 px-2.5 text-xs" @onclick="() => ReactivateDepartmentAsync(department)" disabled="@_busy">Reactivate</button>
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-11 px-2.5 text-xs" @onclick="() => ReactivateDepartmentAsync(department)" disabled="@_busy">@UiText.T("Reactivate")</button>
                                     }
                                 </div>
                             </article>
@@ -854,14 +854,14 @@ else
         </section>
     </div>
 
-    <CreatePanel Id="create-organization" Label="Create an organization" Description="Each tenant owns one organization; legal entities and their tax profiles belong to it." Icon="Lucide.Building" Compact="true">
+    <CreatePanel Id="create-organization" Label="@UiText.T("Create an organization")" Description="@UiText.T("Each tenant owns one organization; legal entities and their tax profiles belong to it.")" Icon="Lucide.Building" Compact="true">
         <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="CreateOrganizationAsync" @onsubmit:preventDefault novalidate>
             @if (_organizationFormProblem is not null)
             {
                 <div class="col-span-full"><ProblemAlert Problem="@_organizationFormProblem" /></div>
             }
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="organization-code">Code <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="organization-code">@UiText.T("Code") <span class="text-danger-text">*</span></label>
                 <input id="organization-code" @bind="_newOrganizationCode" maxlength="32" required
                        aria-invalid="@Invalid(_organizationFormProblem, "code")"
                        aria-describedby="@DescribedBy("organization-code-hint", "organization-code-error", _organizationFormProblem, "code")" />
@@ -869,10 +869,10 @@ else
                 {
                     <p id="organization-code-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@organizationCodeError</p>
                 }
-                <p id="organization-code-hint" class="m-0 mt-1 text-xs text-muted">Required, up to 32 characters; saved in uppercase. Unique in the tenant.</p>
+                <p id="organization-code-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Required, up to 32 characters; saved in uppercase. Unique in the tenant.")</p>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="organization-name">Name <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="organization-name">@UiText.T("Name") <span class="text-danger-text">*</span></label>
                 <input id="organization-name" @bind="_newOrganizationName" maxlength="200" required
                        aria-invalid="@Invalid(_organizationFormProblem, "name")"
                        aria-describedby="@DescribedBy(null, "organization-name-error", _organizationFormProblem, "name")" />
@@ -883,24 +883,24 @@ else
             </div>
             <div class="col-span-full flex flex-wrap items-center justify-end gap-2">
                 <button class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
-                    @(_busy ? "Working…" : "Create organization")
+                    @UiText.T(_busy ? "Working…" : "Create organization")
                 </button>
             </div>
         </form>
     </CreatePanel>
 
-    <CreatePanel Id="create-legal-entity" Label="Create a legal entity" Description="Define the legal entity that owns facilities, warehouses, and accounting books." Icon="Lucide.Building" Compact="true">
+    <CreatePanel Id="create-legal-entity" Label="@UiText.T("Create a legal entity")" Description="@UiText.T("Define the legal entity that owns facilities, warehouses, and accounting books.")" Icon="Lucide.Building" Compact="true">
         <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="CreateEntityAsync" @onsubmit:preventDefault novalidate>
             @if (_entityFormProblem is not null)
             {
                 <div class="col-span-full"><ProblemAlert Problem="@_entityFormProblem" /></div>
             }
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="le-organization">Organization <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="le-organization">@UiText.T("Organization") <span class="text-danger-text">*</span></label>
                 <select id="le-organization" @bind="_newEntityOrganizationId" required
                         aria-invalid="@Invalid(_entityFormProblem, "organizationId")"
                         aria-describedby="@DescribedBy(null, "le-organization-error", _entityFormProblem, "organizationId")">
-                    <option value="">Choose an organization</option>
+                    <option value="">@UiText.T("Choose an organization")</option>
                     @foreach (var organization in _organizations)
                     {
                         <option value="@organization.Id">@organization.Code · @organization.Name</option>
@@ -912,11 +912,11 @@ else
                 }
                 @if (_organizations.Count == 0)
                 {
-                    <p class="m-0 mt-1 text-xs text-muted">No organization exists. Tenant provisioning creates the first one.</p>
+                    <p class="m-0 mt-1 text-xs text-muted">@UiText.T("No organization exists. Tenant provisioning creates the first one.")</p>
                 }
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="le-code">Code <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="le-code">@UiText.T("Code") <span class="text-danger-text">*</span></label>
                 <input id="le-code" @bind="_newEntityCode" maxlength="32" required
                        aria-invalid="@Invalid(_entityFormProblem, "code")"
                        aria-describedby="@DescribedBy("le-code-hint", "le-code-error", _entityFormProblem, "code")" />
@@ -924,10 +924,10 @@ else
                 {
                     <p id="le-code-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@codeError</p>
                 }
-                <p id="le-code-hint" class="m-0 mt-1 text-xs text-muted">Required, up to 32 characters; saved in uppercase. Must be unique in this tenant.</p>
+                <p id="le-code-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Required, up to 32 characters; saved in uppercase. Must be unique in this tenant.")</p>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="le-name">Name <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="le-name">@UiText.T("Name") <span class="text-danger-text">*</span></label>
                 <input id="le-name" @bind="_newEntityName" maxlength="200" required
                        aria-invalid="@Invalid(_entityFormProblem, "name")"
                        aria-describedby="@DescribedBy(null, "le-name-error", _entityFormProblem, "name")" />
@@ -937,7 +937,7 @@ else
                 }
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="le-country">Country code <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="le-country">@UiText.T("Country code") <span class="text-danger-text">*</span></label>
                 <input id="le-country" @bind="_newEntityCountry" maxlength="2" placeholder="ID" required
                        aria-invalid="@Invalid(_entityFormProblem, "countryCode")"
                        aria-describedby="@DescribedBy("le-country-hint", "le-country-error", _entityFormProblem, "countryCode")" />
@@ -945,10 +945,10 @@ else
                 {
                     <p id="le-country-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@countryError</p>
                 }
-                <p id="le-country-hint" class="m-0 mt-1 text-xs text-muted">2-letter ISO 3166-1 alpha-2 country code, e.g. ID.</p>
+                <p id="le-country-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("2-letter ISO 3166-1 alpha-2 country code, e.g. ID.")</p>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="le-timezone">IANA time zone <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="le-timezone">@UiText.T("IANA time zone") <span class="text-danger-text">*</span></label>
                 <input id="le-timezone" @bind="_newEntityTimeZone" placeholder="Asia/Jakarta" required
                        aria-invalid="@Invalid(_entityFormProblem, "timeZone")"
                        aria-describedby="@DescribedBy("le-timezone-hint", "le-timezone-error", _entityFormProblem, "timeZone")" />
@@ -956,10 +956,10 @@ else
                 {
                     <p id="le-timezone-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@timeZoneError</p>
                 }
-                <p id="le-timezone-hint" class="m-0 mt-1 text-xs text-muted">IANA time zone identifier, e.g. Asia/Jakarta.</p>
+                <p id="le-timezone-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("IANA time zone identifier, e.g. Asia/Jakarta.")</p>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="le-currency">Base currency <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="le-currency">@UiText.T("Base currency") <span class="text-danger-text">*</span></label>
                 <input id="le-currency" @bind="_newEntityCurrency" maxlength="3" placeholder="IDR" required
                        aria-invalid="@Invalid(_entityFormProblem, "baseCurrency")"
                        aria-describedby="@DescribedBy("le-currency-hint", "le-currency-error", _entityFormProblem, "baseCurrency")" />
@@ -967,10 +967,10 @@ else
                 {
                     <p id="le-currency-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@currencyError</p>
                 }
-                <p id="le-currency-hint" class="m-0 mt-1 text-xs text-muted">3-letter ISO 4217 currency code, e.g. IDR. Can be changed until the first journal entry is posted.</p>
+                <p id="le-currency-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("3-letter ISO 4217 currency code, e.g. IDR. Can be changed until the first journal entry is posted.")</p>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="le-tax-registration">Tax registration number</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="le-tax-registration">@UiText.T("Tax registration number")</label>
                 <input id="le-tax-registration" @bind="_newEntityTaxRegistrationNumber" maxlength="32" placeholder="NPWP or NIK"
                        aria-invalid="@Invalid(_entityFormProblem, "taxRegistrationNumber")"
                        aria-describedby="@DescribedBy("le-tax-registration-hint", "le-tax-registration-error", _entityFormProblem, "taxRegistrationNumber")" />
@@ -978,10 +978,10 @@ else
                 {
                     <p id="le-tax-registration-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@taxError</p>
                 }
-                <p id="le-tax-registration-hint" class="m-0 mt-1 text-xs text-muted">Optional, up to 32 characters.</p>
+                <p id="le-tax-registration-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Optional, up to 32 characters.")</p>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="le-tax-office">Tax office code</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="le-tax-office">@UiText.T("Tax office code")</label>
                 <input id="le-tax-office" @bind="_newEntityTaxOfficeCode" maxlength="8"
                        aria-invalid="@Invalid(_entityFormProblem, "taxOfficeCode")"
                        aria-describedby="@DescribedBy("le-tax-office-hint", "le-tax-office-error", _entityFormProblem, "taxOfficeCode")" />
@@ -989,10 +989,10 @@ else
                 {
                     <p id="le-tax-office-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@taxOfficeError</p>
                 }
-                <p id="le-tax-office-hint" class="m-0 mt-1 text-xs text-muted">Optional, up to 8 characters.</p>
+                <p id="le-tax-office-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Optional, up to 8 characters.")</p>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="le-registered-address">Registered address</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="le-registered-address">@UiText.T("Registered address")</label>
                 <input id="le-registered-address" @bind="_newEntityRegisteredAddress" maxlength="512"
                        aria-invalid="@Invalid(_entityFormProblem, "registeredAddress")"
                        aria-describedby="@DescribedBy("le-registered-address-hint", "le-registered-address-error", _entityFormProblem, "registeredAddress")" />
@@ -1000,32 +1000,32 @@ else
                 {
                     <p id="le-registered-address-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@addressError</p>
                 }
-                <p id="le-registered-address-hint" class="m-0 mt-1 text-xs text-muted">Optional, up to 512 characters.</p>
+                <p id="le-registered-address-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Optional, up to 512 characters.")</p>
             </div>
             <label class="flex items-center gap-2 min-h-control text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="le-vat-registered">
                 <input id="le-vat-registered" type="checkbox" @bind="_newEntityVatRegistered" />
-                <span>VAT registered (PKP)</span>
+                <span>@UiText.T("VAT registered (PKP)")</span>
             </label>
             <div class="col-span-full flex flex-wrap items-center justify-end gap-2">
                 <button class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
-                    @(_busy ? "Working…" : "Create legal entity")
+                    @UiText.T(_busy ? "Working…" : "Create legal entity")
                 </button>
             </div>
         </form>
     </CreatePanel>
 
-    <CreatePanel Id="create-facility" Label="Create a facility" Description="Add a plant or operational site under an active legal entity." Icon="Lucide.Factory" Compact="true">
+    <CreatePanel Id="create-facility" Label="@UiText.T("Create a facility")" Description="@UiText.T("Add a plant or operational site under an active legal entity.")" Icon="Lucide.Factory" Compact="true">
         <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="CreateFacilityAsync" @onsubmit:preventDefault novalidate>
             @if (_facilityFormProblem is not null)
             {
                 <div class="col-span-full"><ProblemAlert Problem="@_facilityFormProblem" /></div>
             }
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="facility-entity">Legal entity <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="facility-entity">@UiText.T("Legal entity") <span class="text-danger-text">*</span></label>
                 <select id="facility-entity" @bind="_newFacilityEntityId" required
                         aria-invalid="@Invalid(_facilityFormProblem, "legalEntityId")"
                         aria-describedby="@DescribedBy("facility-entity-hint", "facility-entity-error", _facilityFormProblem, "legalEntityId")">
-                    <option value="">Choose a legal entity</option>
+                    <option value="">@UiText.T("Choose a legal entity")</option>
                     @foreach (var entity in _entities.Where(x => x.Status == "active"))
                     {
                         <option value="@entity.Id">@entity.Code · @entity.Name</option>
@@ -1035,10 +1035,10 @@ else
                 {
                     <p id="facility-entity-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@entityError</p>
                 }
-                <p id="facility-entity-hint" class="m-0 mt-1 text-xs text-muted">@(HasActiveEntity ? "Only active legal entities can receive new facilities." : "No active legal entity exists. Create or reactivate one first.")</p>
+                <p id="facility-entity-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T(HasActiveEntity ? "Only active legal entities can receive new facilities." : "No active legal entity exists. Create or reactivate one first.")</p>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="facility-code">Code <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="facility-code">@UiText.T("Code") <span class="text-danger-text">*</span></label>
                 <input id="facility-code" @bind="_newFacilityCode" maxlength="32" required
                        aria-invalid="@Invalid(_facilityFormProblem, "code")"
                        aria-describedby="@DescribedBy("facility-code-hint", "facility-code-error", _facilityFormProblem, "code")" />
@@ -1046,10 +1046,10 @@ else
                 {
                     <p id="facility-code-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@codeError</p>
                 }
-                <p id="facility-code-hint" class="m-0 mt-1 text-xs text-muted">Required, up to 32 characters; saved in uppercase. Must be unique within the legal entity.</p>
+                <p id="facility-code-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Required, up to 32 characters; saved in uppercase. Must be unique within the legal entity.")</p>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="facility-name">Name <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="facility-name">@UiText.T("Name") <span class="text-danger-text">*</span></label>
                 <input id="facility-name" @bind="_newFacilityName" maxlength="200" required
                        aria-invalid="@Invalid(_facilityFormProblem, "name")"
                        aria-describedby="@DescribedBy(null, "facility-name-error", _facilityFormProblem, "name")" />
@@ -1059,7 +1059,7 @@ else
                 }
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="facility-line1">Address line 1 <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="facility-line1">@UiText.T("Address line 1") <span class="text-danger-text">*</span></label>
                 <input id="facility-line1" @bind="_newFacilityLine1" maxlength="200" required
                        aria-invalid="@Invalid(_facilityFormProblem, "address.line1")"
                        aria-describedby="@DescribedBy(null, "facility-line1-error", _facilityFormProblem, "address.line1")" />
@@ -1069,7 +1069,7 @@ else
                 }
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="facility-line2">Address line 2</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="facility-line2">@UiText.T("Address line 2")</label>
                 <input id="facility-line2" @bind="_newFacilityLine2" maxlength="200"
                        aria-invalid="@Invalid(_facilityFormProblem, "address.line2")"
                        aria-describedby="@DescribedBy(null, "facility-line2-error", _facilityFormProblem, "address.line2")" />
@@ -1079,7 +1079,7 @@ else
                 }
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="facility-city">City <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="facility-city">@UiText.T("City") <span class="text-danger-text">*</span></label>
                 <input id="facility-city" @bind="_newFacilityCity" maxlength="100" required
                        aria-invalid="@Invalid(_facilityFormProblem, "address.city")"
                        aria-describedby="@DescribedBy(null, "facility-city-error", _facilityFormProblem, "address.city")" />
@@ -1089,7 +1089,7 @@ else
                 }
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="facility-postal">Postal code</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="facility-postal">@UiText.T("Postal code")</label>
                 <input id="facility-postal" @bind="_newFacilityPostalCode" maxlength="32"
                        aria-invalid="@Invalid(_facilityFormProblem, "address.postalCode")"
                        aria-describedby="@DescribedBy(null, "facility-postal-error", _facilityFormProblem, "address.postalCode")" />
@@ -1099,7 +1099,7 @@ else
                 }
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="facility-country">Country code <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="facility-country">@UiText.T("Country code") <span class="text-danger-text">*</span></label>
                 <input id="facility-country" @bind="_newFacilityCountry" maxlength="2" placeholder="ID" required
                        aria-invalid="@Invalid(_facilityFormProblem, "address.countryCode")"
                        aria-describedby="@DescribedBy("facility-country-hint", "facility-country-error", _facilityFormProblem, "address.countryCode")" />
@@ -1107,28 +1107,28 @@ else
                 {
                     <p id="facility-country-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@countryError</p>
                 }
-                <p id="facility-country-hint" class="m-0 mt-1 text-xs text-muted">2-letter ISO 3166-1 alpha-2 country code, e.g. ID.</p>
+                <p id="facility-country-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("2-letter ISO 3166-1 alpha-2 country code, e.g. ID.")</p>
             </div>
             <div class="col-span-full flex flex-wrap items-center justify-end gap-2">
                 <button class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@(_busy || !HasActiveEntity)">
-                    @(_busy ? "Working…" : "Create facility")
+                    @UiText.T(_busy ? "Working…" : "Create facility")
                 </button>
             </div>
         </form>
     </CreatePanel>
 
-    <CreatePanel Id="create-warehouse" Label="Create a warehouse" Description="Stocking points belong to an active facility and start with a default storage location." Icon="Lucide.Warehouse" Compact="true">
+    <CreatePanel Id="create-warehouse" Label="@UiText.T("Create a warehouse")" Description="@UiText.T("Stocking points belong to an active facility and start with a default storage location.")" Icon="Lucide.Warehouse" Compact="true">
         <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="CreateWarehouseAsync" @onsubmit:preventDefault novalidate>
             @if (_warehouseFormProblem is not null)
             {
                 <div class="col-span-full"><ProblemAlert Problem="@_warehouseFormProblem" /></div>
             }
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="warehouse-facility">Facility <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="warehouse-facility">@UiText.T("Facility") <span class="text-danger-text">*</span></label>
                 <select id="warehouse-facility" @bind="_newWarehouseFacilityId" required
                         aria-invalid="@Invalid(_warehouseFormProblem, "facilityId")"
                         aria-describedby="@DescribedBy("warehouse-facility-hint", "warehouse-facility-error", _warehouseFormProblem, "facilityId")">
-                    <option value="">Choose an active facility</option>
+                    <option value="">@UiText.T("Choose an active facility")</option>
                     @foreach (var facility in _facilities.Where(x => x.Status == "active"))
                     {
                         <option value="@facility.Id">@facility.Code · @facility.Name</option>
@@ -1138,10 +1138,10 @@ else
                 {
                     <p id="warehouse-facility-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@facilityError</p>
                 }
-                <p id="warehouse-facility-hint" class="m-0 mt-1 text-xs text-muted">@(HasActiveFacility ? "The warehouse inherits the legal entity of its facility." : "No active facility exists. Create or reactivate one first.")</p>
+                <p id="warehouse-facility-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T(HasActiveFacility ? "The warehouse inherits the legal entity of its facility." : "No active facility exists. Create or reactivate one first.")</p>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="warehouse-code">Code <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="warehouse-code">@UiText.T("Code") <span class="text-danger-text">*</span></label>
                 <input id="warehouse-code" @bind="_newWarehouseCode" maxlength="32" required
                        aria-invalid="@Invalid(_warehouseFormProblem, "code")"
                        aria-describedby="@DescribedBy("warehouse-code-hint", "warehouse-code-error", _warehouseFormProblem, "code")" />
@@ -1149,10 +1149,10 @@ else
                 {
                     <p id="warehouse-code-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@codeError</p>
                 }
-                <p id="warehouse-code-hint" class="m-0 mt-1 text-xs text-muted">Required, up to 32 characters; saved in uppercase. Must be unique within the legal entity.</p>
+                <p id="warehouse-code-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Required, up to 32 characters; saved in uppercase. Must be unique within the legal entity.")</p>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="warehouse-name">Name <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="warehouse-name">@UiText.T("Name") <span class="text-danger-text">*</span></label>
                 <input id="warehouse-name" @bind="_newWarehouseName" maxlength="200" required
                        aria-invalid="@Invalid(_warehouseFormProblem, "name")"
                        aria-describedby="@DescribedBy(null, "warehouse-name-error", _warehouseFormProblem, "name")" />
@@ -1163,24 +1163,24 @@ else
             </div>
             <div class="col-span-full flex flex-wrap items-center justify-end gap-2">
                 <button class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@(_busy || !HasActiveFacility)">
-                    @(_busy ? "Working…" : "Create warehouse")
+                    @UiText.T(_busy ? "Working…" : "Create warehouse")
                 </button>
             </div>
         </form>
     </CreatePanel>
 
-    <CreatePanel Id="create-storage-location" Label="Create a storage location" Description="Add a bin, staging, or receiving area inside an active warehouse." Icon="Lucide.MapPin" Compact="true">
+    <CreatePanel Id="create-storage-location" Label="@UiText.T("Create a storage location")" Description="@UiText.T("Add a bin, staging, or receiving area inside an active warehouse.")" Icon="Lucide.MapPin" Compact="true">
         <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="CreateLocationAsync" @onsubmit:preventDefault novalidate>
             @if (_locationFormProblem is not null)
             {
                 <div class="col-span-full"><ProblemAlert Problem="@_locationFormProblem" /></div>
             }
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="location-new-warehouse">Warehouse <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="location-new-warehouse">@UiText.T("Warehouse") <span class="text-danger-text">*</span></label>
                 <select id="location-new-warehouse" @bind="_newLocationWarehouseId" required
                         aria-invalid="@Invalid(_locationFormProblem, "warehouseId")"
                         aria-describedby="@DescribedBy("location-new-warehouse-hint", "location-new-warehouse-error", _locationFormProblem, "warehouseId")">
-                    <option value="">Choose an active warehouse</option>
+                    <option value="">@UiText.T("Choose an active warehouse")</option>
                     @foreach (var warehouse in _warehouses.Where(x => x.Status == "active"))
                     {
                         <option value="@warehouse.Id">@warehouse.Code · @warehouse.Name</option>
@@ -1190,10 +1190,10 @@ else
                 {
                     <p id="location-new-warehouse-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@warehouseError</p>
                 }
-                <p id="location-new-warehouse-hint" class="m-0 mt-1 text-xs text-muted">@(HasActiveWarehouse ? "Only active warehouses accept new storage locations." : "No active warehouse exists. Create or reactivate one first.")</p>
+                <p id="location-new-warehouse-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T(HasActiveWarehouse ? "Only active warehouses accept new storage locations." : "No active warehouse exists. Create or reactivate one first.")</p>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="location-code">Code <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="location-code">@UiText.T("Code") <span class="text-danger-text">*</span></label>
                 <input id="location-code" @bind="_newLocationCode" maxlength="32" required
                        aria-invalid="@Invalid(_locationFormProblem, "code")"
                        aria-describedby="@DescribedBy("location-code-hint", "location-code-error", _locationFormProblem, "code")" />
@@ -1201,10 +1201,10 @@ else
                 {
                     <p id="location-code-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@codeError</p>
                 }
-                <p id="location-code-hint" class="m-0 mt-1 text-xs text-muted">Required, up to 32 characters; saved in uppercase. Must be unique within the warehouse.</p>
+                <p id="location-code-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Required, up to 32 characters; saved in uppercase. Must be unique within the warehouse.")</p>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="location-name">Name</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="location-name">@UiText.T("Name")</label>
                 <input id="location-name" @bind="_newLocationName" maxlength="200"
                        aria-invalid="@Invalid(_locationFormProblem, "name")"
                        aria-describedby="@DescribedBy("location-name-hint", "location-name-error", _locationFormProblem, "name")" />
@@ -1212,28 +1212,28 @@ else
                 {
                     <p id="location-name-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@nameError</p>
                 }
-                <p id="location-name-hint" class="m-0 mt-1 text-xs text-muted">Optional; defaults to the code when left blank.</p>
+                <p id="location-name-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Optional; defaults to the code when left blank.")</p>
             </div>
             <div class="col-span-full flex flex-wrap items-center justify-end gap-2">
                 <button class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@(_busy || !HasActiveWarehouse)">
-                    @(_busy ? "Working…" : "Create storage location")
+                    @UiText.T(_busy ? "Working…" : "Create storage location")
                 </button>
             </div>
         </form>
     </CreatePanel>
 
-    <CreatePanel Id="create-department" Label="Create a department" Description="Add a department and optional cost center under an active legal entity or facility." Icon="Lucide.Users" Compact="true">
+    <CreatePanel Id="create-department" Label="@UiText.T("Create a department")" Description="@UiText.T("Add a department and optional cost center under an active legal entity or facility.")" Icon="Lucide.Users" Compact="true">
         <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="CreateDepartmentAsync" @onsubmit:preventDefault novalidate>
             @if (_departmentFormProblem is not null)
             {
                 <div class="col-span-full"><ProblemAlert Problem="@_departmentFormProblem" /></div>
             }
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="department-entity">Legal entity <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="department-entity">@UiText.T("Legal entity") <span class="text-danger-text">*</span></label>
                 <select id="department-entity" @bind="_newDepartmentEntityId" @bind:after="NewDepartmentEntityChanged" required
                         aria-invalid="@Invalid(_departmentFormProblem, "legalEntityId")"
                         aria-describedby="@DescribedBy("department-entity-hint", "department-entity-error", _departmentFormProblem, "legalEntityId")">
-                    <option value="">Choose a legal entity</option>
+                    <option value="">@UiText.T("Choose a legal entity")</option>
                     @foreach (var entity in _entities.Where(x => x.Status == "active"))
                     {
                         <option value="@entity.Id">@entity.Code · @entity.Name</option>
@@ -1243,14 +1243,14 @@ else
                 {
                     <p id="department-entity-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@departmentEntityError</p>
                 }
-                <p id="department-entity-hint" class="m-0 mt-1 text-xs text-muted">@(HasActiveEntity ? "Only active legal entities can receive new departments." : "No active legal entity exists. Create or reactivate one first.")</p>
+                <p id="department-entity-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T(HasActiveEntity ? "Only active legal entities can receive new departments." : "No active legal entity exists. Create or reactivate one first.")</p>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="department-facility">Facility</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="department-facility">@UiText.T("Facility")</label>
                 <select id="department-facility" @bind="_newDepartmentFacilityId"
                         aria-invalid="@Invalid(_departmentFormProblem, "facilityId")"
                         aria-describedby="@DescribedBy("department-facility-hint", "department-facility-error", _departmentFormProblem, "facilityId")">
-                    <option value="">Legal entity-wide</option>
+                    <option value="">@UiText.T("Legal entity-wide")</option>
                     @foreach (var facility in NewDepartmentFacilities)
                     {
                         <option value="@facility.Id">@facility.Code · @facility.Name</option>
@@ -1260,10 +1260,10 @@ else
                 {
                     <p id="department-facility-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@departmentFacilityError</p>
                 }
-                <p id="department-facility-hint" class="m-0 mt-1 text-xs text-muted">Optional; choose a facility to scope the department to one site.</p>
+                <p id="department-facility-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Optional; choose a facility to scope the department to one site.")</p>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="department-code">Code <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="department-code">@UiText.T("Code") <span class="text-danger-text">*</span></label>
                 <input id="department-code" @bind="_newDepartmentCode" maxlength="32" required
                        aria-invalid="@Invalid(_departmentFormProblem, "code")"
                        aria-describedby="@DescribedBy("department-code-hint", "department-code-error", _departmentFormProblem, "code")" />
@@ -1271,10 +1271,10 @@ else
                 {
                     <p id="department-code-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@departmentCodeError</p>
                 }
-                <p id="department-code-hint" class="m-0 mt-1 text-xs text-muted">Required, up to 32 characters; saved in uppercase. Must be unique within the legal entity.</p>
+                <p id="department-code-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Required, up to 32 characters; saved in uppercase. Must be unique within the legal entity.")</p>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="department-name">Name <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="department-name">@UiText.T("Name") <span class="text-danger-text">*</span></label>
                 <input id="department-name" @bind="_newDepartmentName" maxlength="200" required
                        aria-invalid="@Invalid(_departmentFormProblem, "name")"
                        aria-describedby="@DescribedBy(null, "department-name-error", _departmentFormProblem, "name")" />
@@ -1284,7 +1284,7 @@ else
                 }
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="department-cost-center">Cost center code</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="department-cost-center">@UiText.T("Cost center code")</label>
                 <input id="department-cost-center" @bind="_newDepartmentCostCenter" maxlength="32"
                        aria-invalid="@Invalid(_departmentFormProblem, "costCenterCode")"
                        aria-describedby="@DescribedBy("department-cost-center-hint", "department-cost-center-error", _departmentFormProblem, "costCenterCode")" />
@@ -1292,11 +1292,11 @@ else
                 {
                     <p id="department-cost-center-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@costCenterError</p>
                 }
-                <p id="department-cost-center-hint" class="m-0 mt-1 text-xs text-muted">Optional; up to 32 characters, saved in uppercase.</p>
+                <p id="department-cost-center-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Optional; up to 32 characters, saved in uppercase.")</p>
             </div>
             <div class="col-span-full flex flex-wrap items-center justify-end gap-2">
                 <button class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@(_busy || !HasActiveEntity)">
-                    @(_busy ? "Working…" : "Create department")
+                    @UiText.T(_busy ? "Working…" : "Create department")
                 </button>
             </div>
         </form>
@@ -1314,9 +1314,9 @@ else
                  @onclick:stopPropagation="true">
                 <div class="flex shrink-0 items-start justify-between gap-3 border-b border-line bg-surface px-5 py-4 max-sm:px-4">
                     <div class="min-w-0">
-                        <p class="m-0 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Edit structure</p>
+                        <p class="m-0 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Edit structure")</p>
                         <h2 id="edit-structure-title" class="m-0 mt-0.5 truncate text-base font-semibold leading-[1.3] text-ink">
-                            @(_editingEntity is not null ? "Edit legal entity" : _editingFacility is not null ? "Edit facility" : _editingWarehouse is not null ? "Edit warehouse" : _editingDepartment is not null ? "Edit department" : "Edit storage location")
+                            @UiText.T(_editingEntity is not null ? "Edit legal entity" : _editingFacility is not null ? "Edit facility" : _editingWarehouse is not null ? "Edit warehouse" : _editingDepartment is not null ? "Edit department" : "Edit storage location")
                         </h2>
                         <p class="m-0 mt-0.5 truncate text-xs text-muted">
                             @if (_editingEntity is { } editingEntity)
@@ -1343,8 +1343,8 @@ else
                     </div>
                     <button type="button"
                             class="inline-grid size-8 shrink-0 cursor-pointer place-items-center rounded-control border border-line bg-surface text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:opacity-50 disabled:cursor-not-allowed max-sm:size-11"
-                            title="Close (Esc)"
-                            aria-label="Close edit dialog"
+                            title="@UiText.T("Close (Esc)")"
+                            aria-label="@UiText.T("Close edit dialog")"
                             data-modal-dismiss
                             disabled="@_busy"
                             @onclick="CloseEdit">
@@ -1355,8 +1355,8 @@ else
                     @if (_editingEntity is { } entity)
                     {
                         <dl class="mb-4 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-x-4 gap-y-2 [&_dt]:mb-1 [&_dt]:text-xs [&_dt]:font-semibold [&_dt]:text-muted [&_dd]:m-0 [&_dd]:text-[0.8125rem] [&_dd]:break-words">
-                            <div><dt>Code</dt><dd class="font-mono">@entity.Code</dd></div>
-                            <div><dt>Country</dt><dd>@entity.CountryCode</dd></div>
+                            <div><dt>@UiText.T("Code")</dt><dd class="font-mono">@entity.Code</dd></div>
+                            <div><dt>@UiText.T("Country")</dt><dd>@entity.CountryCode</dd></div>
                         </dl>
                         <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="SaveEntityAsync" @onsubmit:preventDefault novalidate>
                             @if (_editEntityProblem is not null)
@@ -1364,7 +1364,7 @@ else
                                 <div class="col-span-full"><ProblemAlert Problem="@_editEntityProblem" /></div>
                             }
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-entity-name">Name <span class="text-danger-text">*</span></label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-entity-name">@UiText.T("Name") <span class="text-danger-text">*</span></label>
                                 <input id="edit-entity-name" @bind="_editEntityName" maxlength="200" required
                                        aria-invalid="@Invalid(_editEntityProblem, "name")"
                                        aria-describedby="@DescribedBy(null, "edit-entity-name-error", _editEntityProblem, "name")" />
@@ -1374,7 +1374,7 @@ else
                                 }
                             </div>
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-entity-timezone">IANA time zone <span class="text-danger-text">*</span></label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-entity-timezone">@UiText.T("IANA time zone") <span class="text-danger-text">*</span></label>
                                 <input id="edit-entity-timezone" @bind="_editEntityTimeZone" placeholder="Asia/Jakarta" required
                                        aria-invalid="@Invalid(_editEntityProblem, "timeZone")"
                                        aria-describedby="@DescribedBy("edit-entity-timezone-hint", "edit-entity-timezone-error", _editEntityProblem, "timeZone")" />
@@ -1382,10 +1382,10 @@ else
                                 {
                                     <p id="edit-entity-timezone-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@timeZoneError</p>
                                 }
-                                <p id="edit-entity-timezone-hint" class="m-0 mt-1 text-xs text-muted">IANA time zone identifier, e.g. Asia/Jakarta.</p>
+                                <p id="edit-entity-timezone-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("IANA time zone identifier, e.g. Asia/Jakarta.")</p>
                             </div>
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-entity-currency">Base currency <span class="text-danger-text">*</span></label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-entity-currency">@UiText.T("Base currency") <span class="text-danger-text">*</span></label>
                                 <input id="edit-entity-currency" @bind="_editEntityCurrency" maxlength="3" required
                                        aria-invalid="@Invalid(_editEntityProblem, "baseCurrency")"
                                        aria-describedby="@DescribedBy("edit-entity-currency-hint", "edit-entity-currency-error", _editEntityProblem, "baseCurrency")" />
@@ -1393,10 +1393,10 @@ else
                                 {
                                     <p id="edit-entity-currency-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@currencyError</p>
                                 }
-                                <p id="edit-entity-currency-hint" class="m-0 mt-1 text-xs text-muted">Allowed only while the legal entity has no posted journal entries; the first posting locks it.</p>
+                                <p id="edit-entity-currency-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Allowed only while the legal entity has no posted journal entries; the first posting locks it.")</p>
                             </div>
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-entity-tax-registration">Tax registration number</label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-entity-tax-registration">@UiText.T("Tax registration number")</label>
                                 <input id="edit-entity-tax-registration" @bind="_editEntityTaxRegistrationNumber" maxlength="32"
                                        aria-invalid="@Invalid(_editEntityProblem, "taxRegistrationNumber")"
                                        aria-describedby="@DescribedBy(null, "edit-entity-tax-registration-error", _editEntityProblem, "taxRegistrationNumber")" />
@@ -1406,7 +1406,7 @@ else
                                 }
                             </div>
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-entity-tax-office">Tax office code</label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-entity-tax-office">@UiText.T("Tax office code")</label>
                                 <input id="edit-entity-tax-office" @bind="_editEntityTaxOfficeCode" maxlength="8"
                                        aria-invalid="@Invalid(_editEntityProblem, "taxOfficeCode")"
                                        aria-describedby="@DescribedBy(null, "edit-entity-tax-office-error", _editEntityProblem, "taxOfficeCode")" />
@@ -1416,7 +1416,7 @@ else
                                 }
                             </div>
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-entity-registered-address">Registered address</label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-entity-registered-address">@UiText.T("Registered address")</label>
                                 <input id="edit-entity-registered-address" @bind="_editEntityRegisteredAddress" maxlength="512"
                                        aria-invalid="@Invalid(_editEntityProblem, "registeredAddress")"
                                        aria-describedby="@DescribedBy(null, "edit-entity-registered-address-error", _editEntityProblem, "registeredAddress")" />
@@ -1427,12 +1427,12 @@ else
                             </div>
                             <label class="flex items-center gap-2 min-h-control text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="edit-entity-vat-registered">
                                 <input id="edit-entity-vat-registered" type="checkbox" @bind="_editEntityVatRegistered" />
-                                <span>VAT registered (PKP)</span>
+                                <span>@UiText.T("VAT registered (PKP)")</span>
                             </label>
                             <div class="col-span-full flex flex-wrap items-center justify-end gap-2">
-                                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" data-modal-dismiss @onclick="CloseEdit" disabled="@_busy">Cancel</button>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" data-modal-dismiss @onclick="CloseEdit" disabled="@_busy">@UiText.T("Cancel")</button>
                                 <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_busy">
-                                    @(_busy ? "Saving…" : "Save changes")
+                                    @UiText.T(_busy ? "Saving…" : "Save changes")
                                 </button>
                             </div>
                         </form>
@@ -1440,8 +1440,8 @@ else
                     else if (_editingFacility is { } facility)
                     {
                         <dl class="mb-4 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-x-4 gap-y-2 [&_dt]:mb-1 [&_dt]:text-xs [&_dt]:font-semibold [&_dt]:text-muted [&_dd]:m-0 [&_dd]:text-[0.8125rem] [&_dd]:break-words">
-                            <div><dt>Code</dt><dd class="font-mono">@facility.Code</dd></div>
-                            <div><dt>Legal entity</dt><dd>@EntityLabel(facility.LegalEntityId)</dd></div>
+                            <div><dt>@UiText.T("Code")</dt><dd class="font-mono">@facility.Code</dd></div>
+                            <div><dt>@UiText.T("Legal entity")</dt><dd>@EntityLabel(facility.LegalEntityId)</dd></div>
                         </dl>
                         <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="SaveFacilityAsync" @onsubmit:preventDefault novalidate>
                             @if (_editFacilityProblem is not null)
@@ -1449,7 +1449,7 @@ else
                                 <div class="col-span-full"><ProblemAlert Problem="@_editFacilityProblem" /></div>
                             }
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-facility-name">Name <span class="text-danger-text">*</span></label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-facility-name">@UiText.T("Name") <span class="text-danger-text">*</span></label>
                                 <input id="edit-facility-name" @bind="_editFacilityName" maxlength="200" required
                                        aria-invalid="@Invalid(_editFacilityProblem, "name")"
                                        aria-describedby="@DescribedBy(null, "edit-facility-name-error", _editFacilityProblem, "name")" />
@@ -1459,7 +1459,7 @@ else
                                 }
                             </div>
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-facility-line1">Address line 1 <span class="text-danger-text">*</span></label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-facility-line1">@UiText.T("Address line 1") <span class="text-danger-text">*</span></label>
                                 <input id="edit-facility-line1" @bind="_editFacilityLine1" maxlength="200" required
                                        aria-invalid="@Invalid(_editFacilityProblem, "address.line1")"
                                        aria-describedby="@DescribedBy(null, "edit-facility-line1-error", _editFacilityProblem, "address.line1")" />
@@ -1469,7 +1469,7 @@ else
                                 }
                             </div>
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-facility-line2">Address line 2</label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-facility-line2">@UiText.T("Address line 2")</label>
                                 <input id="edit-facility-line2" @bind="_editFacilityLine2" maxlength="200"
                                        aria-invalid="@Invalid(_editFacilityProblem, "address.line2")"
                                        aria-describedby="@DescribedBy(null, "edit-facility-line2-error", _editFacilityProblem, "address.line2")" />
@@ -1479,7 +1479,7 @@ else
                                 }
                             </div>
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-facility-city">City <span class="text-danger-text">*</span></label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-facility-city">@UiText.T("City") <span class="text-danger-text">*</span></label>
                                 <input id="edit-facility-city" @bind="_editFacilityCity" maxlength="100" required
                                        aria-invalid="@Invalid(_editFacilityProblem, "address.city")"
                                        aria-describedby="@DescribedBy(null, "edit-facility-city-error", _editFacilityProblem, "address.city")" />
@@ -1489,7 +1489,7 @@ else
                                 }
                             </div>
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-facility-postal">Postal code</label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-facility-postal">@UiText.T("Postal code")</label>
                                 <input id="edit-facility-postal" @bind="_editFacilityPostalCode" maxlength="32"
                                        aria-invalid="@Invalid(_editFacilityProblem, "address.postalCode")"
                                        aria-describedby="@DescribedBy(null, "edit-facility-postal-error", _editFacilityProblem, "address.postalCode")" />
@@ -1499,7 +1499,7 @@ else
                                 }
                             </div>
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-facility-country">Country code <span class="text-danger-text">*</span></label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-facility-country">@UiText.T("Country code") <span class="text-danger-text">*</span></label>
                                 <input id="edit-facility-country" @bind="_editFacilityCountry" maxlength="2" placeholder="ID" required
                                        aria-invalid="@Invalid(_editFacilityProblem, "address.countryCode")"
                                        aria-describedby="@DescribedBy("edit-facility-country-hint", "edit-facility-country-error", _editFacilityProblem, "address.countryCode")" />
@@ -1507,12 +1507,12 @@ else
                                 {
                                     <p id="edit-facility-country-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@countryError</p>
                                 }
-                                <p id="edit-facility-country-hint" class="m-0 mt-1 text-xs text-muted">2-letter ISO 3166-1 alpha-2 country code, e.g. ID.</p>
+                                <p id="edit-facility-country-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("2-letter ISO 3166-1 alpha-2 country code, e.g. ID.")</p>
                             </div>
                             <div class="col-span-full flex flex-wrap items-center justify-end gap-2">
-                                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" data-modal-dismiss @onclick="CloseEdit" disabled="@_busy">Cancel</button>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" data-modal-dismiss @onclick="CloseEdit" disabled="@_busy">@UiText.T("Cancel")</button>
                                 <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_busy">
-                                    @(_busy ? "Saving…" : "Save changes")
+                                    @UiText.T(_busy ? "Saving…" : "Save changes")
                                 </button>
                             </div>
                         </form>
@@ -1520,9 +1520,9 @@ else
                     else if (_editingWarehouse is { } warehouse)
                     {
                         <dl class="mb-4 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-x-4 gap-y-2 [&_dt]:mb-1 [&_dt]:text-xs [&_dt]:font-semibold [&_dt]:text-muted [&_dd]:m-0 [&_dd]:text-[0.8125rem] [&_dd]:break-words">
-                            <div><dt>Code</dt><dd class="font-mono">@warehouse.Code</dd></div>
-                            <div><dt>Legal entity</dt><dd>@EntityLabel(warehouse.LegalEntityId)</dd></div>
-                            <div><dt>Facility</dt><dd>@FacilityLabel(warehouse.FacilityId)</dd></div>
+                            <div><dt>@UiText.T("Code")</dt><dd class="font-mono">@warehouse.Code</dd></div>
+                            <div><dt>@UiText.T("Legal entity")</dt><dd>@EntityLabel(warehouse.LegalEntityId)</dd></div>
+                            <div><dt>@UiText.T("Facility")</dt><dd>@FacilityLabel(warehouse.FacilityId)</dd></div>
                         </dl>
                         <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="SaveWarehouseAsync" @onsubmit:preventDefault novalidate>
                             @if (_editWarehouseProblem is not null)
@@ -1530,7 +1530,7 @@ else
                                 <div class="col-span-full"><ProblemAlert Problem="@_editWarehouseProblem" /></div>
                             }
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-warehouse-name">Name <span class="text-danger-text">*</span></label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-warehouse-name">@UiText.T("Name") <span class="text-danger-text">*</span></label>
                                 <input id="edit-warehouse-name" @bind="_editWarehouseName" maxlength="200" required
                                        aria-invalid="@Invalid(_editWarehouseProblem, "name")"
                                        aria-describedby="@DescribedBy(null, "edit-warehouse-name-error", _editWarehouseProblem, "name")" />
@@ -1540,11 +1540,11 @@ else
                                 }
                             </div>
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-warehouse-facility">Facility</label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-warehouse-facility">@UiText.T("Facility")</label>
                                 <select id="edit-warehouse-facility" @bind="_editWarehouseFacilityId"
                                         aria-invalid="@Invalid(_editWarehouseProblem, "facilityId")"
                                         aria-describedby="@DescribedBy("edit-warehouse-facility-hint", "edit-warehouse-facility-error", _editWarehouseProblem, "facilityId")">
-                                    <option value="">No facility</option>
+                                    <option value="">@UiText.T("No facility")</option>
                                     @foreach (var facilityOption in _facilities.Where(x => x.LegalEntityId == warehouse.LegalEntityId && (x.Status == "active" || x.Id == warehouse.FacilityId)))
                                     {
                                         <option value="@facilityOption.Id">@facilityOption.Code · @facilityOption.Name</option>
@@ -1554,12 +1554,12 @@ else
                                 {
                                     <p id="edit-warehouse-facility-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@facilityError</p>
                                 }
-                                <p id="edit-warehouse-facility-hint" class="m-0 mt-1 text-xs text-muted">Optional; must belong to the same legal entity.</p>
+                                <p id="edit-warehouse-facility-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Optional; must belong to the same legal entity.")</p>
                             </div>
                             <div class="col-span-full flex flex-wrap items-center justify-end gap-2">
-                                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" data-modal-dismiss @onclick="CloseEdit" disabled="@_busy">Cancel</button>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" data-modal-dismiss @onclick="CloseEdit" disabled="@_busy">@UiText.T("Cancel")</button>
                                 <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_busy">
-                                    @(_busy ? "Saving…" : "Save changes")
+                                    @UiText.T(_busy ? "Saving…" : "Save changes")
                                 </button>
                             </div>
                         </form>
@@ -1567,8 +1567,8 @@ else
                     else if (_editingDepartment is { } department)
                     {
                         <dl class="mb-4 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-x-4 gap-y-2 [&_dt]:mb-1 [&_dt]:text-xs [&_dt]:font-semibold [&_dt]:text-muted [&_dd]:m-0 [&_dd]:text-[0.8125rem] [&_dd]:break-words">
-                            <div><dt>Code</dt><dd class="font-mono">@department.Code</dd></div>
-                            <div><dt>Legal entity</dt><dd>@EntityLabel(department.LegalEntityId)</dd></div>
+                            <div><dt>@UiText.T("Code")</dt><dd class="font-mono">@department.Code</dd></div>
+                            <div><dt>@UiText.T("Legal entity")</dt><dd>@EntityLabel(department.LegalEntityId)</dd></div>
                         </dl>
                         <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="SaveDepartmentAsync" @onsubmit:preventDefault novalidate>
                             @if (_editDepartmentProblem is not null)
@@ -1576,7 +1576,7 @@ else
                                 <div class="col-span-full"><ProblemAlert Problem="@_editDepartmentProblem" /></div>
                             }
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-department-name">Name <span class="text-danger-text">*</span></label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-department-name">@UiText.T("Name") <span class="text-danger-text">*</span></label>
                                 <input id="edit-department-name" @bind="_editDepartmentName" maxlength="200" required
                                        aria-invalid="@Invalid(_editDepartmentProblem, "name")"
                                        aria-describedby="@DescribedBy(null, "edit-department-name-error", _editDepartmentProblem, "name")" />
@@ -1586,11 +1586,11 @@ else
                                 }
                             </div>
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-department-facility">Facility</label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-department-facility">@UiText.T("Facility")</label>
                                 <select id="edit-department-facility" @bind="_editDepartmentFacilityId"
                                         aria-invalid="@Invalid(_editDepartmentProblem, "facilityId")"
                                         aria-describedby="@DescribedBy("edit-department-facility-hint", "edit-department-facility-error", _editDepartmentProblem, "facilityId")">
-                                    <option value="">Legal entity-wide</option>
+                                    <option value="">@UiText.T("Legal entity-wide")</option>
                                     @foreach (var facilityOption in _facilities.Where(x => x.LegalEntityId == department.LegalEntityId && (x.Status == "active" || x.Id == department.FacilityId)))
                                     {
                                         <option value="@facilityOption.Id">@facilityOption.Code · @facilityOption.Name</option>
@@ -1600,10 +1600,10 @@ else
                                 {
                                     <p id="edit-department-facility-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@departmentFacilityError</p>
                                 }
-                                <p id="edit-department-facility-hint" class="m-0 mt-1 text-xs text-muted">Optional; clearing chooses legal-entity-wide scope.</p>
+                                <p id="edit-department-facility-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Optional; clearing chooses legal-entity-wide scope.")</p>
                             </div>
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-department-cost-center">Cost center code</label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-department-cost-center">@UiText.T("Cost center code")</label>
                                 <input id="edit-department-cost-center" @bind="_editDepartmentCostCenter" maxlength="32"
                                        aria-invalid="@Invalid(_editDepartmentProblem, "costCenterCode")"
                                        aria-describedby="@DescribedBy(null, "edit-department-cost-center-error", _editDepartmentProblem, "costCenterCode")" />
@@ -1613,9 +1613,9 @@ else
                                 }
                             </div>
                             <div class="col-span-full flex flex-wrap items-center justify-end gap-2">
-                                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" data-modal-dismiss @onclick="CloseEdit" disabled="@_busy">Cancel</button>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" data-modal-dismiss @onclick="CloseEdit" disabled="@_busy">@UiText.T("Cancel")</button>
                                 <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_busy">
-                                    @(_busy ? "Saving…" : "Save changes")
+                                    @UiText.T(_busy ? "Saving…" : "Save changes")
                                 </button>
                             </div>
                         </form>
@@ -1623,9 +1623,9 @@ else
                     else if (_editingLocation is { } location)
                     {
                         <dl class="mb-4 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-x-4 gap-y-2 [&_dt]:mb-1 [&_dt]:text-xs [&_dt]:font-semibold [&_dt]:text-muted [&_dd]:m-0 [&_dd]:text-[0.8125rem] [&_dd]:break-words">
-                            <div><dt>Code</dt><dd class="font-mono">@location.Code</dd></div>
-                            <div><dt>Warehouse</dt><dd>@WarehouseLabel(location.WarehouseId)</dd></div>
-                            <div><dt>Capacity</dt><dd>@(location.CapacityQuantity is { } capacity ? capacity.ToString("0.######") : "Unlimited")</dd></div>
+                            <div><dt>@UiText.T("Code")</dt><dd class="font-mono">@location.Code</dd></div>
+                            <div><dt>@UiText.T("Warehouse")</dt><dd>@WarehouseLabel(location.WarehouseId)</dd></div>
+                            <div><dt>@UiText.T("Capacity")</dt><dd>@(location.CapacityQuantity is { } capacity ? capacity.ToString("0.######") : UiText.T("Unlimited"))</dd></div>
                         </dl>
                         <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="SaveLocationAsync" @onsubmit:preventDefault novalidate>
                             @if (_editLocationProblem is not null)
@@ -1633,7 +1633,7 @@ else
                                 <div class="col-span-full"><ProblemAlert Problem="@_editLocationProblem" /></div>
                             }
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-location-name">Name <span class="text-danger-text">*</span></label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-location-name">@UiText.T("Name") <span class="text-danger-text">*</span></label>
                                 <input id="edit-location-name" @bind="_editLocationName" maxlength="200" required
                                        aria-invalid="@Invalid(_editLocationProblem, "name")"
                                        aria-describedby="@DescribedBy(null, "edit-location-name-error", _editLocationProblem, "name")" />
@@ -1643,7 +1643,7 @@ else
                                 }
                             </div>
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-location-zone">Zone</label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-location-zone">@UiText.T("Zone")</label>
                                 <input id="edit-location-zone" @bind="_editLocationZone" maxlength="32"
                                        aria-invalid="@Invalid(_editLocationProblem, "zone")"
                                        aria-describedby="@DescribedBy("edit-location-zone-hint", "edit-location-zone-error", _editLocationProblem, "zone")" />
@@ -1651,10 +1651,10 @@ else
                                 {
                                     <p id="edit-location-zone-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@locationZoneError</p>
                                 }
-                                <p id="edit-location-zone-hint" class="m-0 mt-1 text-xs text-muted">Optional; up to 32 letters, digits, dashes, or underscores, saved uppercase.</p>
+                                <p id="edit-location-zone-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Optional; up to 32 letters, digits, dashes, or underscores, saved uppercase.")</p>
                             </div>
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-location-putaway">Putaway priority</label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-location-putaway">@UiText.T("Putaway priority")</label>
                                 <input id="edit-location-putaway" type="number" min="0" max="999" @bind="_editLocationPutawayPriority"
                                        aria-invalid="@Invalid(_editLocationProblem, "putawayPriority")"
                                        aria-describedby="@DescribedBy(null, "edit-location-putaway-error", _editLocationProblem, "putawayPriority")" />
@@ -1664,7 +1664,7 @@ else
                                 }
                             </div>
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-location-pick">Pick priority</label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-location-pick">@UiText.T("Pick priority")</label>
                                 <input id="edit-location-pick" type="number" min="0" max="999" @bind="_editLocationPickPriority"
                                        aria-invalid="@Invalid(_editLocationProblem, "pickPriority")"
                                        aria-describedby="@DescribedBy(null, "edit-location-pick-error", _editLocationProblem, "pickPriority")" />
@@ -1674,9 +1674,9 @@ else
                                 }
                             </div>
                             <div class="col-span-full flex flex-wrap items-center justify-end gap-2">
-                                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" data-modal-dismiss @onclick="CloseEdit" disabled="@_busy">Cancel</button>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" data-modal-dismiss @onclick="CloseEdit" disabled="@_busy">@UiText.T("Cancel")</button>
                                 <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_busy">
-                                    @(_busy ? "Saving…" : "Save changes")
+                                    @UiText.T(_busy ? "Saving…" : "Save changes")
                                 </button>
                             </div>
                         </form>

@@ -1,21 +1,21 @@
 @inject ApiClient Api
 
-<CreatePanel Id="create-manual-journal" Label="Create a manual journal" Description="Create a draft journal with balanced debit and credit lines, then post it by an authorised second user." Icon="Lucide.Book" Compact="true">
+<CreatePanel Id="create-manual-journal" Label="@UiText.T("Create a manual journal")" Description="@UiText.T("Create a draft journal with balanced debit and credit lines, then post it by an authorised second user.")" Icon="Lucide.Book" Compact="true">
     <ProblemAlert Problem="@_problem" />
     <form @onsubmit="CreateJournalAsync" @onsubmit:preventDefault novalidate>
         <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="journal-date">Entry date <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="journal-date">@UiText.T("Entry date") <span class="text-danger-text">*</span></label>
                 <input id="journal-date" type="date" value="@_journalDate" @onchange="e => _journalDate = e.Value?.ToString() ?? string.Empty" required aria-describedby="journal-date-hint" aria-invalid="@AccountingInputs.Invalid(_problem, "entryDate")" />
-                <p id="journal-date-hint" class="m-0 mt-1 text-xs text-muted">Stored as YYYY-MM-DD in the open period.</p>
+                <p id="journal-date-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Stored as YYYY-MM-DD in the open period.")</p>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="journal-currency">Currency</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="journal-currency">@UiText.T("Currency")</label>
                 <input id="journal-currency" value="@Currency" readonly aria-describedby="journal-currency-hint" />
-                <p id="journal-currency-hint" class="m-0 mt-1 text-xs text-muted">The legal entity base currency.</p>
+                <p id="journal-currency-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("The legal entity base currency.")</p>
             </div>
             <div class="min-w-0 col-span-full">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="journal-reason">Reason <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="journal-reason">@UiText.T("Reason") <span class="text-danger-text">*</span></label>
                 <input id="journal-reason" @bind="_journalReason" maxlength="512" required aria-invalid="@AccountingInputs.Invalid(_problem, "reason")" />
             </div>
         </div>
@@ -27,34 +27,34 @@
                 var lineNumber = index + 1;
                 <div @key="line" class="rounded-control border border-line bg-field p-3">
                     <div class="mb-2 flex items-center justify-between gap-2">
-                        <p class="m-0 text-xs font-semibold text-muted">Line @lineNumber</p>
+                        <p class="m-0 text-xs font-semibold text-muted">@UiText.T("Line {0}", lineNumber)</p>
                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => RemoveJournalLine(line)" disabled="@(_journalDraftLines.Count <= 2)">
                             <Blazicon Svg="@(Lucide.Trash.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                            <span>Remove</span>
+                            <span>@UiText.T("Remove")</span>
                         </button>
                     </div>
                     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                         <div class="min-w-0 sm:col-span-2 lg:col-span-1">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"journal-line-account-{index}")">Account <span class="text-danger-text">*</span></label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"journal-line-account-{index}")">@UiText.T("Account") <span class="text-danger-text">*</span></label>
                             <select id="@($"journal-line-account-{index}")" @bind="line.AccountCode" aria-invalid="@AccountingInputs.Invalid(_problem, "lines.accountCode")">
-                                <option value="">Choose an account</option>
+                                <option value="">@UiText.T("Choose an account")</option>
                                 @foreach (var account in ActiveAccounts)
                                 {
                                     <option value="@account.Code">@account.Code · @account.Name</option>
                                 }
                             </select>
-                            <p class="m-0 mt-1 text-xs text-muted">Receivable, payable, inventory, WIP, GR/IR, and production variance control accounts are posted by their source documents.</p>
+                            <p class="m-0 mt-1 text-xs text-muted">@UiText.T("Receivable, payable, inventory, WIP, GR/IR, and production variance control accounts are posted by their source documents.")</p>
                         </div>
                         <div class="min-w-0 sm:col-span-2 lg:col-span-1">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"journal-line-description-{index}")">Description</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"journal-line-description-{index}")">@UiText.T("Description")</label>
                             <input id="@($"journal-line-description-{index}")" @bind="line.Description" maxlength="256" />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"journal-line-debit-{index}")">Debit (@Currency)</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"journal-line-debit-{index}")">@UiText.T("Debit ({0})", Currency)</label>
                             <input id="@($"journal-line-debit-{index}")" @bind="line.Debit" inputmode="decimal" placeholder="0.0000" aria-invalid="@AccountingInputs.Invalid(_problem, "lines.amount")" />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"journal-line-credit-{index}")">Credit (@Currency)</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"journal-line-credit-{index}")">@UiText.T("Credit ({0})", Currency)</label>
                             <input id="@($"journal-line-credit-{index}")" @bind="line.Credit" inputmode="decimal" placeholder="0.0000" aria-invalid="@AccountingInputs.Invalid(_problem, "lines.amount")" />
                         </div>
                     </div>
@@ -63,26 +63,26 @@
         </div>
 
         <div class="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-control border border-line bg-field px-3 py-2 text-xs">
-            <span>Total debit <strong class="tabular-nums text-ink">@Display.Money(DraftDebit, Currency)</strong></span>
-            <span>Total credit <strong class="tabular-nums text-ink">@Display.Money(DraftCredit, Currency)</strong></span>
+            <span>@UiText.T("Total debit") <strong class="tabular-nums text-ink">@Display.Money(DraftDebit, Currency)</strong></span>
+            <span>@UiText.T("Total credit") <strong class="tabular-nums text-ink">@Display.Money(DraftCredit, Currency)</strong></span>
             @if (IsDraftBalanced)
             {
-                <span class="font-semibold text-success">Balanced</span>
+                <span class="font-semibold text-success">@UiText.T("Balanced")</span>
             }
             else
             {
-                <span class="font-semibold text-danger-text">Out of balance by @Display.Money(Math.Abs(DraftDebit - DraftCredit), Currency)</span>
+                <span class="font-semibold text-danger-text">@UiText.T("Out of balance by {0}", Display.Money(Math.Abs(DraftDebit - DraftCredit), Currency))</span>
             }
         </div>
 
         <div class="mt-3 flex flex-wrap items-end gap-2">
             <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="AddJournalLine">
                 <Blazicon Svg="@(Lucide.Plus.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                <span>Add line</span>
+                <span>@UiText.T("Add line")</span>
             </button>
             <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
                 <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
-                <span>@(_busy ? "Working…" : "Create draft journal")</span>
+                <span>@(_busy ? UiText.T("Working…") : UiText.T("Create draft journal"))</span>
             </button>
         </div>
     </form>

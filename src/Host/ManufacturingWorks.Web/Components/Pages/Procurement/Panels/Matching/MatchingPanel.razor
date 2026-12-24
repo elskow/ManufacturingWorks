@@ -16,44 +16,44 @@
 <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
     <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line">
         <div>
-            <h2 id="matching">Supplier invoice matching</h2>
-            <p class="m-0 text-muted">Review persisted three-way match results per supplier invoice, including per-line status, variances, and override evidence.</p>
+            <h2 id="matching">@UiText.T("Supplier invoice matching")</h2>
+            <p class="m-0 text-muted">@UiText.T("Review persisted three-way match results per supplier invoice, including per-line status, variances, and override evidence.")</p>
         </div>
         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="RefreshAsync" disabled="@_loading">
             <Blazicon Svg="@(Lucide.RefreshCw.WithSize("13px"))" aria-hidden="true" focusable="false" />
-            <span>@(_loading ? "Loading…" : "Refresh")</span>
+            <span>@(_loading ? UiText.T("Loading…") : UiText.T("Refresh"))</span>
         </button>
     </div>
 
     <div class="mb-4 rounded-control border border-line bg-surface-2/40 px-4 py-3 text-xs leading-[1.5] text-muted">
-        <p class="m-0"><strong class="text-ink">Match exceptions block posting.</strong> Clear each open exception here with a reason under <code>procurement.match.override</code> at this legal entity; the cleared line becomes passed and stores the override reason, actor, and timestamp. Accounting posting evaluates the persisted match and does not accept a posting-time override.</p>
-        <a class="mt-1 inline-block font-semibold" href="@($"/accounting/supplier-invoices?entity={EntityId}")">Open supplier invoices in Accounting</a>
+        <p class="m-0"><strong class="text-ink">@UiText.T("Match exceptions block posting.")</strong> @UiText.T("Clear each open exception here with a reason under") <code>procurement.match.override</code> @UiText.T("at this legal entity; the cleared line becomes passed and stores the override reason, actor, and timestamp. Accounting posting evaluates the persisted match and does not accept a posting-time override.")</p>
+        <a class="mt-1 inline-block font-semibold" href="@($"/accounting/supplier-invoices?entity={EntityId}")">@UiText.T("Open supplier invoices in Accounting")</a>
     </div>
 
     @if (!_canMatch)
     {
-        <p class="m-0 text-muted">You do not have permission to view supplier invoice matching. It requires <code>procurement.read</code>.</p>
+        <p class="m-0 text-muted">@UiText.T("You do not have permission to view supplier invoice matching. It requires") <code>procurement.read</code>.</p>
     }
     else if (_invoices.Count == 0 && _pageProblem is null && !_loading)
     {
         <EmptyState Icon="Lucide.Scale"
-                    Title="No supplier invoices"
-                    Description="Supplier invoices recorded in Accounting for this legal entity appear here once matching has been evaluated on posting." />
+                    Title="@UiText.T("No supplier invoices")"
+                    Description="@UiText.T("Supplier invoices recorded in Accounting for this legal entity appear here once matching has been evaluated on posting.")" />
     }
     else
     {
-        <h3 class="m-0 mb-2 text-sm font-semibold">Invoices</h3>
+        <h3 class="m-0 mb-2 text-sm font-semibold">@UiText.T("Invoices")</h3>
         <div class="w-full overflow-auto rounded-panel border border-line bg-surface">
             <table class="w-full border-collapse text-[0.8125rem] tabular-nums">
-                <caption class="sr-only">Supplier invoices for matching</caption>
+                <caption class="sr-only">@UiText.T("Supplier invoices for matching")</caption>
                 <thead>
                     <tr>
-                        <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Document</th>
-                        <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Supplier invoice</th>
-                        <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Status</th>
-                        <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Gross</th>
-                        <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">PO / receipt</th>
-                        <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Actions</th>
+                        <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Document")</th>
+                        <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Supplier invoice")</th>
+                        <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Status")</th>
+                        <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Gross")</th>
+                        <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("PO / receipt")</th>
+                        <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Actions")</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -66,7 +66,7 @@
                             <td class="border-b border-line px-2.5 py-2.5 text-right">@Display.Money(invoice.GrossAmount)</td>
                             <td class="border-b border-line px-2.5 py-2.5 font-mono text-[0.82em]">@ShortId(invoice.PurchaseOrderId) · @ShortId(invoice.GoodsReceiptId)</td>
                             <td class="border-b border-line px-2.5 py-2.5" @onclick:stopPropagation>
-                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectInvoiceAsync(invoice)" disabled="@_loading">View match</button>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectInvoiceAsync(invoice)" disabled="@_loading">@UiText.T("View match")</button>
                             </td>
                         </tr>
                     }
@@ -79,28 +79,28 @@
             <section class="mt-4 rounded-panel border border-line bg-surface p-4">
                 <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
                     <div>
-                        <h3 class="m-0 text-sm font-semibold text-ink">Match result · @match.SupplierInvoiceNumber</h3>
-                        <p class="m-0 text-xs text-muted">Compared @Display.Timestamp(match.ComparedAt) · @match.Currency@(match.PurchaseOrderId is { } poId ? $" · PO {ShortId(poId)}" : "")@(match.GoodsReceiptId is { } grId ? $" · receipt {ShortId(grId)}" : "")</p>
+                        <h3 class="m-0 text-sm font-semibold text-ink">@UiText.T("Match result · {0}", match.SupplierInvoiceNumber)</h3>
+                        <p class="m-0 text-xs text-muted">@UiText.T("Compared {0} · {1}", Display.Timestamp(match.ComparedAt), match.Currency)@(match.PurchaseOrderId is { } poId ? " · " + UiText.T("PO {0}", ShortId(poId)) : "")@(match.GoodsReceiptId is { } grId ? " · " + UiText.T("receipt {0}", ShortId(grId)) : "")</p>
                     </div>
                     <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @MatchBadgeClass(match.Status)">@Display.Label(match.Status)</span>
                 </div>
 
                 <div class="w-full overflow-auto rounded-control border border-line">
                     <table class="w-full border-collapse text-[0.8125rem] tabular-nums">
-                        <caption class="sr-only">Three-way match result lines</caption>
+                        <caption class="sr-only">@UiText.T("Three-way match result lines")</caption>
                         <thead>
                             <tr>
-                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Item</th>
-                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Status</th>
-                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Ordered</th>
-                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Received</th>
-                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Invoiced</th>
-                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Invoice / PO price</th>
-                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Qty variance</th>
-                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Price variance</th>
-                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Amount variance</th>
-                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Tolerance</th>
-                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Override evidence</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Item")</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Status")</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Ordered")</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Received")</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Invoiced")</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Invoice / PO price")</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Qty variance")</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Price variance")</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Amount variance")</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Tolerance")</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Override evidence")</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -114,11 +114,11 @@
                                     <td class="border-b border-line px-2.5 py-2.5 text-right align-top">@Display.Quantity(line.OrderedQuantity)</td>
                                     <td class="border-b border-line px-2.5 py-2.5 text-right align-top">@Display.Quantity(line.ReceivedQuantity)</td>
                                     <td class="border-b border-line px-2.5 py-2.5 text-right align-top">@Display.Quantity(line.InvoicedQuantity)</td>
-                                    <td class="border-b border-line px-2.5 py-2.5 text-right align-top">@Display.Money(line.InvoiceUnitPrice)<span class="block text-[0.6875rem] text-muted">PO @Display.Money(line.OrderUnitPrice)</span></td>
+                                    <td class="border-b border-line px-2.5 py-2.5 text-right align-top">@Display.Money(line.InvoiceUnitPrice)<span class="block text-[0.6875rem] text-muted">@UiText.T("PO {0}", Display.Money(line.OrderUnitPrice))</span></td>
                                     <td class="border-b border-line px-2.5 py-2.5 text-right align-top">@Display.Quantity(line.QuantityVariance)</td>
                                     <td class="border-b border-line px-2.5 py-2.5 text-right align-top">@Display.Money(line.PriceVariance)</td>
                                     <td class="border-b border-line px-2.5 py-2.5 text-right align-top">@Display.Money(line.AmountVariance)</td>
-                                    <td class="border-b border-line px-2.5 py-2.5 align-top">@(line.WithinTolerance ? "Within tolerance" : "Outside tolerance")</td>
+                                    <td class="border-b border-line px-2.5 py-2.5 align-top">@(line.WithinTolerance ? UiText.T("Within tolerance") : UiText.T("Outside tolerance"))</td>
                                     <td class="border-b border-line px-2.5 py-2.5 align-top">
                                         @if (!string.IsNullOrWhiteSpace(line.OverrideReason))
                                         {
@@ -130,16 +130,16 @@
                                             @if (_canOverride)
                                             {
                                                 <div class="flex min-w-[13rem] flex-col gap-1.5">
-                                                    <label class="text-[0.6875rem] font-semibold text-ink" for="@($"clear-reason-{line.Id}")">Reason</label>
-                                                    <input id="@($"clear-reason-{line.Id}")" type="text" maxlength="500" value="@ClearReason(line.Id)" @oninput="args => OnClearReasonInput(line.Id, args)" placeholder="Explain why this variance is accepted" />
+                                                    <label class="text-[0.6875rem] font-semibold text-ink" for="@($"clear-reason-{line.Id}")">@UiText.T("Reason")</label>
+                                                    <input id="@($"clear-reason-{line.Id}")" type="text" maxlength="500" value="@ClearReason(line.Id)" @oninput="args => OnClearReasonInput(line.Id, args)" placeholder="@UiText.T("Explain why this variance is accepted")" />
                                                     <button type="button" class="inline-flex items-center justify-center rounded-control border border-line-strong bg-surface px-2.5 min-h-7 text-xs font-semibold text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed" disabled="@IsClearing(line.Id)" @onclick="() => ClearExceptionAsync(line)">
-                                                        @(IsClearing(line.Id) ? "Clearing…" : "Clear exception")
+                                                        @(IsClearing(line.Id) ? UiText.T("Clearing…") : UiText.T("Clear exception"))
                                                     </button>
                                                 </div>
                                             }
                                             else
                                             {
-                                                <span class="text-xs text-muted">Open exception — requires <code>procurement.match.override</code> at this legal entity to clear.</span>
+                                                <span class="text-xs text-muted">@UiText.T("Open exception — requires") <code>procurement.match.override</code> @UiText.T("at this legal entity to clear.")</span>
                                             }
                                         }
                                         else
@@ -156,7 +156,7 @@
         }
         else if (_selectedInvoiceId is not null && _info is null && _actionProblem is null && !_loading)
         {
-            <p class="mt-3 mb-0 text-xs text-muted">Select an invoice to view its match result.</p>
+            <p class="mt-3 mb-0 text-xs text-muted">@UiText.T("Select an invoice to view its match result.")</p>
         }
     }
 </section>

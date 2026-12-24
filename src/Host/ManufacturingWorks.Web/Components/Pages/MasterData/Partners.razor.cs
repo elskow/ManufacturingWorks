@@ -36,9 +36,9 @@ public partial class Partners
 
     private IReadOnlyList<DistributionBar.Segment> PartnersByProfile =>
     [
-        new("Customer", _partners.Count(partner => partner.IsCustomer && !partner.IsSupplier), "accent"),
-        new("Supplier", _partners.Count(partner => partner.IsSupplier && !partner.IsCustomer), "ok"),
-        new("Customer and supplier", _partners.Count(partner => partner.IsCustomer && partner.IsSupplier), "muted")
+        new(UiText.T("Customer"), _partners.Count(partner => partner.IsCustomer && !partner.IsSupplier), "accent"),
+        new(UiText.T("Supplier"), _partners.Count(partner => partner.IsSupplier && !partner.IsCustomer), "ok"),
+        new(UiText.T("Customer and supplier"), _partners.Count(partner => partner.IsCustomer && partner.IsSupplier), "muted")
     ];
 
     private List<PaymentTerms> _terms = [];
@@ -519,7 +519,7 @@ public partial class Partners
                 || string.IsNullOrWhiteSpace(_newAddressCity)
                 || _newAddressCountry.Trim().Length != 2)
             {
-                _actionProblem = Missing("addresses", "An address needs a legal entity, line 1, city, and a two-letter country code.");
+                _actionProblem = Missing("addresses", UiText.T("An address needs a legal entity, line 1, city, and a two-letter country code."));
                 return;
             }
         }
@@ -528,7 +528,7 @@ public partial class Partners
             && string.IsNullOrWhiteSpace(_newContactEmail)
             && string.IsNullOrWhiteSpace(_newContactPhone))
         {
-            _actionProblem = Missing("contacts", "A contact needs an email or a phone.");
+            _actionProblem = Missing("contacts", UiText.T("A contact needs an email or a phone."));
             return;
         }
 
@@ -615,7 +615,7 @@ public partial class Partners
         await LoadPartnersAsync();
         Nav.NavigateTo("/partners");
         await SelectPartnerAsync(created);
-        _success = $"Partner {created.Code} created.";
+        _success = UiText.T("Partner {0} created.", created.Code);
     }
 
     private async Task UpdatePartnerAsync()
@@ -653,7 +653,7 @@ public partial class Partners
 
         await LoadPartnersAsync();
         await SelectPartnerAsync(result.Value, resetTab: false);
-        _success = $"Partner {result.Value.Code} updated.";
+        _success = UiText.T("Partner {0} updated.", result.Value.Code);
     }
 
     private async Task CustomerEntityChangedAsync() => await LoadCustomerProfileAsync();
@@ -680,7 +680,7 @@ public partial class Partners
 
         if (_selected is not { } selected || _addressEntityId is null)
         {
-            _actionProblem = Missing("legalEntityId", "Choose a legal entity for the address.");
+            _actionProblem = Missing("legalEntityId", UiText.T("Choose a legal entity for the address."));
             return;
         }
 
@@ -688,7 +688,7 @@ public partial class Partners
             || string.IsNullOrWhiteSpace(_addressCity)
             || _addressCountry.Trim().Length != 2)
         {
-            _actionProblem = Missing("addresses", "An address needs line 1, city, and a two-letter country code.");
+            _actionProblem = Missing("addresses", UiText.T("An address needs line 1, city, and a two-letter country code."));
             return;
         }
 
@@ -722,7 +722,7 @@ public partial class Partners
             return;
         }
 
-        _success = "Address stored.";
+        _success = UiText.T("Address stored.");
         _addressLine1 = "";
         _addressLine2 = "";
         _addressCity = "";
@@ -745,13 +745,13 @@ public partial class Partners
 
         if (string.IsNullOrWhiteSpace(_contactName))
         {
-            _actionProblem = Missing("name", "Enter a contact name.");
+            _actionProblem = Missing("name", UiText.T("Enter a contact name."));
             return;
         }
 
         if (string.IsNullOrWhiteSpace(_contactEmail) && string.IsNullOrWhiteSpace(_contactPhone))
         {
-            _actionProblem = Missing("contacts", "A contact needs an email or a phone.");
+            _actionProblem = Missing("contacts", UiText.T("A contact needs an email or a phone."));
             return;
         }
 
@@ -776,7 +776,7 @@ public partial class Partners
             return;
         }
 
-        _success = "Contact stored.";
+        _success = UiText.T("Contact stored.");
         _contactName = "";
         _contactEmail = "";
         _contactPhone = "";
@@ -798,7 +798,7 @@ public partial class Partners
             || string.IsNullOrWhiteSpace(_taxType)
             || string.IsNullOrWhiteSpace(_taxNumber))
         {
-            _actionProblem = Missing("tax", "A tax registration needs a two-letter country code, tax type, and number.");
+            _actionProblem = Missing("tax", UiText.T("A tax registration needs a two-letter country code, tax type, and number."));
             return;
         }
 
@@ -822,7 +822,7 @@ public partial class Partners
             return;
         }
 
-        _success = "Tax registration stored.";
+        _success = UiText.T("Tax registration stored.");
         _taxCountry = "";
         _taxNumber = "";
         await LoadPartnerDetailAsync(selected.Id);
@@ -840,7 +840,7 @@ public partial class Partners
 
         if (_customerEntityId is not { } entityId)
         {
-            _actionProblem = Missing("legalEntityId", "Choose a legal entity.");
+            _actionProblem = Missing("legalEntityId", UiText.T("Choose a legal entity."));
             return;
         }
 
@@ -850,7 +850,7 @@ public partial class Partners
         {
             if (!TryMoney(_customerCreditLimit, out var parsed))
             {
-                _actionProblem = Missing("creditLimit", "Enter a credit limit of zero or more.");
+                _actionProblem = Missing("creditLimit", UiText.T("Enter a credit limit of zero or more."));
                 return;
             }
 
@@ -861,7 +861,7 @@ public partial class Partners
 
         if (salesCurrency.Length != 0 && (salesCurrency.Length != 3 || !salesCurrency.All(char.IsAsciiLetter)))
         {
-            _actionProblem = Missing("salesCurrencyCode", "Enter a three-letter ISO currency code, or leave it blank.");
+            _actionProblem = Missing("salesCurrencyCode", UiText.T("Enter a three-letter ISO currency code, or leave it blank."));
             return;
         }
 
@@ -869,7 +869,7 @@ public partial class Partners
 
         if (creditLimitReference.Length > 64)
         {
-            _actionProblem = Missing("creditLimitReference", "Keep the credit limit reference to 64 characters or fewer.");
+            _actionProblem = Missing("creditLimitReference", UiText.T("Keep the credit limit reference to 64 characters or fewer."));
             return;
         }
 
@@ -898,7 +898,7 @@ public partial class Partners
             return;
         }
 
-        _success = "Customer profile saved.";
+        _success = UiText.T("Customer profile saved.");
         _customerProfile = result.Value;
         await LoadPartnersAsync();
         _selected = _partners.FirstOrDefault(x => x.Id == selected.Id) ?? _selected;
@@ -916,7 +916,7 @@ public partial class Partners
 
         if (_supplierEntityId is not { } entityId)
         {
-            _actionProblem = Missing("legalEntityId", "Choose a legal entity.");
+            _actionProblem = Missing("legalEntityId", UiText.T("Choose a legal entity."));
             return;
         }
 
@@ -924,7 +924,7 @@ public partial class Partners
 
         if (purchasingCurrency.Length != 0 && (purchasingCurrency.Length != 3 || !purchasingCurrency.All(char.IsAsciiLetter)))
         {
-            _actionProblem = Missing("purchasingCurrencyCode", "Enter a three-letter ISO currency code, or leave it blank.");
+            _actionProblem = Missing("purchasingCurrencyCode", UiText.T("Enter a three-letter ISO currency code, or leave it blank."));
             return;
         }
 
@@ -950,7 +950,7 @@ public partial class Partners
             return;
         }
 
-        _success = "Supplier profile saved.";
+        _success = UiText.T("Supplier profile saved.");
         _supplierProfile = result.Value;
         await LoadPartnersAsync();
         _selected = _partners.FirstOrDefault(x => x.Id == selected.Id) ?? _selected;
@@ -963,7 +963,7 @@ public partial class Partners
 
         if (_newTermNetDays is < 0 or > 365)
         {
-            _actionProblem = Missing("netDays", "Net days must be between 0 and 365.");
+            _actionProblem = Missing("netDays", UiText.T("Net days must be between 0 and 365."));
             return;
         }
 
@@ -974,7 +974,7 @@ public partial class Partners
 
         if (hasDays != hasPercent)
         {
-            _actionProblem = Missing("discount", "Set both discount days and discount percent, or neither.");
+            _actionProblem = Missing("discount", UiText.T("Set both discount days and discount percent, or neither."));
             return;
         }
 
@@ -983,14 +983,14 @@ public partial class Partners
             if (!int.TryParse(_newTermDiscountDays, NumberStyles.Integer, CultureInfo.InvariantCulture, out var days)
                 || days < 0 || days > _newTermNetDays)
             {
-                _actionProblem = Missing("discountDays", "Discount days must be between zero and net days.");
+                _actionProblem = Missing("discountDays", UiText.T("Discount days must be between zero and net days."));
                 return;
             }
 
             if (!decimal.TryParse(_newTermDiscountPercent, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var percent)
                 || percent < 0 || percent > 100)
             {
-                _actionProblem = Missing("discountPercent", "Discount percent must be between zero and 100.");
+                _actionProblem = Missing("discountPercent", UiText.T("Discount percent must be between zero and 100."));
                 return;
             }
 
@@ -1021,7 +1021,7 @@ public partial class Partners
             return;
         }
 
-        _success = $"Payment terms {result.Value.Code} created.";
+        _success = UiText.T("Payment terms {0} created.", result.Value.Code);
         _newTermCode = "";
         _newTermName = "";
         _newTermNetDays = 30;
@@ -1102,7 +1102,7 @@ public partial class Partners
 
         if (_editAddressEntityId is not { } legalEntityId)
         {
-            _actionProblem = Missing("legalEntityId", "Choose a legal entity for the address.");
+            _actionProblem = Missing("legalEntityId", UiText.T("Choose a legal entity for the address."));
             return;
         }
 
@@ -1110,7 +1110,7 @@ public partial class Partners
             || string.IsNullOrWhiteSpace(_editAddressCity)
             || _editAddressCountry.Trim().Length != 2)
         {
-            _actionProblem = Missing("addresses", "An address needs line 1, city, and a two-letter country code.");
+            _actionProblem = Missing("addresses", UiText.T("An address needs line 1, city, and a two-letter country code."));
             return;
         }
 
@@ -1145,7 +1145,7 @@ public partial class Partners
             return;
         }
 
-        _success = "Address updated.";
+        _success = UiText.T("Address updated.");
         ResetAddressEdit();
         await LoadPartnerDetailAsync(selected.Id);
     }
@@ -1175,7 +1175,7 @@ public partial class Partners
             return;
         }
 
-        _success = "Address deactivated.";
+        _success = UiText.T("Address deactivated.");
 
         if (_editingAddressId == address.Id)
         {
@@ -1233,13 +1233,13 @@ public partial class Partners
 
         if (string.IsNullOrWhiteSpace(_editContactName))
         {
-            _actionProblem = Missing("name", "Enter a contact name.");
+            _actionProblem = Missing("name", UiText.T("Enter a contact name."));
             return;
         }
 
         if (string.IsNullOrWhiteSpace(_editContactEmail) && string.IsNullOrWhiteSpace(_editContactPhone))
         {
-            _actionProblem = Missing("contacts", "A contact needs an email or a phone.");
+            _actionProblem = Missing("contacts", UiText.T("A contact needs an email or a phone."));
             return;
         }
 
@@ -1265,7 +1265,7 @@ public partial class Partners
             return;
         }
 
-        _success = "Contact updated.";
+        _success = UiText.T("Contact updated.");
         ResetContactEdit();
         await LoadPartnerDetailAsync(selected.Id);
     }
@@ -1295,7 +1295,7 @@ public partial class Partners
             return;
         }
 
-        _success = "Contact deactivated.";
+        _success = UiText.T("Contact deactivated.");
 
         if (_editingContactId == contact.Id)
         {
@@ -1353,7 +1353,7 @@ public partial class Partners
             || string.IsNullOrWhiteSpace(_editTaxType)
             || string.IsNullOrWhiteSpace(_editTaxNumber))
         {
-            _actionProblem = Missing("tax", "A tax registration needs a two-letter country code, tax type, and number.");
+            _actionProblem = Missing("tax", UiText.T("A tax registration needs a two-letter country code, tax type, and number."));
             return;
         }
 
@@ -1378,7 +1378,7 @@ public partial class Partners
             return;
         }
 
-        _success = "Tax registration updated.";
+        _success = UiText.T("Tax registration updated.");
         ResetTaxEdit();
         await LoadPartnerDetailAsync(selected.Id);
     }
@@ -1408,7 +1408,7 @@ public partial class Partners
             return;
         }
 
-        _success = "Tax registration deactivated.";
+        _success = UiText.T("Tax registration deactivated.");
 
         if (_editingTaxId == tax.Id)
         {
@@ -1468,7 +1468,7 @@ public partial class Partners
             || string.IsNullOrWhiteSpace(_newBankAccountNumber)
             || string.IsNullOrWhiteSpace(_newBankAccountHolderName))
         {
-            _actionProblem = Missing("bankName", "Bank name, account number, and account holder are required.");
+            _actionProblem = Missing("bankName", UiText.T("Bank name, account number, and account holder are required."));
             return;
         }
 
@@ -1502,7 +1502,7 @@ public partial class Partners
         _newBankSwift = "";
         _newBankCurrency = "";
         _newBankPrimary = false;
-        _success = "Bank account added.";
+        _success = UiText.T("Bank account added.");
         await LoadPartnerDetailAsync(selected.Id);
     }
 
@@ -1520,7 +1520,7 @@ public partial class Partners
             || string.IsNullOrWhiteSpace(_editBankAccountNumber)
             || string.IsNullOrWhiteSpace(_editBankAccountHolderName))
         {
-            _actionProblem = Missing("bankName", "Bank name, account number, and account holder are required.");
+            _actionProblem = Missing("bankName", UiText.T("Bank name, account number, and account holder are required."));
             return;
         }
 
@@ -1549,7 +1549,7 @@ public partial class Partners
             return;
         }
 
-        _success = "Bank account updated.";
+        _success = UiText.T("Bank account updated.");
         ResetBankAccountEdit();
         await LoadPartnerDetailAsync(selected.Id);
     }
@@ -1579,7 +1579,7 @@ public partial class Partners
             return;
         }
 
-        _success = "Primary bank account updated.";
+        _success = UiText.T("Primary bank account updated.");
         await LoadPartnerDetailAsync(selected.Id);
     }
 
@@ -1605,7 +1605,7 @@ public partial class Partners
             return;
         }
 
-        _success = "Bank account deleted.";
+        _success = UiText.T("Bank account deleted.");
 
         if (_editingBankAccountId == account.Id)
         {
@@ -1655,13 +1655,13 @@ public partial class Partners
 
         if (name.Length == 0)
         {
-            _actionProblem = Missing("name", "Enter a payment terms name.");
+            _actionProblem = Missing("name", UiText.T("Enter a payment terms name."));
             return;
         }
 
         if (_editTermNetDays is < 0 or > 365)
         {
-            _actionProblem = Missing("netDays", "Net days must be between 0 and 365.");
+            _actionProblem = Missing("netDays", UiText.T("Net days must be between 0 and 365."));
             return;
         }
 
@@ -1672,7 +1672,7 @@ public partial class Partners
 
         if (hasDays != hasPercent)
         {
-            _actionProblem = Missing("discount", "Set both discount days and discount percent, or neither.");
+            _actionProblem = Missing("discount", UiText.T("Set both discount days and discount percent, or neither."));
             return;
         }
 
@@ -1681,14 +1681,14 @@ public partial class Partners
             if (!int.TryParse(_editTermDiscountDays, NumberStyles.Integer, CultureInfo.InvariantCulture, out var days)
                 || days < 0 || days > _editTermNetDays)
             {
-                _actionProblem = Missing("discountDays", "Discount days must be between zero and net days.");
+                _actionProblem = Missing("discountDays", UiText.T("Discount days must be between zero and net days."));
                 return;
             }
 
             if (!decimal.TryParse(_editTermDiscountPercent, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var percent)
                 || percent < 0 || percent > 100)
             {
-                _actionProblem = Missing("discountPercent", "Discount percent must be between zero and 100.");
+                _actionProblem = Missing("discountPercent", UiText.T("Discount percent must be between zero and 100."));
                 return;
             }
 
@@ -1720,7 +1720,7 @@ public partial class Partners
             return;
         }
 
-        _success = $"Payment terms {result.Value.Code} updated.";
+        _success = UiText.T("Payment terms {0} updated.", result.Value.Code);
         _editingTermId = null;
         await LoadTermsAsync();
     }
@@ -1744,7 +1744,7 @@ public partial class Partners
             return;
         }
 
-        _success = $"Payment terms {result.Value.Code} deactivated.";
+        _success = UiText.T("Payment terms {0} deactivated.", result.Value.Code);
 
         if (_editingTermId == term.Id)
         {
@@ -1766,7 +1766,7 @@ public partial class Partners
         if (!string.IsNullOrWhiteSpace(current)
             && options.All(x => !string.Equals(x.Code, current, StringComparison.Ordinal)))
         {
-            options.Add((current, "Current payment term", false));
+            options.Add((current, UiText.T("Current payment term"), false));
         }
 
         return options;
@@ -1780,23 +1780,23 @@ public partial class Partners
             ? _customerPriceLists.FirstOrDefault(x => x.Id == id) is { } list
                 ? $"{list.Code} · {list.Name}"
                 : id.ToString()[..8]
-            : "None";
+            : UiText.T("None");
 
     private string TaxRegistrationLabel(Guid? registrationId) =>
         registrationId is { } id
             ? _taxes.FirstOrDefault(x => x.Id == id) is { } registration
                 ? $"{registration.CountryCode} · {registration.TaxType} · {registration.Number}"
                 : id.ToString()[..8]
-            : "None";
+            : UiText.T("None");
 
     private static string UppercaseOrEmpty(string value) =>
         value.Trim().ToUpperInvariant();
 
     private static string AddressDefaults(PartnerAddress address) =>
-        address.IsDefaultBilling && address.IsDefaultShipping ? "Billing · Shipping"
-        : address.IsDefaultBilling ? "Billing"
-        : address.IsDefaultShipping ? "Shipping"
-        : address.IsDefault ? "Default"
+        address.IsDefaultBilling && address.IsDefaultShipping ? UiText.T("Billing · Shipping")
+        : address.IsDefaultBilling ? UiText.T("Billing")
+        : address.IsDefaultShipping ? UiText.T("Shipping")
+        : address.IsDefault ? UiText.T("Default")
         : "—";
 
     private static string? NullIfEmpty(string value) =>
@@ -1814,5 +1814,5 @@ public partial class Partners
             .OrderBy(x => x.Code, StringComparer.Ordinal);
 
     private static ApiProblem Missing(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 }

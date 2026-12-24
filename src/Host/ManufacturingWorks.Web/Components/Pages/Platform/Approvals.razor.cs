@@ -142,13 +142,13 @@ public partial class Approvals
 
         if (reject && reason.Length == 0)
         {
-            _actionProblem = FieldProblem("reason", "Enter a reason to reject this approval.");
+            _actionProblem = FieldProblem("reason", UiText.T("Enter a reason to reject this approval."));
             return;
         }
 
         if (reason.Length > 512)
         {
-            _actionProblem = FieldProblem("reason", "A reason may not exceed 512 characters.");
+            _actionProblem = FieldProblem("reason", UiText.T("A reason may not exceed 512 characters."));
             return;
         }
 
@@ -169,8 +169,8 @@ public partial class Approvals
         _selected = result.Value;
         _reason = "";
         _success = reject
-            ? $"Approval instance #{result.Value.InstanceNumber} rejected."
-            : $"Approval instance #{result.Value.InstanceNumber} approved.";
+            ? UiText.T("Approval instance #{0} rejected.", result.Value.InstanceNumber)
+            : UiText.T("Approval instance #{0} approved.", result.Value.InstanceNumber);
         await LoadInstancesAsync();
     }
 
@@ -194,5 +194,5 @@ public partial class Approvals
         problem?.Fields.TryGetValue(field, out var message) == true ? message : null;
 
     private static ApiProblem FieldProblem(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 }

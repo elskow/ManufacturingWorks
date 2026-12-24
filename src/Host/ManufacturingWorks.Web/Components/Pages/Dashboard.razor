@@ -4,14 +4,14 @@
 @inject WorkspaceScope Scope
 @inject IJSRuntime JS
 
-<PageTitle>Home · ManufacturingWorks</PageTitle>
+<PageTitle>@UiText.T("Home") · ManufacturingWorks</PageTitle>
 
-<AppPageHeader Eyebrow="Workspace" Title="Home" Status="@_tenant?.Status"
-               Subtitle="@(_tenant is null ? "Workspace overview" : $"{_tenant.LegalName} · {_tenant.BaseCurrency}")" />
+<AppPageHeader Eyebrow="@UiText.T("Workspace")" Title="@UiText.T("Home")" Status="@_tenant?.Status"
+               Subtitle="@(_tenant is null ? UiText.T("Workspace overview") : $"{_tenant.LegalName} · {_tenant.BaseCurrency}")" />
 
 @if (_loading)
 {
-    <LoadingState Label="Loading workspace…" />
+    <LoadingState Label="@UiText.T("Loading workspace…")" />
 }
 else
 {
@@ -25,18 +25,18 @@ else
 
         @if (_entities.Count > 1)
         {
-            <section class="mb-4 flex flex-wrap items-end justify-between gap-3 rounded-panel border border-line bg-surface px-5 py-3 max-sm:px-3" aria-label="Dashboard scope">
+            <section class="mb-4 flex flex-wrap items-end justify-between gap-3 rounded-panel border border-line bg-surface px-5 py-3 max-sm:px-3" aria-label="@UiText.T("Dashboard scope")">
                 <div class="w-full max-w-xs min-w-0">
-                    <label class="mb-1 block text-xs font-semibold text-ink" for="dashboard-entity-scope">Legal entity scope</label>
+                    <label class="mb-1 block text-xs font-semibold text-ink" for="dashboard-entity-scope">@UiText.T("Legal entity scope")</label>
                     <select id="dashboard-entity-scope" class="w-full" @bind="_selectedEntityId" @bind:after="ScopeChanged">
-                        <option value="">All entities</option>
+                        <option value="">@UiText.T("All entities")</option>
                         @foreach (var entity in _entities)
                         {
                             <option value="@entity.Id">@entity.Code · @entity.Name</option>
                         }
                     </select>
                 </div>
-                <p class="m-0 text-xs text-muted">Showing <span class="font-semibold text-ink">@ScopeLabel</span></p>
+                <p class="m-0 text-xs text-muted">@UiText.T("Showing {0}", ScopeLabel)</p>
             </section>
         }
 
@@ -50,18 +50,18 @@ else
                 <div class="m-0 mb-3.5 flex flex-wrap items-start justify-between gap-3 border-b border-line pb-2.5">
                     <div class="min-w-0">
                         <div class="flex flex-wrap items-center gap-2">
-                            <h2 id="document-status-heading" class="m-0 text-base font-semibold leading-[1.3]">Document status</h2>
-                            <span class="inline-flex min-h-5 items-center rounded border border-line bg-surface-2 px-1.5 text-xs font-semibold whitespace-nowrap text-muted">@pipelineTotal live @(pipelineTotal == 1 ? "document" : "documents")</span>
+                            <h2 id="document-status-heading" class="m-0 text-base font-semibold leading-[1.3]">@UiText.T("Document status")</h2>
+                            <span class="inline-flex min-h-5 items-center rounded border border-line bg-surface-2 px-1.5 text-xs font-semibold whitespace-nowrap text-muted">@(pipelineTotal == 1 ? UiText.T("{0} live document", pipelineTotal) : UiText.T("{0} live documents", pipelineTotal))</span>
                         </div>
-                        <p class="m-0 mt-1 text-[0.75rem] text-muted">Open and fulfilled orders for <span class="font-semibold text-ink">@ScopeLabel</span>, excluding closed, cancelled, and rejected documents.</p>
+                        <p class="m-0 mt-1 text-[0.75rem] text-muted">@UiText.T("Open and fulfilled orders for {0}, excluding closed, cancelled, and rejected documents.", ScopeLabel)</p>
                     </div>
                 </div>
 
                 @if (pipelineTotal == 0)
                 {
                     <EmptyState Icon="Lucide.FileText"
-                                Title="No live documents"
-                                Description="@($"No open sales, purchase, or production orders for {ScopeLabel}.")" />
+                                Title="@UiText.T("No live documents")"
+                                Description="@UiText.T("No open sales, purchase, or production orders for {0}.", ScopeLabel)" />
                 }
                 else
                 {
@@ -75,7 +75,7 @@ else
                             </span>
                         }
                     </div>
-                    <p class="m-0 mb-3 text-[0.75rem] text-muted">Buckets: Fulfilled (done or delivered), In progress (confirmed, released, or active), Attention (pending, on hold, or partial), Blocked (failed or reversed), Draft (not yet submitted).</p>
+                    <p class="m-0 mb-3 text-[0.75rem] text-muted">@UiText.T("Buckets: Fulfilled (done or delivered), In progress (confirmed, released, or active), Attention (pending, on hold, or partial), Blocked (failed or reversed), Draft (not yet submitted).")</p>
                     <div class="grid gap-3">
                         @foreach (var row in pipelineRows.Where(row => row.Total > 0))
                         {
@@ -99,7 +99,7 @@ else
             <section class="min-w-0 rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3" aria-labelledby="apps-heading">
                 <div class="m-0 mb-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2.5">
                     <div class="flex items-center gap-2">
-                        <h2 id="apps-heading" class="m-0 text-base font-semibold leading-[1.3]">Apps</h2>
+                        <h2 id="apps-heading" class="m-0 text-base font-semibold leading-[1.3]">@UiText.T("Apps")</h2>
                         <span class="inline-flex min-h-5 items-center rounded border border-line bg-surface-2 px-1.5 text-xs font-semibold whitespace-nowrap text-muted">@launchpadApps.Length</span>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
@@ -108,14 +108,14 @@ else
                             <button type="button"
                                     class="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold leading-[1.2] text-muted no-underline transition-colors hover:bg-surface-2 hover:text-ink sm:min-h-7"
                                     @onclick="ResetAppOrderAsync">
-                                Reset layout
+                                @UiText.T("Reset layout")
                             </button>
                         }
                         <button type="button"
                                 class="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-control border px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors sm:min-h-7 @(_arranging ? "border-accent bg-accent text-accent-ink" : "border-line-strong bg-surface text-accent-hover hover:bg-surface-2")"
                                 @onclick="ToggleArrangeAsync"
                                 aria-pressed="@(_arranging ? "true" : "false")">
-                            @(_arranging ? "Done" : "Arrange")
+                            @UiText.T(_arranging ? "Done" : "Arrange")
                         </button>
                     </div>
                 </div>
@@ -123,7 +123,7 @@ else
                 @if (_arranging)
                 {
                     <p class="mb-3 rounded-control border border-line bg-page px-3 py-2 text-xs text-muted">
-                        Drag a tile onto another, or use Move earlier and Move later, to reorder. Favorites stay grouped first.
+                        @UiText.T("Drag a tile onto another, or use Move earlier and Move later, to reorder. Favorites stay grouped first.")
                     </p>
                 }
 
@@ -159,8 +159,8 @@ else
 
                             <button type="button"
                                     class="absolute top-2 right-2 inline-grid size-11 cursor-pointer place-items-center rounded-lg border-0 bg-transparent p-0 hover:bg-surface-2 hover:text-ink sm:size-8 @(favorite ? "text-warn" : "text-muted")"
-                                    title="@(favorite ? "Remove from favorites" : "Add to favorites")"
-                                    aria-label="@(favorite ? $"Remove {app.Name} from favorites" : $"Add {app.Name} to favorites")"
+                                    title="@(favorite ? UiText.T("Remove from favorites") : UiText.T("Add to favorites"))"
+                                    aria-label="@(favorite ? UiText.T("Remove {0} from favorites", app.Name) : UiText.T("Add {0} to favorites", app.Name))"
                                     aria-pressed="@(favorite ? "true" : "false")"
                                     draggable="false"
                                     @onclick="() => ToggleFavoriteAsync(app.Key)">
@@ -173,21 +173,21 @@ else
                                 <div class="mt-2 grid grid-cols-2 gap-1.5">
                                     <button type="button"
                                             class="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold leading-[1.2] text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-7"
-                                            aria-label="@($"Move {app.Name} earlier")"
+                                            aria-label="@UiText.T("Move {0} earlier", app.Name)"
                                             disabled="@(!CanMove(app.Key, -1))"
                                             draggable="false"
                                             @onclick="() => MoveAppAsync(app.Key, -1)">
                                         <Blazicon Svg="@(Lucide.ChevronUp.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                                        <span>Move earlier</span>
+                                        <span>@UiText.T("Move earlier")</span>
                                     </button>
                                     <button type="button"
                                             class="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold leading-[1.2] text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-7"
-                                            aria-label="@($"Move {app.Name} later")"
+                                            aria-label="@UiText.T("Move {0} later", app.Name)"
                                             disabled="@(!CanMove(app.Key, 1))"
                                             draggable="false"
                                             @onclick="() => MoveAppAsync(app.Key, 1)">
                                         <Blazicon Svg="@(Lucide.ChevronDown.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                                        <span>Move later</span>
+                                        <span>@UiText.T("Move later")</span>
                                     </button>
                                 </div>
                             }
@@ -200,7 +200,7 @@ else
                 <section class="min-w-0 rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3" aria-labelledby="balances-heading">
                     <div class="m-0 mb-3 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2.5">
                         <div class="flex min-w-0 items-center gap-2">
-                            <h2 id="balances-heading" class="m-0 text-base font-semibold leading-[1.3]">Balances</h2>
+                            <h2 id="balances-heading" class="m-0 text-base font-semibold leading-[1.3]">@UiText.T("Balances")</h2>
                             <span class="inline-flex min-h-5 items-center rounded border border-line bg-surface-2 px-1.5 text-xs font-semibold whitespace-nowrap text-muted">@ScopeLabel</span>
                         </div>
                     </div>
@@ -210,11 +210,11 @@ else
                             <dt class="text-[0.6875rem] text-muted">
                                 @if (Session.HasPermission("accounting.read"))
                                 {
-                                    <a class="no-underline hover:text-accent hover:underline" href="@ScopeHref("/accounting/customer-invoices")">Open receivables</a>
+                                    <a class="no-underline hover:text-accent hover:underline" href="@ScopeHref("/accounting/customer-invoices")">@UiText.T("Open receivables")</a>
                                 }
                                 else
                                 {
-                                    <span>Open receivables</span>
+                                    <span>@UiText.T("Open receivables")</span>
                                 }
                             </dt>
                             <dd class="m-0 mt-0.5 break-words text-[0.875rem] font-semibold leading-[1.3] tabular-nums text-ink">@OpenReceivablesLabel</dd>
@@ -223,11 +223,11 @@ else
                             <dt class="text-[0.6875rem] text-muted">
                                 @if (Session.HasPermission("reporting.view"))
                                 {
-                                    <a class="no-underline hover:text-accent hover:underline" href="@ScopeHref("/reports")">Inventory value</a>
+                                    <a class="no-underline hover:text-accent hover:underline" href="@ScopeHref("/reports")">@UiText.T("Inventory value")</a>
                                 }
                                 else
                                 {
-                                    <span>Inventory value</span>
+                                    <span>@UiText.T("Inventory value")</span>
                                 }
                             </dt>
                             <dd class="m-0 mt-0.5 break-words text-[0.875rem] font-semibold leading-[1.3] tabular-nums text-ink">@InventoryValueLabel</dd>
@@ -236,13 +236,14 @@ else
                             <dt class="text-[0.6875rem] text-muted">
                                 @if (Session.HasPermission("masterdata.item.read"))
                                 {
-                                    <a class="no-underline hover:text-accent hover:underline" href="/items">Catalog items</a>
+                                    <a class="no-underline hover:text-accent hover:underline" href="/items">@UiText.T("Catalog items")</a>
                                 }
                                 else
                                 {
-                                    <span>Catalog items</span>
+                                    <span>@UiText.T("Catalog items")</span>
                                 }
-                                <span class="font-normal">(active, tenant-wide)</span>
+                                @(" ")
+                                <span class="font-normal">@UiText.T("(active, tenant-wide)")</span>
                             </dt>
                             <dd class="m-0 mt-0.5 break-words text-[0.875rem] font-semibold leading-[1.3] tabular-nums text-ink">@(_items?.ToString() ?? "—")</dd>
                         </div>
@@ -250,11 +251,11 @@ else
                             <dt class="text-[0.6875rem] text-muted">
                                 @if (Session.HasPermission("inventory.stock.read"))
                                 {
-                                    <a class="no-underline hover:text-accent hover:underline" href="@ScopeHref("/stock/balances")">Stock balance rows</a>
+                                    <a class="no-underline hover:text-accent hover:underline" href="@ScopeHref("/stock/balances")">@UiText.T("Stock balance rows")</a>
                                 }
                                 else
                                 {
-                                    <span>Stock balance rows</span>
+                                    <span>@UiText.T("Stock balance rows")</span>
                                 }
                             </dt>
                             <dd class="m-0 mt-0.5 break-words text-[0.875rem] font-semibold leading-[1.3] tabular-nums text-ink">@StockBalanceRowsLabel</dd>
@@ -263,7 +264,7 @@ else
                         {
                             <div class="min-w-0 rounded-control border border-line bg-page px-3 py-2">
                                 <dt class="text-[0.6875rem] text-muted">
-                                    <a class="no-underline hover:text-accent hover:underline" href="@ScopeHref("/quality/inspections")">Pending inspections</a>
+                                    <a class="no-underline hover:text-accent hover:underline" href="@ScopeHref("/quality/inspections")">@UiText.T("Pending inspections")</a>
                                 </dt>
                                 <dd class="m-0 mt-0.5 break-words text-[0.875rem] font-semibold leading-[1.3] tabular-nums text-ink">@VisiblePendingInspections</dd>
                             </div>
@@ -277,11 +278,11 @@ else
                             <h2 id="legal-entities-heading" class="m-0 text-base font-semibold leading-[1.3]">
                                 @if (Session.HasPermission("platform.structure.manage"))
                                 {
-                                    <a class="text-ink no-underline hover:text-accent" href="/structure/entities">Legal entities</a>
+                                    <a class="text-ink no-underline hover:text-accent" href="/structure/entities">@UiText.T("Legal entities")</a>
                                 }
                                 else
                                 {
-                                    <span>Legal entities</span>
+                                    <span>@UiText.T("Legal entities")</span>
                                 }
                             </h2>
                             <span class="inline-flex min-h-5 items-center rounded border border-line bg-surface-2 px-1.5 text-xs font-semibold whitespace-nowrap text-muted">@_entities.Count</span>
@@ -290,7 +291,7 @@ else
 
                     @if (_entities.Count == 0)
                     {
-                        <p class="m-0 text-xs text-muted">No legal entities yet.</p>
+                        <p class="m-0 text-xs text-muted">@UiText.T("No legal entities yet.")</p>
                     }
                     else
                     {
@@ -305,7 +306,7 @@ else
                                         </div>
                                         <span class="inline-flex min-h-5 shrink-0 items-center rounded border px-1.5 text-xs font-semibold whitespace-nowrap @Display.BadgeClass(entity.Status)">@Display.Label(entity.Status)</span>
                                     </div>
-                                    <div class="break-words text-[0.75rem] text-muted">Base currency <span class="font-semibold text-ink">@entity.BaseCurrency</span></div>
+                                    <div class="break-words text-[0.75rem] text-muted">@UiText.T("Base currency") <span class="font-semibold text-ink">@entity.BaseCurrency</span></div>
                                 </li>
                             }
                         </ul>

@@ -243,7 +243,7 @@ public partial class Stock : IDisposable
     private IReadOnlyList<BusinessPartner> ConsignmentPartners => _consignmentPartners;
 
     private static ApiProblem Missing(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 
     private static string ShortId(Guid id) => id.ToString()[..8];
 
@@ -258,7 +258,7 @@ public partial class Stock : IDisposable
     private string EntityCurrency =>
         _entities.FirstOrDefault(entity => entity.Id == _entityId)?.BaseCurrency ?? "";
 
-    private string ApprovalThresholdLabel => "1% of the on-hand value of the affected stock key";
+    private string ApprovalThresholdLabel => UiText.T("1% of the on-hand value of the affected stock key");
 
     private List<Warehouse> WarehousesForEntity =>
         _warehouses
@@ -269,7 +269,7 @@ public partial class Stock : IDisposable
     private string EntityLabel =>
         _entities.FirstOrDefault(x => x.Id == _entityId) is { } entity
             ? $"{entity.Code} · {entity.Name}"
-            : "No legal entity";
+            : UiText.T("No legal entity");
 
     private string EntityTimeZone =>
         _entities.FirstOrDefault(x => x.Id == _entityId)?.TimeZone ?? "";
@@ -858,14 +858,14 @@ public partial class Stock : IDisposable
 
         if (_entityId is not { } entityId || _warehouseId is not { } warehouseId || _pickItemId is not { } itemId)
         {
-            _actionProblem = Missing("pickTask", "Choose a legal entity, warehouse, and item.");
+            _actionProblem = Missing("pickTask", UiText.T("Choose a legal entity, warehouse, and item."));
             return;
         }
 
         if (!decimal.TryParse(_pickQuantity.Trim().Replace(',', '.'), System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var quantity)
             || quantity <= 0)
         {
-            _actionProblem = Missing("quantity", "Enter a pick quantity greater than zero.");
+            _actionProblem = Missing("quantity", UiText.T("Enter a pick quantity greater than zero."));
             return;
         }
 
@@ -890,7 +890,7 @@ public partial class Stock : IDisposable
             return;
         }
 
-        _success = $"Pick task {result.Value.Number} created with {result.Value.Lines.Count} directed line(s).";
+        _success = UiText.T("Pick task {0} created with {1} directed line(s).", result.Value.Number, result.Value.Lines.Count);
         _pickQuantity = "";
         await LoadPickTasksAsync();
     }
@@ -921,7 +921,7 @@ public partial class Stock : IDisposable
             return;
         }
 
-        _success = $"Pick task {task.Number} completed and posted to stock.";
+        _success = UiText.T("Pick task {0} completed and posted to stock.", task.Number);
         await LoadPickTasksAsync();
         await LoadBalancesAsync();
         await LoadLedgerAsync();
@@ -935,7 +935,7 @@ public partial class Stock : IDisposable
 
         var result = await Api.PostAsync<PickTask>(
             $"pick-tasks/{task.Id}/cancel",
-            new { reason = "Cancelled from the stock workspace." },
+            new { reason = UiText.T("Cancelled from the stock workspace.") },
             idempotencyKey: $"pick-cancel-{Guid.NewGuid():N}");
 
         _pickBusy = false;
@@ -946,7 +946,7 @@ public partial class Stock : IDisposable
             return;
         }
 
-        _success = $"Pick task {task.Number} cancelled.";
+        _success = UiText.T("Pick task {0} cancelled.", task.Number);
         await LoadPickTasksAsync();
     }
 
@@ -1075,14 +1075,14 @@ public partial class Stock : IDisposable
 
         if (_standardCostItemId is not { } itemId)
         {
-            await ShowFieldErrorAsync("standard-cost-item", "Choose an item.");
+            await ShowFieldErrorAsync("standard-cost-item", UiText.T("Choose an item."));
             return;
         }
 
         if (!decimal.TryParse(_standardCostAmount.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var unitCost)
             || unitCost < 0m)
         {
-            await ShowFieldErrorAsync("standard-cost-amount", "Enter a non-negative standard unit cost.");
+            await ShowFieldErrorAsync("standard-cost-amount", UiText.T("Enter a non-negative standard unit cost."));
             return;
         }
 
@@ -1133,8 +1133,8 @@ public partial class Stock : IDisposable
         _standardCostVersion = saved.Version;
         _standardCostAmount = saved.UnitCost.Amount;
         _success = saved.RevaluationPending
-            ? $"Standard cost saved for {saved.ItemCode} at {Display.Money(saved.UnitCost)}; revaluation accounting is pending."
-            : $"Standard cost saved for {saved.ItemCode} at {Display.Money(saved.UnitCost)} (version {saved.Version}).";
+            ? UiText.T("Standard cost saved for {0} at {1}; revaluation accounting is pending.", saved.ItemCode, Display.Money(saved.UnitCost))
+            : UiText.T("Standard cost saved for {0} at {1} (version {2}).", saved.ItemCode, Display.Money(saved.UnitCost), saved.Version);
     }
 
     private string CostLayersPath(Guid entityId, string? cursor)
@@ -1390,14 +1390,14 @@ public partial class Stock : IDisposable
 
         return entry.Source.DocumentType switch
         {
-            "inspection" => "Inspection record",
-            "nonconformance" => "Nonconformance record",
-            _ => "Unnumbered",
+            "inspection" => UiText.T("Inspection record"),
+            "nonconformance" => UiText.T("Nonconformance record"),
+            _ => UiText.T("Unnumbered"),
         };
     }
 
     private static string LedgerActorLabel(StockLedgerEntry entry) =>
-        string.IsNullOrWhiteSpace(entry.ActorEmail) ? "Unknown user" : entry.ActorEmail;
+        string.IsNullOrWhiteSpace(entry.ActorEmail) ? UiText.T("Unknown user") : entry.ActorEmail;
 
     private static string LedgerSourceHref(StockLedgerEntry entry)
     {
@@ -1564,26 +1564,26 @@ public partial class Stock : IDisposable
 
         var entries = result.Value.Rows;
         _exportNote = result.Value.Truncated
-            ? $"Exported the newest {entries.Count.ToString("N0", CultureInfo.InvariantCulture)} entries. Filter by item to export the rest."
+            ? UiText.T("Exported the newest {0} entries. Filter by item to export the rest.", entries.Count.ToString("N0", CultureInfo.InvariantCulture))
             : null;
         var headers = new[]
         {
-            "Occurred (UTC)",
-            "Item",
-            "Warehouse",
-            "Location",
-            "Lot",
-            "Serial",
-            "Status",
-            "Quantity",
-            "Unit cost",
-            "Value",
-            "Source module",
-            "Source type",
-            "Source number",
-            "Source document ID",
-            "Actor email",
-            "Actor user ID",
+            UiText.T("Occurred (UTC)"),
+            UiText.T("Item"),
+            UiText.T("Warehouse"),
+            UiText.T("Location"),
+            UiText.T("Lot"),
+            UiText.T("Serial"),
+            UiText.T("Status"),
+            UiText.T("Quantity"),
+            UiText.T("Unit cost"),
+            UiText.T("Value"),
+            UiText.T("Source module"),
+            UiText.T("Source type"),
+            UiText.T("Source number"),
+            UiText.T("Source document ID"),
+            UiText.T("Actor email"),
+            UiText.T("Actor user ID"),
         };
 
         var rows = entries
@@ -1749,14 +1749,14 @@ public partial class Stock : IDisposable
         if (!int.TryParse(_settingsTransitDays.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var transit)
             || transit < 1 || transit > 365)
         {
-            await ShowFieldErrorAsync("settings-transit", "Enter a transit timeout between 1 and 365 days.");
+            await ShowFieldErrorAsync("settings-transit", UiText.T("Enter a transit timeout between 1 and 365 days."));
             return;
         }
 
         if (!int.TryParse(_settingsReservationDays.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var reservationExpiry)
             || reservationExpiry < 1 || reservationExpiry > 365)
         {
-            await ShowFieldErrorAsync("settings-reservation", "Enter a reservation expiry between 1 and 365 days.");
+            await ShowFieldErrorAsync("settings-reservation", UiText.T("Enter a reservation expiry between 1 and 365 days."));
             return;
         }
 
@@ -1788,7 +1788,7 @@ public partial class Stock : IDisposable
         ApplyInventorySettings(result.Value);
         await LoadCostLayersAsync();
         await LoadStandardCostsAsync();
-        _success = $"Inventory settings saved for {EntityLabel} (version {result.Value.Version}).";
+        _success = UiText.T("Inventory settings saved for {0} (version {1}).", EntityLabel, result.Value.Version);
     }
 
     private async Task LoadAdjustmentTrackingCodesAsync(IReadOnlyList<StockAdjustment> adjustments)
@@ -2369,44 +2369,44 @@ public partial class Stock : IDisposable
 
         if (!ScopeReady)
         {
-            await ShowFieldErrorAsync(ScopeValidationFieldId, "Choose a legal entity, warehouse, and storage location.");
+            await ShowFieldErrorAsync(ScopeValidationFieldId, UiText.T("Choose a legal entity, warehouse, and storage location."));
             return;
         }
 
         if (_adjustItemId is not { } itemId || _items.All(x => x.Id != itemId))
         {
-            await ShowFieldErrorAsync("adjust-item", "Choose an item.");
+            await ShowFieldErrorAsync("adjust-item", UiText.T("Choose an item."));
             return;
         }
 
         if (NormalizedOwnership(_adjustOwnership) == "consignment"
             && NormalizedOwnerPartyId(_adjustOwnership, _adjustOwnerPartyId) is null)
         {
-            await ShowFieldErrorAsync("adjust-owner", "Choose the consignment owner.");
+            await ShowFieldErrorAsync("adjust-owner", UiText.T("Choose the consignment owner."));
             return;
         }
 
         if (!TryParseDecimal(_adjustQuantity, out var delta) || delta == 0m)
         {
-            await ShowFieldErrorAsync("adjust-quantity", "Enter a non-zero quantity delta.");
+            await ShowFieldErrorAsync("adjust-quantity", UiText.T("Enter a non-zero quantity delta."));
             return;
         }
 
         if (_adjustReason.Length == 0 || !ReasonOptions.Any(option => option.Code == _adjustReason))
         {
-            await ShowFieldErrorAsync("adjust-reason", "Choose a reason code.");
+            await ShowFieldErrorAsync("adjust-reason", UiText.T("Choose a reason code."));
             return;
         }
 
         if (_adjustReason == "other" && (string.IsNullOrWhiteSpace(_adjustReasonOther) || _adjustReasonOther.Trim().Length > 48))
         {
-            await ShowFieldErrorAsync("adjust-reason-other", "Enter a short reason code of at most 48 characters.");
+            await ShowFieldErrorAsync("adjust-reason-other", UiText.T("Enter a short reason code of at most 48 characters."));
             return;
         }
 
         if (AdjustCurrentQuantity + delta < 0m)
         {
-            await ShowFieldErrorAsync("adjust-quantity", "The resulting on-hand quantity cannot be negative.");
+            await ShowFieldErrorAsync("adjust-quantity", UiText.T("The resulting on-hand quantity cannot be negative."));
             return;
         }
 
@@ -2464,8 +2464,8 @@ public partial class Stock : IDisposable
         }
 
         _success = string.Equals(result.Value.Status, "pending_approval", StringComparison.Ordinal)
-            ? $"Adjustment {result.Value.Number} recorded and awaits approval."
-            : $"Adjustment {result.Value.Number} posted.";
+            ? UiText.T("Adjustment {0} recorded and awaits approval.", result.Value.Number)
+            : UiText.T("Adjustment {0} posted.", result.Value.Number);
         ResetAdjustmentForm();
         _adjustPanel?.Close();
         await LoadViewsAsync();
@@ -2494,13 +2494,13 @@ public partial class Stock : IDisposable
 
         if (!ScopeReady)
         {
-            await ShowFieldErrorAsync(ScopeValidationFieldId, "Choose a legal entity, warehouse, and storage location.");
+            await ShowFieldErrorAsync(ScopeValidationFieldId, UiText.T("Choose a legal entity, warehouse, and storage location."));
             return;
         }
 
         if (_countLines.Count == 0)
         {
-            await ShowFieldErrorAsync("count-item-0", "Add at least one count line.");
+            await ShowFieldErrorAsync("count-item-0", UiText.T("Add at least one count line."));
             return;
         }
 
@@ -2512,20 +2512,20 @@ public partial class Stock : IDisposable
 
             if (line.ItemId is not { } itemId || _items.All(item => item.Id != itemId))
             {
-                await ShowFieldErrorAsync($"count-item-{index}", "Choose an item for every count line.");
+                await ShowFieldErrorAsync($"count-item-{index}", UiText.T("Choose an item for every count line."));
                 return;
             }
 
             if (!TryParseDecimal(line.CountedQuantity, out var counted) || counted < 0m)
             {
-                await ShowFieldErrorAsync($"count-quantity-{index}", "Enter a counted quantity of zero or more.");
+                await ShowFieldErrorAsync($"count-quantity-{index}", UiText.T("Enter a counted quantity of zero or more."));
                 return;
             }
 
             if (NormalizedOwnership(line.Ownership) == "consignment"
                 && NormalizedOwnerPartyId(line.Ownership, line.OwnerPartyId) is null)
             {
-                await ShowFieldErrorAsync($"count-owner-{index}", "Choose the consignment owner.");
+                await ShowFieldErrorAsync($"count-owner-{index}", UiText.T("Choose the consignment owner."));
                 return;
             }
 
@@ -2533,7 +2533,7 @@ public partial class Stock : IDisposable
 
             if (!keys.Add(key))
             {
-                await ShowFieldErrorAsync($"count-quantity-{index}", "This stock key is already on another line.");
+                await ShowFieldErrorAsync($"count-quantity-{index}", UiText.T("This stock key is already on another line."));
                 return;
             }
         }
@@ -2615,9 +2615,9 @@ public partial class Stock : IDisposable
 
         _success = result.Value.Status switch
         {
-            "posted" => $"Cycle count {result.Value.Number} posted.",
-            "pending_approval" => $"Cycle count {result.Value.Number} recorded and awaits approval.",
-            _ => $"Cycle count {result.Value.Number} recorded as {Display.Label(result.Value.Status)}.",
+            "posted" => UiText.T("Cycle count {0} posted.", result.Value.Number),
+            "pending_approval" => UiText.T("Cycle count {0} recorded and awaits approval.", result.Value.Number),
+            _ => UiText.T("Cycle count {0} recorded as {1}.", result.Value.Number, Display.Label(result.Value.Status)),
         };
         ResetCountForm();
         _countPanel?.Close();
@@ -2653,7 +2653,7 @@ public partial class Stock : IDisposable
             return;
         }
 
-        _success = $"Cycle count {result.Value.Number} posted.";
+        _success = UiText.T("Cycle count {0} posted.", result.Value.Number);
         await LoadViewsAsync();
     }
 
@@ -2678,7 +2678,7 @@ public partial class Stock : IDisposable
             return;
         }
 
-        _success = $"Adjustment {result.Value.Number} posted.";
+        _success = UiText.T("Adjustment {0} posted.", result.Value.Number);
         await LoadViewsAsync();
     }
 
@@ -2690,51 +2690,51 @@ public partial class Stock : IDisposable
 
         if (!ScopeReady)
         {
-            await ShowFieldErrorAsync(ScopeValidationFieldId, "Choose the source legal entity, warehouse, and storage location.");
+            await ShowFieldErrorAsync(ScopeValidationFieldId, UiText.T("Choose the source legal entity, warehouse, and storage location."));
             return;
         }
 
         if (_transferItemId is null)
         {
-            await ShowFieldErrorAsync("transfer-item", "Choose an item.");
+            await ShowFieldErrorAsync("transfer-item", UiText.T("Choose an item."));
             return;
         }
 
         if (!TryParseQuantity(_transferQuantity, out var quantity, positiveOnly: true))
         {
-            await ShowFieldErrorAsync("transfer-quantity", "Enter a quantity greater than zero.");
+            await ShowFieldErrorAsync("transfer-quantity", UiText.T("Enter a quantity greater than zero."));
             return;
         }
 
         if (_toWarehouseId is null)
         {
-            await ShowFieldErrorAsync("transfer-to-warehouse", "Choose a destination warehouse.");
+            await ShowFieldErrorAsync("transfer-to-warehouse", UiText.T("Choose a destination warehouse."));
             return;
         }
 
         if (_toLocationId is null)
         {
-            await ShowFieldErrorAsync("transfer-to-location", "Choose a destination location.");
+            await ShowFieldErrorAsync("transfer-to-location", UiText.T("Choose a destination location."));
             return;
         }
 
         if (NormalizedOwnership(_transferFromOwnership) == "consignment"
             && NormalizedOwnerPartyId(_transferFromOwnership, _transferFromOwnerPartyId) is null)
         {
-            await ShowFieldErrorAsync("transfer-from-owner", "Choose the source consignment owner.");
+            await ShowFieldErrorAsync("transfer-from-owner", UiText.T("Choose the source consignment owner."));
             return;
         }
 
         if (NormalizedOwnership(_transferToOwnership) == "consignment"
             && NormalizedOwnerPartyId(_transferToOwnership, _transferToOwnerPartyId) is null)
         {
-            await ShowFieldErrorAsync("transfer-to-owner", "Choose the destination consignment owner.");
+            await ShowFieldErrorAsync("transfer-to-owner", UiText.T("Choose the destination consignment owner."));
             return;
         }
 
         if (_warehouseId == _toWarehouseId && _locationId == _toLocationId)
         {
-            await ShowFieldErrorAsync("transfer-to-location", "The source and destination are the same.");
+            await ShowFieldErrorAsync("transfer-to-location", UiText.T("The source and destination are the same."));
             return;
         }
 
@@ -2742,7 +2742,7 @@ public partial class Stock : IDisposable
 
         if (item is null)
         {
-            await ShowFieldErrorAsync("transfer-item", "The item is no longer in this list.");
+            await ShowFieldErrorAsync("transfer-item", UiText.T("The item is no longer in this list."));
             return;
         }
 
@@ -2774,7 +2774,7 @@ public partial class Stock : IDisposable
             return;
         }
 
-        _success = $"Transfer {result.Value.Reference} issued.";
+        _success = UiText.T("Transfer {0} issued.", result.Value.Reference);
         ResetTransferForm();
         _transferPanel?.Close();
         await LoadViewsAsync();
@@ -2812,7 +2812,7 @@ public partial class Stock : IDisposable
             return;
         }
 
-        _success = $"Transfer {transfer.Reference} received.";
+        _success = UiText.T("Transfer {0} received.", transfer.Reference);
         await LoadViewsAsync();
     }
 
@@ -2824,32 +2824,32 @@ public partial class Stock : IDisposable
 
         if (!ScopeReady)
         {
-            await ShowFieldErrorAsync(ScopeValidationFieldId, "Choose a legal entity, warehouse, and storage location.");
+            await ShowFieldErrorAsync(ScopeValidationFieldId, UiText.T("Choose a legal entity, warehouse, and storage location."));
             return;
         }
 
         if (_reservationItemId is not { } itemId)
         {
-            await ShowFieldErrorAsync("reservation-item", "Choose an item.");
+            await ShowFieldErrorAsync("reservation-item", UiText.T("Choose an item."));
             return;
         }
 
         if (_selectedDemand is not { } demand)
         {
-            await ShowFieldErrorAsync("reservation-demand", "Choose a demand document.");
+            await ShowFieldErrorAsync("reservation-demand", UiText.T("Choose a demand document."));
             return;
         }
 
         if (NormalizedOwnership(_reservationOwnership) == "consignment"
             && NormalizedOwnerPartyId(_reservationOwnership, _reservationOwnerPartyId) is null)
         {
-            await ShowFieldErrorAsync("reservation-owner", "Choose the consignment owner.");
+            await ShowFieldErrorAsync("reservation-owner", UiText.T("Choose the consignment owner."));
             return;
         }
 
         if (!TryParseQuantity(_reservationQuantity, out var quantity, positiveOnly: true))
         {
-            await ShowFieldErrorAsync("reservation-quantity", "Enter a quantity greater than zero.");
+            await ShowFieldErrorAsync("reservation-quantity", UiText.T("Enter a quantity greater than zero."));
             return;
         }
 
@@ -2857,7 +2857,7 @@ public partial class Stock : IDisposable
 
         if (item is null)
         {
-            await ShowFieldErrorAsync("reservation-item", "The item is no longer in this list.");
+            await ShowFieldErrorAsync("reservation-item", UiText.T("The item is no longer in this list."));
             return;
         }
 
@@ -2892,7 +2892,7 @@ public partial class Stock : IDisposable
             return;
         }
 
-        _success = $"Reservation created for {demand.DocumentNumber}.";
+        _success = UiText.T("Reservation created for {0}.", demand.DocumentNumber);
         ResetReservationForm();
         _reservationPanel?.Close();
         await LoadViewsAsync();
@@ -2922,7 +2922,7 @@ public partial class Stock : IDisposable
 
         if (code.Length == 0)
         {
-            _genealogySearchError = "Enter part of a lot code to find lots.";
+            _genealogySearchError = UiText.T("Enter part of a lot code to find lots.");
             _genealogySearched = false;
             ClearGenealogyLots();
             return;
@@ -2988,7 +2988,7 @@ public partial class Stock : IDisposable
 
         if (_genealogyLotId is null)
         {
-            _genealogySearchError = "The lot is no longer listed for this item.";
+            _genealogySearchError = UiText.T("The lot is no longer listed for this item.");
         }
 
         _pendingPanelId = "lot-genealogy";
@@ -3003,8 +3003,8 @@ public partial class Stock : IDisposable
         if (_genealogyLotId is not { } lotId)
         {
             _genealogySearchError = _genealogyLots.Count == 0
-                ? "Find a lot first."
-                : "Choose a lot to trace.";
+                ? UiText.T("Find a lot first.")
+                : UiText.T("Choose a lot to trace.");
             _genealogyGraph = null;
             return;
         }
@@ -3067,16 +3067,18 @@ public partial class Stock : IDisposable
     }
 
     private string GenealogyLotLabel(Guid lotId) =>
-        _genealogyLotCodes.TryGetValue(lotId, out var code) ? code : "Lot not resolved";
+        _genealogyLotCodes.TryGetValue(lotId, out var code) ? code : UiText.T("Lot not resolved");
 
     private string GenealogyLotOptionLabel(LotView lot)
     {
         var item = _items.FirstOrDefault(candidate => candidate.Id == lot.ItemId);
-        var itemLabel = item is null ? "Unknown item" : $"{item.Code} · {item.Name}";
-        var expiry = lot.ExpiresAt is { } expiresAt
-            ? $" · expires {expiresAt:yyyy-MM-dd}{(LotExpired(expiresAt) ? " (expired)" : "")}"
-            : " · no expiry";
-        return $"{lot.Code} · {itemLabel}{expiry}";
+        var itemLabel = item is null ? UiText.T("Unknown item") : $"{item.Code} · {item.Name}";
+
+        return lot.ExpiresAt is { } expiresAt
+            ? LotExpired(expiresAt)
+                ? UiText.T("{0} · {1} · expires {2} (expired)", lot.Code, itemLabel, expiresAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
+                : UiText.T("{0} · {1} · expires {2}", lot.Code, itemLabel, expiresAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
+            : UiText.T("{0} · {1} · no expiry", lot.Code, itemLabel);
     }
 
     private string? GenealogyProductionHref(Guid? productionOrderId) =>
@@ -3123,7 +3125,7 @@ public partial class Stock : IDisposable
             return;
         }
 
-        _success = "Reservation consumed.";
+        _success = UiText.T("Reservation consumed.");
         await LoadViewsAsync();
     }
 
@@ -3147,7 +3149,7 @@ public partial class Stock : IDisposable
             return;
         }
 
-        _success = "Reservation released.";
+        _success = UiText.T("Reservation released.");
         await LoadViewsAsync();
     }
 
@@ -3274,9 +3276,9 @@ public partial class Stock : IDisposable
     private static string LotExpiryLabel(DateTimeOffset? expiresAt) =>
         expiresAt is { } value
             ? LotExpired(value)
-                ? $"Expired {value:yyyy-MM-dd}"
-                : $"Expires {value:yyyy-MM-dd}"
-            : "No expiry";
+                ? UiText.T("Expired {0}", value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
+                : UiText.T("Expires {0}", value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
+            : UiText.T("No expiry");
 
     private static string LotExpiryBadgeClass(DateTimeOffset? expiresAt) =>
         expiresAt is not null && LotExpired(expiresAt)
@@ -3285,8 +3287,10 @@ public partial class Stock : IDisposable
 
     private static string LotOptionLabel(LotView lot) =>
         lot.ExpiresAt is { } expiresAt
-            ? $"{lot.Code} · expires {expiresAt:yyyy-MM-dd}{(LotExpired(expiresAt) ? " (expired)" : "")}"
-            : $"{lot.Code} · no expiry";
+            ? LotExpired(expiresAt)
+                ? UiText.T("{0} · expires {1} (expired)", lot.Code, expiresAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
+                : UiText.T("{0} · expires {1}", lot.Code, expiresAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
+            : UiText.T("{0} · no expiry", lot.Code);
 
     private string MobileLotLabel(Guid? lotId, string? lotCode, DateTimeOffset? expiresAt) =>
         lotId is null
@@ -3298,8 +3302,8 @@ public partial class Stock : IDisposable
 
     private string DemandTypeLabel(string documentType) => documentType switch
     {
-        "sales_order" => "Sales order",
-        "production_order" => "Production order",
+        "sales_order" => UiText.T("Sales order"),
+        "production_order" => UiText.T("Production order"),
         _ => Display.Label(documentType),
     };
 
@@ -3347,7 +3351,7 @@ public partial class Stock : IDisposable
     }
 
     private string ReasonLabel(string code) =>
-        ReasonOptions.FirstOrDefault(option => option.Code == code)?.Label ?? code;
+        ReasonOptions.FirstOrDefault(option => option.Code == code) is { } option ? UiText.T(option.Label) : code;
 
     private string QuantityWithUom(decimal amount, string uom) =>
         string.IsNullOrWhiteSpace(uom) ? Display.Number(amount) : $"{Display.Number(amount)} {uom}";
@@ -3399,7 +3403,7 @@ public partial class Stock : IDisposable
     {
         if (!string.Equals(ownership, "consignment", StringComparison.OrdinalIgnoreCase))
         {
-            return "Owned";
+            return UiText.T("Owned");
         }
 
         var partner = ownerPartyId is { } id
@@ -3407,8 +3411,8 @@ public partial class Stock : IDisposable
             : null;
 
         return partner is null
-            ? $"Consignment · {ShortId(ownerPartyId ?? Guid.Empty)}"
-            : $"Consignment · {partner.Code} · {partner.Name}";
+            ? UiText.T("Consignment · {0}", ShortId(ownerPartyId ?? Guid.Empty))
+            : UiText.T("Consignment · {0} · {1}", partner.Code, partner.Name);
     }
 
     private static string OwnershipBadgeClass(string? ownership) =>

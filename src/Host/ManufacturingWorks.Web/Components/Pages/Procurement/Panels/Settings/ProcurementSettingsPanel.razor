@@ -12,61 +12,61 @@
 <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
     <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line">
         <div>
-            <h2 id="procurement-settings">Procurement matching tolerances</h2>
-            <p class="m-0 text-muted">Tolerances allow supplier invoice lines to pass the three-way match without an override. Over-receipt tolerance permits receipt quantity above remaining. Defaults are zero for each.</p>
+            <h2 id="procurement-settings">@UiText.T("Procurement matching tolerances")</h2>
+            <p class="m-0 text-muted">@UiText.T("Tolerances allow supplier invoice lines to pass the three-way match without an override. Over-receipt tolerance permits receipt quantity above remaining. Defaults are zero for each.")</p>
         </div>
-        <span class="inline-flex items-center min-h-5 px-1.5 rounded border border-line bg-surface-2 text-xs font-semibold text-muted">Legal entity settings</span>
+        <span class="inline-flex items-center min-h-5 px-1.5 rounded border border-line bg-surface-2 text-xs font-semibold text-muted">@UiText.T("Legal entity settings")</span>
     </div>
 
     @if (!_canManage)
     {
-        <p class="m-0 text-muted">You can view procurement but not change matching tolerances. Updating settings requires <code>procurement.match.override</code>.</p>
+        <p class="m-0 text-muted">@UiText.T("You can view procurement but not change matching tolerances. Updating settings requires") <code>procurement.match.override</code>.</p>
     }
     else if (_loading && _settings is null)
     {
-        <p class="m-0 text-muted">Loading procurement settings…</p>
+        <p class="m-0 text-muted">@UiText.T("Loading procurement settings…")</p>
     }
     else
     {
         <form @onsubmit="SaveAsync" @onsubmit:preventDefault>
             <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="settings-price-tolerance">Price tolerance <span class="font-normal text-muted">up to 4 decimal places</span></label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="settings-price-tolerance">@UiText.T("Price tolerance") <span class="font-normal text-muted">@UiText.T("up to 4 decimal places")</span></label>
                     <input id="settings-price-tolerance" @bind="_priceTolerance" inputmode="decimal" placeholder="0.0000" aria-describedby="settings-price-tolerance-hint" required />
-                    <span id="settings-price-tolerance-hint" class="mt-1 block text-[0.6875rem] text-muted">Maximum unit price variance accepted per line, in the invoice currency.</span>
+                    <span id="settings-price-tolerance-hint" class="mt-1 block text-[0.6875rem] text-muted">@UiText.T("Maximum unit price variance accepted per line, in the invoice currency.")</span>
                 </div>
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="settings-quantity-tolerance">Quantity tolerance <span class="font-normal text-muted">up to 6 decimal places</span></label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="settings-quantity-tolerance">@UiText.T("Quantity tolerance") <span class="font-normal text-muted">@UiText.T("up to 6 decimal places")</span></label>
                     <input id="settings-quantity-tolerance" @bind="_quantityTolerance" inputmode="decimal" placeholder="0.000000" aria-describedby="settings-quantity-tolerance-hint" required />
-                    <span id="settings-quantity-tolerance-hint" class="mt-1 block text-[0.6875rem] text-muted">Maximum quantity variance accepted per line, in the item base unit.</span>
+                    <span id="settings-quantity-tolerance-hint" class="mt-1 block text-[0.6875rem] text-muted">@UiText.T("Maximum quantity variance accepted per line, in the item base unit.")</span>
                 </div>
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="settings-over-receipt-tolerance">Over-receipt tolerance (%) <span class="font-normal text-muted">0–100</span></label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="settings-over-receipt-tolerance">@UiText.T("Over-receipt tolerance (%)") <span class="font-normal text-muted">0–100</span></label>
                     <input id="settings-over-receipt-tolerance" @bind="_overReceiptTolerancePercent" inputmode="decimal" placeholder="0.0000" aria-describedby="settings-over-receipt-tolerance-hint" required />
-                    <span id="settings-over-receipt-tolerance-hint" class="mt-1 block text-[0.6875rem] text-muted">Percentage of ordered quantity that receipts may exceed the posted and open remaining quantity.</span>
+                    <span id="settings-over-receipt-tolerance-hint" class="mt-1 block text-[0.6875rem] text-muted">@UiText.T("Percentage of ordered quantity that receipts may exceed the posted and open remaining quantity.")</span>
                 </div>
             </div>
 
             @if (_settings is { } settings)
             {
                 <p class="mb-3 text-xs text-muted">
-                    Version @settings.Version
+                    @UiText.T("Version {0}", settings.Version)
                     @if (settings.UpdatedAt is { } updatedAt)
                     {
-                        <span> · updated @Display.Timestamp(updatedAt)@(settings.UpdatedByUserId is { } userId ? $" by {(userId == Session.UserId ? "you" : userId.ToString()[..8])}" : "")</span>
+                        <span> · @(settings.UpdatedByUserId is { } userId ? UiText.T("updated {0} by {1}", Display.Timestamp(updatedAt), userId == Session.UserId ? UiText.T("you") : userId.ToString()[..8]) : UiText.T("updated {0}", Display.Timestamp(updatedAt)))</span>
                     }
                     else
                     {
-                        <span> · tolerances not yet customized</span>
+                        <span> · @UiText.T("tolerances not yet customized")</span>
                     }
                 </p>
             }
 
             <div class="flex flex-wrap items-center gap-2">
                 <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@(_saving || _loading)">
-                    @(_saving ? "Saving…" : "Save tolerances")
+                    @(_saving ? UiText.T("Saving…") : UiText.T("Save tolerances"))
                 </button>
-                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="LoadAsync" disabled="@(_saving || _loading)">Reload</button>
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="LoadAsync" disabled="@(_saving || _loading)">@UiText.T("Reload")</button>
             </div>
         </form>
     }

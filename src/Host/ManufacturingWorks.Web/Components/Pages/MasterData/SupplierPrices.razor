@@ -1,15 +1,15 @@
 @page "/supplier-prices"
 @using System.Globalization
 
-<PageTitle>Supplier item prices · ManufacturingWorks</PageTitle>
+<PageTitle>@UiText.T("Supplier item prices") · ManufacturingWorks</PageTitle>
 
-<AppPageHeader Title="Supplier item prices" Subtitle="Supplier prices resolve purchase order lines by supplier, item, unit, and effective date.">
+<AppPageHeader Title="@UiText.T("Supplier item prices")" Subtitle="@UiText.T("Supplier prices resolve purchase order lines by supplier, item, unit, and effective date.")">
     <Tabs><ProcessFlow AppKey="masterdata" /></Tabs>
 </AppPageHeader>
 
 @if (_loading)
 {
-    <LoadingState Label="Loading supplier item prices…" />
+    <LoadingState Label="@UiText.T("Loading supplier item prices…")" />
 }
 else
 {
@@ -26,8 +26,8 @@ else
         <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
             <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
                 <div>
-                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Scope</p>
-                    <h2>Legal entity</h2>
+                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Scope")</p>
+                    <h2>@UiText.T("Legal entity")</h2>
                 </div>
                 @if (SelectedEntity is { } selectedEntity)
                 {
@@ -36,7 +36,7 @@ else
             </div>
             <div class="grid grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] items-end gap-3.5">
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-price-entity">Active legal entity</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-price-entity">@UiText.T("Active legal entity")</label>
                     <select id="supplier-price-entity" @bind="_entityId" @bind:after="EntityChangedAsync">
                         @foreach (var entity in _entities.Where(x => x.Status == "active"))
                         {
@@ -44,21 +44,21 @@ else
                         }
                     </select>
                 </div>
-                <p class="m-0 text-xs text-muted">Prices are normalized to the item base unit and stored in the legal entity base currency; the server rejects any other currency code or inactive currency.</p>
+                <p class="m-0 text-xs text-muted">@UiText.T("Prices are normalized to the item base unit and stored in the legal entity base currency; the server rejects any other currency code or inactive currency.")</p>
             </div>
         </section>
 
         @if (_entityId is null)
         {
-            <EmptyState Icon="Lucide.Receipt" Title="No active legal entity" Description="Create an active legal entity before maintaining supplier item prices." Href="/structure/entities" LinkLabel="Open legal entities" />
+            <EmptyState Icon="Lucide.Receipt" Title="@UiText.T("No active legal entity")" Description="@UiText.T("Create an active legal entity before maintaining supplier item prices.")" Href="/structure/entities" LinkLabel="@UiText.T("Open legal entities")" />
         }
         else
         {
             <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
                 <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
                     <div>
-                        <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Catalog</p>
-                        <h2>Supplier item prices</h2>
+                        <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Catalog")</p>
+                        <h2>@UiText.T("Supplier item prices")</h2>
                     </div>
                     <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_prices.Count</span>
                 </div>
@@ -67,9 +67,9 @@ else
                 {
                     <form class="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] items-end gap-3.5 mb-4 rounded-control border border-line bg-page p-3.5" @onsubmit="CreatePriceAsync" @onsubmit:preventDefault>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-price-supplier">Supplier</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-price-supplier">@UiText.T("Supplier")</label>
                             <select id="supplier-price-supplier" @bind="_newSupplierId" required>
-                                <option value="">Choose a supplier</option>
+                                <option value="">@UiText.T("Choose a supplier")</option>
                                 @foreach (var supplier in _suppliers)
                                 {
                                     <option value="@supplier.Id">@supplier.Code · @supplier.Name</option>
@@ -77,9 +77,9 @@ else
                             </select>
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-price-item">Item</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-price-item">@UiText.T("Item")</label>
                             <select id="supplier-price-item" @bind="_newItemId" required>
-                                <option value="">Choose an item</option>
+                                <option value="">@UiText.T("Choose an item")</option>
                                 @foreach (var item in SelectableItems)
                                 {
                                     <option value="@item.Id">@item.Code · @item.Name (@item.BaseUom)</option>
@@ -88,14 +88,14 @@ else
                         </div>
                         <div class="min-w-0">
                             <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-price-uom">
-                                Unit of measure
+                                @UiText.T("Unit of measure")
                                 @if (ItemBaseUom() is { Length: > 0 } baseUom)
                                 {
-                                    <span class="font-normal text-muted">(base @baseUom)</span>
+                                    <span class="font-normal text-muted">@UiText.T("(base {0})", baseUom)</span>
                                 }
                             </label>
                             <select id="supplier-price-uom" @bind="_newUomCode">
-                                <option value="">Item base unit</option>
+                                <option value="">@UiText.T("Item base unit")</option>
                                 @foreach (var uom in SelectableUoms)
                                 {
                                     <option value="@uom.Code">@uom.Code · @uom.Name</option>
@@ -103,62 +103,62 @@ else
                             </select>
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-price-currency">Currency</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-price-currency">@UiText.T("Currency")</label>
                             <select id="supplier-price-currency" @bind="_newCurrencyCode" required>
-                                <option value="">Choose a currency</option>
+                                <option value="">@UiText.T("Choose a currency")</option>
                                 @foreach (var currency in SelectableCurrencies)
                                 {
-                                    <option value="@currency.Code">@currency.Code · @currency.MinorUnits decimals@(currency.IsActive ? "" : " (inactive)")@(string.Equals(currency.Code, SelectedEntity?.BaseCurrency, StringComparison.Ordinal) ? " · base" : "")</option>
+                                    <option value="@currency.Code">@currency.Code · @currency.MinorUnits @UiText.T("decimals")@(currency.IsActive ? "" : " " + UiText.T("(inactive)"))@(string.Equals(currency.Code, SelectedEntity?.BaseCurrency, StringComparison.Ordinal) ? " " + UiText.T("· base") : "")</option>
                                 }
                             </select>
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-price-unit">Unit price</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-price-unit">@UiText.T("Unit price")</label>
                             <input id="supplier-price-unit" inputmode="decimal" @bind="_newUnitPrice" placeholder="11.2500" required />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-price-from">Effective from</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-price-from">@UiText.T("Effective from")</label>
                             <input id="supplier-price-from" type="date" value="@_newEffectiveFrom" @onchange="e => _newEffectiveFrom = e.Value?.ToString() ?? string.Empty" required />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-price-to">Effective to <span class="font-normal text-muted">optional</span></label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-price-to">@UiText.T("Effective to") <span class="font-normal text-muted">@UiText.T("optional")</span></label>
                             <input id="supplier-price-to" type="date" value="@_newEffectiveTo" @onchange="e => _newEffectiveTo = e.Value?.ToString() ?? string.Empty" />
                         </div>
                         <div class="flex items-center gap-2">
                             <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" type="submit" disabled="@_busy">
-                                @(_busy ? "Saving…" : _editingPriceId is null ? "Add supplier price" : "Save supplier price")
+                                @(_busy ? UiText.T("Saving…") : _editingPriceId is null ? UiText.T("Add supplier price") : UiText.T("Save supplier price"))
                             </button>
                             @if (_editingPriceId is not null)
                             {
-                                <button class="inline-flex items-center justify-center min-h-control rounded-control border border-line-strong bg-surface px-3 text-sm font-semibold text-accent-hover" type="button" @onclick="CancelEditPrice">Cancel</button>
+                                <button class="inline-flex items-center justify-center min-h-control rounded-control border border-line-strong bg-surface px-3 text-sm font-semibold text-accent-hover" type="button" @onclick="CancelEditPrice">@UiText.T("Cancel")</button>
                             }
                         </div>
                     </form>
                 }
                 else
                 {
-                    <p class="mt-0 mb-4 text-xs text-muted">Supplier prices are maintained with <code>masterdata.item.manage</code>.</p>
+                    <p class="mt-0 mb-4 text-xs text-muted">@((Microsoft.AspNetCore.Components.MarkupString)UiText.T("Supplier prices are maintained with {0}.", "<code>masterdata.item.manage</code>"))</p>
                 }
 
                 @if (_prices.Count == 0)
                 {
-                    <EmptyState Icon="Lucide.Receipt" Title="No supplier item prices yet" Description="Add a supplier price with an effective date to resolve purchase prices for this legal entity." />
+                    <EmptyState Icon="Lucide.Receipt" Title="@UiText.T("No supplier item prices yet")" Description="@UiText.T("Add a supplier price with an effective date to resolve purchase prices for this legal entity.")" />
                 }
                 else
                 {
                     <div class="w-full overflow-auto rounded-control border border-line">
                         <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
-                            <caption class="sr-only">Supplier item prices for the selected legal entity</caption>
+                            <caption class="sr-only">@UiText.T("Supplier item prices for the selected legal entity")</caption>
                             <thead>
                                 <tr>
-                                    <th scope="col">Supplier</th>
-                                    <th scope="col">Item</th>
-                                    <th scope="col">Unit</th>
-                                    <th scope="col" class="text-right">Unit price</th>
-                                    <th scope="col">Effective from</th>
-                                    <th scope="col">Effective to</th>
-                                    <th scope="col">Status</th>
-                                    <th scope="col" class="text-right">Actions</th>
+                                    <th scope="col">@UiText.T("Supplier")</th>
+                                    <th scope="col">@UiText.T("Item")</th>
+                                    <th scope="col">@UiText.T("Unit")</th>
+                                    <th scope="col" class="text-right">@UiText.T("Unit price")</th>
+                                    <th scope="col">@UiText.T("Effective from")</th>
+                                    <th scope="col">@UiText.T("Effective to")</th>
+                                    <th scope="col">@UiText.T("Status")</th>
+                                    <th scope="col" class="text-right">@UiText.T("Actions")</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -170,21 +170,21 @@ else
                                         <td>@price.UomCode</td>
                                         <td class="text-right font-mono font-semibold text-ink">@price.UnitPrice.ToString("0.####", CultureInfo.InvariantCulture) @price.CurrencyCode</td>
                                         <td>@price.EffectiveFrom.ToString("yyyy-MM-dd")</td>
-                                        <td>@(price.EffectiveTo is { } to ? to.ToString("yyyy-MM-dd") : "Open")</td>
+                                        <td>@(price.EffectiveTo is { } to ? to.ToString("yyyy-MM-dd") : UiText.T("Open"))</td>
                                         <td><span class="@StatusClass(price.IsActive)">@StatusLabel(price.IsActive)</span></td>
                                         <td>
                                             <div class="flex flex-wrap items-center justify-end gap-1.5">
                                                 @if (_canManage)
                                                 {
-                                                    <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => StartEditPrice(price)" disabled="@_busy">Edit</button>
+                                                    <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => StartEditPrice(price)" disabled="@_busy">@UiText.T("Edit")</button>
                                                 }
                                                 @if (_canManage && price.IsActive)
                                                 {
-                                                    <ConfirmAction Label="Deactivate" Prompt="@($"Deactivate supplier price for {ItemLabel(price.ItemId)} effective {price.EffectiveFrom:yyyy-MM-dd}?")" ConfirmLabel="Deactivate" Disabled="@_busy" OnConfirm="() => DeactivatePriceAsync(price)" />
+                                                    <ConfirmAction Label="@UiText.T("Deactivate")" Prompt="@(UiText.T("Deactivate supplier price for {0} effective {1}?", ItemLabel(price.ItemId), price.EffectiveFrom.ToString("yyyy-MM-dd")))" ConfirmLabel="@UiText.T("Deactivate")" Disabled="@_busy" OnConfirm="() => DeactivatePriceAsync(price)" />
                                                 }
                                                 else if (_canManage)
                                                 {
-                                                    <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => ReactivatePriceAsync(price)" disabled="@_busy">Reactivate</button>
+                                                    <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => ReactivatePriceAsync(price)" disabled="@_busy">@UiText.T("Reactivate")</button>
                                                 }
                                             </div>
                                         </td>

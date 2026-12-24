@@ -29,7 +29,7 @@ internal static class QualitySupport
 
     public static string LotLabel(IReadOnlyList<LotView> lots, Guid? lotId) =>
         lotId is null
-            ? "Not recorded"
+            ? UiText.T("Not recorded")
             : lots.FirstOrDefault(x => x.Id == lotId)?.Code ?? ShortId(lotId);
 
     public static string ItemLabel(IReadOnlyList<Item> items, Guid itemId)
@@ -40,7 +40,7 @@ internal static class QualitySupport
 
     public static string InspectionNumber(IReadOnlyList<Inspection> inspections, Guid? inspectionId) =>
         inspectionId is null
-            ? "Not linked"
+            ? UiText.T("Not linked")
             : inspections.FirstOrDefault(x => x.Id == inspectionId.Value)?.InspectionNumber ?? ShortId(inspectionId);
 
     public static bool TryPositive(string raw, out decimal value) =>
@@ -76,13 +76,13 @@ internal static class QualitySupport
         {
             if (string.IsNullOrWhiteSpace(draft.Code))
             {
-                detail = "Every characteristic needs a code.";
+                detail = UiText.T("Every characteristic needs a code.");
                 return false;
             }
 
             if (draft.CharacteristicType is not ("numeric" or "attribute" or "visual"))
             {
-                detail = "A characteristic type must be numeric, attribute, or visual.";
+                detail = UiText.T("A characteristic type must be numeric, attribute, or visual.");
                 return false;
             }
 
@@ -90,7 +90,7 @@ internal static class QualitySupport
             {
                 if (draft.Uom.Trim().Length > 16)
                 {
-                    detail = "A unit of measure may not exceed 16 characters.";
+                    detail = UiText.T("A unit of measure may not exceed 16 characters.");
                     return false;
                 }
 
@@ -108,26 +108,26 @@ internal static class QualitySupport
 
             if (string.IsNullOrWhiteSpace(draft.Uom))
             {
-                detail = "Every numeric characteristic needs a code and a unit.";
+                detail = UiText.T("Every numeric characteristic needs a code and a unit.");
                 return false;
             }
 
             if (!decimal.TryParse(draft.LowerLimit.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var lower)
                 || !decimal.TryParse(draft.UpperLimit.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var upper))
             {
-                detail = "Every numeric characteristic needs numeric lower and upper limits.";
+                detail = UiText.T("Every numeric characteristic needs numeric lower and upper limits.");
                 return false;
             }
 
             if (lower > upper)
             {
-                detail = "A lower limit may not exceed its upper limit.";
+                detail = UiText.T("A lower limit may not exceed its upper limit.");
                 return false;
             }
 
             if (draft.Precision is < 0 or > 6)
             {
-                detail = "Precision must be between 0 and 6.";
+                detail = UiText.T("Precision must be between 0 and 6.");
                 return false;
             }
 
@@ -144,7 +144,7 @@ internal static class QualitySupport
 
         if (characteristics.Count == 0)
         {
-            detail = "An inspection plan requires at least one characteristic.";
+            detail = UiText.T("An inspection plan requires at least one characteristic.");
             return false;
         }
 

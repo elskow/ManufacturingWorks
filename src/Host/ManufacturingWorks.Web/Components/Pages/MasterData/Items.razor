@@ -5,10 +5,10 @@
 @inject SessionStore Session
 @inject NavigationManager Nav
 
-<PageTitle>@(_createMode ? "Create item" : "Items") · ManufacturingWorks</PageTitle>
+<PageTitle>@(_createMode ? UiText.T("Create item") : UiText.T("Items")) · ManufacturingWorks</PageTitle>
 
-<AppPageHeader Title="@(_createMode ? "Create item" : "Items")"
-               Subtitle="@(_createMode ? "Define the tenant-wide identity, unit, category, and tracking policy for a new item." : "Item identities are tenant-wide; company settings are stored per legal entity.")">
+<AppPageHeader Title="@(_createMode ? UiText.T("Create item") : UiText.T("Items"))"
+               Subtitle="@(_createMode ? UiText.T("Define the tenant-wide identity, unit, category, and tracking policy for a new item.") : UiText.T("Item identities are tenant-wide; company settings are stored per legal entity."))">
     <Tabs>
         <ProcessFlow AppKey="masterdata"/>
     </Tabs>
@@ -16,7 +16,7 @@
 
 @if (_loading)
 {
-    <LoadingState Label="Loading items…"/>
+    <LoadingState Label="@UiText.T("Loading items…")"/>
 }
 else
 {
@@ -41,31 +41,31 @@ else
             <div
                 class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
                 <div class="flex items-center gap-2">
-                    <h2>Catalog</h2>
+                    <h2>@UiText.T("Catalog")</h2>
                     <span
                         class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">
-                        @(HasActiveFilters ? $"{visibleItems.Length} of {_items.Count}" : $"{_items.Count} {(_items.Count == 1 ? "item" : "items")}")
+                        @(HasActiveFilters ? UiText.T("{0} of {1}", visibleItems.Length, _items.Count) : UiText.T(_items.Count == 1 ? "{0} item" : "{0} items", _items.Count))
                     </span>
                 </div>
 
                 <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-7 px-3 text-xs"
                    href="/items/new">
                     <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false"/>
-                    <span>Create item</span>
+                    <span>@UiText.T("Create item")</span>
                 </a>
             </div>
 
             @if (_items.Count > 0)
             {
                 <div class="mb-3.5 grid gap-2 rounded-control border border-line bg-page px-3.5 py-2.5">
-                    <DistributionBar Segments="ItemsByType" ShowLegend="false" AriaLabel="Items by type"/>
+                    <DistributionBar Segments="ItemsByType" ShowLegend="false" AriaLabel="@UiText.T("Items by type")"/>
 
-                    <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by item type">
+                    <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="@UiText.T("Filter by item type")">
                         <button type="button"
                                 class="inline-flex min-h-6 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors @(_typeFilter == "all" ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface text-muted hover:border-line-strong hover:text-ink")"
                                 aria-pressed="@(_typeFilter == "all" ? "true" : "false")"
                                 @onclick='() => _typeFilter = "all"'>
-                            <span>All types</span>
+                            <span>@UiText.T("All types")</span>
                             <span class="font-mono text-[0.6875rem] tabular-nums">@_items.Count</span>
                         </button>
 
@@ -92,17 +92,17 @@ else
                                 <Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" />
                             </span>
                             <input id="item-filter-code"
-                                   aria-label="Filter by code or name"
+                                   aria-label="@UiText.T("Filter by code or name")"
                                    @bind="_codeFilter"
                                    @bind:event="oninput"
-                                   placeholder="Search code or name…"
+                                   placeholder="@UiText.T("Search code or name…")"
                                    style="padding-left: 2rem; padding-right: 2rem;" />
                             @if (!string.IsNullOrEmpty(_codeFilter))
                             {
                                 <button type="button"
                                         class="absolute inline-flex cursor-pointer items-center border-0 bg-transparent px-1.5 text-muted hover:text-ink"
                                         style="top: 0; bottom: 0; right: 0.25rem;"
-                                        aria-label="Clear search"
+                                        aria-label="@UiText.T("Clear search")"
                                         @onclick='() => _codeFilter = ""'>
                                     <Blazicon Svg="@(Lucide.X.WithSize("13px"))" aria-hidden="true" focusable="false" />
                                 </button>
@@ -111,7 +111,7 @@ else
 
                         <div class="inline-flex items-center rounded-control border border-line bg-page p-0.5"
                              role="group"
-                             aria-label="Filter by active state">
+                             aria-label="@UiText.T("Filter by active state")">
                             @foreach (var state in new[] { ("all", "All"), ("active", "Active"), ("inactive", "Inactive") })
                             {
                                 var isSelected = _activeFilter == state.Item1;
@@ -119,7 +119,7 @@ else
                                         class="min-h-7 cursor-pointer rounded-[0.375rem] border-0 px-2.5 text-xs font-semibold transition-colors @(isSelected ? "bg-surface text-ink shadow-xs" : "bg-transparent text-muted hover:text-ink")"
                                         aria-pressed="@(isSelected ? "true" : "false")"
                                         @onclick="() => _activeFilter = state.Item1">
-                                    @state.Item2
+                                    @UiText.T(state.Item2)
                                 </button>
                             }
                         </div>
@@ -131,7 +131,7 @@ else
                                 class="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink"
                                 @onclick="ResetFilters">
                             <Blazicon Svg="@(Lucide.X.WithSize("12px"))" aria-hidden="true" focusable="false"/>
-                            <span>Reset filters</span>
+                            <span>@UiText.T("Reset filters")</span>
                         </button>
                     }
                 </div>
@@ -142,17 +142,17 @@ else
                 <div class="w-full overflow-auto rounded-control border border-line">
                     <table
                         class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
-                        <caption class="sr-only">Item list</caption>
+                        <caption class="sr-only">@UiText.T("Item list")</caption>
                         <thead>
                         <tr>
-                            <th scope="col">Code</th>
-                            <th scope="col">Name</th>
-                            <th scope="col">Type</th>
-                            <th scope="col">Base unit</th>
-                            <th scope="col">Tracking</th>
-                            <th scope="col">Shelf life</th>
-                            <th scope="col">Status</th>
-                            <th scope="col" class="text-right">Actions</th>
+                            <th scope="col">@UiText.T("Code")</th>
+                            <th scope="col">@UiText.T("Name")</th>
+                            <th scope="col">@UiText.T("Type")</th>
+                            <th scope="col">@UiText.T("Base unit")</th>
+                            <th scope="col">@UiText.T("Tracking")</th>
+                            <th scope="col">@UiText.T("Shelf life")</th>
+                            <th scope="col">@UiText.T("Status")</th>
+                            <th scope="col" class="text-right">@UiText.T("Actions")</th>
                         </tr>
                         </thead>
                         <tbody>
@@ -176,18 +176,18 @@ else
                                             @item.BaseUom
                                         </span>
                                 </td>
-                                <td class="text-muted">@Display.Label(item.TrackingPolicy)@(item.ExpiryRequired ? " · expiry" : "")</td>
-                                <td class="text-muted">@(item.ShelfLifeDays is { } shelfLife ? $"{shelfLife} days" : "—")</td>
+                                <td class="text-muted">@Display.Label(item.TrackingPolicy)@(item.ExpiryRequired ? $" · {UiText.T("expiry")}" : "")</td>
+                                <td class="text-muted">@(item.ShelfLifeDays is { } shelfLife ? UiText.T("{0} days", shelfLife) : "—")</td>
                                 <td>
                                         <span
                                             class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1 @(item.IsActive ? "border-success-line bg-success-bg text-success" : "border-line-strong bg-surface-2 text-muted")">
-                                            @(item.IsActive ? "Active" : "Inactive")
+                                            @(item.IsActive ? UiText.T("Active") : UiText.T("Inactive"))
                                         </span>
                                 </td>
                                 <td class="text-right" @onclick:stopPropagation="true">
                                     @if (item.IsActive && _canManage)
                                     {
-                                        <ConfirmAction Label="Deactivate" Prompt="Deactivate this item?"
+                                        <ConfirmAction Label="@UiText.T("Deactivate")" Prompt="@UiText.T("Deactivate this item?")"
                                                        Disabled="@_busy"
                                                        OnConfirm="@(() => DeactivateAsync(item))"/>
                                     }
@@ -204,22 +204,21 @@ else
             }
             else if (_items.Count == 0)
             {
-                <EmptyState Icon="Lucide.Package" Title="No items yet"
-                            Description="Create the first item for this tenant to start managing stock and orders."
+                <EmptyState Icon="Lucide.Package" Title="@UiText.T("No items yet")"
+                            Description="@UiText.T("Create the first item for this tenant to start managing stock and orders.")"
                             Href="/items/new"
-                            LinkLabel="Create item"/>
+                            LinkLabel="@UiText.T("Create item")"/>
             }
             else
             {
                 <div
                     class="grid justify-items-center gap-2 rounded-control border border-dashed border-line bg-page px-4 py-8 text-center">
-                    <p class="m-0 text-sm font-semibold text-ink">No items match your filters</p>
-                    <p class="m-0 max-w-[40ch] text-xs text-muted">Try clearing your search term or switching back to
-                        all item types and statuses.</p>
+                    <p class="m-0 text-sm font-semibold text-ink">@UiText.T("No items match your filters")</p>
+                    <p class="m-0 max-w-[40ch] text-xs text-muted">@UiText.T("Try clearing your search term or switching back to all item types and statuses.")</p>
                     <button type="button"
                             class="mt-1 inline-flex min-h-7 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold text-accent-hover transition-colors hover:bg-surface-2"
                             @onclick="ResetFilters">
-                        Reset filters
+                        @UiText.T("Reset filters")
                     </button>
                 </div>
             }
@@ -231,60 +230,58 @@ else
         <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
             <div
                 class="m-0 mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2.5 [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
-                <h2>New item</h2>
+                <h2>@UiText.T("New item")</h2>
                 <a class="inline-flex items-center gap-1.5 text-xs font-semibold text-muted no-underline hover:text-ink hover:no-underline"
                    href="/items">
                     <Blazicon Svg="@(Lucide.ArrowLeft.WithSize("13px"))" aria-hidden="true" focusable="false"/>
-                    <span>Back to items</span>
+                    <span>@UiText.T("Back to items")</span>
                 </a>
             </div>
 
             @if (_uoms.Count == 0)
             {
                 <div class="mb-4 rounded-control border border-line-strong bg-page px-3.5 py-2.5 text-xs text-muted">
-                    A unit of measure is required before creating an item. <a class="font-semibold text-accent"
-                                                                              href="/units">Create a unit</a>.
+                    @UiText.T("A unit of measure is required before creating an item.") <a class="font-semibold text-accent"
+                                                                              href="/units">@UiText.T("Create a unit")</a>.
                 </div>
             }
 
             <form class="grid gap-4" @onsubmit="CreateAsync" @onsubmit:preventDefault>
 
                 <div class="grid gap-3 rounded-control border border-line bg-page p-3.5">
-                    <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">Identity</p>
+                    <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">@UiText.T("Identity")</p>
 
                     <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3.5">
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="item-code">Code</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="item-code">@UiText.T("Code")</label>
                             <input id="item-code" autofocus @bind="_newCode" maxlength="32" pattern="[A-Za-z0-9._-]+"
                                    placeholder="e.g. RM-STL-0800"
                                    required/>
-                            <p class="m-0 mt-1 text-[0.6875rem] text-muted">Letters, numbers, dots, underscores, or
-                                hyphens.</p>
+                            <p class="m-0 mt-1 text-[0.6875rem] text-muted">@UiText.T("Letters, numbers, dots, underscores, or hyphens.")</p>
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="item-name">Name</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="item-name">@UiText.T("Name")</label>
                             <input id="item-name" @bind="_newName" maxlength="200"
-                                   placeholder="e.g. Stainless Steel Coil 0.8 mm"
+                                   placeholder="@UiText.T("e.g. Stainless Steel Coil 0.8 mm")"
                                    required/>
                         </div>
                         <div class="min-w-0 col-span-full">
                             <label class="block mb-1 text-xs font-semibold text-ink" for="item-description">
-                                Description <span class="font-normal text-muted">(optional)</span>
+                                @UiText.T("Description") <span class="font-normal text-muted">@UiText.T("(optional)")</span>
                             </label>
                             <input id="item-description" @bind="_newDescription" maxlength="500"
-                                   placeholder="Specification notes, grade, or packaging details"/>
+                                   placeholder="@UiText.T("Specification notes, grade, or packaging details")"/>
                         </div>
                     </div>
                 </div>
 
 
                 <div class="grid gap-3 rounded-control border border-line bg-page p-3.5">
-                    <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">Classification
-                        &amp; tracking</p>
+                    <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">@UiText.T("Classification & tracking")</p>
 
                     <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3.5">
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="item-type">Item type</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="item-type">@UiText.T("Item type")</label>
                             <select id="item-type" @bind="_newItemType">
                                 @foreach (var type in ItemTypes)
                                 {
@@ -293,9 +290,9 @@ else
                             </select>
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="item-uom">Base unit</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="item-uom">@UiText.T("Base unit")</label>
                             <select id="item-uom" @bind="_newBaseUom" required>
-                                <option value="">Choose a unit</option>
+                                <option value="">@UiText.T("Choose a unit")</option>
                                 @foreach (var uom in _uoms.Where(x => x.IsActive))
                                 {
                                     <option value="@uom.Code">@uom.Code · @uom.Name</option>
@@ -304,10 +301,10 @@ else
                         </div>
                         <div class="min-w-0">
                             <label class="block mb-1 text-xs font-semibold text-ink" for="item-category">
-                                Category <span class="font-normal text-muted">(optional)</span>
+                                @UiText.T("Category") <span class="font-normal text-muted">@UiText.T("(optional)")</span>
                             </label>
                             <select id="item-category" @bind="_newCategoryId" @bind:after="CategoryChanged">
-                                <option value="">No category</option>
+                                <option value="">@UiText.T("No category")</option>
                                 @foreach (var category in _categories)
                                 {
                                     <option value="@category.Id">@category.Code · @category.Name</option>
@@ -315,21 +312,20 @@ else
                             </select>
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="item-tracking">Tracking
-                                policy</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="item-tracking">@UiText.T("Tracking policy")</label>
                             <select id="item-tracking" @bind="_newTracking">
-                                <option value="none">None</option>
-                                <option value="lot">Lot</option>
-                                <option value="serial">Serial</option>
+                                <option value="none">@UiText.T("None")</option>
+                                <option value="lot">@UiText.T("Lot")</option>
+                                <option value="serial">@UiText.T("Serial")</option>
                             </select>
                         </div>
                     </div>
 
                     <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3.5">
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="item-shelf-life">Shelf life <span class="font-normal text-muted">(days, optional)</span></label>
-                            <input id="item-shelf-life" type="number" min="1" max="36500" step="1" @bind="_newShelfLifeDays" placeholder="e.g. 365" />
-                            <p class="m-0 mt-1 text-[0.6875rem] text-muted">Receipts and output report lots default expiry to the business date plus shelf life.</p>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="item-shelf-life">@UiText.T("Shelf life") <span class="font-normal text-muted">@UiText.T("(days, optional)")</span></label>
+                            <input id="item-shelf-life" type="number" min="1" max="36500" step="1" @bind="_newShelfLifeDays" placeholder="@UiText.T("e.g. 365")" />
+                            <p class="m-0 mt-1 text-[0.6875rem] text-muted">@UiText.T("Receipts and output report lots default expiry to the business date plus shelf life.")</p>
                         </div>
                     </div>
 
@@ -339,8 +335,8 @@ else
                         <input id="item-expiry" type="checkbox" @bind="_newExpiryRequired"
                                disabled="@(_newTracking != "lot")"/>
                         <span>
-                            <span class="font-semibold text-ink">Expiry date required</span>
-                            <span class="text-xs text-muted"> — available when tracking policy is set to Lot</span>
+                            <span class="font-semibold text-ink">@UiText.T("Expiry date required")</span>
+                            <span class="text-xs text-muted"> — @UiText.T("available when tracking policy is set to Lot")</span>
                         </span>
                     </label>
                 </div>
@@ -349,14 +345,14 @@ else
                 <div class="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-3">
                     <a class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 bg-surface border-line-strong text-ink hover:bg-surface-2 hover:no-underline"
                        href="/items">
-                        Cancel
+                        @UiText.T("Cancel")
                     </a>
                     <button
                         class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
                         type="submit"
                         disabled="@(_busy || _uoms.Count == 0)">
                         <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false"/>
-                        <span>@(_busy ? "Creating…" : "Create item")</span>
+                        <span>@(_busy ? UiText.T("Creating…") : UiText.T("Create item"))</span>
                     </button>
                 </div>
             </form>

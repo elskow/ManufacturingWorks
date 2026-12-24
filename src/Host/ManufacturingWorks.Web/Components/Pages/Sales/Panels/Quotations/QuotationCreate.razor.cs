@@ -145,13 +145,13 @@ public partial class QuotationCreate
 
         if (_customerId is null)
         {
-            _problem = SalesPanelHelpers.Missing("customerId", "Choose a customer.");
+            _problem = SalesPanelHelpers.Missing("customerId", UiText.T("Choose a customer."));
             return;
         }
 
         if (!SalesPanelHelpers.TryDate(_date, out var quotationDate) || !SalesPanelHelpers.TryDate(_deliveryDate, out var deliveryDate))
         {
-            _problem = SalesPanelHelpers.Missing("quotationDate", "Enter dates as yyyy-MM-dd.");
+            _problem = SalesPanelHelpers.Missing("quotationDate", UiText.T("Enter dates as yyyy-MM-dd."));
             return;
         }
 
@@ -161,7 +161,7 @@ public partial class QuotationCreate
         {
             if (line.ItemId is not { } itemId)
             {
-                _problem = SalesPanelHelpers.Missing("lines.itemId", "Choose an item on every line.");
+                _problem = SalesPanelHelpers.Missing("lines.itemId", UiText.T("Choose an item on every line."));
                 return;
             }
 
@@ -169,13 +169,13 @@ public partial class QuotationCreate
 
             if (item is null)
             {
-                _problem = SalesPanelHelpers.Missing("lines.itemId", "Choose an item on every line.");
+                _problem = SalesPanelHelpers.Missing("lines.itemId", UiText.T("Choose an item on every line."));
                 return;
             }
 
             if (!SalesPanelHelpers.TryPositive(line.Quantity, out _))
             {
-                _problem = SalesPanelHelpers.Missing("lines.quantity", "Enter a quantity greater than zero.");
+                _problem = SalesPanelHelpers.Missing("lines.quantity", UiText.T("Enter a quantity greater than zero."));
                 return;
             }
 
@@ -192,7 +192,7 @@ public partial class QuotationCreate
             {
                 if (!SalesPanelHelpers.TryPositive(priceText, out _))
                 {
-                    _problem = SalesPanelHelpers.Missing("lines.unitPrice", "Enter a price greater than zero or leave it blank to resolve automatically.");
+                    _problem = SalesPanelHelpers.Missing("lines.unitPrice", UiText.T("Enter a price greater than zero or leave it blank to resolve automatically."));
                     return;
                 }
 
@@ -205,7 +205,7 @@ public partial class QuotationCreate
             {
                 if (!SalesPanelHelpers.TryDiscount(discountText, out _))
                 {
-                    _problem = SalesPanelHelpers.Missing("lines.discountPercent", "Enter a discount between 0 and 100 percent, or leave it blank.");
+                    _problem = SalesPanelHelpers.Missing("lines.discountPercent", UiText.T("Enter a discount between 0 and 100 percent, or leave it blank."));
                     return;
                 }
 

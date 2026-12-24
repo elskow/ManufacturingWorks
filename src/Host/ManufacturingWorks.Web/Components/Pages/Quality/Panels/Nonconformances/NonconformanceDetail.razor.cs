@@ -37,7 +37,7 @@ public partial class NonconformanceDetail
 
     private string OwnerLabel =>
         Nonconformance.OwnerId is not { } ownerId
-            ? "Unassigned"
+            ? UiText.T("Unassigned")
             : Members.FirstOrDefault(x => x.UserId == ownerId)?.Email
                 ?? (ownerId == Session.UserId ? Session.Email : null)
                 ?? QualitySupport.ShortId(ownerId);
@@ -63,7 +63,7 @@ public partial class NonconformanceDetail
             ? Nonconformance.PurchaseOrderNumber
             : QualitySupport.ShortId(Nonconformance.PurchaseOrderId);
 
-    private static readonly string[] NonconformanceProgressSteps = ["Open", "Closed"];
+    private IReadOnlyList<string> NonconformanceProgressSteps => [UiText.T("Open"), UiText.T("Closed")];
 
     private bool _canRecord => Session.HasPermission("quality.nonconformance.record");
 
@@ -89,37 +89,37 @@ public partial class NonconformanceDetail
         {
             var inspection = Inspections.FirstOrDefault(x => x.Id == inspectionId);
             steps.Add(inspection is null
-                ? new("Inspection", QualitySupport.ShortId(inspectionId), Lucide.SquareCheck, Muted: true)
-                : new("Inspection", inspection.InspectionNumber, Lucide.SquareCheck, inspection.Status,
+                ? new(UiText.T("Inspection"), QualitySupport.ShortId(inspectionId), Lucide.SquareCheck, Muted: true)
+                : new(UiText.T("Inspection"), inspection.InspectionNumber, Lucide.SquareCheck, inspection.Status,
                     $"/quality/inspections?entity={nonconformance.LegalEntityId}&inspection={inspectionId}"));
         }
         else
         {
-            steps.Add(new("Inspection", "Not linked", Lucide.SquareCheck, Muted: true));
+            steps.Add(new(UiText.T("Inspection"), UiText.T("Not linked"), Lucide.SquareCheck, Muted: true));
         }
 
-        steps.Add(new("Nonconformance", nonconformance.NonconformanceNumber, Lucide.TriangleExclamationPoint, nonconformance.Status, Current: true));
+        steps.Add(new(UiText.T("Nonconformance"), nonconformance.NonconformanceNumber, Lucide.TriangleExclamationPoint, nonconformance.Status, Current: true));
 
         if (nonconformance.IsVoided)
         {
-            steps.Add(new("Void", nonconformance.VoidReason ?? "Voided", Lucide.Undo2,
+            steps.Add(new(UiText.T("Void"), nonconformance.VoidReason ?? UiText.T("Voided"), Lucide.Undo2,
                 nonconformance.Status));
         }
         else if (!string.IsNullOrWhiteSpace(nonconformance.CorrectionReasonCode))
         {
-            steps.Add(new("Correction", nonconformance.CorrectionReasonCode, Lucide.Undo2,
+            steps.Add(new(UiText.T("Correction"), nonconformance.CorrectionReasonCode, Lucide.Undo2,
                 nonconformance.SuccessorNonconformanceId is null ? null : QualitySupport.ShortId(nonconformance.SuccessorNonconformanceId)));
         }
         else
         {
             var disposed = nonconformance.RemainingQuantity.Amount <= 0;
-            steps.Add(new("Disposition", disposed ? "Applied" : "Pending", Lucide.SlidersHorizontal, Muted: !disposed));
+            steps.Add(new(UiText.T("Disposition"), disposed ? UiText.T("Applied") : UiText.T("Pending"), Lucide.SlidersHorizontal, Muted: !disposed));
         }
 
         if (!nonconformance.IsVoided)
         {
             var posted = nonconformance.Dispositions.Count > 0;
-            steps.Add(new("Stock", posted ? "Posted" : "Pending", Lucide.Book,
+            steps.Add(new(UiText.T("Stock"), posted ? UiText.T("Posted") : UiText.T("Pending"), Lucide.Book,
                 Href: posted ? $"/stock/ledger?entity={nonconformance.LegalEntityId}" : null, Muted: !posted));
         }
 

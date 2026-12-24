@@ -217,7 +217,7 @@
                         {
                             <div class="mt-3 border-t border-line pt-3">
                                 <div class="mb-2 flex items-center gap-1.5 text-muted">
-                                    <Blazicon Svg="@(AppCatalog.IconForSpace(space.Label).WithSize("12px"))" aria-hidden="true"
+                                    <Blazicon Svg="@(AppCatalog.IconForSpace(space.LabelKey).WithSize("12px"))" aria-hidden="true"
                                               focusable="false" />
                                     <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@space.Label</p>
                                     <span class="h-px flex-auto bg-line"></span>
@@ -368,7 +368,7 @@ Lucide.Factory, "manufacturing.order.manage"),
                 return null;
             }
 
-            return CurrentLink.Label == "Overview"
+            return string.Equals(CurrentLink.LabelKey, "Overview", StringComparison.Ordinal)
                 && AppCatalog.PathOf(CurrentLink.Href) == AppCatalog.PathOf(CurrentApp.Href)
                 ? null
                 : CurrentLink.Label;
@@ -428,7 +428,11 @@ Lucide.Factory, "manufacturing.order.manage"),
 
     private sealed record WorkspaceHit(string AppName, string Section, AppLink Link);
 
-    private sealed record PaletteAction(string Label, string Description, string Href, SvgIcon Icon, string? Permission);
+    private sealed record PaletteAction(string LabelKey, string DescriptionKey, string Href, SvgIcon Icon, string? Permission)
+    {
+        public string Label => UiText.T(LabelKey);
+        public string Description => UiText.T(DescriptionKey);
+    }
 
     private void RememberCurrentLink()
     {

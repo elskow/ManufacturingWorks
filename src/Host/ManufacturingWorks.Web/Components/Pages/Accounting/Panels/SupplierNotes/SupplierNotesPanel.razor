@@ -12,12 +12,12 @@
     </div>
 
     <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
-        <h2 id="supplier-notes">Supplier note list</h2>
+        <h2 id="supplier-notes">@UiText.T("Supplier note list")</h2>
         <div class="flex flex-wrap items-center gap-2">
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@FilteredNotes.Count</span>
             @if (_canSubledgerManage)
             {
-                <CreatePanelLink PanelId="create-supplier-note" Label="New supplier note" Icon="Lucide.FileMinus" />
+                <CreatePanelLink PanelId="create-supplier-note" Label="@UiText.T("New supplier note")" Icon="Lucide.FileMinus" />
             }
         </div>
     </div>
@@ -25,44 +25,44 @@
     @if (_notes.Count > 0)
     {
         <div class="mb-3 flex flex-wrap items-center gap-2">
-            <label class="sr-only" for="supplier-note-search">Filter supplier notes</label>
-            <input id="supplier-note-search" type="search" placeholder="Filter by number, supplier, invoice, or reason" @bind="_filter" @bind:event="oninput" class="min-w-[16rem] max-sm:min-w-0 max-sm:flex-1" />
-            <StatusChips Groups="NoteStatusGroups" Value="@_statusFilter" ValueChanged="StatusFilterChanged" Total="_notes.Count" AriaLabel="Filter supplier notes by status" />
+            <label class="sr-only" for="supplier-note-search">@UiText.T("Filter supplier notes")</label>
+            <input id="supplier-note-search" type="search" placeholder="@UiText.T("Filter by number, supplier, invoice, or reason")" @bind="_filter" @bind:event="oninput" class="min-w-[16rem] max-sm:min-w-0 max-sm:flex-1" />
+            <StatusChips Groups="NoteStatusGroups" Value="@_statusFilter" ValueChanged="StatusFilterChanged" Total="_notes.Count" AriaLabel="@UiText.T("Filter supplier notes by status")" />
         </div>
     }
 
     @if (_notes.Count == 0)
     {
         <EmptyState Icon="Lucide.FileMinus"
-                    Title="No supplier notes"
-                    Description="Record a supplier credit or debit note against a posted supplier invoice to correct AP and the invoice outstanding.">
+                    Title="@UiText.T("No supplier notes")"
+                    Description="@UiText.T("Record a supplier credit or debit note against a posted supplier invoice to correct AP and the invoice outstanding.")">
             <Actions>
                 @if (_canSubledgerManage)
                 {
-                    <CreatePanelLink PanelId="create-supplier-note" Label="New supplier note" Icon="Lucide.FileMinus" />
+                    <CreatePanelLink PanelId="create-supplier-note" Label="@UiText.T("New supplier note")" Icon="Lucide.FileMinus" />
                 }
             </Actions>
         </EmptyState>
     }
     else if (FilteredNotes.Count == 0)
     {
-        <p class="m-0 py-4 text-sm text-muted">No supplier note matches the current filter.</p>
+        <p class="m-0 py-4 text-sm text-muted">@UiText.T("No supplier note matches the current filter.")</p>
     }
     else
     {
         <div class="hidden md:block w-full overflow-auto rounded-control border border-line">
             <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
-                <caption class="sr-only">Supplier notes</caption>
+                <caption class="sr-only">@UiText.T("Supplier notes")</caption>
                 <thead>
                     <tr>
-                        <th scope="col">Number</th>
-                        <th scope="col">Note date</th>
-                        <th scope="col">Supplier</th>
-                        <th scope="col">Kind</th>
-                        <th scope="col">Corrects invoice</th>
-                        <th scope="col" class="text-right tabular-nums">Gross</th>
-                        <th scope="col">Status</th>
-                        <th scope="col">Actions</th>
+                        <th scope="col">@UiText.T("Number")</th>
+                        <th scope="col">@UiText.T("Note date")</th>
+                        <th scope="col">@UiText.T("Supplier")</th>
+                        <th scope="col">@UiText.T("Kind")</th>
+                        <th scope="col">@UiText.T("Corrects invoice")</th>
+                        <th scope="col" class="text-right tabular-nums">@UiText.T("Gross")</th>
+                        <th scope="col">@UiText.T("Status")</th>
+                        <th scope="col">@UiText.T("Actions")</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -77,7 +77,7 @@
                             <td class="text-right font-semibold tabular-nums">@Display.Money(note.GrossAmount)</td>
                             <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(note.Status)">@Display.Label(note.Status)</span></td>
                             <td @onclick:stopPropagation>
-                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OpenNoteAsync(note)">Details</button>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OpenNoteAsync(note)">@UiText.T("Details")</button>
                             </td>
                         </tr>
                     }
@@ -96,13 +96,13 @@
                         <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(note.Status)">@Display.Label(note.Status)</span>
                     </div>
                     <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-                        <div><dt class="m-0 text-muted">Note date</dt><dd class="m-0 mt-0.5 text-ink">@note.NoteDate.ToString("yyyy-MM-dd")</dd></div>
-                        <div><dt class="m-0 text-muted">Kind</dt><dd class="m-0 mt-0.5 text-ink">@KindLabel(note.Kind)</dd></div>
-                        <div><dt class="m-0 text-muted">Gross</dt><dd class="m-0 mt-0.5 font-semibold tabular-nums text-ink">@Display.Money(note.GrossAmount)</dd></div>
-                        <div><dt class="m-0 text-muted">Corrects invoice</dt><dd class="m-0 mt-0.5 font-mono text-ink">@InvoiceNumber(note.CorrectsInvoiceId)</dd></div>
+                        <div><dt class="m-0 text-muted">@UiText.T("Note date")</dt><dd class="m-0 mt-0.5 text-ink">@note.NoteDate.ToString("yyyy-MM-dd")</dd></div>
+                        <div><dt class="m-0 text-muted">@UiText.T("Kind")</dt><dd class="m-0 mt-0.5 text-ink">@KindLabel(note.Kind)</dd></div>
+                        <div><dt class="m-0 text-muted">@UiText.T("Gross")</dt><dd class="m-0 mt-0.5 font-semibold tabular-nums text-ink">@Display.Money(note.GrossAmount)</dd></div>
+                        <div><dt class="m-0 text-muted">@UiText.T("Corrects invoice")</dt><dd class="m-0 mt-0.5 font-mono text-ink">@InvoiceNumber(note.CorrectsInvoiceId)</dd></div>
                     </dl>
                     <div class="mt-3">
-                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs" @onclick="() => OpenNoteAsync(note)">Details</button>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs" @onclick="() => OpenNoteAsync(note)">@UiText.T("Details")</button>
                     </div>
                 </article>
             }
@@ -111,57 +111,57 @@
 
     @if (_selectedNote is { } selectedNote)
     {
-        <DetailPanel Eyebrow="Supplier note" Title="@selectedNote.DocumentNumber" Status="@selectedNote.Status" OnClose="CloseNote">
+        <DetailPanel Eyebrow="@UiText.T("Supplier note")" Title="@selectedNote.DocumentNumber" Status="@selectedNote.Status" OnClose="CloseNote">
             <Actions>
                 @if (selectedNote.Status == "draft" && _canLedgerPost)
                 {
-                    <ConfirmAction Label="Post" Variant="primary"
-                                   Prompt="@($"Post supplier {selectedNote.Kind} note {selectedNote.DocumentNumber} for {Display.Money(selectedNote.GrossAmount)}? This posts to the ledger, updates AP and the corrected invoice outstanding, and cannot be edited afterwards.")"
-                                   ConfirmLabel="Post note"
+                    <ConfirmAction Label="@UiText.T("Post")" Variant="primary"
+                                   Prompt="@UiText.T("Post supplier {0} note {1} for {2}? This posts to the ledger, updates AP and the corrected invoice outstanding, and cannot be edited afterwards.", selectedNote.Kind == "credit" ? UiText.T("credit") : UiText.T("debit"), selectedNote.DocumentNumber, Display.Money(selectedNote.GrossAmount))"
+                                   ConfirmLabel="@UiText.T("Post note")"
                                    Disabled="@_busy"
                                    OnConfirm="@(() => PostNoteAsync(selectedNote))" />
                 }
             </Actions>
             <Facts>
-                <div><dt>Supplier</dt><dd>@PartnerLabel(selectedNote.SupplierId)</dd></div>
-                <div><dt>Kind</dt><dd>@KindLabel(selectedNote.Kind)</dd></div>
-                <div><dt>Note date</dt><dd>@selectedNote.NoteDate.ToString("yyyy-MM-dd")</dd></div>
+                <div><dt>@UiText.T("Supplier")</dt><dd>@PartnerLabel(selectedNote.SupplierId)</dd></div>
+                <div><dt>@UiText.T("Kind")</dt><dd>@KindLabel(selectedNote.Kind)</dd></div>
+                <div><dt>@UiText.T("Note date")</dt><dd>@selectedNote.NoteDate.ToString("yyyy-MM-dd")</dd></div>
                 <div>
-                    <dt>Corrects invoice</dt>
+                    <dt>@UiText.T("Corrects invoice")</dt>
                     <dd>
                         <a class="font-mono text-xs font-semibold text-accent underline" href="@($"/accounting/supplier-invoices?entity={selectedNote.LegalEntityId}&document={selectedNote.CorrectsInvoiceId}")">@InvoiceNumber(selectedNote.CorrectsInvoiceId)</a>
                     </dd>
                 </div>
                 <div>
-                    <dt>Journal entry</dt>
+                    <dt>@UiText.T("Journal entry")</dt>
                     <dd>
                         @if (selectedNote.JournalEntryId is { } journalId)
                         {
-                            <a class="font-mono text-xs font-semibold text-accent underline" href="@($"/accounting/journals?entity={selectedNote.LegalEntityId}&journal={journalId}")">Open journal</a>
+                            <a class="font-mono text-xs font-semibold text-accent underline" href="@($"/accounting/journals?entity={selectedNote.LegalEntityId}&journal={journalId}")">@UiText.T("Open journal")</a>
                         }
                         else
                         {
-                            <span class="text-muted">Not posted</span>
+                            <span class="text-muted">@UiText.T("Not posted")</span>
                         }
                     </dd>
                 </div>
                 @if (selectedNote.PostedAt is { } postedAt)
                 {
-                    <div><dt>Posted at</dt><dd>@Display.Timestamp(postedAt)</dd></div>
+                    <div><dt>@UiText.T("Posted at")</dt><dd>@Display.Timestamp(postedAt)</dd></div>
                 }
             </Facts>
             <ChildContent>
                 <div class="grid grid-cols-3 gap-3 rounded-control border border-line bg-field p-3 text-xs">
-                    <div><p class="m-0 text-muted">Net</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(selectedNote.NetAmount)</p></div>
-                    <div><p class="m-0 text-muted">Tax</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(selectedNote.TaxAmount)</p></div>
-                    <div><p class="m-0 text-muted">Gross</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(selectedNote.GrossAmount)</p></div>
+                    <div><p class="m-0 text-muted">@UiText.T("Net")</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(selectedNote.NetAmount)</p></div>
+                    <div><p class="m-0 text-muted">@UiText.T("Tax")</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(selectedNote.TaxAmount)</p></div>
+                    <div><p class="m-0 text-muted">@UiText.T("Gross")</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(selectedNote.GrossAmount)</p></div>
                 </div>
-                <p class="m-0 mt-3 text-xs"><span class="font-semibold text-ink">Reason</span> · @selectedNote.Reason</p>
+                <p class="m-0 mt-3 text-xs"><span class="font-semibold text-ink">@UiText.T("Reason")</span> · @selectedNote.Reason</p>
 
-                <p class="m-0 mt-4 mb-2 text-[0.6875rem] font-semibold uppercase tracking-[0.04em] text-muted">Supplier note lines</p>
+                <p class="m-0 mt-4 mb-2 text-[0.6875rem] font-semibold uppercase tracking-[0.04em] text-muted">@UiText.T("Supplier note lines")</p>
                 @if (selectedNote.Lines.Count == 0)
                 {
-                    <p class="m-0 text-xs text-muted">No lines were returned for this supplier note.</p>
+                    <p class="m-0 text-xs text-muted">@UiText.T("No lines were returned for this supplier note.")</p>
                 }
                 else
                 {
@@ -173,14 +173,14 @@
                                     <div class="min-w-0">
                                         <p class="m-0 text-xs font-semibold text-ink">@line.Description</p>
                                         <p class="m-0 mt-0.5 text-xs text-muted">
-                                            @(line.Quantity is { } quantity ? $"{Display.Number(quantity)} {line.Uom}".Trim() : "Line amount")
+                                            @(line.Quantity is { } quantity ? $"{Display.Number(quantity)} {line.Uom}".Trim() : UiText.T("Line amount"))
                                             @(line.UnitPrice is { } unitPrice ? $" × {Display.Money(unitPrice)}" : "")
-                                            · tax @(line.TaxCode ?? "—") · @AccountingInputs.RoleLabel(line.AccountRole)
+                                            · @UiText.T("tax {0}", line.TaxCode ?? "—") · @AccountingInputs.RoleLabel(line.AccountRole)
                                         </p>
                                     </div>
                                     <div class="shrink-0 text-right text-xs tabular-nums">
                                         <p class="m-0 font-semibold text-ink">@Display.Money(line.GrossAmount)</p>
-                                        <p class="m-0 text-muted">Net @Display.Money(line.NetAmount)</p>
+                                        <p class="m-0 text-muted">@UiText.T("Net {0}", Display.Money(line.NetAmount))</p>
                                     </div>
                                 </div>
                             </div>
@@ -405,7 +405,7 @@
         _supplierInvoices.FirstOrDefault(invoice => invoice.Id == invoiceId)?.DocumentNumber ?? AccountingInputs.ShortId(invoiceId);
 
     private static string KindLabel(string kind) =>
-        kind == "credit" ? "Credit note (SCN)" : "Debit note (SDN)";
+        kind == "credit" ? UiText.T("Credit note (SCN)") : UiText.T("Debit note (SDN)");
 
     private async Task OpenNoteAsync(SupplierNote note)
     {
@@ -472,7 +472,7 @@
 
         var posted = result.Value;
         _postKey = null;
-        _success = $"Supplier {posted.Kind} note {posted.DocumentNumber} posted.";
+        _success = UiText.T("Supplier {0} note {1} posted.", posted.Kind == "credit" ? UiText.T("credit") : UiText.T("debit"), posted.DocumentNumber);
         _selectedNote = posted;
         await LoadAsync(posted.LegalEntityId);
         _selectedNote = _notes.FirstOrDefault(x => x.Id == posted.Id) ?? posted;
@@ -480,7 +480,7 @@
 
     private async Task SupplierNoteCreatedAsync(SupplierNote note)
     {
-        _success = $"Draft supplier {note.Kind} note {note.DocumentNumber} created.";
+        _success = UiText.T("Draft supplier {0} note {1} created.", note.Kind == "credit" ? UiText.T("credit") : UiText.T("debit"), note.DocumentNumber);
         _selectedNote = null;
         await LoadAsync(note.LegalEntityId);
         _selectedNote = _notes.FirstOrDefault(x => x.Id == note.Id) ?? note;

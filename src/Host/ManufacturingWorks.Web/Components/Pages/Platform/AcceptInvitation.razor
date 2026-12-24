@@ -3,7 +3,7 @@
 @attribute [ExcludeFromInteractiveRouting]
 @attribute [AllowAnonymous]
 
-<PageTitle>Accept invitation · ManufacturingWorks</PageTitle>
+<PageTitle>@UiText.T("Accept invitation") · ManufacturingWorks</PageTitle>
 
 <div class="grid min-h-dvh grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] bg-page max-[900px]:grid-cols-1">
     <aside class="flex flex-col justify-between gap-8 bg-[#1d2d3e] p-12 text-white max-[900px]:hidden">
@@ -14,8 +14,8 @@
             <span>ManufacturingWorks</span>
         </div>
         <div>
-            <p class="mb-4 text-[2.5rem] font-semibold leading-[1.15] text-white">Manufacturing, end to end.</p>
-            <p class="m-0 max-w-[34ch] text-[0.9375rem] leading-normal text-white/78">Set your password to join the workspace and start working with stock, documents, and the ledger.</p>
+            <p class="mb-4 text-[2.5rem] font-semibold leading-[1.15] text-white">@UiText.T("Manufacturing, end to end.")</p>
+            <p class="m-0 max-w-[34ch] text-[0.9375rem] leading-normal text-white/78">@UiText.T("Set your password to join the workspace and start working with stock, documents, and the ledger.")</p>
         </div>
     </aside>
     <div class="grid place-items-center p-8 max-[900px]:p-4">
@@ -26,31 +26,31 @@
                 </span>
                 <p class="m-0 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">ManufacturingWorks</p>
             </div>
-            <h1 class="text-2xl">Accept invitation</h1>
-            <p class="text-muted">Set the password for your new account. The invitation link is single use and expires seven days after it was issued.</p>
+            <h1 class="text-2xl">@UiText.T("Accept invitation")</h1>
+            <p class="text-muted">@UiText.T("Set the password for your new account. The invitation link is single use and expires seven days after it was issued.")</p>
 
             <form class="mt-5 flex flex-col gap-4" method="post" action="/auth/accept-invitation">
                 <AntiforgeryToken />
                 <input type="hidden" name="invitationId" value="@InvitationId" />
 
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="token">Invitation token</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="token">@UiText.T("Invitation token")</label>
                     <input id="token" name="token" class="min-h-10" value="@Token" required />
                 </div>
 
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="password">Password</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="password">@UiText.T("Password")</label>
                     <input id="password" name="password" class="min-h-10" type="password" autocomplete="new-password" minlength="12" required />
                 </div>
 
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="confirm">Confirm password</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="confirm">@UiText.T("Confirm password")</label>
                     <input id="confirm" name="confirm" class="min-h-10" type="password" autocomplete="new-password" minlength="12" required />
                 </div>
 
                 <ProblemAlert Problem="@_problem" />
 
-                <button class="inline-flex items-center justify-center gap-1.5 min-h-10 w-full rounded-control border border-transparent bg-accent px-5 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" type="submit">Create account</button>
+                <button class="inline-flex items-center justify-center gap-1.5 min-h-10 w-full rounded-control border border-transparent bg-accent px-5 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" type="submit">@UiText.T("Create account")</button>
             </form>
         </section>
     </div>

@@ -460,7 +460,7 @@ public partial class Reports
 
             if (activeIds.Count == 0)
             {
-                AddFieldError("legalEntityId", "No active legal entities are authorized for this session.");
+                AddFieldError("legalEntityId", UiText.T("No active legal entities are authorized for this session."));
                 ResetResult();
                 return;
             }
@@ -471,7 +471,7 @@ public partial class Reports
         {
             if (SelectedEntityId is not { } entityId)
             {
-                AddFieldError("legalEntityId", "Choose a legal entity.");
+                AddFieldError("legalEntityId", UiText.T("Choose a legal entity."));
                 ResetResult();
                 return;
             }
@@ -486,15 +486,15 @@ public partial class Reports
             case ReportFilter.Period:
                 if (!TryDate(effectiveFrom, out var fromDate) || !TryDate(effectiveTo, out var toDate))
                 {
-                    AddFieldError("from", "Enter a start date.");
-                    AddFieldError("to", "Enter an end date.");
+                    AddFieldError("from", UiText.T("Enter a start date."));
+                    AddFieldError("to", UiText.T("Enter an end date."));
                     ResetResult();
                     return;
                 }
 
                 if (fromDate > toDate)
                 {
-                    AddFieldError("from", "The start date must be on or before the end date.");
+                    AddFieldError("from", UiText.T("The start date must be on or before the end date."));
                     ResetResult();
                     return;
                 }
@@ -507,7 +507,7 @@ public partial class Reports
             case ReportFilter.AsOf:
                 if (!TryDate(effectiveAsOf, out var asOfDate))
                 {
-                    AddFieldError("asOf", "Enter an as-of date.");
+                    AddFieldError("asOf", UiText.T("Enter an as-of date."));
                     ResetResult();
                     return;
                 }
@@ -518,7 +518,7 @@ public partial class Reports
             case ReportFilter.Lot:
                 if (!Guid.TryParse(_lotId, out var lotId) || lotId == Guid.Empty)
                 {
-                    AddFieldError("lotId", _lotsLoading ? "Lots are still loading." : _lotOptions.Count == 0 ? "No lot-tracked stock exists for this legal entity." : "Choose a lot.");
+                    AddFieldError("lotId", _lotsLoading ? UiText.T("Lots are still loading.") : _lotOptions.Count == 0 ? UiText.T("No lot-tracked stock exists for this legal entity.") : UiText.T("Choose a lot."));
                     ResetResult();
                     return;
                 }
@@ -564,9 +564,9 @@ public partial class Reports
             _envelope = result.Value.Envelope;
             _rows = [];
             _columns = [];
-            _resultHeading = "Lot genealogy";
+            _resultHeading = UiText.T("Lot genealogy");
             _resultStatement = "";
-            _runScope = $"Lot {result.Value.Lot.Code}";
+            _runScope = UiText.T("Lot {0}", result.Value.Lot.Code);
             _runAt = DateTimeOffset.UtcNow;
             _sortColumn = "";
             _page = 1;
@@ -604,45 +604,45 @@ public partial class Reports
         _yieldPercent = response.Value.YieldPercent;
         _resultStatement = report.Statement ? _statement : "";
         _resultHeading = report.Statement
-            ? $"{report.Title} · {StatementLabel(_statement)}"
-            : report.Title;
+            ? UiText.T("{0} · {1}", UiText.T(report.Title), StatementLabel(_statement))
+            : UiText.T(report.Title);
         _runScope = report.Filter switch
         {
-            ReportFilter.Period => $"Period {effectiveFrom} → {effectiveTo}",
-            ReportFilter.AsOf => $"As of {effectiveAsOf}",
-            _ => $"As of {response.Value.Envelope.AsOf:yyyy-MM-dd}",
+            ReportFilter.Period => UiText.T("Period {0} → {1}", effectiveFrom, effectiveTo),
+            ReportFilter.AsOf => UiText.T("As of {0}", effectiveAsOf),
+            _ => UiText.T("As of {0}", response.Value.Envelope.AsOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
         };
 
         if (_consolidation == false && !string.IsNullOrWhiteSpace(_eliminations))
         {
             _runScope += _eliminations == "none"
-                ? " · Not consolidated · no eliminations"
-                : $" · Not consolidated · eliminations {_eliminations}";
+                ? UiText.T(" · Not consolidated · no eliminations")
+                : UiText.T(" · Not consolidated · eliminations {0}", _eliminations);
         }
 
         if (report.Key == "production-variance")
         {
-            _runScope += " · Residual WIP posts to the variance account on close";
+            _runScope += UiText.T(" · Residual WIP posts to the variance account on close");
         }
 
         if (_kpi is { } kpiDefinition)
         {
-            _runScope += $" · KPI {kpiDefinition.Code} v{kpiDefinition.Version}";
+            _runScope += UiText.T(" · KPI {0} v{1}", kpiDefinition.Code, kpiDefinition.Version);
         }
 
         if (SelectedReport.WarehouseFilter && _warehouseOptions.FirstOrDefault(option => option.Id.ToString() == _warehouseId) is { } warehouseFilter)
         {
-            _runScope += $" · Warehouse {warehouseFilter.Label}";
+            _runScope += UiText.T(" · Warehouse {0}", warehouseFilter.Label);
         }
 
         if (SelectedReport.ItemFilter && _itemOptions.FirstOrDefault(option => option.Id.ToString() == _itemId) is { } itemFilter)
         {
-            _runScope += $" · Item {itemFilter.Label}";
+            _runScope += UiText.T(" · Item {0}", itemFilter.Label);
         }
 
         if (SelectedReport.SupplierFilter && _supplierOptions.FirstOrDefault(option => option.Id.ToString() == _supplierId) is { } supplierFilter)
         {
-            _runScope += $" · Supplier {supplierFilter.Label}";
+            _runScope += UiText.T(" · Supplier {0}", supplierFilter.Label);
         }
 
         _runAt = DateTimeOffset.UtcNow;
@@ -856,7 +856,7 @@ public partial class Reports
             new("Ordered", "orderedQuantity"),
             new("Received", "receivedQuantity"),
             new("Invoiced", "invoicedQuantity"),
-            new("Open", "openQuantity"),
+            new("Column.OpenQuantity", "openQuantity"),
             new("Unit price", "unitPrice"),
             new("Open value", "openValue"),
             new("Promised", "promisedDate"),
@@ -884,7 +884,7 @@ public partial class Reports
             new("Customer name", "customerName"),
             new("Item", "itemCode"),
             new("Item name", "itemName"),
-            new("Delivered", "deliveryDate"),
+            new("Column.DeliveredOn", "deliveryDate"),
             new("Quantity", "quantity"),
             new("Revenue", "revenue"),
             new("Cost", "cost"),
@@ -900,7 +900,7 @@ public partial class Reports
             new("Due date", "dueDate"),
             new("Days overdue", "daysOverdue"),
             new("Gross", "grossAmount"),
-            new("Open", "openAmount"),
+            new("Column.OpenAmount", "openAmount"),
         ],
         "production-output" =>
         [
@@ -970,7 +970,7 @@ public partial class Reports
             new("Description", "description"),
             new("Unit", "uom"),
             new("NCRs", "nonconformanceCount"),
-            new("Open", "openNonconformanceCount"),
+            new("Column.OpenCount", "openNonconformanceCount"),
             new("Items", "itemCount"),
             new("Affected qty", "affectedQuantity"),
             new("Remaining qty", "remainingQuantity"),
@@ -993,7 +993,7 @@ public partial class Reports
             new("Item name", "itemName"),
             new("Unit", "uom"),
             new("NCRs", "nonconformanceCount"),
-            new("Open", "openNonconformanceCount"),
+            new("Column.OpenCount", "openNonconformanceCount"),
             new("Critical", "criticalCount"),
             new("Major", "majorCount"),
             new("Minor", "minorCount"),
@@ -1011,7 +1011,7 @@ public partial class Reports
             new("Days overdue", "daysOverdue"),
             new("Status", "status"),
             new("Gross", "grossAmount"),
-            new("Open", "openAmount"),
+            new("Column.OpenAmount", "openAmount"),
         ],
         "capa-aging" =>
         [
@@ -1084,11 +1084,11 @@ public partial class Reports
         ResetVisuals();
         _metrics =
         [
-            new("Parent lots", genealogy.Parents.Count.ToString(CultureInfo.InvariantCulture), genealogy.Parents.Count == 1 ? "1 lot" : $"{genealogy.Parents.Count} lots"),
-            new("Child lots", genealogy.Children.Count.ToString(CultureInfo.InvariantCulture), genealogy.Children.Count == 1 ? "1 lot" : $"{genealogy.Children.Count} lots"),
-            new("Max depth", genealogy.MaxDepthReached.ToString(CultureInfo.InvariantCulture), $"Depth limit {genealogy.MaxDepthLimit}"),
-            new("Cycle", genealogy.CycleDetected ? "Detected" : "None", genealogy.CycleDetected ? "Loop in lot flow" : "Acyclic trace", genealogy.CycleDetected ? "error" : "success"),
-            new("Trace", genealogy.Truncated ? "Truncated" : "Complete", genealogy.Truncated ? "Depth or cycle limit reached" : "Every branch resolved", genealogy.Truncated ? "warn" : "success"),
+            new(UiText.T("Parent lots"), genealogy.Parents.Count.ToString(CultureInfo.InvariantCulture), genealogy.Parents.Count == 1 ? UiText.T("1 lot") : UiText.T("{0} lots", genealogy.Parents.Count)),
+            new(UiText.T("Child lots"), genealogy.Children.Count.ToString(CultureInfo.InvariantCulture), genealogy.Children.Count == 1 ? UiText.T("1 lot") : UiText.T("{0} lots", genealogy.Children.Count)),
+            new(UiText.T("Max depth"), genealogy.MaxDepthReached.ToString(CultureInfo.InvariantCulture), UiText.T("Depth limit {0}", genealogy.MaxDepthLimit)),
+            new(UiText.T("Cycle"), genealogy.CycleDetected ? UiText.T("Detected") : UiText.T("None"), genealogy.CycleDetected ? UiText.T("Loop in lot flow") : UiText.T("Acyclic trace"), genealogy.CycleDetected ? "error" : "success"),
+            new(UiText.T("Trace"), genealogy.Truncated ? UiText.T("Truncated") : UiText.T("Complete"), genealogy.Truncated ? UiText.T("Depth or cycle limit reached") : UiText.T("Every branch resolved"), genealogy.Truncated ? "warn" : "success"),
         ];
     }
 
@@ -1214,11 +1214,11 @@ public partial class Reports
 
         _metrics =
         [
-            new("Inventory value", FormatMoney(totalValue, totalCurrency), $"{_rows.Count} stock keys"),
-            new("Available", FormatMoney(available.Value, totalCurrency), $"{available.Count} rows"),
-            new("Non-available", FormatMoney(nonAvailableValue, totalCurrency), nonAvailableNames.Length > 0 ? nonAvailableNames : "None", nonAvailableValue > 0 ? "warn" : null),
-            new("Tracked items", itemCount.ToString(CultureInfo.InvariantCulture), "Items with balance"),
-            new("Reconciliation", !hasReconciliation ? "—" : reconciled ? "Reconciled" : FormatMoney(difference, totalCurrency), !hasReconciliation ? "No control balance" : reconciled ? "Matches Accounting control" : "Differs from Accounting control", !hasReconciliation ? null : reconciled ? "success" : "danger"),
+            new(UiText.T("Inventory value"), FormatMoney(totalValue, totalCurrency), UiText.T("{0} stock keys", _rows.Count)),
+            new(UiText.T("Available"), FormatMoney(available.Value, totalCurrency), UiText.T("{0} rows", available.Count)),
+            new(UiText.T("Non-available"), FormatMoney(nonAvailableValue, totalCurrency), nonAvailableNames.Length > 0 ? nonAvailableNames : UiText.T("None"), nonAvailableValue > 0 ? "warn" : null),
+            new(UiText.T("Tracked items"), itemCount.ToString(CultureInfo.InvariantCulture), UiText.T("Items with balance")),
+            new(UiText.T("Reconciliation"), !hasReconciliation ? "—" : reconciled ? UiText.T("Reconciled") : FormatMoney(difference, totalCurrency), !hasReconciliation ? UiText.T("No control balance") : reconciled ? UiText.T("Matches Accounting control") : UiText.T("Differs from Accounting control"), !hasReconciliation ? null : reconciled ? "success" : "danger"),
         ];
 
         var availableRows = _rows
@@ -1247,8 +1247,10 @@ public partial class Reports
         {
             _rankedItems = top.Select(group => new RankedBars.Item($"{group.Code} · {group.Name}", group.Value)).ToList();
             _rankedCaption = availableRows.Count > 8
-                ? $"Available stock value · top 8 of {availableRows.Count} items"
-                : $"Available stock value · {availableRows.Count} {(availableRows.Count == 1 ? "item" : "items")}";
+                ? UiText.T("Available stock value · top 8 of {0} items", availableRows.Count)
+                : availableRows.Count == 1
+                    ? UiText.T("Available stock value · {0} item", availableRows.Count)
+                    : UiText.T("Available stock value · {0} items", availableRows.Count);
             _rankedFormat = value => FormatMoney(value, totalCurrency);
         }
     }
@@ -1261,10 +1263,10 @@ public partial class Reports
 
         _metrics =
         [
-            new("Movements", _rows.Count.ToString(CultureInfo.InvariantCulture), "Posted stock movements"),
-            new("Value moved", FormatMoney(valueTotal, _envelope?.Currency), "Absolute posting value"),
-            new("Documents", documents.ToString(CultureInfo.InvariantCulture), "Source documents"),
-            new("Items", items.ToString(CultureInfo.InvariantCulture), "Items moved"),
+            new(UiText.T("Movements"), _rows.Count.ToString(CultureInfo.InvariantCulture), UiText.T("Posted stock movements")),
+            new(UiText.T("Value moved"), FormatMoney(valueTotal, _envelope?.Currency), UiText.T("Absolute posting value")),
+            new(UiText.T("Documents"), documents.ToString(CultureInfo.InvariantCulture), UiText.T("Source documents")),
+            new(UiText.T("Items"), items.ToString(CultureInfo.InvariantCulture), UiText.T("Items moved")),
         ];
 
         var zone = ResolveZone(CurrentTimezone);
@@ -1293,7 +1295,7 @@ public partial class Reports
 
         if (span <= 31)
         {
-            bucketLabel = "day";
+            bucketLabel = UiText.T("day");
             points = dates
                 .GroupBy(date => DateOnly.FromDateTime(date))
                 .OrderBy(group => group.Key)
@@ -1305,7 +1307,7 @@ public partial class Reports
         }
         else if (span <= 180)
         {
-            bucketLabel = "week";
+            bucketLabel = UiText.T("week");
             points = dates
                 .GroupBy(date =>
                 {
@@ -1322,7 +1324,7 @@ public partial class Reports
         }
         else
         {
-            bucketLabel = "month";
+            bucketLabel = UiText.T("month");
             points = dates
                 .GroupBy(date => new DateOnly(date.Year, date.Month, 1))
                 .OrderBy(group => group.Key)
@@ -1334,8 +1336,8 @@ public partial class Reports
         }
 
         _columnChart = new ReportColumnChartData(
-            "Movements over time",
-            $"Posted movements by {bucketLabel} · {_rows.Count} total",
+            UiText.T("Movements over time"),
+            UiText.T("Posted movements by {0} · {1} total", bucketLabel, _rows.Count),
             points);
     }
 
@@ -1370,7 +1372,7 @@ public partial class Reports
 
             reconciled = TryGet(reconciliationElement, "reconciled", out var reconciledElement)
                 && reconciledElement.ValueKind == JsonValueKind.True;
-            reconciliationDetail = reconciled ? "Valuation matches control" : "Valuation does not match control";
+            reconciliationDetail = reconciled ? UiText.T("Valuation matches control") : UiText.T("Valuation does not match control");
         }
 
         var buckets = ArrayOf(_buckets)
@@ -1400,18 +1402,18 @@ public partial class Reports
         {
             _metrics =
             [
-                new("Valuation total", FormatMoney(valuation, currency), "Stock ledger valuation"),
-                new("Control balance", FormatMoney(control, currency), "Accounting control account"),
-                new("Difference", reconciled ? "Reconciled" : FormatMoney(difference, currency), reconciliationDetail ?? (reconciled ? "Valuation matches control" : "Valuation does not match control"), reconciled ? "success" : "danger"),
-                new("Stock keys", buckets.Sum(bucket => bucket.Keys).ToString(CultureInfo.InvariantCulture), "Across aging buckets"),
+                new(UiText.T("Valuation total"), FormatMoney(valuation, currency), UiText.T("Stock ledger valuation")),
+                new(UiText.T("Control balance"), FormatMoney(control, currency), UiText.T("Accounting control account")),
+                new(UiText.T("Difference"), reconciled ? UiText.T("Reconciled") : FormatMoney(difference, currency), reconciliationDetail ?? (reconciled ? UiText.T("Valuation matches control") : UiText.T("Valuation does not match control")), reconciled ? "success" : "danger"),
+                new(UiText.T("Stock keys"), buckets.Sum(bucket => bucket.Keys).ToString(CultureInfo.InvariantCulture), UiText.T("Across aging buckets")),
             ];
         }
         else
         {
             _metrics =
             [
-                new("Stock keys", _rows.Count.ToString(CultureInfo.InvariantCulture), "Aged stock keys"),
-                new("Valuation total", FormatMoney(buckets.Sum(bucket => bucket.Value), currency), "Across aging buckets"),
+                new(UiText.T("Stock keys"), _rows.Count.ToString(CultureInfo.InvariantCulture), UiText.T("Aged stock keys")),
+                new(UiText.T("Valuation total"), FormatMoney(buckets.Sum(bucket => bucket.Value), currency), UiText.T("Across aging buckets")),
             ];
         }
 
@@ -1420,7 +1422,7 @@ public partial class Reports
             _rankedItems = buckets
                 .Select(bucket => new RankedBars.Item(BucketLabel(bucket.Key), bucket.Value))
                 .ToList();
-            _rankedCaption = $"Value by aging bucket · {buckets.Count} buckets";
+            _rankedCaption = UiText.T("Value by aging bucket · {0} buckets", buckets.Count);
             _rankedFormat = value => FormatMoney(value, currency);
         }
     }
@@ -1457,9 +1459,9 @@ public partial class Reports
         {
             _metrics =
             [
-                new("Suppliers", rows.Count.ToString(CultureInfo.InvariantCulture), "Suppliers with spend"),
-                new("Ordered", "Multiple currencies", "Select one legal entity"),
-                new("Received", "Multiple currencies", "Select one legal entity"),
+                new(UiText.T("Suppliers"), rows.Count.ToString(CultureInfo.InvariantCulture), UiText.T("Suppliers with spend")),
+                new(UiText.T("Ordered"), UiText.T("Multiple currencies"), UiText.T("Select one legal entity")),
+                new(UiText.T("Received"), UiText.T("Multiple currencies"), UiText.T("Select one legal entity")),
             ];
             return;
         }
@@ -1470,9 +1472,9 @@ public partial class Reports
 
         _metrics =
         [
-            new("Ordered", FormatMoney(orderedTotal, currency), $"{rows.Count} {(rows.Count == 1 ? "supplier" : "suppliers")}"),
-            new("Received", FormatMoney(receivedTotal, currency), orderedTotal == 0 ? "No orders" : $"{FormatPercent(receivedTotal / orderedTotal * 100)} of ordered"),
-            new("Open commitment", FormatMoney(openCommitment, currency), openCommitment > 0 ? "Ordered minus received" : "Fully received"),
+            new(UiText.T("Ordered"), FormatMoney(orderedTotal, currency), rows.Count == 1 ? UiText.T("{0} supplier", rows.Count) : UiText.T("{0} suppliers", rows.Count)),
+            new(UiText.T("Received"), FormatMoney(receivedTotal, currency), orderedTotal == 0 ? UiText.T("No orders") : UiText.T("{0} of ordered", FormatPercent(receivedTotal / orderedTotal * 100))),
+            new(UiText.T("Open commitment"), FormatMoney(openCommitment, currency), openCommitment > 0 ? UiText.T("Ordered minus received") : UiText.T("Fully received")),
         ];
 
         var top = rows
@@ -1484,10 +1486,10 @@ public partial class Reports
         if (top.Count > 0)
         {
             _pairedChart = new ReportPairedChartData(
-                "Ordered vs received value",
-                rows.Count > 8 ? $"Top 8 of {rows.Count} suppliers" : $"{rows.Count} {(rows.Count == 1 ? "supplier" : "suppliers")}",
-                "Ordered",
-                "Received",
+                UiText.T("Ordered vs received value"),
+                rows.Count > 8 ? UiText.T("Top 8 of {0} suppliers", rows.Count) : rows.Count == 1 ? UiText.T("{0} supplier", rows.Count) : UiText.T("{0} suppliers", rows.Count),
+                UiText.T("Ordered"),
+                UiText.T("Received"),
                 top.Select(row =>
                 {
                     var label = row.Name.Length > 0 ? $"{row.Code} · {row.Name}" : row.Code;
@@ -1522,11 +1524,11 @@ public partial class Reports
 
         _metrics =
         [
-            new("Suppliers", rows.Count.ToString(CultureInfo.InvariantCulture), "Suppliers in scope"),
-            new("Receipts", receiptTotal.ToString(CultureInfo.InvariantCulture), "Posted goods receipts"),
-            new("On-time", onTimePercent is null ? "—" : FormatPercent(onTimePercent.Value), onTimePercent is null ? "No receipts in period" : $"{onTimeTotal} of {receiptTotal} receipts"),
-            new("Avg days late", averageLate is null ? "—" : averageLate.Value.ToString("0.#", CultureInfo.InvariantCulture), "Weighted by receipts"),
-            new("KPI", _kpi?.Code ?? "—", _kpi is null ? "No KPI definition" : $"v{_kpi.Version} · {_kpi.Formula}"),
+            new(UiText.T("Suppliers"), rows.Count.ToString(CultureInfo.InvariantCulture), UiText.T("Suppliers in scope")),
+            new(UiText.T("Receipts"), receiptTotal.ToString(CultureInfo.InvariantCulture), UiText.T("Posted goods receipts")),
+            new(UiText.T("On-time"), onTimePercent is null ? "—" : FormatPercent(onTimePercent.Value), onTimePercent is null ? UiText.T("No receipts in period") : UiText.T("{0} of {1} receipts", onTimeTotal, receiptTotal)),
+            new(UiText.T("Avg days late"), averageLate is null ? "—" : averageLate.Value.ToString("0.#", CultureInfo.InvariantCulture), UiText.T("Weighted by receipts")),
+            new(UiText.T("KPI"), _kpi?.Code ?? "—", _kpi is null ? UiText.T("No KPI definition") : UiText.T("v{0} · {1}", _kpi.Version, _kpi.Formula)),
         ];
 
         var top = rows
@@ -1538,12 +1540,12 @@ public partial class Reports
         if (top.Count > 0)
         {
             _pairedChart = new ReportPairedChartData(
-                "Receipt timeliness by supplier",
+                UiText.T("Receipt timeliness by supplier"),
                 top.Count < rows.Count(row => row.Receipts > 0)
-                    ? $"Top 8 of {rows.Count(row => row.Receipts > 0)} suppliers"
-                    : $"{top.Count} {(top.Count == 1 ? "supplier" : "suppliers")}",
-                "On time",
-                "Late",
+                    ? UiText.T("Top 8 of {0} suppliers", rows.Count(row => row.Receipts > 0))
+                    : top.Count == 1 ? UiText.T("{0} supplier", top.Count) : UiText.T("{0} suppliers", top.Count),
+                UiText.T("On time"),
+                UiText.T("Late"),
                 top.Select(row =>
                 {
                     var label = row.Name.Length > 0 ? $"{row.Code} · {row.Name}" : row.Code;
@@ -1573,10 +1575,10 @@ public partial class Reports
 
         _metrics =
         [
-            new("Ordered", QuantityAggregateText(ordered), $"{_rows.Count} order {( _rows.Count == 1 ? "line" : "lines")}"),
-            new("Delivered", QuantityAggregateText(delivered), ordered.Value > 0 && delivered.Value is not null ? $"{FormatPercent((delivered.Value!.Value / ordered.Value.Value) * 100)} of ordered" : "Quantity delivered"),
-            new("Invoiced", QuantityAggregateText(invoiced), "Quantity invoiced"),
-            new("Avg lead time", leadTimes.Count == 0 ? "—" : $"{leadTimes.Average().ToString("0.#", CultureInfo.InvariantCulture)} days", $"{leadTimes.Count} {(leadTimes.Count == 1 ? "line" : "lines")} measured"),
+            new(UiText.T("Ordered"), QuantityAggregateText(ordered), _rows.Count == 1 ? UiText.T("{0} order line", _rows.Count) : UiText.T("{0} order lines", _rows.Count)),
+            new(UiText.T("Delivered"), QuantityAggregateText(delivered), ordered.Value > 0 && delivered.Value is not null ? UiText.T("{0} of ordered", FormatPercent((delivered.Value!.Value / ordered.Value.Value) * 100)) : UiText.T("Quantity delivered")),
+            new(UiText.T("Invoiced"), QuantityAggregateText(invoiced), UiText.T("Quantity invoiced")),
+            new(UiText.T("Avg lead time"), leadTimes.Count == 0 ? "—" : UiText.T("{0} days", leadTimes.Average().ToString("0.#", CultureInfo.InvariantCulture)), leadTimes.Count == 1 ? UiText.T("{0} line measured", leadTimes.Count) : UiText.T("{0} lines measured", leadTimes.Count)),
         ];
 
         var segments = _rows
@@ -1587,13 +1589,13 @@ public partial class Reports
             .Select(group => new ReportSegment(
                 Display.Label(group.Key),
                 group.Count(),
-                $"{group.Count()} {(group.Count() == 1 ? "line" : "lines")}",
+                group.Count() == 1 ? UiText.T("{0} line", group.Count()) : UiText.T("{0} lines", group.Count()),
                 StatusTone(group.Key)))
             .ToList();
 
         if (segments.Count > 0)
         {
-            _segmentChart = new ReportSegmentChartData("Order lines by status", $"{_rows.Count} order lines", segments);
+            _segmentChart = new ReportSegmentChartData(UiText.T("Order lines by status"), UiText.T("{0} order lines", _rows.Count), segments);
         }
     }
 
@@ -1626,9 +1628,9 @@ public partial class Reports
             var oldest = rows.Count == 0 ? 0 : rows.Max(row => row.DaysOverdue);
             _metrics =
             [
-                new("Open amount", "Multiple currencies", $"{rows.Count} {(rows.Count == 1 ? "invoice" : "invoices")}"),
-                new("Overdue", "Multiple currencies", $"{overdueCount} {(overdueCount == 1 ? "invoice" : "invoices")} past due", overdueCount > 0 ? "danger" : null),
-                new("Oldest overdue", oldest > 0 ? $"{oldest} days" : "None", oldest > 0 ? "Past due date" : "Nothing past due", oldest > 0 ? "warn" : null),
+                new(UiText.T("Open amount"), UiText.T("Multiple currencies"), rows.Count == 1 ? UiText.T("{0} invoice", rows.Count) : UiText.T("{0} invoices", rows.Count)),
+                new(UiText.T("Overdue"), UiText.T("Multiple currencies"), overdueCount == 1 ? UiText.T("{0} invoice past due", overdueCount) : UiText.T("{0} invoices past due", overdueCount), overdueCount > 0 ? "danger" : null),
+                new(UiText.T("Oldest overdue"), oldest > 0 ? UiText.T("{0} days", oldest) : UiText.T("None"), oldest > 0 ? UiText.T("Past due date") : UiText.T("Nothing past due"), oldest > 0 ? "warn" : null),
             ];
             return;
         }
@@ -1640,9 +1642,9 @@ public partial class Reports
 
         _metrics =
         [
-            new("Open amount", FormatMoney(openTotal, currency), $"{rows.Count} {(rows.Count == 1 ? "invoice" : "invoices")}"),
-            new("Overdue", FormatMoney(overdueAmount, currency), $"{overdueRows.Count} {(overdueRows.Count == 1 ? "invoice" : "invoices")} past due", overdueRows.Count > 0 ? "danger" : null),
-            new("Oldest overdue", maxOverdue > 0 ? $"{maxOverdue} days" : "None", maxOverdue > 0 ? "Past due date" : "Nothing past due", maxOverdue > 0 ? "warn" : null),
+            new(UiText.T("Open amount"), FormatMoney(openTotal, currency), rows.Count == 1 ? UiText.T("{0} invoice", rows.Count) : UiText.T("{0} invoices", rows.Count)),
+            new(UiText.T("Overdue"), FormatMoney(overdueAmount, currency), overdueRows.Count == 1 ? UiText.T("{0} invoice past due", overdueRows.Count) : UiText.T("{0} invoices past due", overdueRows.Count), overdueRows.Count > 0 ? "danger" : null),
+            new(UiText.T("Oldest overdue"), maxOverdue > 0 ? UiText.T("{0} days", maxOverdue) : UiText.T("None"), maxOverdue > 0 ? UiText.T("Past due date") : UiText.T("Nothing past due"), maxOverdue > 0 ? "warn" : null),
         ];
 
         var top = rows
@@ -1663,8 +1665,8 @@ public partial class Reports
         {
             _rankedItems = shown.Select(group => new RankedBars.Item($"{group.Code} · {group.Name}", group.Open)).ToList();
             _rankedCaption = top.Count > 8
-                ? $"Open amount · top 8 of {top.Count} customers"
-                : $"Open amount · {top.Count} {(top.Count == 1 ? "customer" : "customers")}";
+                ? UiText.T("Open amount · top 8 of {0} customers", top.Count)
+                : top.Count == 1 ? UiText.T("Open amount · {0} customer", top.Count) : UiText.T("Open amount · {0} customers", top.Count);
             _rankedFormat = value => FormatMoney(value, currency);
         }
     }
@@ -1683,12 +1685,12 @@ public partial class Reports
 
         _metrics =
         [
-            new("Orders", _rows.Count.ToString(CultureInfo.InvariantCulture), "Production orders"),
-            new("Open orders", (_openOrders ?? 0).ToString(CultureInfo.InvariantCulture), "Orders with no output in period"),
-            new("Planned", QuantityAggregateText(planned), "Planned output"),
-            new("Actual output", QuantityAggregateText(output), "Good output reported"),
-            new("Scrap", QuantityAggregateText(scrap), _scrapKpi is null ? "Scrapped quantity" : $"{_scrapKpi.Code} v{_scrapKpi.Version}", scrap.Value is > 0 ? "warn" : null),
-            new("Yield", averageYield is null ? "—" : FormatPercent(averageYield.Value), _kpi is null ? "Actual output ÷ actual input" : $"{_kpi.Code} v{_kpi.Version}"),
+            new(UiText.T("Orders"), _rows.Count.ToString(CultureInfo.InvariantCulture), UiText.T("Production orders")),
+            new(UiText.T("Open orders"), (_openOrders ?? 0).ToString(CultureInfo.InvariantCulture), UiText.T("Orders with no output in period")),
+            new(UiText.T("Planned"), QuantityAggregateText(planned), UiText.T("Planned output")),
+            new(UiText.T("Actual output"), QuantityAggregateText(output), UiText.T("Good output reported")),
+            new(UiText.T("Scrap"), QuantityAggregateText(scrap), _scrapKpi is null ? UiText.T("Scrapped quantity") : UiText.T("{0} v{1}", _scrapKpi.Code, _scrapKpi.Version), scrap.Value is > 0 ? "warn" : null),
+            new(UiText.T("Yield"), averageYield is null ? "—" : FormatPercent(averageYield.Value), _kpi is null ? UiText.T("Actual output ÷ actual input") : UiText.T("{0} v{1}", _kpi.Code, _kpi.Version)),
         ];
 
         var (rows, uom, mixed) = CommonUnitRows("plannedQuantity", "actualQuantity");
@@ -1700,10 +1702,10 @@ public partial class Reports
         if (top.Count > 0)
         {
             _pairedChart = new ReportPairedChartData(
-                "Planned vs reported output",
-                (mixed ? $"{uom} orders · " : "") + (rows.Count > 8 ? $"top 8 of {rows.Count} orders" : $"{rows.Count} {(rows.Count == 1 ? "order" : "orders")}"),
-                "Planned",
-                "Output",
+                UiText.T("Planned vs reported output"),
+                (mixed ? UiText.T("{0} orders · ", uom) : "") + (rows.Count > 8 ? UiText.T("top 8 of {0} orders", rows.Count) : rows.Count == 1 ? UiText.T("{0} order", rows.Count) : UiText.T("{0} orders", rows.Count)),
+                UiText.T("Planned"),
+                UiText.T("Output"),
                 top.Select(row => new ReportPairedPoint(
                     $"{row.OrderNumber} · {row.ItemCode}",
                     FormatQuantity(row.Planned, uom),
@@ -1737,12 +1739,12 @@ public partial class Reports
 
         _metrics =
         [
-            new("Orders", _rows.Count.ToString(CultureInfo.InvariantCulture), "Production orders"),
-            new("WIP value", MoneyTotalText(wip), "Accumulated actual WIP"),
-            new("Output value", MoneyTotalText(outputValue), "Output valued at cost"),
-            new("Variance value", hasVarianceValue ? MoneyTotalText(varianceValue) : "—", hasVarianceValue ? "WIP minus output at close" : "No closed orders in period", !hasVarianceValue || varianceValue.Currency is null ? null : varianceValue.Amount > 0 ? "danger" : varianceValue.Amount < 0 ? "success" : null),
-            new("Output variance", variance is null ? "Multiple units" : SignedQuantity(variance.Value, varianceUom), "Reported minus planned", variance is null || variance == 0 ? null : variance > 0 ? "success" : "danger"),
-            new("Orders with variance", ordersWithVariance.ToString(CultureInfo.InvariantCulture), "Material or output variance"),
+            new(UiText.T("Orders"), _rows.Count.ToString(CultureInfo.InvariantCulture), UiText.T("Production orders")),
+            new(UiText.T("WIP value"), MoneyTotalText(wip), UiText.T("Accumulated actual WIP")),
+            new(UiText.T("Output value"), MoneyTotalText(outputValue), UiText.T("Output valued at cost")),
+            new(UiText.T("Variance value"), hasVarianceValue ? MoneyTotalText(varianceValue) : "—", hasVarianceValue ? UiText.T("WIP minus output at close") : UiText.T("No closed orders in period"), !hasVarianceValue || varianceValue.Currency is null ? null : varianceValue.Amount > 0 ? "danger" : varianceValue.Amount < 0 ? "success" : null),
+            new(UiText.T("Output variance"), variance is null ? UiText.T("Multiple units") : SignedQuantity(variance.Value, varianceUom), UiText.T("Reported minus planned"), variance is null || variance == 0 ? null : variance > 0 ? "success" : "danger"),
+            new(UiText.T("Orders with variance"), ordersWithVariance.ToString(CultureInfo.InvariantCulture), UiText.T("Material or output variance")),
         ];
 
         var (rows, uom, mixed) = CommonUnitRows("plannedOutputQuantity", "reportedOutputQuantity");
@@ -1757,9 +1759,9 @@ public partial class Reports
             _rankedItems = points
                 .Select(row => new RankedBars.Item(row.OrderNumber, row.OutputVariance))
                 .ToList();
-            _rankedCaption = "Output variance by order · reported minus planned"
-                + (mixed ? $" · {uom} orders" : "")
-                + (varying.Count > 8 ? $" · top 8 of {varying.Count} orders" : $" · {varying.Count} {(varying.Count == 1 ? "order" : "orders")}");
+            _rankedCaption = UiText.T("Output variance by order · reported minus planned")
+                + (mixed ? UiText.T(" · {0} orders", uom) : "")
+                + (varying.Count > 8 ? UiText.T(" · top 8 of {0} orders", varying.Count) : varying.Count == 1 ? UiText.T(" · {0} order", varying.Count) : UiText.T(" · {0} orders", varying.Count));
             _rankedFormat = value => SignedQuantity(value, uom);
             _rankedToneBySign = true;
         }
@@ -1790,19 +1792,19 @@ public partial class Reports
         {
             _metrics =
             [
-                new("Open lines", rows.Count.ToString(CultureInfo.InvariantCulture), "Open purchase order lines"),
-                new("Overdue lines", overdue.Count.ToString(CultureInfo.InvariantCulture), "Past promised date", overdue.Count > 0 ? "danger" : null),
-                new("Open value", "Multiple currencies", "Select one legal entity"),
+                new(UiText.T("Open lines"), rows.Count.ToString(CultureInfo.InvariantCulture), UiText.T("Open purchase order lines")),
+                new(UiText.T("Overdue lines"), overdue.Count.ToString(CultureInfo.InvariantCulture), UiText.T("Past promised date"), overdue.Count > 0 ? "danger" : null),
+                new(UiText.T("Open value"), UiText.T("Multiple currencies"), UiText.T("Select one legal entity")),
             ];
         }
         else
         {
             _metrics =
             [
-                new("Open lines", rows.Count.ToString(CultureInfo.InvariantCulture), "Open purchase order lines"),
-                new("Overdue lines", overdue.Count.ToString(CultureInfo.InvariantCulture), "Past promised date", overdue.Count > 0 ? "danger" : null),
-                new("Open value", FormatMoney(rows.Sum(row => row.OpenValue.Amount), currency), "Remaining ordered value"),
-                new("Overdue value", FormatMoney(overdue.Sum(row => row.OpenValue.Amount), currency), "Past promised date", overdue.Count > 0 ? "warn" : null),
+                new(UiText.T("Open lines"), rows.Count.ToString(CultureInfo.InvariantCulture), UiText.T("Open purchase order lines")),
+                new(UiText.T("Overdue lines"), overdue.Count.ToString(CultureInfo.InvariantCulture), UiText.T("Past promised date"), overdue.Count > 0 ? "danger" : null),
+                new(UiText.T("Open value"), FormatMoney(rows.Sum(row => row.OpenValue.Amount), currency), UiText.T("Remaining ordered value")),
+                new(UiText.T("Overdue value"), FormatMoney(overdue.Sum(row => row.OpenValue.Amount), currency), UiText.T("Past promised date"), overdue.Count > 0 ? "warn" : null),
             ];
         }
 
@@ -1813,7 +1815,7 @@ public partial class Reports
             .Select(group => new ReportSegment(
                 Display.Label(group.Key),
                 group.Count(),
-                $"{group.Count()} {(group.Count() == 1 ? "line" : "lines")}",
+                group.Count() == 1 ? UiText.T("{0} line", group.Count()) : UiText.T("{0} lines", group.Count()),
                 group.Key switch
                 {
                     "overdue" => "danger",
@@ -1824,7 +1826,7 @@ public partial class Reports
 
         if (states.Count > 0)
         {
-            _segmentChart = new ReportSegmentChartData("Open lines by delivery state", $"{rows.Count} open lines", states);
+            _segmentChart = new ReportSegmentChartData(UiText.T("Open lines by delivery state"), UiText.T("{0} open lines", rows.Count), states);
         }
 
         if (currency is null)
@@ -1851,8 +1853,8 @@ public partial class Reports
                 .Select(item => new RankedBars.Item(item.Name.Length > 0 ? $"{item.Code} · {item.Name}" : item.Code, item.Value))
                 .ToList();
             _rankedCaption = suppliers.Count > 8
-                ? $"Open PO value by supplier · top 8 of {suppliers.Count}"
-                : $"Open PO value by supplier · {suppliers.Count} {(suppliers.Count == 1 ? "supplier" : "suppliers")}";
+                ? UiText.T("Open PO value by supplier · top 8 of {0}", suppliers.Count)
+                : suppliers.Count == 1 ? UiText.T("Open PO value by supplier · {0} supplier", suppliers.Count) : UiText.T("Open PO value by supplier · {0} suppliers", suppliers.Count);
             _rankedFormat = value => FormatMoney(value, currency);
         }
     }
@@ -1888,9 +1890,9 @@ public partial class Reports
 
             _metrics =
             [
-                new("Lines", _rows.Count.ToString(CultureInfo.InvariantCulture), "Delivered lines"),
-                new("Deliveries", deliveries.ToString(CultureInfo.InvariantCulture), "Confirmed deliveries"),
-                new("Revenue", "Multiple currencies", "Select one legal entity"),
+                new(UiText.T("Lines"), _rows.Count.ToString(CultureInfo.InvariantCulture), UiText.T("Delivered lines")),
+                new(UiText.T("Deliveries"), deliveries.ToString(CultureInfo.InvariantCulture), UiText.T("Confirmed deliveries")),
+                new(UiText.T("Revenue"), UiText.T("Multiple currencies"), UiText.T("Select one legal entity")),
             ];
             return;
         }
@@ -1902,10 +1904,10 @@ public partial class Reports
 
         _metrics =
         [
-            new("Revenue", FormatMoney(revenue, currency), $"{rows.Count} delivered {(rows.Count == 1 ? "line" : "lines")}"),
-            new("Cost", FormatMoney(cost, currency), "Goods issued at cost"),
-            new("Gross margin", FormatMoney(margin, currency), marginPercent is null ? "No revenue" : FormatPercent(marginPercent.Value), margin > 0 ? "success" : margin < 0 ? "danger" : null),
-            new("Margin %", marginPercent is null ? "—" : FormatPercent(marginPercent.Value), "Gross margin ÷ revenue"),
+            new(UiText.T("Revenue"), FormatMoney(revenue, currency), rows.Count == 1 ? UiText.T("{0} delivered line", rows.Count) : UiText.T("{0} delivered lines", rows.Count)),
+            new(UiText.T("Cost"), FormatMoney(cost, currency), UiText.T("Goods issued at cost")),
+            new(UiText.T("Gross margin"), FormatMoney(margin, currency), marginPercent is null ? UiText.T("No revenue") : FormatPercent(marginPercent.Value), margin > 0 ? "success" : margin < 0 ? "danger" : null),
+            new(UiText.T("Margin %"), marginPercent is null ? "—" : FormatPercent(marginPercent.Value), UiText.T("Gross margin ÷ revenue")),
         ];
 
         var ranked = rows
@@ -1927,8 +1929,8 @@ public partial class Reports
                 .Select(item => new RankedBars.Item(item.Name.Length > 0 ? $"{item.Code} · {item.Name}" : item.Code, item.Margin))
                 .ToList();
             _rankedCaption = ranked.Count > 8
-                ? $"Gross margin by customer · top 8 of {ranked.Count}"
-                : $"Gross margin by customer · {ranked.Count} {(ranked.Count == 1 ? "customer" : "customers")}";
+                ? UiText.T("Gross margin by customer · top 8 of {0}", ranked.Count)
+                : ranked.Count == 1 ? UiText.T("Gross margin by customer · {0} customer", ranked.Count) : UiText.T("Gross margin by customer · {0} customers", ranked.Count);
             _rankedFormat = value => FormatMoney(value, currency);
             _rankedToneBySign = true;
         }
@@ -1957,11 +1959,11 @@ public partial class Reports
 
         _metrics =
         [
-            new("Records", records.ToString(CultureInfo.InvariantCulture), "Scrap and loss records"),
-            new("Quantity", QuantityAggregateText(quantity), "Total scrapped or lost"),
-            new("Orders", orders.ToString(CultureInfo.InvariantCulture), "Production orders affected"),
-            new("Reasons", reasons.ToString(CultureInfo.InvariantCulture), "Distinct reason codes"),
-            new("Avg rate", averageRate is null ? "—" : FormatPercent(averageRate.Value), _kpi is null ? "Scrap ÷ planned output" : $"{_kpi.Code} v{_kpi.Version}"),
+            new(UiText.T("Records"), records.ToString(CultureInfo.InvariantCulture), UiText.T("Scrap and loss records")),
+            new(UiText.T("Quantity"), QuantityAggregateText(quantity), UiText.T("Total scrapped or lost")),
+            new(UiText.T("Orders"), orders.ToString(CultureInfo.InvariantCulture), UiText.T("Production orders affected")),
+            new(UiText.T("Reasons"), reasons.ToString(CultureInfo.InvariantCulture), UiText.T("Distinct reason codes")),
+            new(UiText.T("Avg rate"), averageRate is null ? "—" : FormatPercent(averageRate.Value), _kpi is null ? UiText.T("Scrap ÷ planned output") : UiText.T("{0} v{1}", _kpi.Code, _kpi.Version)),
         ];
 
         var kinds = _rows
@@ -1974,14 +1976,14 @@ public partial class Reports
                 return new ReportSegment(
                     Display.Label(group.Key),
                     count,
-                    $"{count} {(count == 1 ? "record" : "records")}",
+                    count == 1 ? UiText.T("{0} record", count) : UiText.T("{0} records", count),
                     group.Key == "loss" ? "danger" : "warn");
             })
             .ToList();
 
         if (kinds.Count > 0)
         {
-            _segmentChart = new ReportSegmentChartData("Scrap and loss records by kind", $"{records} records", kinds);
+            _segmentChart = new ReportSegmentChartData(UiText.T("Scrap and loss records by kind"), UiText.T("{0} records", records), kinds);
         }
 
         var byReasonCount = _rows
@@ -2010,7 +2012,7 @@ public partial class Reports
                 .Select(item => new RankedBars.Item(item.Reason, item.Quantity))
                 .ToList();
             _rankedItems = ranked;
-            _rankedCaption = "Quantity by scrap reason · top 8";
+            _rankedCaption = UiText.T("Quantity by scrap reason · top 8");
             _rankedFormat = value => FormatQuantity(value, quantity.Uom);
         }
         else
@@ -2021,7 +2023,7 @@ public partial class Reports
                 .Select(item => new RankedBars.Item(item.Reason, item.Records))
                 .ToList();
             _rankedItems = ranked;
-            _rankedCaption = "Records by scrap reason · top 8";
+            _rankedCaption = UiText.T("Records by scrap reason · top 8");
             _rankedFormat = value => Display.Number(value);
         }
     }
@@ -2052,32 +2054,32 @@ public partial class Reports
 
         _metrics =
         [
-            new("Inspections", totalInspections.ToString(CultureInfo.InvariantCulture), $"{rows.Count} {(rows.Count == 1 ? "item" : "items")}"),
-            new("Pass rate", passRate is null ? "—" : FormatPercent(passRate.Value), passRate is null ? "No completed inspections" : $"{passed} passed · {failed} failed", passRate is null ? null : passRate >= 95m ? "success" : "warn"),
-            new("Open inspections", openInspections.ToString(CultureInfo.InvariantCulture), "Pending or in progress"),
-            new("Open NCRs", openNcrs.ToString(CultureInfo.InvariantCulture), "Nonconformances awaiting disposition", openNcrs > 0 ? "warn" : null),
-            new("Overdue CAPAs", overdueCapas.ToString(CultureInfo.InvariantCulture), "Open corrective actions past due", overdueCapas > 0 ? "danger" : null),
+            new(UiText.T("Inspections"), totalInspections.ToString(CultureInfo.InvariantCulture), rows.Count == 1 ? UiText.T("{0} item", rows.Count) : UiText.T("{0} items", rows.Count)),
+            new(UiText.T("Pass rate"), passRate is null ? "—" : FormatPercent(passRate.Value), passRate is null ? UiText.T("No completed inspections") : UiText.T("{0} passed · {1} failed", passed, failed), passRate is null ? null : passRate >= 95m ? "success" : "warn"),
+            new(UiText.T("Open inspections"), openInspections.ToString(CultureInfo.InvariantCulture), UiText.T("Pending or in progress")),
+            new(UiText.T("Open NCRs"), openNcrs.ToString(CultureInfo.InvariantCulture), UiText.T("Nonconformances awaiting disposition"), openNcrs > 0 ? "warn" : null),
+            new(UiText.T("Overdue CAPAs"), overdueCapas.ToString(CultureInfo.InvariantCulture), UiText.T("Open corrective actions past due"), overdueCapas > 0 ? "danger" : null),
         ];
 
         var segments = new List<ReportSegment>();
         if (passed > 0)
         {
-            segments.Add(new ReportSegment("Passed", passed, $"{passed} {(passed == 1 ? "inspection" : "inspections")}", "success"));
+            segments.Add(new ReportSegment(UiText.T("Passed"), passed, passed == 1 ? UiText.T("{0} inspection", passed) : UiText.T("{0} inspections", passed), "success"));
         }
 
         if (failed > 0)
         {
-            segments.Add(new ReportSegment("Failed", failed, $"{failed} {(failed == 1 ? "inspection" : "inspections")}", "danger"));
+            segments.Add(new ReportSegment(UiText.T("Failed"), failed, failed == 1 ? UiText.T("{0} inspection", failed) : UiText.T("{0} inspections", failed), "danger"));
         }
 
         if (openInspections > 0)
         {
-            segments.Add(new ReportSegment("Open", openInspections, $"{openInspections} {(openInspections == 1 ? "inspection" : "inspections")}", "warn"));
+            segments.Add(new ReportSegment(UiText.T("Status.Open"), openInspections, openInspections == 1 ? UiText.T("{0} inspection", openInspections) : UiText.T("{0} inspections", openInspections), "warn"));
         }
 
         if (segments.Count > 0)
         {
-            _segmentChart = new ReportSegmentChartData("Inspections by outcome", $"{totalInspections} inspections", segments);
+            _segmentChart = new ReportSegmentChartData(UiText.T("Inspections by outcome"), UiText.T("{0} inspections", totalInspections), segments);
         }
 
         var openNcrItems = rows
@@ -2093,8 +2095,8 @@ public partial class Reports
                 .Select(item => new RankedBars.Item(item.Name.Length > 0 ? $"{item.Code} · {item.Name}" : item.Code, item.OpenNcrs))
                 .ToList();
             _rankedCaption = openNcrItems.Count > 8
-                ? $"Open NCRs by item · top 8 of {openNcrItems.Count}"
-                : $"Open NCRs by item · {openNcrItems.Count} {(openNcrItems.Count == 1 ? "item" : "items")}";
+                ? UiText.T("Open NCRs by item · top 8 of {0}", openNcrItems.Count)
+                : openNcrItems.Count == 1 ? UiText.T("Open NCRs by item · {0} item", openNcrItems.Count) : UiText.T("Open NCRs by item · {0} items", openNcrItems.Count);
             _rankedFormat = value => value.ToString("0", CultureInfo.InvariantCulture);
         }
     }
@@ -2115,20 +2117,20 @@ public partial class Reports
 
         _metrics =
         [
-            new("Legal entities", rows.Count.ToString(CultureInfo.InvariantCulture), "In scope"),
-            new("Active items", rows.Sum(row => row.ActiveItems).ToString(CultureInfo.InvariantCulture), "Across entities"),
-            new("Open sales orders", rows.Sum(row => row.OpenSo).ToString(CultureInfo.InvariantCulture), "Awaiting fulfillment"),
-            new("Open purchase orders", rows.Sum(row => row.OpenPo).ToString(CultureInfo.InvariantCulture), "Awaiting receipt"),
-            new("In production", rows.Sum(row => row.Production).ToString(CultureInfo.InvariantCulture), "Production orders in progress"),
+            new(UiText.T("Legal entities"), rows.Count.ToString(CultureInfo.InvariantCulture), UiText.T("In scope")),
+            new(UiText.T("Active items"), rows.Sum(row => row.ActiveItems).ToString(CultureInfo.InvariantCulture), UiText.T("Across entities")),
+            new(UiText.T("Open sales orders"), rows.Sum(row => row.OpenSo).ToString(CultureInfo.InvariantCulture), UiText.T("Awaiting fulfillment")),
+            new(UiText.T("Open purchase orders"), rows.Sum(row => row.OpenPo).ToString(CultureInfo.InvariantCulture), UiText.T("Awaiting receipt")),
+            new(UiText.T("In production"), rows.Sum(row => row.Production).ToString(CultureInfo.InvariantCulture), UiText.T("Production orders in progress")),
         ];
 
         if (rows.Count > 0)
         {
             _pairedChart = new ReportPairedChartData(
-                "Open documents by legal entity",
-                $"{rows.Count} {(rows.Count == 1 ? "entity" : "entities")}",
-                "Open sales orders",
-                "Open purchase orders",
+                UiText.T("Open documents by legal entity"),
+                rows.Count == 1 ? UiText.T("{0} entity", rows.Count) : UiText.T("{0} entities", rows.Count),
+                UiText.T("Open sales orders"),
+                UiText.T("Open purchase orders"),
                 rows.Select(row => new ReportPairedPoint(
                     $"{row.Code} · {row.Name}",
                     row.OpenSo.ToString(CultureInfo.InvariantCulture),
@@ -2190,29 +2192,29 @@ public partial class Reports
 
         _metrics =
         [
-            new("Legal entities", _rows.Count.ToString(CultureInfo.InvariantCulture), _consolidation == false ? "Not consolidated" : "In scope"),
-            new("Inventory value", FormatMoney(inventory, currency), "Inventory control balance"),
-            new("Work in progress", FormatMoney(wip, currency), "WIP control balance"),
-            new("Accounts receivable", FormatMoney(receivable, currency), "AR control balance"),
-            new("Accounts payable", FormatMoney(payable, currency), "AP control balance"),
-            new("Revenue", FormatMoney(revenue, currency), "Month to date"),
+            new(UiText.T("Legal entities"), _rows.Count.ToString(CultureInfo.InvariantCulture), _consolidation == false ? UiText.T("Not consolidated") : UiText.T("In scope")),
+            new(UiText.T("Inventory value"), FormatMoney(inventory, currency), UiText.T("Inventory control balance")),
+            new(UiText.T("Work in progress"), FormatMoney(wip, currency), UiText.T("WIP control balance")),
+            new(UiText.T("Accounts receivable"), FormatMoney(receivable, currency), UiText.T("AR control balance")),
+            new(UiText.T("Accounts payable"), FormatMoney(payable, currency), UiText.T("AP control balance")),
+            new(UiText.T("Revenue"), FormatMoney(revenue, currency), UiText.T("Month to date")),
         ];
 
         var lineSets = new (string Label, decimal Value)[]
         {
-            ("Inventory", inventory),
-            ("WIP", wip),
-            ("Receivable", receivable),
-            ("Payable", payable),
-            ("Revenue", revenue),
+            (UiText.T("Inventory"), inventory),
+            (UiText.T("WIP"), wip),
+            (UiText.T("Receivable"), receivable),
+            (UiText.T("Payable"), payable),
+            (UiText.T("Revenue"), revenue),
         };
 
         if (currency is not null && lineSets.Any(item => item.Value != 0))
         {
             _rankedItems = lineSets.Select(item => new RankedBars.Item(item.Label, item.Value)).ToList();
             _rankedCaption = _eliminations == "none"
-                ? "Group totals by line set · arithmetic sum, no eliminations"
-                : "Group totals by line set";
+                ? UiText.T("Group totals by line set · arithmetic sum, no eliminations")
+                : UiText.T("Group totals by line set");
             _rankedFormat = value => FormatMoney(value, currency);
             _rankedToneBySign = true;
         }
@@ -2246,10 +2248,10 @@ public partial class Reports
 
             _metrics =
             [
-                new("Total debit", FormatMoney(debit, currency), "Posted entries in period"),
-                new("Total credit", FormatMoney(credit, currency), "Posted entries in period"),
-                new("Difference", difference == 0 ? "Balanced" : FormatMoney(difference, currency), difference == 0 ? "Debits equal credits" : "Debits do not equal credits", difference == 0 ? "success" : "danger"),
-                new("Accounts", activeAccounts.ToString(CultureInfo.InvariantCulture), "Accounts with postings"),
+                new(UiText.T("Total debit"), FormatMoney(debit, currency), UiText.T("Posted entries in period")),
+                new(UiText.T("Total credit"), FormatMoney(credit, currency), UiText.T("Posted entries in period")),
+                new(UiText.T("Difference"), difference == 0 ? UiText.T("Balanced") : FormatMoney(difference, currency), difference == 0 ? UiText.T("Debits equal credits") : UiText.T("Debits do not equal credits"), difference == 0 ? "success" : "danger"),
+                new(UiText.T("Accounts"), activeAccounts.ToString(CultureInfo.InvariantCulture), UiText.T("Accounts with postings")),
             ];
 
             var activity = _rows
@@ -2274,7 +2276,7 @@ public partial class Reports
             if (activity.Count > 0)
             {
                 _rankedItems = activity.Select(group => new RankedBars.Item(Display.Label(group.Type), group.Activity)).ToList();
-                _rankedCaption = "Debit and credit activity by account type";
+                _rankedCaption = UiText.T("Debit and credit activity by account type");
                 _rankedFormat = value => FormatMoney(value, currency);
             }
 
@@ -2301,12 +2303,12 @@ public partial class Reports
 
             _metrics =
             [
-                new("Operating", FormatMoney(operating, currency), "Operating cash flow"),
-                new("Investing", FormatMoney(investing, currency), "Investing cash flow"),
-                new("Financing", FormatMoney(financing, currency), "Financing cash flow"),
-                new("Net change", FormatMoney(netChange, currency), netChange >= 0 ? "Cash increase for the period" : "Cash decrease for the period", netChange >= 0 ? "success" : "danger"),
-                new("Opening cash", FormatMoney(opening, currency), "Bank balances before the period"),
-                new("Closing cash", FormatMoney(closing, currency), cashCheck == 0 ? "Opening plus net change" : "Opening plus net change differs", cashCheck == 0 ? "success" : "danger"),
+                new(UiText.T("Operating"), FormatMoney(operating, currency), UiText.T("Operating cash flow")),
+                new(UiText.T("Investing"), FormatMoney(investing, currency), UiText.T("Investing cash flow")),
+                new(UiText.T("Financing"), FormatMoney(financing, currency), UiText.T("Financing cash flow")),
+                new(UiText.T("Net change"), FormatMoney(netChange, currency), netChange >= 0 ? UiText.T("Cash increase for the period") : UiText.T("Cash decrease for the period"), netChange >= 0 ? "success" : "danger"),
+                new(UiText.T("Opening cash"), FormatMoney(opening, currency), UiText.T("Bank balances before the period")),
+                new(UiText.T("Closing cash"), FormatMoney(closing, currency), cashCheck == 0 ? UiText.T("Opening plus net change") : UiText.T("Opening plus net change differs"), cashCheck == 0 ? "success" : "danger"),
             ];
 
             var cashSections = sections
@@ -2318,7 +2320,7 @@ public partial class Reports
                 _rankedItems = cashSections
                     .Select(section => new RankedBars.Item(SectionLabel(section.Key), section.Amount.Amount))
                     .ToList();
-                _rankedCaption = "Cash flow by activity";
+                _rankedCaption = UiText.T("Cash flow by activity");
                 _rankedFormat = value => FormatMoney(value, currency);
                 _rankedToneBySign = true;
             }
@@ -2334,9 +2336,9 @@ public partial class Reports
 
             _metrics =
             [
-                new("Revenue", FormatMoney(revenue, currency), "Statement revenue"),
-                new("Expenses", FormatMoney(expense, currency), "Statement expenses"),
-                new("Net income", FormatMoney(netIncome, currency), netIncome >= 0 ? "Profit for the period" : "Loss for the period", netIncome >= 0 ? "success" : "danger"),
+                new(UiText.T("Revenue"), FormatMoney(revenue, currency), UiText.T("Statement revenue")),
+                new(UiText.T("Expenses"), FormatMoney(expense, currency), UiText.T("Statement expenses")),
+                new(UiText.T("Net income"), FormatMoney(netIncome, currency), netIncome >= 0 ? UiText.T("Profit for the period") : UiText.T("Loss for the period"), netIncome >= 0 ? "success" : "danger"),
             ];
 
             var chartSections = sections
@@ -2346,7 +2348,7 @@ public partial class Reports
             if (chartSections.Count > 0)
             {
                 _rankedItems = chartSections.Select(section => new RankedBars.Item(SectionLabel(section.Key), section.Amount.Amount)).ToList();
-                _rankedCaption = "Statement sections";
+                _rankedCaption = UiText.T("Statement sections");
                 _rankedFormat = value => FormatMoney(value, currency);
                 _rankedToneBySign = true;
             }
@@ -2361,10 +2363,10 @@ public partial class Reports
 
         _metrics =
         [
-            new("Assets", FormatMoney(assets, currency), "As of period end"),
-            new("Liabilities", FormatMoney(liabilities, currency), "As of period end"),
-            new("Equity", FormatMoney(equity, currency), "As of period end"),
-            new("Balance check", check == 0 ? "Balanced" : FormatMoney(check, currency), check == 0 ? "Assets equal liabilities and equity" : "Assets do not equal liabilities and equity", check == 0 ? "success" : "danger"),
+            new(UiText.T("Assets"), FormatMoney(assets, currency), UiText.T("As of period end")),
+            new(UiText.T("Liabilities"), FormatMoney(liabilities, currency), UiText.T("As of period end")),
+            new(UiText.T("Equity"), FormatMoney(equity, currency), UiText.T("As of period end")),
+            new(UiText.T("Balance check"), check == 0 ? UiText.T("Balanced") : FormatMoney(check, currency), check == 0 ? UiText.T("Assets equal liabilities and equity") : UiText.T("Assets do not equal liabilities and equity"), check == 0 ? "success" : "danger"),
         ];
 
         var balanceSections = sections
@@ -2374,7 +2376,7 @@ public partial class Reports
         if (balanceSections.Count > 0)
         {
             _rankedItems = balanceSections.Select(section => new RankedBars.Item(SectionLabel(section.Key), section.Amount.Amount)).ToList();
-            _rankedCaption = "Balance sheet sections";
+            _rankedCaption = UiText.T("Balance sheet sections");
             _rankedFormat = value => FormatMoney(value, currency);
         }
     }
@@ -2410,7 +2412,7 @@ public partial class Reports
     {
         if (aggregate.Mixed)
         {
-            return "Multiple units";
+            return UiText.T("Multiple units");
         }
 
         if (aggregate.Value is null)
@@ -2599,7 +2601,7 @@ public partial class Reports
 
             if (column.Path == "lastReceiptDate" && text.Length == 0)
             {
-                return "No receipt on record";
+                return UiText.T("No receipt on record");
             }
 
             if (column.Header.EndsWith("%", StringComparison.Ordinal) && TryNumber(value, out var percent))
@@ -2627,8 +2629,8 @@ public partial class Reports
 
         return value.ValueKind switch
         {
-            JsonValueKind.True => "Yes",
-            JsonValueKind.False => "No",
+            JsonValueKind.True => UiText.T("Yes"),
+            JsonValueKind.False => UiText.T("No"),
             _ => Raw(value),
         };
     }
@@ -2670,11 +2672,11 @@ public partial class Reports
     }
 
     private string MoneyTotalText((decimal Amount, string? Currency) total) =>
-        total.Currency is null ? "Multiple currencies" : FormatMoney(total.Amount, total.Currency);
+        total.Currency is null ? UiText.T("Multiple currencies") : FormatMoney(total.Amount, total.Currency);
 
     private static string FormatQuantity(decimal value, string uom) =>
         uom == "mixed"
-            ? "Multiple units"
+            ? UiText.T("Multiple units")
             : Display.Quantity(new QuantityValue(value.ToString("0.######", CultureInfo.InvariantCulture), uom));
 
     private static string SignedQuantity(decimal value, string uom)
@@ -2688,34 +2690,34 @@ public partial class Reports
 
     private static string BucketLabel(string bucket) => bucket switch
     {
-        "0_30" => "0–30 days",
-        "31_60" => "31–60 days",
-        "61_90" => "61–90 days",
-        "91_180" => "91–180 days",
-        "over_180" => "Over 180 days",
+        "0_30" => UiText.T("0–30 days"),
+        "31_60" => UiText.T("31–60 days"),
+        "61_90" => UiText.T("61–90 days"),
+        "91_180" => UiText.T("91–180 days"),
+        "over_180" => UiText.T("Over 180 days"),
         _ => Display.Label(bucket),
     };
 
     private static string SectionLabel(string section) => section.ToLowerInvariant() switch
     {
-        "expense" => "Expenses",
-        "net_income" => "Net income",
-        "liabilities_and_equity" => "Liabilities and equity",
-        "operating" => "Operating",
-        "investing" => "Investing",
-        "financing" => "Financing",
-        "net_change_cash" => "Net change in cash",
-        "opening_cash" => "Opening cash",
-        "closing_cash" => "Closing cash",
+        "expense" => UiText.T("Expenses"),
+        "net_income" => UiText.T("Net income"),
+        "liabilities_and_equity" => UiText.T("Liabilities and equity"),
+        "operating" => UiText.T("Operating"),
+        "investing" => UiText.T("Investing"),
+        "financing" => UiText.T("Financing"),
+        "net_change_cash" => UiText.T("Net change in cash"),
+        "opening_cash" => UiText.T("Opening cash"),
+        "closing_cash" => UiText.T("Closing cash"),
         _ => Display.Label(section),
     };
 
     private static string StatementLabel(string statement) => statement switch
     {
-        "income-statement" => "Income statement",
-        "balance-sheet" => "Balance sheet",
-        "cash-flow" => "Cash flow",
-        _ => "Trial balance",
+        "income-statement" => UiText.T("Income statement"),
+        "balance-sheet" => UiText.T("Balance sheet"),
+        "cash-flow" => UiText.T("Cash flow"),
+        _ => UiText.T("Trial balance"),
     };
 
     private static string StatusTone(string status) => status switch
@@ -2731,8 +2733,8 @@ public partial class Reports
     {
         JsonValueKind.String => value.GetString() ?? "",
         JsonValueKind.Number => value.GetRawText(),
-        JsonValueKind.True => "Yes",
-        JsonValueKind.False => "No",
+        JsonValueKind.True => UiText.T("Yes"),
+        JsonValueKind.False => UiText.T("No"),
         JsonValueKind.Null => "",
         JsonValueKind.Object => Nested(value),
         JsonValueKind.Array => string.Join(", ", value.EnumerateArray().Select(Raw)),
@@ -2899,13 +2901,13 @@ public partial class Reports
 
         var metadata = new List<IReadOnlyList<string>>
         {
-            new[] { "Report", _resultHeading },
-            new[] { "Legal entities", EntityCodes(_envelope.LegalEntityIds) },
-            new[] { "Currency", CurrencyText(_envelope) },
-            new[] { "Scope", _runScope },
-            new[] { "Source", _envelope.Source },
-            new[] { "Freshness", Display.Label(_envelope.Freshness) },
-            new[] { "Generated", Display.Timestamp(_runAt ?? now) },
+            new[] { UiText.T("Report"), _resultHeading },
+            new[] { UiText.T("Legal entities"), EntityCodes(_envelope.LegalEntityIds) },
+            new[] { UiText.T("Currency"), CurrencyText(_envelope) },
+            new[] { UiText.T("Scope"), _runScope },
+            new[] { UiText.T("Source"), Display.Label(_envelope.Source) },
+            new[] { UiText.T("Freshness"), Display.Label(_envelope.Freshness) },
+            new[] { UiText.T("Generated"), Display.Timestamp(_runAt ?? now) },
         };
 
         foreach (var metric in _metrics)
@@ -2913,19 +2915,19 @@ public partial class Reports
             metadata.Add([metric.Label, metric.Detail is { Length: > 0 } ? $"{metric.Value} ({metric.Detail})" : metric.Value]);
         }
 
-        var content = CsvExport.Build(["Field", "Value"], metadata);
+        var content = CsvExport.Build([UiText.T("Field"), UiText.T("Value")], metadata);
 
         if (_genealogy is { } genealogy)
         {
-            var headers = new List<string> { "Relation", "Depth", "Lot", "Item", "Quantity", "Source", "Production order", "Created" };
-            var rows = genealogy.Parents.Select(link => GenealogyCsvRow("Parent", link))
-                .Concat(genealogy.Children.Select(link => GenealogyCsvRow("Child", link)))
+            var headers = new List<string> { UiText.T("Relation"), UiText.T("Depth"), UiText.T("Lot"), UiText.T("Item"), UiText.T("Quantity"), UiText.T("Source"), UiText.T("Production order"), UiText.T("Created") };
+            var rows = genealogy.Parents.Select(link => GenealogyCsvRow(UiText.T("Parent"), link))
+                .Concat(genealogy.Children.Select(link => GenealogyCsvRow(UiText.T("Child"), link)))
                 .ToList();
             content += Environment.NewLine + CsvExport.Build(headers, rows).TrimStart('\uFEFF');
         }
         else if (_columns.Count > 0 && _rows.Count > 0)
         {
-            var headers = _columns.Select(column => column.Header).ToList();
+            var headers = _columns.Select(column => UiText.T(column.Header)).ToList();
             var rows = OrderedRows()
                 .Select(row => (IReadOnlyList<string>)_columns.Select(column => Cell(row, column)).ToList())
                 .ToList();
@@ -2957,22 +2959,22 @@ public partial class Reports
     private static string CurrencyText(ReportEnvelope envelope) =>
         !string.IsNullOrWhiteSpace(envelope.Currency)
             ? envelope.Currency!
-            : envelope.LegalEntityIds.Count > 1 ? "Multiple currencies" : "None";
+            : envelope.LegalEntityIds.Count > 1 ? UiText.T("Multiple currencies") : UiText.T("None");
 
     private static string ShortId(Guid? id) =>
-        id is null ? "None" : id.Value.ToString()[..8];
+        id is null ? UiText.T("None") : id.Value.ToString()[..8];
 
     private string EmptyScopeMessage()
     {
         var entity = SelectedEntityId is { } id
-            ? _entities.FirstOrDefault(item => item.Id == id)?.Code ?? "this entity"
-            : "this scope";
+            ? _entities.FirstOrDefault(item => item.Id == id)?.Code ?? UiText.T("this entity")
+            : UiText.T("this scope");
 
         return SelectedReport.Filter switch
         {
-            ReportFilter.Period => $"No rows for {entity} between {_from.Trim()} and {_to.Trim()}.",
-            ReportFilter.AsOf => $"No rows for {entity} as of {_asOf.Trim()}.",
-            _ => "The report returned no row for this scope.",
+            ReportFilter.Period => UiText.T("No rows for {0} between {1} and {2}.", entity, _from.Trim(), _to.Trim()),
+            ReportFilter.AsOf => UiText.T("No rows for {0} as of {1}.", entity, _asOf.Trim()),
+            _ => UiText.T("The report returned no row for this scope."),
         };
     }
 
@@ -2999,8 +3001,8 @@ public partial class Reports
     }
 
     private string ResetRangeLabel => SelectedReport.Filter == ReportFilter.AsOf
-        ? "Reset to today"
-        : "Reset to year to date";
+        ? UiText.T("Reset to today")
+        : UiText.T("Reset to year to date");
 
     private void ToggleVariance(string orderNumber) =>
         _expandedVarianceOrder = _expandedVarianceOrder == orderNumber ? null : orderNumber;

@@ -14,19 +14,19 @@
     </div>
 
     <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
-        <h2 id="bank-statements">Bank statement list</h2>
+        <h2 id="bank-statements">@UiText.T("Bank statement list")</h2>
         <div class="flex flex-wrap items-center gap-2">
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@FilteredStatements.Count</span>
             @if (_bankStatements.Count > 0)
             {
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ExportStatementsAsync" disabled="@_exporting">
                     <Blazicon Svg="@(Lucide.Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                    <span>@(_exporting ? "Exporting…" : "Export CSV")</span>
+                    <span>@(_exporting ? UiText.T("Exporting…") : UiText.T("Export CSV"))</span>
                 </button>
             }
             @if (_canSubledgerManage)
             {
-                <CreatePanelLink PanelId="create-bank-statement" Label="New statement" Icon="Lucide.FileText" />
+                <CreatePanelLink PanelId="create-bank-statement" Label="@UiText.T("New statement")" Icon="Lucide.FileText" />
             }
         </div>
     </div>
@@ -34,29 +34,29 @@
     @if (_bankStatements.Count > 0)
     {
         <div class="mb-3 flex flex-wrap items-center gap-2">
-            <label class="sr-only" for="bank-statement-search">Filter bank statements</label>
-            <input id="bank-statement-search" type="search" placeholder="Filter by bank account or currency" @bind="_filter" @bind:event="oninput" class="min-w-[16rem] max-sm:min-w-0 max-sm:flex-1" />
-            <StatusChips Groups="StatementStatusGroups" Value="@_statusFilter" ValueChanged="StatusFilterChanged" Total="_bankStatements.Count" AriaLabel="Filter bank statements by status" />
-            <p class="m-0 text-xs text-muted">Difference = closing balance − matched line total. A statement closes when the difference is 0.0000, even with unmatched lines listed.</p>
+            <label class="sr-only" for="bank-statement-search">@UiText.T("Filter bank statements")</label>
+            <input id="bank-statement-search" type="search" placeholder="@UiText.T("Filter by bank account or currency")" @bind="_filter" @bind:event="oninput" class="min-w-[16rem] max-sm:min-w-0 max-sm:flex-1" />
+            <StatusChips Groups="StatementStatusGroups" Value="@_statusFilter" ValueChanged="StatusFilterChanged" Total="_bankStatements.Count" AriaLabel="@UiText.T("Filter bank statements by status")" />
+            <p class="m-0 text-xs text-muted">@UiText.T("Difference = closing balance − matched line total. A statement closes when the difference is 0.0000, even with unmatched lines listed.")</p>
         </div>
     }
 
     @if (_bankStatements.Count == 0)
     {
         <EmptyState Icon="Lucide.Landmark"
-                    Title="No bank statements"
-                    Description="Record a bank statement manually with its opening balance, closing balance, and lines, then match lines to posted receipts or payments.">
+                    Title="@UiText.T("No bank statements")"
+                    Description="@UiText.T("Record a bank statement manually with its opening balance, closing balance, and lines, then match lines to posted receipts or payments.")">
             <Actions>
                 @if (_canSubledgerManage)
                 {
-                    <CreatePanelLink PanelId="create-bank-statement" Label="New statement" Icon="Lucide.FileText" />
+                    <CreatePanelLink PanelId="create-bank-statement" Label="@UiText.T("New statement")" Icon="Lucide.FileText" />
                 }
             </Actions>
         </EmptyState>
     }
     else if (FilteredStatements.Count == 0)
     {
-        <p class="m-0 py-4 text-sm text-muted">No bank statement matches the current filter.</p>
+        <p class="m-0 py-4 text-sm text-muted">@UiText.T("No bank statement matches the current filter.")</p>
     }
     else
     {
@@ -74,54 +74,54 @@
 
                     <dl class="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-5">
                         <div>
-                            <dt class="m-0 text-[0.6875rem] font-semibold text-muted">Opening balance</dt>
+                            <dt class="m-0 text-[0.6875rem] font-semibold text-muted">@UiText.T("Opening balance")</dt>
                             <dd class="m-0 mt-0.5 text-xs font-semibold tabular-nums text-ink">@Display.Money(statement.OpeningBalance)</dd>
                         </div>
                         <div>
-                            <dt class="m-0 text-[0.6875rem] font-semibold text-muted">Matched line total</dt>
+                            <dt class="m-0 text-[0.6875rem] font-semibold text-muted">@UiText.T("Matched line total")</dt>
                             <dd class="m-0 mt-0.5 text-xs font-semibold tabular-nums text-ink">@Display.Money(statement.MatchedTotal)</dd>
                         </div>
                         <div>
-                            <dt class="m-0 text-[0.6875rem] font-semibold text-muted">Difference</dt>
-                            <dd class="m-0 mt-0.5 text-xs font-semibold tabular-nums @(statement.Difference.AmountValue == 0m ? "text-success" : "text-warn-text")">@Display.Money(statement.Difference)@(statement.Difference.AmountValue == 0m ? " · balanced" : "")</dd>
+                            <dt class="m-0 text-[0.6875rem] font-semibold text-muted">@UiText.T("Difference")</dt>
+                            <dd class="m-0 mt-0.5 text-xs font-semibold tabular-nums @(statement.Difference.AmountValue == 0m ? "text-success" : "text-warn-text")">@Display.Money(statement.Difference)@(statement.Difference.AmountValue == 0m ? $" · {UiText.T("balanced")}" : "")</dd>
                         </div>
                         <div>
-                            <dt class="m-0 text-[0.6875rem] font-semibold text-muted">Closing balance</dt>
+                            <dt class="m-0 text-[0.6875rem] font-semibold text-muted">@UiText.T("Closing balance")</dt>
                             <dd class="m-0 mt-0.5 text-xs font-semibold tabular-nums text-ink">@Display.Money(statement.ClosingBalance)</dd>
                         </div>
                         <div>
-                            <dt class="m-0 text-[0.6875rem] font-semibold text-muted">Unmatched lines</dt>
-                            <dd class="m-0 mt-0.5 text-xs font-semibold tabular-nums text-ink">@statement.UnmatchedLineCount of @statement.Lines.Count</dd>
+                            <dt class="m-0 text-[0.6875rem] font-semibold text-muted">@UiText.T("Unmatched lines")</dt>
+                            <dd class="m-0 mt-0.5 text-xs font-semibold tabular-nums text-ink">@UiText.T("{0} of {1}", statement.UnmatchedLineCount, statement.Lines.Count)</dd>
                         </div>
                     </dl>
 
                     <div class="mt-3 flex flex-wrap items-center gap-2">
                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-8 px-2.5 text-xs" @onclick="() => OpenStatement(statement)" aria-haspopup="dialog">
                             <Blazicon Svg="@(Lucide.ChevronRight.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                            <span>View @statement.Lines.Count @(statement.Lines.Count == 1 ? "line" : "lines")</span>
+                            <span>@UiText.T(statement.Lines.Count == 1 ? "View {0} line" : "View {0} lines", statement.Lines.Count)</span>
                         </button>
                         @if (_canSubledgerManage && statement.Status == "open")
                         {
-                            <ConfirmAction Label="Match" Variant="primary"
-                                           Prompt="@($"Match bank statement for {statement.BankAccountCode} · {statement.Currency} ({statement.Lines.Count} lines)? Matching pairs unmatched lines with posted receipts or payments and updates the reconciliation figures. Unmatched lines stay listed for review.")"
-                                           ConfirmLabel="Match statement"
+                            <ConfirmAction Label="@UiText.T("Match")" Variant="primary"
+                                           Prompt="@UiText.T("Match bank statement for {0} · {1} ({2} lines)? Matching pairs unmatched lines with posted receipts or payments and updates the reconciliation figures. Unmatched lines stay listed for review.", statement.BankAccountCode, statement.Currency, statement.Lines.Count)"
+                                           ConfirmLabel="@UiText.T("Match statement")"
                                            Disabled="@_busy"
                                            OnConfirm="@(() => MatchBankStatementAsync(statement))" />
                             @if (statement.Difference.AmountValue == 0m)
                             {
-                                <ConfirmAction Label="Close" Variant="secondary"
-                                               Prompt="@($"Close bank statement for {statement.BankAccountCode} · {statement.Currency} ({StatementPeriod(statement)})? Difference is 0.0000. {UnmatchedCloseNote(statement)} Closing locks the statement; matched lines can no longer be changed.")"
-                                               ConfirmLabel="Close statement"
+                                <ConfirmAction Label="@UiText.T("Close")" Variant="secondary"
+                                               Prompt="@UiText.T("Close bank statement for {0} · {1} ({2})? Difference is 0.0000. {3} Closing locks the statement; matched lines can no longer be changed.", statement.BankAccountCode, statement.Currency, StatementPeriod(statement), UnmatchedCloseNote(statement))"
+                                               ConfirmLabel="@UiText.T("Close statement")"
                                                Disabled="@_busy"
                                                OnConfirm="@(() => CloseBankStatementAsync(statement))" />
                                 @if (statement.UnmatchedLineCount > 0)
                                 {
-                                    <span class="text-xs text-muted">@statement.UnmatchedLineCount unmatched @(statement.UnmatchedLineCount == 1 ? "line remains" : "lines remain") listed after closing.</span>
+                                    <span class="text-xs text-muted">@UiText.T(statement.UnmatchedLineCount == 1 ? "{0} unmatched line remains listed after closing." : "{0} unmatched lines remain listed after closing.", statement.UnmatchedLineCount)</span>
                                 }
                             }
                             else
                             {
-                                <span class="text-xs text-muted">Difference must be 0.0000 before closing.</span>
+                                <span class="text-xs text-muted">@UiText.T("Difference must be 0.0000 before closing.")</span>
                             }
                         }
                     </div>
@@ -132,31 +132,31 @@
 
     @if (_selectedStatement is { } selectedStatement)
     {
-        <DetailPanel Eyebrow="Bank statement" Title="@($"{selectedStatement.BankAccountCode} · {selectedStatement.Currency}")" Status="@selectedStatement.Status" OnClose="CloseStatement">
+        <DetailPanel Eyebrow="@UiText.T("Bank statement")" Title="@($"{selectedStatement.BankAccountCode} · {selectedStatement.Currency}")" Status="@selectedStatement.Status" OnClose="CloseStatement">
             <Facts>
-                <div><dt>Bank account</dt><dd class="font-mono text-xs">@selectedStatement.BankAccountCode</dd></div>
-                <div><dt>Currency</dt><dd>@selectedStatement.Currency</dd></div>
-                <div><dt>Period</dt><dd>@StatementPeriod(selectedStatement)</dd></div>
-                <div><dt>Lines</dt><dd>@selectedStatement.Lines.Count total · @selectedStatement.UnmatchedLineCount unmatched</dd></div>
+                <div><dt>@UiText.T("Bank account")</dt><dd class="font-mono text-xs">@selectedStatement.BankAccountCode</dd></div>
+                <div><dt>@UiText.T("Currency")</dt><dd>@selectedStatement.Currency</dd></div>
+                <div><dt>@UiText.T("Period")</dt><dd>@StatementPeriod(selectedStatement)</dd></div>
+                <div><dt>@UiText.T("Lines")</dt><dd>@UiText.T("{0} total · {1} unmatched", selectedStatement.Lines.Count, selectedStatement.UnmatchedLineCount)</dd></div>
                 @if (selectedStatement.ClosedAt is { } closedAt)
                 {
-                    <div><dt>Closed at</dt><dd>@Display.Timestamp(closedAt)</dd></div>
+                    <div><dt>@UiText.T("Closed at")</dt><dd>@Display.Timestamp(closedAt)</dd></div>
                 }
             </Facts>
             <ChildContent>
                 <div class="grid grid-cols-2 gap-3 rounded-control border border-line bg-field p-3 text-xs sm:grid-cols-4">
-                    <div><p class="m-0 text-muted">Opening</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(selectedStatement.OpeningBalance)</p></div>
-                    <div><p class="m-0 text-muted">Matched line total</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(selectedStatement.MatchedTotal)</p></div>
-                    <div><p class="m-0 text-muted">Difference</p><p class="m-0 mt-1 font-semibold tabular-nums @(selectedStatement.Difference.AmountValue == 0m ? "text-success" : "text-warn-text")">@Display.Money(selectedStatement.Difference)</p></div>
-                    <div><p class="m-0 text-muted">Closing</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(selectedStatement.ClosingBalance)</p></div>
+                    <div><p class="m-0 text-muted">@UiText.T("Opening")</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(selectedStatement.OpeningBalance)</p></div>
+                    <div><p class="m-0 text-muted">@UiText.T("Matched line total")</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(selectedStatement.MatchedTotal)</p></div>
+                    <div><p class="m-0 text-muted">@UiText.T("Difference")</p><p class="m-0 mt-1 font-semibold tabular-nums @(selectedStatement.Difference.AmountValue == 0m ? "text-success" : "text-warn-text")">@Display.Money(selectedStatement.Difference)</p></div>
+                    <div><p class="m-0 text-muted">@UiText.T("Closing")</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(selectedStatement.ClosingBalance)</p></div>
                 </div>
-                <p class="m-0 mt-2 text-xs text-muted">Balance equation · matched line total @Display.Money(selectedStatement.MatchedTotal) + difference @Display.Money(selectedStatement.Difference) = closing @Display.Money(selectedStatement.ClosingBalance)</p>
-                <p class="m-0 mt-1 text-xs text-muted">Matched line total is the signed sum of lines matched to posted receipts (in) and payments (out). Difference is the closing balance minus the matched line total; a zero difference allows closing even when unmatched lines remain, and those unmatched lines stay listed for follow-up.</p>
+                <p class="m-0 mt-2 text-xs text-muted">@UiText.T("Balance equation · matched line total {0} + difference {1} = closing {2}", Display.Money(selectedStatement.MatchedTotal), Display.Money(selectedStatement.Difference), Display.Money(selectedStatement.ClosingBalance))</p>
+                <p class="m-0 mt-1 text-xs text-muted">@UiText.T("Matched line total is the signed sum of lines matched to posted receipts (in) and payments (out). Difference is the closing balance minus the matched line total; a zero difference allows closing even when unmatched lines remain, and those unmatched lines stay listed for follow-up.")</p>
 
-                <p class="m-0 mt-4 mb-2 text-[0.6875rem] font-semibold uppercase tracking-[0.04em] text-muted">Unmatched lines</p>
+                <p class="m-0 mt-4 mb-2 text-[0.6875rem] font-semibold uppercase tracking-[0.04em] text-muted">@UiText.T("Unmatched lines")</p>
                 @if (selectedStatement.UnmatchedLines.Count == 0)
                 {
-                    <p class="m-0 text-xs text-muted">All statement lines are matched.</p>
+                    <p class="m-0 text-xs text-muted">@UiText.T("All statement lines are matched.")</p>
                 }
                 else
                 {
@@ -167,25 +167,25 @@
                                 <div class="flex flex-wrap items-start justify-between gap-2">
                                     <div class="min-w-0">
                                         <p class="m-0 text-xs font-semibold text-ink">@line.ValueDate.ToString("yyyy-MM-dd") · @Display.Label(line.Direction)</p>
-                                        <p class="m-0 mt-0.5 text-xs text-muted">@(string.IsNullOrWhiteSpace(line.Reference) ? "No reference" : line.Reference)</p>
+                                        <p class="m-0 mt-0.5 text-xs text-muted">@(string.IsNullOrWhiteSpace(line.Reference) ? UiText.T("No reference") : line.Reference)</p>
                                     </div>
                                     <p class="m-0 shrink-0 text-xs font-semibold tabular-nums text-ink">@(line.Direction == "out" ? "−" : "+")@Display.Money(line.Amount)</p>
                                 </div>
-                                <p class="m-0 mt-1 text-xs text-muted">No posted receipt or payment matched this line.</p>
+                                <p class="m-0 mt-1 text-xs text-muted">@UiText.T("No posted receipt or payment matched this line.")</p>
                                 @if (_canSubledgerManage && selectedStatement.Status != "closed")
                                 {
                                     var candidates = MatchCandidates(selectedStatement, line);
                                     @if (candidates.Count > 0)
                                     {
                                         <div class="mt-2 flex flex-wrap items-center gap-2">
-                                            <select aria-label="Document to match this line" value="@ChoiceFor(line.Id)" @onchange="e => SetChoice(line.Id, e.Value?.ToString())">
-                                                <option value="">Choose document…</option>
+                                            <select aria-label="@UiText.T("Document to match this line")" value="@ChoiceFor(line.Id)" @onchange="e => SetChoice(line.Id, e.Value?.ToString())">
+                                                <option value="">@UiText.T("Choose document…")</option>
                                                 @foreach (var candidate in candidates)
                                                 {
                                                     <option value="@($"{candidate.Type}:{candidate.Id}")">@candidate.Label</option>
                                                 }
                                             </select>
-                                            <button type="button" class="inline-flex items-center justify-center rounded-control border border-line-strong bg-surface px-2.5 min-h-7 text-xs font-semibold text-accent-hover hover:bg-surface-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed" disabled="@(_busy || ChoiceFor(line.Id).Length == 0)" @onclick="() => ExplicitMatchAsync(selectedStatement, line)">Match line</button>
+                                            <button type="button" class="inline-flex items-center justify-center rounded-control border border-line-strong bg-surface px-2.5 min-h-7 text-xs font-semibold text-accent-hover hover:bg-surface-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed" disabled="@(_busy || ChoiceFor(line.Id).Length == 0)" @onclick="() => ExplicitMatchAsync(selectedStatement, line)">@UiText.T("Match line")</button>
                                         </div>
                                     }
                                 }
@@ -194,10 +194,10 @@
                     </div>
                 }
 
-                <p class="m-0 mt-4 mb-2 text-[0.6875rem] font-semibold uppercase tracking-[0.04em] text-muted">Statement lines</p>
+                <p class="m-0 mt-4 mb-2 text-[0.6875rem] font-semibold uppercase tracking-[0.04em] text-muted">@UiText.T("Statement lines")</p>
                 @if (selectedStatement.Lines.Count == 0)
                 {
-                    <p class="m-0 text-xs text-muted">No lines were recorded for this statement.</p>
+                    <p class="m-0 text-xs text-muted">@UiText.T("No lines were recorded for this statement.")</p>
                 }
                 else
                 {
@@ -208,7 +208,7 @@
                                 <div class="flex flex-wrap items-start justify-between gap-2">
                                     <div class="min-w-0">
                                         <p class="m-0 text-xs font-semibold text-ink">@line.ValueDate.ToString("yyyy-MM-dd") · @Display.Label(line.Direction)</p>
-                                        <p class="m-0 mt-0.5 text-xs text-muted">@(string.IsNullOrWhiteSpace(line.Reference) ? "No reference" : line.Reference)</p>
+                                        <p class="m-0 mt-0.5 text-xs text-muted">@(string.IsNullOrWhiteSpace(line.Reference) ? UiText.T("No reference") : line.Reference)</p>
                                     </div>
                                     <p class="m-0 shrink-0 text-xs font-semibold tabular-nums text-ink">@(line.Direction == "out" ? "−" : "+")@Display.Money(line.Amount)</p>
                                 </div>
@@ -227,7 +227,7 @@
                                     }
                                     else
                                     {
-                                        <span class="text-xs text-muted">No posted receipt or payment matched this line.</span>
+                                        <span class="text-xs text-muted">@UiText.T("No posted receipt or payment matched this line.")</span>
                                     }
                                 </div>
                             </div>
@@ -423,7 +423,7 @@
         _exporting = true;
         try
         {
-            var headers = new[] { "Bank account", "Currency", "Period", "Status", "Opening balance", "Matched line total", "Difference", "Closing balance", "Unmatched lines", "Total lines" };
+            var headers = new[] { UiText.T("Bank account"), UiText.T("Currency"), UiText.T("Period"), UiText.T("Status"), UiText.T("Opening balance"), UiText.T("Matched line total"), UiText.T("Difference"), UiText.T("Closing balance"), UiText.T("Unmatched lines"), UiText.T("Total lines") };
             var rows = FilteredStatements
                 .Select(statement => (IReadOnlyList<string>)new[]
                 {
@@ -455,13 +455,13 @@
 
     private static string StatementPeriod(BankStatement statement) =>
         statement.Lines.Count == 0
-            ? "No lines"
+            ? UiText.T("No lines")
             : $"{statement.Lines.Min(line => line.ValueDate):yyyy-MM-dd} – {statement.Lines.Max(line => line.ValueDate):yyyy-MM-dd}";
 
     private static string UnmatchedCloseNote(BankStatement statement) =>
         statement.UnmatchedLineCount == 0
-            ? "All lines are matched."
-            : $"{statement.UnmatchedLineCount} unmatched {(statement.UnmatchedLineCount == 1 ? "line" : "lines")} will remain listed after closing.";
+            ? UiText.T("All lines are matched.")
+            : UiText.T(statement.UnmatchedLineCount == 1 ? "{0} unmatched line will remain listed after closing." : "{0} unmatched lines will remain listed after closing.", statement.UnmatchedLineCount);
 
     private void OpenStatement(BankStatement statement) => _selectedStatement = statement;
 
@@ -488,12 +488,12 @@
     private static string MatchedDocumentLabel(BankStatementLine line) =>
         line.MatchedDocumentType switch
         {
-            "customer_receipt" => "Customer receipt",
-            "supplier_payment" => "Supplier payment",
-            "customer_invoice" => "Customer invoice",
-            "supplier_invoice" => "Supplier invoice",
-            "journal_entry" => "Journal entry",
-            null or "" => "Matched document",
+            "customer_receipt" => UiText.T("Customer receipt"),
+            "supplier_payment" => UiText.T("Supplier payment"),
+            "customer_invoice" => UiText.T("Customer invoice"),
+            "supplier_invoice" => UiText.T("Supplier invoice"),
+            "journal_entry" => UiText.T("Journal entry"),
+            null or "" => UiText.T("Matched document"),
             var other => Display.Label(other),
         };
 
@@ -589,7 +589,7 @@
         }
 
         _explicitChoices.Remove(line.Id);
-        _success = "Line matched explicitly.";
+        _success = UiText.T("Line matched explicitly.");
         await LoadAsync(statement.LegalEntityId);
         _selectedStatement = _bankStatements.FirstOrDefault(x => x.Id == statement.Id);
     }
@@ -614,8 +614,8 @@
         }
 
         _success = result.Value.UnmatchedLineCount == 0
-            ? "Bank statement matched. All lines are reconciled."
-            : $"Bank statement matched. {result.Value.UnmatchedLineCount} line(s) remain unmatched.";
+            ? UiText.T("Bank statement matched. All lines are reconciled.")
+            : UiText.T("Bank statement matched. {0} line(s) remain unmatched.", result.Value.UnmatchedLineCount);
 
         await LoadAsync(statement.LegalEntityId);
         _selectedStatement = _bankStatements.FirstOrDefault(x => x.Id == statement.Id);
@@ -641,15 +641,15 @@
         }
 
         _success = result.Value.UnmatchedLineCount == 0
-            ? "Bank statement closed."
-            : $"Bank statement closed with {result.Value.UnmatchedLineCount} unmatched line(s) listed for follow-up.";
+            ? UiText.T("Bank statement closed.")
+            : UiText.T("Bank statement closed with {0} unmatched line(s) listed for follow-up.", result.Value.UnmatchedLineCount);
         await LoadAsync(statement.LegalEntityId);
         _selectedStatement = _bankStatements.FirstOrDefault(x => x.Id == statement.Id);
     }
 
     private async Task BankStatementCreatedAsync()
     {
-        _success = "Bank statement recorded.";
+        _success = UiText.T("Bank statement recorded.");
 
         if (EntityId is { } entityId)
         {

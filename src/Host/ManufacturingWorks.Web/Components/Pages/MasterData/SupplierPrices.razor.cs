@@ -220,38 +220,38 @@ public partial class SupplierPrices
 
         if (_entityId is not { } entityId || SelectedEntity is null)
         {
-            _actionProblem = FieldProblem("legalEntityId", "Choose a legal entity.");
+            _actionProblem = FieldProblem("legalEntityId", UiText.T("Choose a legal entity."));
             return;
         }
 
         if (_newSupplierId is not { } supplierId)
         {
-            _actionProblem = FieldProblem("supplierId", "Choose a supplier.");
+            _actionProblem = FieldProblem("supplierId", UiText.T("Choose a supplier."));
             return;
         }
 
         if (_newItemId is not { } itemId)
         {
-            _actionProblem = FieldProblem("itemId", "Choose an item.");
+            _actionProblem = FieldProblem("itemId", UiText.T("Choose an item."));
             return;
         }
 
         if (string.IsNullOrWhiteSpace(_newCurrencyCode))
         {
-            _actionProblem = FieldProblem("currencyCode", "Choose an active currency.");
+            _actionProblem = FieldProblem("currencyCode", UiText.T("Choose an active currency."));
             return;
         }
 
         if (!decimal.TryParse(_newUnitPrice.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var unitPrice)
             || unitPrice <= 0m)
         {
-            _actionProblem = FieldProblem("unitPrice", "Enter a unit price greater than zero.");
+            _actionProblem = FieldProblem("unitPrice", UiText.T("Enter a unit price greater than zero."));
             return;
         }
 
         if (!DateOnly.TryParseExact(_newEffectiveFrom, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var effectiveFrom))
         {
-            _actionProblem = FieldProblem("effectiveFrom", "Choose an effective-from date.");
+            _actionProblem = FieldProblem("effectiveFrom", UiText.T("Choose an effective-from date."));
             return;
         }
 
@@ -261,7 +261,7 @@ public partial class SupplierPrices
         {
             if (!DateOnly.TryParseExact(_newEffectiveTo.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedTo))
             {
-                _actionProblem = FieldProblem("effectiveTo", "Choose a valid effective-to date, or leave it blank.");
+                _actionProblem = FieldProblem("effectiveTo", UiText.T("Choose a valid effective-to date, or leave it blank."));
                 return;
             }
 
@@ -270,7 +270,7 @@ public partial class SupplierPrices
 
         if (effectiveTo is { } end && end < effectiveFrom)
         {
-            _actionProblem = FieldProblem("effectiveTo", "The effective-to date cannot precede the effective-from date.");
+            _actionProblem = FieldProblem("effectiveTo", UiText.T("The effective-to date cannot precede the effective-from date."));
             return;
         }
 
@@ -288,7 +288,7 @@ public partial class SupplierPrices
             if (existing is null)
             {
                 _busy = false;
-                _actionProblem = FieldProblem("supplierItemPriceId", "The supplier price no longer exists.");
+                _actionProblem = FieldProblem("supplierItemPriceId", UiText.T("The supplier price no longer exists."));
                 return;
             }
 
@@ -334,8 +334,8 @@ public partial class SupplierPrices
         }
 
         _success = _editingPriceId is null
-            ? $"Supplier price created for {ItemLabel(result.Value.ItemId)} at {result.Value.UnitPrice.ToString("0.####", CultureInfo.InvariantCulture)} {result.Value.CurrencyCode} per {result.Value.UomCode}."
-            : $"Supplier price updated for {ItemLabel(result.Value.ItemId)} at {result.Value.UnitPrice.ToString("0.####", CultureInfo.InvariantCulture)} {result.Value.CurrencyCode} per {result.Value.UomCode}.";
+            ? UiText.T("Supplier price created for {0} at {1} {2} per {3}.", ItemLabel(result.Value.ItemId), result.Value.UnitPrice.ToString("0.####", CultureInfo.InvariantCulture), result.Value.CurrencyCode, result.Value.UomCode)
+            : UiText.T("Supplier price updated for {0} at {1} {2} per {3}.", ItemLabel(result.Value.ItemId), result.Value.UnitPrice.ToString("0.####", CultureInfo.InvariantCulture), result.Value.CurrencyCode, result.Value.UomCode);
         _editingPriceId = null;
         _newSupplierId = null;
         _newItemId = null;
@@ -364,7 +364,7 @@ public partial class SupplierPrices
             return;
         }
 
-        _success = $"Supplier price for {ItemLabel(result.Value.ItemId)} reactivated.";
+        _success = UiText.T("Supplier price for {0} reactivated.", ItemLabel(result.Value.ItemId));
         await LoadEntityDataAsync();
     }
 
@@ -387,7 +387,7 @@ public partial class SupplierPrices
             return;
         }
 
-        _success = $"Supplier price for {ItemLabel(result.Value.ItemId)} deactivated.";
+        _success = UiText.T("Supplier price for {0} deactivated.", ItemLabel(result.Value.ItemId));
         await LoadEntityDataAsync();
     }
 
@@ -413,7 +413,7 @@ public partial class SupplierPrices
         return _items.FirstOrDefault(x => x.Id == itemId)?.BaseUom ?? "";
     }
 
-    private static string StatusLabel(bool active) => active ? "Active" : "Inactive";
+    private static string StatusLabel(bool active) => active ? UiText.T("Active") : UiText.T("Inactive");
 
     private static string StatusClass(bool active) =>
         active
@@ -421,5 +421,5 @@ public partial class SupplierPrices
             : "inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted";
 
     private static ApiProblem FieldProblem(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 }

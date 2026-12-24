@@ -56,33 +56,33 @@ public partial class SupplierQuotationCreate
 
         if (QuoteRfq is not { } rfq)
         {
-            _actionProblem = Missing("rfqId", "Choose an issued RFQ.");
+            _actionProblem = Missing("rfqId", UiText.T("Choose an issued RFQ."));
             return;
         }
 
         if (_quoteLineId is not { } lineId
             || rfq.Lines.FirstOrDefault(x => x.Id == lineId) is not { } line)
         {
-            _actionProblem = Missing("rfqLineId", "Choose an RFQ line.");
+            _actionProblem = Missing("rfqLineId", UiText.T("Choose an RFQ line."));
             return;
         }
 
         if (_quoteSupplierId is not { } supplierId || !rfq.InvitedSupplierIds.Contains(supplierId))
         {
-            _actionProblem = Missing("supplierId", "Choose a supplier invited to this RFQ.");
+            _actionProblem = Missing("supplierId", UiText.T("Choose a supplier invited to this RFQ."));
             return;
         }
 
         if (!decimal.TryParse(_quotePrice.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var unitPrice)
             || unitPrice <= 0)
         {
-            _actionProblem = Missing("unitPrice", "Enter a unit price greater than zero.");
+            _actionProblem = Missing("unitPrice", UiText.T("Enter a unit price greater than zero."));
             return;
         }
 
         if (!DateOnly.TryParse(_quoteDeliveryDate, CultureInfo.InvariantCulture, out var deliveryDate))
         {
-            _actionProblem = Missing("deliveryDate", "Enter the delivery date as yyyy-MM-dd.");
+            _actionProblem = Missing("deliveryDate", UiText.T("Enter the delivery date as yyyy-MM-dd."));
             return;
         }
 
@@ -90,7 +90,7 @@ public partial class SupplierQuotationCreate
 
         if (currency.Length != 3)
         {
-            _actionProblem = Missing("currency", "Enter the three-letter quotation currency code.");
+            _actionProblem = Missing("currency", UiText.T("Enter the three-letter quotation currency code."));
             return;
         }
 
@@ -129,11 +129,11 @@ public partial class SupplierQuotationCreate
     }
 
     private static string ShortId(Guid? id) =>
-        id is null ? "None" : id.Value.ToString()[..8];
+        id is null ? UiText.T("None") : id.Value.ToString()[..8];
 
     private static string? NullIfEmpty(string value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static ApiProblem Missing(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 }

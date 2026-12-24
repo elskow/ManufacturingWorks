@@ -143,19 +143,19 @@ public partial class ReturnCreate
 
         if (delivery is null)
         {
-            _problem = SalesPanelHelpers.Missing("deliveryRequestId", "Choose a confirmed delivery.");
+            _problem = SalesPanelHelpers.Missing("deliveryRequestId", UiText.T("Choose a confirmed delivery."));
             return;
         }
 
         if (string.IsNullOrWhiteSpace(_returnReason))
         {
-            _problem = SalesPanelHelpers.Missing("reason", "Enter a return reason.");
+            _problem = SalesPanelHelpers.Missing("reason", UiText.T("Enter a return reason."));
             return;
         }
 
         if (_returnLines.Count == 0)
         {
-            _problem = SalesPanelHelpers.Missing("lines", "The delivery has no delivered quantity to return.");
+            _problem = SalesPanelHelpers.Missing("lines", UiText.T("The delivery has no delivered quantity to return."));
             return;
         }
 
@@ -173,7 +173,7 @@ public partial class ReturnCreate
             if (!decimal.TryParse(quantityText, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var quantity)
                 || quantity < 0m)
             {
-                _problem = SalesPanelHelpers.Missing("lines.quantity", "Enter a positive quantity or leave a line blank to omit it.");
+                _problem = SalesPanelHelpers.Missing("lines.quantity", UiText.T("Enter a positive quantity or leave a line blank to omit it."));
                 return;
             }
 
@@ -184,19 +184,19 @@ public partial class ReturnCreate
 
             if (!SalesPanelHelpers.TryNonNegative(draft.Returnable, out var returnable) || quantity > returnable)
             {
-                _problem = SalesPanelHelpers.Missing("lines.quantity", "A return quantity cannot exceed the returnable quantity.");
+                _problem = SalesPanelHelpers.Missing("lines.quantity", UiText.T("A return quantity cannot exceed the returnable quantity."));
                 return;
             }
 
             if (draft.LotTracked && draft.LotId is null)
             {
-                _problem = SalesPanelHelpers.Missing("lines.lotId", "The delivered lot is missing for a lot-tracked return line.");
+                _problem = SalesPanelHelpers.Missing("lines.lotId", UiText.T("The delivered lot is missing for a lot-tracked return line."));
                 return;
             }
 
             if (draft.SerialTracked && draft.SerialId is null)
             {
-                _problem = SalesPanelHelpers.Missing("lines.serialId", "Choose a serial number for every included serial-tracked return line.");
+                _problem = SalesPanelHelpers.Missing("lines.serialId", UiText.T("Choose a serial number for every included serial-tracked return line."));
                 return;
             }
 
@@ -224,7 +224,7 @@ public partial class ReturnCreate
 
         if (lines.Count == 0)
         {
-            _problem = SalesPanelHelpers.Missing("lines", "Enter a positive quantity on at least one return line.");
+            _problem = SalesPanelHelpers.Missing("lines", UiText.T("Enter a positive quantity on at least one return line."));
             return;
         }
 

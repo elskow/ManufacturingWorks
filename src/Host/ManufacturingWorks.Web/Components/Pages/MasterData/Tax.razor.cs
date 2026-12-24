@@ -240,26 +240,26 @@ public partial class Tax
 
         if (_entityId is not { } entityId)
         {
-            _actionProblem = Missing("legalEntityId", "Choose a legal entity.");
+            _actionProblem = Missing("legalEntityId", UiText.T("Choose a legal entity."));
             return;
         }
 
         if (!decimal.TryParse(_editTaxRate.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var percent)
             || percent < 0 || percent > 100)
         {
-            _actionProblem = Missing("rate", "Enter a rate between 0 and 100.");
+            _actionProblem = Missing("rate", UiText.T("Enter a rate between 0 and 100."));
             return;
         }
 
         if (_editTaxKind == "withholding" && percent <= 0)
         {
-            _actionProblem = Missing("rate", "Enter a withholding rate greater than 0.");
+            _actionProblem = Missing("rate", UiText.T("Enter a withholding rate greater than 0."));
             return;
         }
 
         if (_editTaxAccountId is not { } accountId || EditSelectableAccounts.All(x => x.Id != accountId))
         {
-            _actionProblem = Missing("accountId", "Choose an active account.");
+            _actionProblem = Missing("accountId", UiText.T("Choose an active account."));
             return;
         }
 
@@ -282,7 +282,7 @@ public partial class Tax
 
         _editingTaxId = null;
         _selectedTaxCode = result.Value;
-        _success = $"Tax code {result.Value.Code} updated.";
+        _success = UiText.T("Tax code {0} updated.", result.Value.Code);
         await LoadTaxCodesAsync(entityId);
     }
 
@@ -309,7 +309,9 @@ public partial class Tax
             return;
         }
 
-        _success = $"Tax code {result.Value.Code} {(result.Value.Active ? "reactivated" : "deactivated")}.";
+        _success = result.Value.Active
+            ? UiText.T("Tax code {0} reactivated.", result.Value.Code)
+            : UiText.T("Tax code {0} deactivated.", result.Value.Code);
         if (_selectedTaxCode?.Id == result.Value.Id)
         {
             _selectedTaxCode = result.Value;
@@ -353,7 +355,7 @@ public partial class Tax
 
         if (_entityId is not { } entityId)
         {
-            _actionProblem = Missing("legalEntityId", "Choose a legal entity.");
+            _actionProblem = Missing("legalEntityId", UiText.T("Choose a legal entity."));
             return;
         }
 
@@ -361,26 +363,26 @@ public partial class Tax
 
         if (code.Length == 0 || code.Length > 32)
         {
-            _actionProblem = Missing("code", "Enter a code of at most 32 characters.");
+            _actionProblem = Missing("code", UiText.T("Enter a code of at most 32 characters."));
             return;
         }
 
         if (!decimal.TryParse(_newRate.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var percent) ||
             percent < 0 || percent > 100)
         {
-            _actionProblem = Missing("rate", "Enter a rate between 0 and 100.");
+            _actionProblem = Missing("rate", UiText.T("Enter a rate between 0 and 100."));
             return;
         }
 
         if (_newKind == "withholding" && percent <= 0)
         {
-            _actionProblem = Missing("rate", "Enter a withholding rate greater than 0.");
+            _actionProblem = Missing("rate", UiText.T("Enter a withholding rate greater than 0."));
             return;
         }
 
         if (_newAccountId is not { } accountId || SelectableAccounts.All(x => x.Id != accountId))
         {
-            _actionProblem = Missing("accountId", "Choose an active account.");
+            _actionProblem = Missing("accountId", UiText.T("Choose an active account."));
             return;
         }
 
@@ -409,7 +411,7 @@ public partial class Tax
             return;
         }
 
-        _success = $"Tax code {result.Value.Code} created at {FormatPercent(result.Value.Rate)}.";
+        _success = UiText.T("Tax code {0} created at {1}.", result.Value.Code, FormatPercent(result.Value.Rate));
         _newCode = "";
         _newRate = "";
         _newAccountId = null;
@@ -426,13 +428,13 @@ public partial class Tax
 
         if (_entityId is not { } entityId)
         {
-            _reportProblem = Missing("legalEntityId", "Choose a legal entity.");
+            _reportProblem = Missing("legalEntityId", UiText.T("Choose a legal entity."));
             return;
         }
 
         if (_reportTo < _reportFrom)
         {
-            _reportProblem = Missing("periodTo", "The end date must be on or after the start date.");
+            _reportProblem = Missing("periodTo", UiText.T("The end date must be on or after the start date."));
             return;
         }
 
@@ -454,11 +456,11 @@ public partial class Tax
     }
 
     private string AccountCode(Guid? accountId) =>
-        accountId is { } id ? _accounts.FirstOrDefault(x => x.Id == id)?.Code ?? "None" : "None";
+        accountId is { } id ? _accounts.FirstOrDefault(x => x.Id == id)?.Code ?? UiText.T("None") : UiText.T("None");
 
     private static string FormatPercent(decimal rate) =>
         (rate * 100m).ToString("0.####", CultureInfo.InvariantCulture) + "%";
 
     private static ApiProblem Missing(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 }

@@ -3,16 +3,16 @@
 @inject ApiClient Api
 @inject SessionStore Session
 
-<PageTitle>@(IsConversions ? "Units · Conversions" : "Units") · ManufacturingWorks</PageTitle>
+<PageTitle>@(IsConversions ? UiText.T("Units · Conversions") : UiText.T("Units")) · ManufacturingWorks</PageTitle>
 
-<AppPageHeader Title="@(IsConversions ? "Units · Conversions" : "Units")"
-               Subtitle="@(IsConversions ? "Conversions are stored against one item and its base unit." : "Units of measure are tenant-wide. Create a unit, then define item-specific conversions.")">
+<AppPageHeader Title="@(IsConversions ? UiText.T("Units · Conversions") : UiText.T("Units"))"
+               Subtitle="@(IsConversions ? UiText.T("Conversions are stored against one item and its base unit.") : UiText.T("Units of measure are tenant-wide. Create a unit, then define item-specific conversions."))">
     <Tabs><ProcessFlow AppKey="masterdata" /></Tabs>
 </AppPageHeader>
 
 @if (_loading)
 {
-    <LoadingState Label="Loading units…" />
+    <LoadingState Label="@UiText.T("Loading units…")" />
 }
 else
 {
@@ -34,16 +34,16 @@ else
             <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
                 <div class="m-0 mb-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2.5 [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
                     <div class="flex items-center gap-2">
-                        <h2>Units of measure</h2>
+                        <h2>@UiText.T("Units of measure")</h2>
                         <span class="inline-flex min-h-5 items-center rounded border border-line bg-surface-2 px-1.5 text-xs font-semibold whitespace-nowrap text-muted">
-                            @(HasUomFilters ? $"{visibleUoms.Length} of {_uoms.Count}" : $"{_uoms.Count}")
+                            @(HasUomFilters ? UiText.T("{0} of {1}", visibleUoms.Length, _uoms.Count) : _uoms.Count.ToString())
                         </span>
                     </div>
 
                     <a class="inline-flex min-h-7 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold leading-[1.2] text-accent-hover no-underline transition-colors hover:bg-surface-2 hover:no-underline pointer-coarse:min-h-11"
                        href="/units/conversions">
                         <Blazicon Svg="@(Lucide.ArrowLeftRight.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                        <span>Conversions</span>
+                        <span>@UiText.T("Conversions")</span>
                     </a>
                 </div>
 
@@ -57,17 +57,17 @@ else
                                     <Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" />
                                 </span>
                                 <input id="uom-filter-search"
-                                       aria-label="Search units by code or name"
+                                       aria-label="@UiText.T("Search units by code or name")"
                                        @bind="_uomSearch"
                                        @bind:event="oninput"
-                                       placeholder="Search code or name…"
+                                       placeholder="@UiText.T("Search code or name…")"
                                        style="padding-left: 2rem; padding-right: 2rem;" />
                                 @if (!string.IsNullOrEmpty(_uomSearch))
                                 {
                                     <button type="button"
                                             class="absolute inline-flex cursor-pointer items-center border-0 bg-transparent px-1.5 text-muted hover:text-ink"
                                             style="top: 0; bottom: 0; right: 0.25rem;"
-                                            aria-label="Clear search"
+                                            aria-label="@UiText.T("Clear search")"
                                             @onclick='() => _uomSearch = ""'>
                                         <Blazicon Svg="@(Lucide.X.WithSize("13px"))" aria-hidden="true" focusable="false" />
                                     </button>
@@ -76,7 +76,7 @@ else
 
                             <div class="inline-flex items-center rounded-control border border-line bg-page p-0.5"
                                  role="group"
-                                 aria-label="Filter units by status">
+                                 aria-label="@UiText.T("Filter units by status")">
                                 @foreach (var state in new[] { ("all", "All"), ("active", "Active"), ("inactive", "Inactive") })
                                 {
                                     var isSelected = _uomStatusFilter == state.Item1;
@@ -84,7 +84,7 @@ else
                                             class="min-h-7 cursor-pointer rounded-[0.375rem] border-0 px-2.5 text-xs font-semibold transition-colors @(isSelected ? "bg-surface text-ink shadow-xs" : "bg-transparent text-muted hover:text-ink")"
                                             aria-pressed="@(isSelected ? "true" : "false")"
                                             @onclick="() => _uomStatusFilter = state.Item1">
-                                        @state.Item2
+                                        @UiText.T(state.Item2)
                                     </button>
                                 }
                             </div>
@@ -96,7 +96,7 @@ else
                                     class="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink"
                                     @onclick="ResetUomFilters">
                                 <Blazicon Svg="@(Lucide.X.WithSize("12px"))" aria-hidden="true" focusable="false" />
-                                <span>Reset</span>
+                                <span>@UiText.T("Reset")</span>
                             </button>
                         }
                     </div>
@@ -105,18 +105,18 @@ else
                 @if (_uoms.Count == 0)
                 {
                     <div class="grid justify-items-center gap-2 rounded-control border border-dashed border-line bg-page px-4 py-8 text-center">
-                        <p class="m-0 text-sm font-semibold text-ink">No units of measure yet</p>
-                        <p class="m-0 max-w-[38ch] text-xs text-muted">Create your first unit on the right before adding items or conversions.</p>
+                        <p class="m-0 text-sm font-semibold text-ink">@UiText.T("No units of measure yet")</p>
+                        <p class="m-0 max-w-[38ch] text-xs text-muted">@UiText.T("Create your first unit on the right before adding items or conversions.")</p>
                     </div>
                 }
                 else if (visibleUoms.Length == 0)
                 {
                     <div class="grid justify-items-center gap-2 rounded-control border border-dashed border-line bg-page px-4 py-8 text-center">
-                        <p class="m-0 text-sm font-semibold text-ink">No units match your filters</p>
+                        <p class="m-0 text-sm font-semibold text-ink">@UiText.T("No units match your filters")</p>
                         <button type="button"
                                 class="mt-1 inline-flex min-h-7 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold text-accent-hover transition-colors hover:bg-surface-2"
                                 @onclick="ResetUomFilters">
-                            Reset filters
+                            @UiText.T("Reset filters")
                         </button>
                     </div>
                 }
@@ -124,14 +124,14 @@ else
                 {
                     <div class="w-full overflow-auto rounded-control border border-line">
                         <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_th:first-child]:min-w-28 [&_td:first-child]:min-w-28 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
-                            <caption class="sr-only">Units of measure</caption>
+                            <caption class="sr-only">@UiText.T("Units of measure")</caption>
                             <thead>
                                 <tr>
-                                    <th scope="col">Code</th>
-                                    <th scope="col">Name</th>
-                                    <th scope="col">Items</th>
-                                    <th scope="col">Status</th>
-                                    <th scope="col" class="text-right">Actions</th>
+                                    <th scope="col">@UiText.T("Code")</th>
+                                    <th scope="col">@UiText.T("Name")</th>
+                                    <th scope="col">@UiText.T("Items")</th>
+                                    <th scope="col">@UiText.T("Status")</th>
+                                    <th scope="col" class="text-right">@UiText.T("Actions")</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -147,7 +147,7 @@ else
                                         <td class="font-semibold text-ink">
                                             @if (_editingUomCode == uom.Code)
                                             {
-                                                <input aria-label="Unit name" @bind="_editUomName" maxlength="80" />
+                                                <input aria-label="@UiText.T("Unit name")" @bind="_editUomName" maxlength="80" />
                                             }
                                             else
                                             {
@@ -157,7 +157,7 @@ else
                                         <td class="text-muted">
                                             @if (itemCount > 0)
                                             {
-                                                <span>@itemCount @(itemCount == 1 ? "item" : "items")</span>
+                                                <span>@UiText.T(itemCount == 1 ? "{0} item" : "{0} items", itemCount)</span>
                                             }
                                             else
                                             {
@@ -166,7 +166,7 @@ else
                                         </td>
                                         <td>
                                             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1 @(uom.IsActive ? "border-success-line bg-success-bg text-success" : "border-line-strong bg-surface-2 text-muted")">
-                                                @(uom.IsActive ? "Active" : "Inactive")
+                                                @(uom.IsActive ? UiText.T("Active") : UiText.T("Inactive"))
                                             </span>
                                         </td>
                                         <td class="text-right">
@@ -175,19 +175,19 @@ else
                                                 <div class="flex flex-wrap items-center justify-end gap-1.5">
                                                     @if (_editingUomCode == uom.Code)
                                                     {
-                                                        <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-transparent bg-accent px-2.5 text-xs font-semibold text-accent-ink disabled:opacity-50" @onclick="() => SaveUomAsync(uom)" disabled="@_busy">Save</button>
-                                                        <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover" @onclick="CancelEditUom">Cancel</button>
+                                                        <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-transparent bg-accent px-2.5 text-xs font-semibold text-accent-ink disabled:opacity-50" @onclick="() => SaveUomAsync(uom)" disabled="@_busy">@UiText.T("Save")</button>
+                                                        <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover" @onclick="CancelEditUom">@UiText.T("Cancel")</button>
                                                     }
                                                     else
                                                     {
-                                                        <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => StartEditUom(uom)" disabled="@_busy">Edit</button>
+                                                        <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => StartEditUom(uom)" disabled="@_busy">@UiText.T("Edit")</button>
                                                         @if (uom.IsActive)
                                                         {
-                                                            <ConfirmAction Label="Deactivate" Prompt="@($"Deactivate unit {uom.Code}?")" ConfirmLabel="Deactivate" Disabled="@_busy" OnConfirm="() => ToggleUomActiveAsync(uom)" />
+                                                            <ConfirmAction Label="@UiText.T("Deactivate")" Prompt="@UiText.T("Deactivate unit {0}?", uom.Code)" ConfirmLabel="@UiText.T("Deactivate")" Disabled="@_busy" OnConfirm="() => ToggleUomActiveAsync(uom)" />
                                                         }
                                                         else
                                                         {
-                                                            <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => ToggleUomActiveAsync(uom)" disabled="@_busy">Reactivate</button>
+                                                            <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => ToggleUomActiveAsync(uom)" disabled="@_busy">@UiText.T("Reactivate")</button>
                                                         }
                                                     }
                                                 </div>
@@ -205,27 +205,27 @@ else
             <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
                 <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
                     <div class="m-0 mb-3 border-b border-line pb-2.5 [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
-                        <h2>Create a unit</h2>
-                        <p class="m-0 mt-0.5 text-[0.75rem] text-muted">Define a standard unit code used across items.</p>
+                        <h2>@UiText.T("Create a unit")</h2>
+                        <p class="m-0 mt-0.5 text-[0.75rem] text-muted">@UiText.T("Define a standard unit code used across items.")</p>
                     </div>
 
                     <form class="grid gap-3" @onsubmit="CreateUomAsync" @onsubmit:preventDefault>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="uom-code">Code</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="uom-code">@UiText.T("Code")</label>
                             <input id="uom-code"
                                    @bind="_newUomCode"
                                    maxlength="16"
                                    pattern="[A-Za-z0-9._-]+"
                                    placeholder="e.g. KG, PCS, BOX"
                                    required />
-                            <p class="m-0 mt-1 text-[0.6875rem] text-muted">Up to 16 characters; letters, numbers, dots, or hyphens.</p>
+                            <p class="m-0 mt-1 text-[0.6875rem] text-muted">@UiText.T("Up to 16 characters; letters, numbers, dots, or hyphens.")</p>
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="uom-name">Name</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="uom-name">@UiText.T("Name")</label>
                             <input id="uom-name"
                                    @bind="_newUomName"
                                    maxlength="80"
-                                   placeholder="e.g. Kilogram"
+                                   placeholder="@UiText.T("e.g. Kilogram")"
                                    required />
                         </div>
                         <div class="pt-1">
@@ -233,7 +233,7 @@ else
                                     type="submit"
                                     disabled="@_busy">
                                 <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
-                                <span>@(_busy ? "Creating…" : "Create unit")</span>
+                                <span>@(_busy ? UiText.T("Creating…") : UiText.T("Create unit"))</span>
                             </button>
                         </div>
                     </form>
@@ -242,7 +242,7 @@ else
                 @if (_items.Count > 0)
                 {
                     <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
-                        <RankedBars Caption="Items per base unit" Items="ItemsPerBaseUnit" Unit="item" />
+                        <RankedBars Caption="@UiText.T("Items per base unit")" Items="ItemsPerBaseUnit" Unit="@UiText.T("item")" />
                     </section>
                 }
             </div>
@@ -259,7 +259,7 @@ else
             <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
                 <div class="m-0 mb-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2.5 [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
                     <div class="flex items-center gap-2">
-                        <h2>Conversions</h2>
+                        <h2>@UiText.T("Conversions")</h2>
                         @if (!string.IsNullOrEmpty(_selectedBaseUom))
                         {
                             <span class="inline-flex min-h-5 items-center rounded border border-line bg-surface-2 px-1.5 text-xs font-semibold whitespace-nowrap text-muted">
@@ -271,7 +271,7 @@ else
                     <a class="inline-flex min-h-7 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold leading-[1.2] text-accent-hover no-underline transition-colors hover:bg-surface-2 hover:no-underline pointer-coarse:min-h-11"
                        href="/units">
                         <Blazicon Svg="@(Lucide.ArrowLeft.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                        <span>Units</span>
+                        <span>@UiText.T("Units")</span>
                     </a>
                 </div>
 
@@ -279,7 +279,7 @@ else
                 {
                     <div class="mb-3.5 grid gap-2.5 rounded-control border border-line bg-page px-3.5 py-2.5">
                         <div class="flex flex-wrap items-center justify-between gap-2">
-                            <span class="text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">Base unit</span>
+                            <span class="text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">@UiText.T("Base unit")</span>
                             @if (!string.IsNullOrEmpty(_selectedBaseUom))
                             {
                                 <span class="text-xs text-muted">
@@ -288,7 +288,7 @@ else
                             }
                         </div>
 
-                        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Select base unit">
+                        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="@UiText.T("Select base unit")">
                             @foreach (var uom in activeUoms)
                             {
                                 var selected = string.Equals(_selectedBaseUom, uom.Code, StringComparison.OrdinalIgnoreCase);
@@ -308,18 +308,18 @@ else
                 @if (string.IsNullOrEmpty(_selectedBaseUom))
                 {
                     <div class="grid justify-items-center gap-2 rounded-control border border-dashed border-line bg-page px-4 py-8 text-center">
-                        <p class="m-0 text-sm font-semibold text-ink">No active units available</p>
-                        <p class="m-0 max-w-[38ch] text-xs text-muted">Create at least two units of measure before defining conversions.</p>
+                        <p class="m-0 text-sm font-semibold text-ink">@UiText.T("No active units available")</p>
+                        <p class="m-0 max-w-[38ch] text-xs text-muted">@UiText.T("Create at least two units of measure before defining conversions.")</p>
                     </div>
                 }
                 else if (visibleConversions.Length == 0)
                 {
                     <div class="grid justify-items-center gap-2 rounded-control border border-dashed border-line bg-page px-4 py-8 text-center">
                         <p class="m-0 text-sm font-semibold text-ink">
-                            @(_selectedItemId is not null ? "No conversions for this item" : $"No conversions from {_selectedBaseUom}")
+                            @(_selectedItemId is not null ? UiText.T("No conversions for this item") : UiText.T("No conversions from {0}", _selectedBaseUom))
                         </p>
                         <p class="m-0 max-w-[40ch] text-xs text-muted">
-                            Use the form on the right to define how 1 @_selectedBaseUom converts into an alternate unit for a specific item.
+                            @UiText.T("Use the form on the right to define how 1 {0} converts into an alternate unit for a specific item.", _selectedBaseUom)
                         </p>
                     </div>
                 }
@@ -327,14 +327,14 @@ else
                 {
                     <div class="w-full overflow-auto rounded-control border border-line">
                         <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
-                            <caption class="sr-only">Conversions</caption>
+                            <caption class="sr-only">@UiText.T("Conversions")</caption>
                             <thead>
                                 <tr>
-                                    <th scope="col">Conversion</th>
-                                    <th scope="col">Item</th>
-                                    <th scope="col" class="text-right">Factor</th>
-                                    <th scope="col" class="text-right">Version</th>
-                                    <th scope="col" class="text-right">Actions</th>
+                                    <th scope="col">@UiText.T("Conversion")</th>
+                                    <th scope="col">@UiText.T("Item")</th>
+                                    <th scope="col" class="text-right">@UiText.T("Factor")</th>
+                                    <th scope="col" class="text-right">@UiText.T("Version")</th>
+                                    <th scope="col" class="text-right">@UiText.T("Actions")</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -361,7 +361,7 @@ else
                                         <td class="text-right font-mono font-semibold text-ink">
                                             @if (isEditing)
                                             {
-                                                <input class="w-28 text-right font-mono" @bind="_editConversionFactor" inputmode="decimal" aria-label="@($"Factor for {conversion.FromUom} to {conversion.ToUom}")" />
+                                                <input class="w-28 text-right font-mono" @bind="_editConversionFactor" inputmode="decimal" aria-label="@UiText.T("Factor for {0} to {1}", conversion.FromUom, conversion.ToUom)" />
                                             }
                                             else
                                             {
@@ -373,15 +373,15 @@ else
                                             <div class="flex flex-wrap items-center justify-end gap-1.5">
                                                 @if (isEditing)
                                                 {
-                                                    <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-transparent bg-accent px-2.5 text-xs font-semibold leading-[1.2] text-accent-ink transition-colors cursor-pointer hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="() => SaveConversionAsync(conversion)" disabled="@_busy">Save</button>
-                                                    <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold leading-[1.2] text-accent-hover transition-colors cursor-pointer hover:bg-surface-2 pointer-coarse:min-h-11" @onclick="CancelEditConversion">Cancel</button>
+                                                    <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-transparent bg-accent px-2.5 text-xs font-semibold leading-[1.2] text-accent-ink transition-colors cursor-pointer hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="() => SaveConversionAsync(conversion)" disabled="@_busy">@UiText.T("Save")</button>
+                                                    <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold leading-[1.2] text-accent-hover transition-colors cursor-pointer hover:bg-surface-2 pointer-coarse:min-h-11" @onclick="CancelEditConversion">@UiText.T("Cancel")</button>
                                                 }
                                                 else
                                                 {
-                                                    <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold leading-[1.2] text-accent-hover transition-colors cursor-pointer hover:bg-surface-2 pointer-coarse:min-h-11" @onclick="() => StartEditConversion(conversion)" disabled="@_busy">Edit</button>
-                                                    <ConfirmAction Label="Remove"
-                                                                   Prompt="@($"Remove the conversion {conversion.FromUom} → {conversion.ToUom} for {ItemCode(conversion.ItemId)}?")"
-                                                                   ConfirmLabel="Remove conversion"
+                                                    <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold leading-[1.2] text-accent-hover transition-colors cursor-pointer hover:bg-surface-2 pointer-coarse:min-h-11" @onclick="() => StartEditConversion(conversion)" disabled="@_busy">@UiText.T("Edit")</button>
+                                                    <ConfirmAction Label="@UiText.T("Remove")"
+                                                                   Prompt="@UiText.T("Remove the conversion {0} → {1} for {2}?", conversion.FromUom, conversion.ToUom, ItemCode(conversion.ItemId))"
+                                                                   ConfirmLabel="@UiText.T("Remove conversion")"
                                                                    Disabled="@_busy"
                                                                    OnConfirm="@(() => DeleteConversionAsync(conversion))" />
                                                 }
@@ -398,15 +398,15 @@ else
             
             <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
                 <div class="m-0 mb-3 border-b border-line pb-2.5 [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
-                    <h2>Create a conversion</h2>
-                    <p class="m-0 mt-0.5 text-[0.75rem] text-muted">Define an item-specific unit ratio.</p>
+                    <h2>@UiText.T("Create a conversion")</h2>
+                    <p class="m-0 mt-0.5 text-[0.75rem] text-muted">@UiText.T("Define an item-specific unit ratio.")</p>
                 </div>
 
                 <form class="grid gap-3" @onsubmit="CreateConversionAsync" @onsubmit:preventDefault>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="conversion-base">Base unit</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="conversion-base">@UiText.T("Base unit")</label>
                         <select id="conversion-base" @bind="_selectedBaseUom" @bind:after="BaseUomChangedAsync">
-                            <option value="">Choose a unit</option>
+                            <option value="">@UiText.T("Choose a unit")</option>
                             @foreach (var uom in activeUoms)
                             {
                                 <option value="@uom.Code">@uom.Code · @uom.Name</option>
@@ -415,11 +415,11 @@ else
                     </div>
 
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="conversion-item">Item</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="conversion-item">@UiText.T("Item")</label>
                         <select id="conversion-item"
                                 @bind="_selectedItemId"
                                 disabled="@(string.IsNullOrEmpty(_selectedBaseUom) || ItemsForBase.Count == 0)">
-                            <option value="">@(ItemsForBase.Count == 0 && !string.IsNullOrEmpty(_selectedBaseUom) ? $"No items use {_selectedBaseUom}" : "Choose an item")</option>
+                            <option value="">@(ItemsForBase.Count == 0 && !string.IsNullOrEmpty(_selectedBaseUom) ? UiText.T("No items use {0}", _selectedBaseUom) : UiText.T("Choose an item"))</option>
                             @foreach (var item in ItemsForBase)
                             {
                                 <option value="@item.Id">@item.Code · @item.Name</option>
@@ -427,17 +427,17 @@ else
                         </select>
                         @if (ItemsForBase.Count == 0 && !string.IsNullOrEmpty(_selectedBaseUom))
                         {
-                            <p class="m-0 mt-1 text-[0.6875rem] text-muted">Only items whose base unit is @_selectedBaseUom appear here.</p>
+                            <p class="m-0 mt-1 text-[0.6875rem] text-muted">@UiText.T("Only items whose base unit is {0} appear here.", _selectedBaseUom)</p>
                         }
                     </div>
 
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="conversion-alternate">Alternate unit</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="conversion-alternate">@UiText.T("Alternate unit")</label>
                         <select id="conversion-alternate"
                                 @bind="_newAlternateUom"
                                 disabled="@string.IsNullOrEmpty(_selectedBaseUom)"
                                 required>
-                            <option value="">Choose an alternate unit</option>
+                            <option value="">@UiText.T("Choose an alternate unit")</option>
                             @foreach (var uom in activeUoms.Where(x => !string.Equals(x.Code, _selectedBaseUom, StringComparison.OrdinalIgnoreCase)))
                             {
                                 <option value="@uom.Code">@uom.Code · @uom.Name</option>
@@ -446,16 +446,16 @@ else
                     </div>
 
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="conversion-factor">Factor</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="conversion-factor">@UiText.T("Factor")</label>
                         <input id="conversion-factor"
                                @bind="_newFactor"
                                @bind:event="oninput"
                                inputmode="decimal"
-                               placeholder="e.g. 12"
+                               placeholder="@UiText.T("e.g. 12")"
                                disabled="@string.IsNullOrEmpty(_selectedBaseUom)"
                                required />
                         <p class="m-0 mt-1 text-[0.6875rem] text-muted">
-                            1 @(_selectedBaseUom.Length > 0 ? _selectedBaseUom : "base unit") equals this many @(_newAlternateUom.Length > 0 ? _newAlternateUom : "alternate units").
+                            @UiText.T("1 {0} equals this many {1}.", _selectedBaseUom.Length > 0 ? _selectedBaseUom : UiText.T("base unit"), _newAlternateUom.Length > 0 ? _newAlternateUom : UiText.T("alternate units"))
                         </p>
                     </div>
 
@@ -471,7 +471,7 @@ else
                                 type="submit"
                                 disabled="@(_busy || string.IsNullOrEmpty(_selectedBaseUom) || _selectedItemId is null || string.IsNullOrEmpty(_newAlternateUom) || string.IsNullOrWhiteSpace(_newFactor))">
                             <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
-                            <span>@(_busy ? "Creating…" : "Create conversion")</span>
+                            <span>@(_busy ? UiText.T("Creating…") : UiText.T("Create conversion"))</span>
                         </button>
                     </div>
                 </form>

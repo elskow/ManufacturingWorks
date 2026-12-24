@@ -74,13 +74,13 @@ public partial class Categories
 
         if (code.Length == 0)
         {
-            _actionProblem = FieldProblem("code", "Enter a category code.");
+            _actionProblem = FieldProblem("code", UiText.T("Enter a category code."));
             return;
         }
 
         if (name.Length == 0)
         {
-            _actionProblem = FieldProblem("name", "Enter a category name.");
+            _actionProblem = FieldProblem("name", UiText.T("Enter a category name."));
             return;
         }
 
@@ -105,7 +105,7 @@ public partial class Categories
             return;
         }
 
-        _success = $"Category {result.Value.Code} created.";
+        _success = UiText.T("Category {0} created.", result.Value.Code);
         _newCode = "";
         _newName = "";
         _newParentId = null;
@@ -145,7 +145,7 @@ public partial class Categories
 
         if (name.Length == 0)
         {
-            _actionProblem = FieldProblem("name", "Enter a category name.");
+            _actionProblem = FieldProblem("name", UiText.T("Enter a category name."));
             return;
         }
 
@@ -170,7 +170,7 @@ public partial class Categories
             return;
         }
 
-        _success = $"Category {result.Value.Code} updated.";
+        _success = UiText.T("Category {0} updated.", result.Value.Code);
         _editing = null;
         await LoadAsync();
     }
@@ -194,7 +194,7 @@ public partial class Categories
             return;
         }
 
-        _success = $"Category {result.Value.Code} deactivated.";
+        _success = UiText.T("Category {0} deactivated.", result.Value.Code);
 
         if (_editing?.Id == category.Id)
         {
@@ -207,19 +207,19 @@ public partial class Categories
     private string ParentLabel(Guid? parentId) =>
         parentId is { } id
             ? _categories.FirstOrDefault(x => x.Id == id)?.Code ?? id.ToString()[..8]
-            : "Top level";
+            : UiText.T("Top level");
 
     private static string TrackingLabel(string policy) => policy switch
     {
-        "lot" => "Lot",
-        "serial" => "Serial",
-        _ => "No tracking",
+        "lot" => UiText.T("Lot"),
+        "serial" => UiText.T("Serial"),
+        _ => UiText.T("No tracking"),
     };
 
     private static string ReceiptStatusLabel(string status) => status switch
     {
-        "quality_hold" => "Quality hold",
-        _ => "Available",
+        "quality_hold" => UiText.T("Quality hold"),
+        _ => UiText.T("Available"),
     };
 
     private static string StatusClass(bool active) =>
@@ -228,5 +228,5 @@ public partial class Categories
             : "inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted";
 
     private static ApiProblem FieldProblem(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 }

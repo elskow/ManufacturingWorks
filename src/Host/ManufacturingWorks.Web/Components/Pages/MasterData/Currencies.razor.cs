@@ -83,7 +83,7 @@ public partial class Currencies
         if (!decimal.TryParse(_rateValue.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var rate)
             || rate <= 0)
         {
-            _actionProblem = FieldProblem("rate", "Enter an exchange rate greater than zero.");
+            _actionProblem = FieldProblem("rate", UiText.T("Enter an exchange rate greater than zero."));
             return;
         }
 
@@ -105,7 +105,7 @@ public partial class Currencies
             return;
         }
 
-        _success = $"Exchange rate {result.Value.FromCurrency}->{result.Value.ToCurrency} {result.Value.Rate} effective {result.Value.EffectiveFrom} recorded.";
+        _success = UiText.T("Exchange rate {0}->{1} {2} effective {3} recorded.", result.Value.FromCurrency, result.Value.ToCurrency, result.Value.Rate, result.Value.EffectiveFrom);
         _rateValue = "";
         await LoadAsync();
     }
@@ -118,7 +118,7 @@ public partial class Currencies
         if (!int.TryParse(_newMinorUnits, NumberStyles.Integer, CultureInfo.InvariantCulture, out var minorUnits)
             || minorUnits is < 0 or > 3)
         {
-            _actionProblem = FieldProblem("minorUnits", "Minor units are between 0 and 3.");
+            _actionProblem = FieldProblem("minorUnits", UiText.T("Minor units are between 0 and 3."));
             return;
         }
 
@@ -139,7 +139,7 @@ public partial class Currencies
             return;
         }
 
-        _success = $"Currency {result.Value.Code} created.";
+        _success = UiText.T("Currency {0} created.", result.Value.Code);
         _newCode = "";
         _newMinorUnits = "2";
         _newIsActive = true;
@@ -169,7 +169,7 @@ public partial class Currencies
         if (!int.TryParse(_editMinorUnits.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var minorUnits)
             || minorUnits is < 0 or > 4)
         {
-            _actionProblem = FieldProblem("minorUnits", "Minor units are an integer between 0 and 4.");
+            _actionProblem = FieldProblem("minorUnits", UiText.T("Minor units are an integer between 0 and 4."));
             return;
         }
 
@@ -192,7 +192,7 @@ public partial class Currencies
             return;
         }
 
-        _success = $"Currency {result.Value.Code} updated.";
+        _success = UiText.T("Currency {0} updated.", result.Value.Code);
         _editingCode = null;
         await LoadAsync();
     }
@@ -216,7 +216,7 @@ public partial class Currencies
             return;
         }
 
-        _success = $"Currency {result.Value.Code} deactivated.";
+        _success = UiText.T("Currency {0} deactivated.", result.Value.Code);
         await LoadAsync();
     }
 
@@ -239,7 +239,7 @@ public partial class Currencies
             return;
         }
 
-        _success = $"Currency {result.Value.Code} activated.";
+        _success = UiText.T("Currency {0} activated.", result.Value.Code);
         await LoadAsync();
     }
 
@@ -249,5 +249,5 @@ public partial class Currencies
             : "inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted";
 
     private static ApiProblem FieldProblem(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 }

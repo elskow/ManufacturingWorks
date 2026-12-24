@@ -8,12 +8,12 @@
         }
     </div>
     <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
-        <h2 id="plans">Inspection plans</h2>
+        <h2 id="plans">@UiText.T("Inspection plans")</h2>
         <div class="flex items-center gap-2">
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_plans.Count</span>
             @if (_canPlanManage && _revisionPlan is null)
             {
-                <CreatePanelLink PanelId="create-inspection-plan" Label="New inspection plan" />
+                <CreatePanelLink PanelId="create-inspection-plan" Label="@UiText.T("New inspection plan")" />
             }
         </div>
     </div>
@@ -21,39 +21,39 @@
     @if (_plans.Count == 0)
     {
         <EmptyState Icon="Lucide.ClipboardCheck"
-                    Title="No inspection plans"
-                    Description="Create an inspection plan to define the checks required for an item or operation." />
+                    Title="@UiText.T("No inspection plans")"
+                    Description="@UiText.T("Create an inspection plan to define the checks required for an item or operation.")" />
     }
     else
     {
         var filteredPlans = FilteredPlans;
-        <StatusChips Groups="PlanStatusGroups" @bind-Value="_planStatusFilter" Total="@_plans.Count" AriaLabel="Filter inspection plans by status" />
+        <StatusChips Groups="PlanStatusGroups" @bind-Value="_planStatusFilter" Total="@_plans.Count" AriaLabel="@UiText.T("Filter inspection plans by status")" />
         <div class="mb-3 flex flex-wrap items-center gap-2">
             <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
                 <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
-                <input class="pl-8" type="search" placeholder="Filter inspection plans" @bind="_planFilter" @bind:event="oninput" aria-label="Filter inspection plans" />
+                <input class="pl-8" type="search" placeholder="@UiText.T("Filter inspection plans")" @bind="_planFilter" @bind:event="oninput" aria-label="@UiText.T("Filter inspection plans")" />
             </div>
-            <span class="text-muted text-xs">@filteredPlans.Count of @_plans.Count</span>
+            <span class="text-muted text-xs">@UiText.T("{0} of {1}", filteredPlans.Count, _plans.Count)</span>
         </div>
         @if (filteredPlans.Count == 0)
         {
-            <p class="text-muted">No inspection plans match the current filter.</p>
+            <p class="text-muted">@UiText.T("No inspection plans match the current filter.")</p>
         }
         else
         {
         <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
             <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36">
-                <caption class="sr-only">Inspection plans</caption>
+                <caption class="sr-only">@UiText.T("Inspection plans")</caption>
                 <thead>
                     <tr>
-                        <th scope="col">Number</th>
-                        <th scope="col">Item</th>
-                        <th scope="col">Source</th>
-                        <th scope="col">Status</th>
-                        <th scope="col">Current revision</th>
-                        <th scope="col">Sampling</th>
-                        <th scope="col">Characteristics</th>
-                        <th scope="col">Actions</th>
+                        <th scope="col">@UiText.T("Number")</th>
+                        <th scope="col">@UiText.T("Item")</th>
+                        <th scope="col">@UiText.T("Source")</th>
+                        <th scope="col">@UiText.T("Status")</th>
+                        <th scope="col">@UiText.T("Current revision")</th>
+                        <th scope="col">@UiText.T("Sampling")</th>
+                        <th scope="col">@UiText.T("Characteristics")</th>
+                        <th scope="col">@UiText.T("Actions")</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -66,22 +66,22 @@
                             <td>@Display.Label(plan.SourceType)</td>
                             <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(plan.Status)">@Display.Label(plan.Status)</span></td>
                             <td class="tabular-nums">@RevisionLabel(plan)</td>
-                            <td>@(current is null ? "—" : $"{current.SamplingRule} · {current.SampleSize?.ToString() ?? "1"} sample(s)")</td>
+                            <td>@(current is null ? "—" : UiText.T("{0} · {1} sample(s)", current.SamplingRule, current.SampleSize?.ToString() ?? "1"))</td>
                             <td class="tabular-nums">@(current?.Characteristics.Count ?? 0)</td>
                             <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation>
-                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectPlan(plan)" disabled="@_busy">Revisions</button>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectPlan(plan)" disabled="@_busy">@UiText.T("Revisions")</button>
                                 @if (_canPlanManage)
                                 {
                                     if (current is not null && !plan.CurrentRevisionPinned)
                                     {
-                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => StartEditRevision(plan)" disabled="@_busy">Edit revision</button>
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => StartEditRevision(plan)" disabled="@_busy">@UiText.T("Edit revision")</button>
                                     }
-                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => StartRevision(plan)" disabled="@_busy">Add revision</button>
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => StartRevision(plan)" disabled="@_busy">@UiText.T("Add revision")</button>
                                     @if (plan.Status == "active")
                                     {
-                                        <ConfirmAction Label="Deactivate" Variant="danger"
-                                                       Prompt="@($"Deactivate {plan.PlanNumber}? New receipts will no longer require inspection under this plan.")"
-                                                       ConfirmLabel="Deactivate plan"
+                                        <ConfirmAction Label="@UiText.T("Deactivate")" Variant="danger"
+                                                       Prompt="@UiText.T("Deactivate {0}? New receipts will no longer require inspection under this plan.", plan.PlanNumber)"
+                                                       ConfirmLabel="@UiText.T("Deactivate plan")"
                                                        Disabled="@_busy"
                                                        OnConfirm="() => DeactivatePlanAsync(plan)" />
                                     }
@@ -107,22 +107,22 @@
                     </div>
                     <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-muted">
                         <span>@Display.Label(plan.SourceType)</span>
-                        <span class="tabular-nums">@RevisionLabel(plan) · @(current?.SamplingRule ?? "—") · @(current?.SampleSize?.ToString() ?? "1") sample(s) · @(current?.Characteristics.Count ?? 0) characteristics</span>
+                        <span class="tabular-nums">@UiText.T("{0} · {1} · {2} sample(s) · {3} characteristics", RevisionLabel(plan), current?.SamplingRule ?? "—", current?.SampleSize?.ToString() ?? "1", current?.Characteristics.Count ?? 0)</span>
                     </div>
                     <div class="flex flex-wrap gap-1.5">
-                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectPlan(plan)" disabled="@_busy">Revisions</button>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectPlan(plan)" disabled="@_busy">@UiText.T("Revisions")</button>
                         @if (_canPlanManage)
                         {
                             if (current is not null && !plan.CurrentRevisionPinned)
                             {
-                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => StartEditRevision(plan)" disabled="@_busy">Edit revision</button>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => StartEditRevision(plan)" disabled="@_busy">@UiText.T("Edit revision")</button>
                             }
-                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-9 px-3 text-xs" @onclick="() => StartRevision(plan)" disabled="@_busy">Add revision</button>
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-9 px-3 text-xs" @onclick="() => StartRevision(plan)" disabled="@_busy">@UiText.T("Add revision")</button>
                             @if (plan.Status == "active")
                             {
-                                <ConfirmAction Label="Deactivate" Variant="danger"
-                                               Prompt="@($"Deactivate {plan.PlanNumber}? New receipts will no longer require inspection under this plan.")"
-                                               ConfirmLabel="Deactivate plan"
+                                <ConfirmAction Label="@UiText.T("Deactivate")" Variant="danger"
+                                               Prompt="@UiText.T("Deactivate {0}? New receipts will no longer require inspection under this plan.", plan.PlanNumber)"
+                                               ConfirmLabel="@UiText.T("Deactivate plan")"
                                                Disabled="@_busy"
                                                OnConfirm="() => DeactivatePlanAsync(plan)" />
                             }
@@ -141,11 +141,11 @@
 
     @if (_revisionPlan is { } revisionPlan && _canPlanManage)
     {
-        <DetailPanel Eyebrow="Inspection plan" Title="@RevisionPanelTitle" OnClose="CancelRevision" Problem="@_actionProblem">
+        <DetailPanel Eyebrow="@UiText.T("Inspection plan")" Title="@RevisionPanelTitle" OnClose="CancelRevision" Problem="@_actionProblem">
             <form @onsubmit="CreateRevisionAsync" @onsubmit:preventDefault>
                 <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="revision-sampling">Sampling rule</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="revision-sampling">@UiText.T("Sampling rule")</label>
                         <input id="revision-sampling" list="sampling-rule-options" @bind="_revisionSamplingRule" maxlength="128" required />
                         <datalist id="sampling-rule-options">
                             <option value="100%"></option>
@@ -153,27 +153,27 @@
                             <option value="first_piece"></option>
                             <option value="aql"></option>
                         </datalist>
-                        <span class="text-muted text-xs">Choose a common rule or enter the plan's own sampling rule.</span>
+                        <span class="text-muted text-xs">@UiText.T("Choose a common rule or enter the plan's own sampling rule.")</span>
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="revision-sample-size">Sample size</label>
-                        <input id="revision-sample-size" type="number" min="1" max="10000" step="1" @bind="_revisionSampleSize" placeholder="Optional" />
-                        <span class="text-muted text-xs">1 to 10000 samples. Leave blank for one sample.</span>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="revision-sample-size">@UiText.T("Sample size")</label>
+                        <input id="revision-sample-size" type="number" min="1" max="10000" step="1" @bind="_revisionSampleSize" placeholder="@UiText.T("Optional")" />
+                        <span class="text-muted text-xs">@UiText.T("1 to 10000 samples. Leave blank for one sample.")</span>
                     </div>
                 </div>
 
                 <div class="w-full overflow-auto rounded-control border border-line">
                     <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected">
-                        <caption class="sr-only">Revision characteristics</caption>
+                        <caption class="sr-only">@UiText.T("Revision characteristics")</caption>
                         <thead>
                             <tr>
-                                <th scope="col">Code</th>
-                                <th scope="col">Type</th>
-                                <th scope="col">UOM</th>
-                                <th scope="col">Lower limit</th>
-                                <th scope="col">Upper limit</th>
-                                <th scope="col">Precision</th>
-                                <th scope="col">Actions</th>
+                                <th scope="col">@UiText.T("Code")</th>
+                                <th scope="col">@UiText.T("Type")</th>
+                                <th scope="col">@UiText.T("UOM")</th>
+                                <th scope="col">@UiText.T("Lower limit")</th>
+                                <th scope="col">@UiText.T("Upper limit")</th>
+                                <th scope="col">@UiText.T("Precision")</th>
+                                <th scope="col">@UiText.T("Actions")</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -181,30 +181,30 @@
                             {
                                 var characteristic = _revisionCharacteristics[index];
                                 <tr @key="characteristic">
-                                    <td><input class="font-mono" @bind="characteristic.Code" maxlength="32" aria-label="@($"Revision characteristic {index + 1} code")" /></td>
+                                    <td><input class="font-mono" @bind="characteristic.Code" maxlength="32" aria-label="@UiText.T("Revision characteristic {0} code", index + 1)" /></td>
                                     <td>
-                            <select @bind="characteristic.CharacteristicType" aria-label="@($"Revision characteristic {index + 1} type")">
-                                <option value="numeric">Numeric</option>
-                                <option value="attribute">Attribute (observation)</option>
-                                <option value="visual">Visual (observation)</option>
+                            <select @bind="characteristic.CharacteristicType" aria-label="@UiText.T("Revision characteristic {0} type", index + 1)">
+                                <option value="numeric">@UiText.T("Numeric")</option>
+                                <option value="attribute">@UiText.T("Attribute (observation)")</option>
+                                <option value="visual">@UiText.T("Visual (observation)")</option>
                             </select>
                         </td>
                         @if (characteristic.IsObservationOnly)
                                     {
-                                        <td><input @bind="characteristic.Uom" maxlength="16" placeholder="Optional" aria-label="@($"Revision characteristic {index + 1} unit")" /></td>
-                                        <td class="text-xs text-muted">Observation</td>
+                                        <td><input @bind="characteristic.Uom" maxlength="16" placeholder="@UiText.T("Optional")" aria-label="@UiText.T("Revision characteristic {0} unit", index + 1)" /></td>
+                                        <td class="text-xs text-muted">@UiText.T("Observation")</td>
                                         <td class="text-xs text-muted">—</td>
                                         <td class="text-xs text-muted">—</td>
                                     }
                                     else
                                     {
-                                        <td><input @bind="characteristic.Uom" maxlength="16" aria-label="@($"Revision characteristic {index + 1} unit")" /></td>
-                                        <td><input @bind="characteristic.LowerLimit" inputmode="decimal" aria-label="@($"Revision characteristic {index + 1} lower limit")" /></td>
-                                        <td><input @bind="characteristic.UpperLimit" inputmode="decimal" aria-label="@($"Revision characteristic {index + 1} upper limit")" /></td>
-                                        <td><input type="number" min="0" max="6" @bind="characteristic.Precision" aria-label="@($"Revision characteristic {index + 1} precision")" /></td>
+                                        <td><input @bind="characteristic.Uom" maxlength="16" aria-label="@UiText.T("Revision characteristic {0} unit", index + 1)" /></td>
+                                        <td><input @bind="characteristic.LowerLimit" inputmode="decimal" aria-label="@UiText.T("Revision characteristic {0} lower limit", index + 1)" /></td>
+                                        <td><input @bind="characteristic.UpperLimit" inputmode="decimal" aria-label="@UiText.T("Revision characteristic {0} upper limit", index + 1)" /></td>
+                                        <td><input type="number" min="0" max="6" @bind="characteristic.Precision" aria-label="@UiText.T("Revision characteristic {0} precision", index + 1)" /></td>
                                     }
                                     <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation>
-                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => RemoveRevisionCharacteristic(characteristic)" disabled="@(_revisionCharacteristics.Count == 1)">Remove</button>
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => RemoveRevisionCharacteristic(characteristic)" disabled="@(_revisionCharacteristics.Count == 1)">@UiText.T("Remove")</button>
                                     </td>
                                 </tr>
                             }
@@ -213,11 +213,11 @@
                 </div>
 
                 <div class="flex flex-wrap items-end gap-2 mt-3">
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="AddRevisionCharacteristic">Add characteristic</button>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="AddRevisionCharacteristic">@UiText.T("Add characteristic")</button>
                     <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
-                        @(_busy ? "Working…" : _editingRevisionId is null ? "Activate revision" : "Save revision")
+                        @(_busy ? UiText.T("Working…") : _editingRevisionId is null ? UiText.T("Activate revision") : UiText.T("Save revision"))
                     </button>
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelRevision" disabled="@_busy">Cancel</button>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelRevision" disabled="@_busy">@UiText.T("Cancel")</button>
                 </div>
             </form>
         </DetailPanel>

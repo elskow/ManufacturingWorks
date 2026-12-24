@@ -119,7 +119,7 @@ public partial class PurchaseOrderFromQuotationCreate
 
         if (_orderQuotationId is not { } quotationId)
         {
-            _actionProblem = Missing("supplierQuotationId", "Choose a received supplier quotation.");
+            _actionProblem = Missing("supplierQuotationId", UiText.T("Choose a received supplier quotation."));
             return;
         }
 
@@ -127,13 +127,13 @@ public partial class PurchaseOrderFromQuotationCreate
 
         if (option.Rfq is null)
         {
-            _actionProblem = Missing("supplierQuotationId", "The quotation is no longer in this list.");
+            _actionProblem = Missing("supplierQuotationId", UiText.T("The quotation is no longer in this list."));
             return;
         }
 
         if (_awardDraftLines.Count == 0)
         {
-            _actionProblem = Missing("lines", "The quotation has no lines.");
+            _actionProblem = Missing("lines", UiText.T("The quotation has no lines."));
             return;
         }
 
@@ -141,13 +141,13 @@ public partial class PurchaseOrderFromQuotationCreate
 
         if (currency.Length != 3)
         {
-            _actionProblem = Missing("currency", "Enter a three-letter currency code.");
+            _actionProblem = Missing("currency", UiText.T("Enter a three-letter currency code."));
             return;
         }
 
         if (!DateOnly.TryParse(_awardPromisedDate, CultureInfo.InvariantCulture, out _))
         {
-            _actionProblem = Missing("promisedDate", "Enter the promised date as yyyy-MM-dd.");
+            _actionProblem = Missing("promisedDate", UiText.T("Enter the promised date as yyyy-MM-dd."));
             return;
         }
 
@@ -158,13 +158,13 @@ public partial class PurchaseOrderFromQuotationCreate
             if (!decimal.TryParse(draft.Quantity.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var quantity)
                 || quantity <= 0)
             {
-                _actionProblem = Missing("lines.quantity", "Enter a quantity greater than zero on every line.");
+                _actionProblem = Missing("lines.quantity", UiText.T("Enter a quantity greater than zero on every line."));
                 return;
             }
 
             if (!TryMoney(draft.UnitPrice, out var unitPrice))
             {
-                _actionProblem = Missing("lines.unitPrice", "The quotation carries no unit price for a line.");
+                _actionProblem = Missing("lines.unitPrice", UiText.T("The quotation carries no unit price for a line."));
                 return;
             }
 
@@ -186,13 +186,13 @@ public partial class PurchaseOrderFromQuotationCreate
         {
             if (!Guid.TryParse(_awardMirrorSalesOrderId.Trim(), out var parsedMirror))
             {
-                _actionProblem = Missing("intercompanySalesOrderId", "Enter the mirror sales order identifier, or leave it blank.");
+                _actionProblem = Missing("intercompanySalesOrderId", UiText.T("Enter the mirror sales order identifier, or leave it blank."));
                 return;
             }
 
             if (counterpartId is null)
             {
-                _actionProblem = Missing("intercompanySalesOrderId", "Choose a supplier that represents another legal entity before linking a mirror order.");
+                _actionProblem = Missing("intercompanySalesOrderId", UiText.T("Choose a supplier that represents another legal entity before linking a mirror order."));
                 return;
             }
 
@@ -248,7 +248,7 @@ public partial class PurchaseOrderFromQuotationCreate
     }
 
     private static string ShortId(Guid? id) =>
-        id is null ? "None" : id.Value.ToString()[..8];
+        id is null ? UiText.T("None") : id.Value.ToString()[..8];
 
     private static string? NullIfEmpty(string value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
@@ -270,7 +270,7 @@ public partial class PurchaseOrderFromQuotationCreate
     }
 
     private static ApiProblem Missing(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 
     private sealed class OrderLineDraft
     {

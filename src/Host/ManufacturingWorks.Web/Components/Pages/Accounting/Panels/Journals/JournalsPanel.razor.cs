@@ -129,8 +129,9 @@ public partial class JournalsPanel
     }
 
     private string EventLabel(string eventType) =>
-        _events.FirstOrDefault(entry => string.Equals(entry.EventType, eventType, StringComparison.Ordinal))?.Label
-        ?? Display.Label(eventType.Split('.').Last());
+        AccountingInputs.PostingEventLabel(
+            eventType,
+            _events.FirstOrDefault(entry => string.Equals(entry.EventType, eventType, StringComparison.Ordinal))?.Label);
 
     private List<(string Status, int Count)> JournalStatusGroups =>
         _journals.GroupBy(entry => entry.Status)
@@ -244,10 +245,10 @@ public partial class JournalsPanel
     private bool MatchesJournal(JournalEntry entry, string query) =>
         entry.DocumentNumber.Contains(query, StringComparison.OrdinalIgnoreCase)
         || entry.EntryDate.ToString("yyyy-MM-dd").Contains(query, StringComparison.OrdinalIgnoreCase)
-        || Display.Label(entry.Status).Contains(query, StringComparison.OrdinalIgnoreCase)
+        || AccountingInputs.StatusLabel(entry.Status).Contains(query, StringComparison.OrdinalIgnoreCase)
         || EventLabel(entry.EventType).Contains(query, StringComparison.OrdinalIgnoreCase)
-        || Display.Label(entry.Source.Module).Contains(query, StringComparison.OrdinalIgnoreCase)
-        || Display.Label(entry.Source.DocumentType).Contains(query, StringComparison.OrdinalIgnoreCase)
+        || AccountingInputs.ModuleLabel(entry.Source.Module).Contains(query, StringComparison.OrdinalIgnoreCase)
+        || AccountingInputs.DocumentTypeLabel(entry.Source.DocumentType).Contains(query, StringComparison.OrdinalIgnoreCase)
         || (entry.Source.DocumentNumber?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
         || Display.Money(entry.TotalDebit).Contains(query, StringComparison.OrdinalIgnoreCase)
         || Display.Money(entry.TotalCredit).Contains(query, StringComparison.OrdinalIgnoreCase);
@@ -273,20 +274,20 @@ public partial class JournalsPanel
         _exportingJournals = true;
         var headers = new[]
         {
-            "Number",
-            "Date",
-            "Status",
-            "Event",
-            "Currency",
-            "Debit",
-            "Credit",
-            "Source type",
-            "Source number",
-            "Posted at",
-            "Reverses",
-            "Lines",
-            "Reason",
-            "Correlation id",
+            UiText.T("Number"),
+            UiText.T("Date"),
+            UiText.T("Status"),
+            UiText.T("Event"),
+            UiText.T("Currency"),
+            UiText.T("Debit"),
+            UiText.T("Credit"),
+            UiText.T("Source type"),
+            UiText.T("Source number"),
+            UiText.T("Posted at"),
+            UiText.T("Reverses"),
+            UiText.T("Lines"),
+            UiText.T("Reason"),
+            UiText.T("Correlation id"),
         };
 
         var rows = FilteredJournals
@@ -354,7 +355,7 @@ public partial class JournalsPanel
             return;
         }
 
-        _success = $"Journal {result.Value.DocumentNumber} posted.";
+        _success = UiText.T("Journal {0} posted.", result.Value.DocumentNumber);
         await LoadAsync(entry.LegalEntityId);
         _selectedJournal = _journals.FirstOrDefault(x => x.Id == entry.Id);
     }
@@ -387,7 +388,7 @@ public partial class JournalsPanel
 
         if (!DateOnly.TryParse(_reversalDate, CultureInfo.InvariantCulture, out _))
         {
-            _actionProblem = AccountingInputs.Missing("reversalDate", "Enter the reversal date as yyyy-MM-dd.");
+            _actionProblem = AccountingInputs.Missing("reversalDate", UiText.T("Enter the reversal date as yyyy-MM-dd."));
             return;
         }
 
@@ -395,7 +396,7 @@ public partial class JournalsPanel
 
         if (reason.Length == 0)
         {
-            _actionProblem = AccountingInputs.Missing("reason", "Enter a reason for the reversal.");
+            _actionProblem = AccountingInputs.Missing("reason", UiText.T("Enter a reason for the reversal."));
             return;
         }
 
@@ -416,7 +417,7 @@ public partial class JournalsPanel
             return;
         }
 
-        _success = $"Reversal {result.Value.DocumentNumber} posted.";
+        _success = UiText.T("Reversal {0} posted.", result.Value.DocumentNumber);
         _reversalKey = null;
         _reversalJournal = null;
         await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "reverse-journal");
@@ -426,7 +427,7 @@ public partial class JournalsPanel
 
     private async Task JournalCreatedAsync(JournalEntry entry)
     {
-        _success = $"Journal {entry.DocumentNumber} created as a draft.";
+        _success = UiText.T("Journal {0} created as a draft.", entry.DocumentNumber);
         await LoadAsync(entry.LegalEntityId);
         _selectedJournal = _journals.FirstOrDefault(x => x.Id == entry.Id);
     }

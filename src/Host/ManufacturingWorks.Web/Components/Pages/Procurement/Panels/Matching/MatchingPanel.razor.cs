@@ -116,7 +116,7 @@ public partial class MatchingPanel
         {
             if (result.Status == 404)
             {
-                _info = "No match result exists for this supplier invoice yet. Matching is evaluated and persisted when the invoice is posted.";
+                _info = UiText.T("No match result exists for this supplier invoice yet. Matching is evaluated and persisted when the invoice is posted.");
                 return;
             }
 
@@ -150,7 +150,7 @@ public partial class MatchingPanel
         userId is null
             ? "—"
             : userId == Session.UserId
-                ? "You"
+                ? UiText.T("You")
                 : ShortId(userId);
 
     private string ClearReason(Guid lineId) => _clearReasons.GetValueOrDefault(lineId, "");
@@ -169,7 +169,7 @@ public partial class MatchingPanel
         {
             _actionProblem = new ApiProblem(
                 "PROCUREMENT_MATCH_OVERRIDE_FORBIDDEN",
-                "Clearing a match exception requires procurement.match.override at this legal entity.",
+                UiText.T("Clearing a match exception requires procurement.match.override at this legal entity."),
                 403,
                 new Dictionary<string, string>());
             return;
@@ -181,9 +181,9 @@ public partial class MatchingPanel
         {
             _actionProblem = new ApiProblem(
                 "PROCUREMENT_MATCH_OVERRIDE_REASON_REQUIRED",
-                "Enter a reason before clearing the match exception.",
+                UiText.T("Enter a reason before clearing the match exception."),
                 422,
-                new Dictionary<string, string> { ["reason"] = "Required." });
+                new Dictionary<string, string> { ["reason"] = UiText.T("Required.") });
             return;
         }
 
@@ -206,7 +206,7 @@ public partial class MatchingPanel
 
             _matchResult = result.Value;
             _clearReasons.Remove(line.Id);
-            _success = $"Cleared the match exception for {ItemLabel(line.ItemId)}.";
+            _success = UiText.T("Cleared the match exception for {0}.", ItemLabel(line.ItemId));
         }
         finally
         {

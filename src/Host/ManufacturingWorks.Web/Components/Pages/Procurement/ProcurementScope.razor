@@ -1,6 +1,6 @@
 @if (_loading)
 {
-    <LoadingState Label="Loading procurement…" />
+    <LoadingState Label="@UiText.T("Loading procurement…")" />
 }
 else
 {
@@ -9,9 +9,9 @@ else
     </div>
 
     <div class="mb-3 flex flex-wrap items-center gap-2">
-        <label class="text-xs font-semibold text-muted" for="procurement-entity">Legal entity</label>
+        <label class="text-xs font-semibold text-muted" for="procurement-entity">@UiText.T("Legal entity")</label>
         <select id="procurement-entity" class="min-h-8 w-auto min-w-56" @bind="_entityId" @bind:after="EntityChangedAsync">
-            <option value="">Choose a legal entity</option>
+            <option value="">@UiText.T("Choose a legal entity")</option>
             @foreach (var entity in _entities.Where(entity => entity.Status == "active"))
             {
                 <option value="@entity.Id">@entity.Code · @entity.Name</option>
@@ -19,7 +19,7 @@ else
         </select>
         @if (_entityId is null)
         {
-            <span class="text-xs text-muted">Choose a legal entity to load procurement documents.</span>
+            <span class="text-xs text-muted">@UiText.T("Choose a legal entity to load procurement documents.")</span>
         }
     </div>
 }

@@ -18,10 +18,10 @@ else
              @onclick:stopPropagation="true">
             <p id="@_promptId" class="m-0 text-sm font-semibold leading-snug text-ink">@Prompt</p>
             <div class="mt-4 flex flex-wrap items-center justify-end gap-2">
-                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-8 px-3 text-xs" data-modal-dismiss @ref="_cancelButton" @onclick="Cancel" disabled="@_busy">Cancel</button>
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-8 px-3 text-xs" data-modal-dismiss @ref="_cancelButton" @onclick="Cancel" disabled="@_busy">@UiText.T("Cancel")</button>
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-8 px-3 text-xs" @onclick="ConfirmAsync" disabled="@_busy">
                     <Blazicon Svg="@(Lucide.CircleCheck.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                    <span>@(_busy ? "Working…" : ConfirmLabel)</span>
+                    <span>@(_busy ? UiText.T("Working…") : ConfirmLabel)</span>
                 </button>
             </div>
         </div>
@@ -34,15 +34,15 @@ else
     private readonly string _promptId = $"confirm-{Guid.NewGuid():N}";
     private ElementReference _cancelButton;
 
-    [Parameter] public string Label { get; set; } = "Deactivate";
+    [Parameter] public string Label { get; set; } = UiText.T("Deactivate");
 
     [Parameter] public string Variant { get; set; } = "danger";
 
     [Parameter] public SvgIcon? Icon { get; set; }
 
-    [Parameter] public string Prompt { get; set; } = "Deactivate this record?";
+    [Parameter] public string Prompt { get; set; } = UiText.T("Deactivate this record?");
 
-    [Parameter] public string ConfirmLabel { get; set; } = "Confirm";
+    [Parameter] public string ConfirmLabel { get; set; } = UiText.T("Confirm");
 
     [Parameter] public bool Disabled { get; set; }
 

@@ -9,66 +9,66 @@
 
         <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
             <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line">
-                <h2 id="orders">Order list</h2>
+                <h2 id="orders">@UiText.T("Order list")</h2>
                 @if (_canOrderManage && ApprovedRequisitions.Any())
                 {
-                    <CreatePanelLink PanelId="create-po-requisition" Label="New order" />
+                    <CreatePanelLink PanelId="create-po-requisition" Label="@UiText.T("New order")" />
                 }
                 @if (_canOrderManage && ReceivedQuotations.Any())
                 {
-                    <CreatePanelLink PanelId="create-po-quotation" Label="From quotation" />
+                    <CreatePanelLink PanelId="create-po-quotation" Label="@UiText.T("From quotation")" />
                 }
             </div>
 
             @if (!_loaded)
             {
-                <LoadingState Label="Loading purchase orders..." />
+                <LoadingState Label="@UiText.T("Loading purchase orders...")" />
             }
             else if (_orders.Count == 0)
             {
                 <EmptyState Icon="Lucide.ShoppingCart"
-                            Title="No purchase orders"
-                            Description="Convert an approved requisition into a purchase order to start the buying flow."
+                            Title="@UiText.T("No purchase orders")"
+                            Description="@UiText.T("Convert an approved requisition into a purchase order to start the buying flow.")"
                             Href="/procurement/requisitions"
-                            LinkLabel="Open requisitions" />
+                            LinkLabel="@UiText.T("Open requisitions")" />
             }
             else
             {
                 var filteredOrders = FilteredOrders;
                 var orderTotals = OrderTotals(filteredOrders);
-                <StatusChips Groups="OrderStatusGroups" @bind-Value="_orderStatusFilter" Total="@_orders.Count" AriaLabel="Filter purchase orders by status" />
+                <StatusChips Groups="OrderStatusGroups" @bind-Value="_orderStatusFilter" Total="@_orders.Count" AriaLabel="@UiText.T("Filter purchase orders by status")" />
                 <div class="mb-3 mt-3 flex flex-wrap items-center gap-2">
                     <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
                         <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
-                        <input class="pl-8" type="search" placeholder="Filter purchase orders" @bind="_orderFilter" @bind:event="oninput" aria-label="Filter purchase orders" />
+                        <input class="pl-8" type="search" placeholder="@UiText.T("Filter purchase orders")" @bind="_orderFilter" @bind:event="oninput" aria-label="@UiText.T("Filter purchase orders")" />
                     </div>
                     @if (filteredOrders.Count != _orders.Count)
                     {
-                        <span class="text-muted text-xs">@filteredOrders.Count of @_orders.Count</span>
+                        <span class="text-muted text-xs">@UiText.T("{0} of {1}", filteredOrders.Count, _orders.Count)</span>
                     }
                 </div>
                 @if (filteredOrders.Count == 0)
                 {
                     <div class="flex flex-wrap items-center gap-3 py-2">
-                        <p class="m-0 text-muted">No purchase orders match the current filter.</p>
-                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ClearOrderFilters">Clear filters</button>
+                        <p class="m-0 text-muted">@UiText.T("No purchase orders match the current filter.")</p>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ClearOrderFilters">@UiText.T("Clear filters")</button>
                     </div>
                 }
                 else
                 {
                 <div class="w-full overflow-auto rounded-panel border border-line bg-surface max-sm:overflow-visible max-sm:border-0 max-sm:bg-transparent">
                     <table class="w-full border-collapse text-[0.8125rem] max-sm:block">
-                        <caption class="sr-only">Purchase order list</caption>
+                        <caption class="sr-only">@UiText.T("Purchase order list")</caption>
                         <thead class="max-sm:hidden">
                             <tr>
-                                <SortableHeader Label="Number" Field="number" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" Class="h-10 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted" />
-                                <SortableHeader Label="Supplier" Field="supplier" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" Class="h-10 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted" />
-                                <SortableHeader Label="Status" Field="status" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" Class="h-10 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted" />
-                                <SortableHeader Label="Promised" Field="promised" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" Class="h-10 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted" />
-                                <SortableHeader Label="Total" Field="total" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" Class="h-10 border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted" />
-                                <th scope="col" class="h-10 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Raised by</th>
-                                <th scope="col" class="h-10 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Lines</th>
-                                <th scope="col" class="h-10 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Actions</th>
+                                <SortableHeader Label="@UiText.T("Number")" Field="number" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" Class="h-10 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted" />
+                                <SortableHeader Label="@UiText.T("Supplier")" Field="supplier" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" Class="h-10 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted" />
+                                <SortableHeader Label="@UiText.T("Status")" Field="status" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" Class="h-10 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted" />
+                                <SortableHeader Label="@UiText.T("Promised")" Field="promised" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" Class="h-10 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted" />
+                                <SortableHeader Label="@UiText.T("Total")" Field="total" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" Class="h-10 border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted" />
+                                <th scope="col" class="h-10 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Raised by")</th>
+                                <th scope="col" class="h-10 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Lines")</th>
+                                <th scope="col" class="h-10 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Actions")</th>
                             </tr>
                         </thead>
                         <tbody class="max-sm:block max-sm:space-y-2">
@@ -84,7 +84,7 @@
                                     <td class="border-b border-line px-2.5 py-2.5 max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-1">
                                         @SupplierLabel(order.SupplierId)
                                         <span class="mt-1 block text-xs text-muted sm:hidden">
-                                            @order.PromisedDate.ToString("yyyy-MM-dd") · @Display.Money(order.OrderedTotal) · raised by @RaisedByLabel(order.CreatedBy)
+                                            @order.PromisedDate.ToString("yyyy-MM-dd") · @Display.Money(order.OrderedTotal) · @UiText.T("raised by {0}", RaisedByLabel(order.CreatedBy))
                                         </span>
                                     </td>
                                     <td class="border-b border-line px-2.5 py-2.5 max-sm:hidden">
@@ -96,62 +96,62 @@
                                     <td class="border-b border-line px-2.5 py-2.5 max-sm:hidden">@order.Lines.Count</td>
                                     <td class="border-b border-line px-2.5 py-2.5 max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-3" @onclick:stopPropagation>
                                         <div class="flex flex-wrap gap-1.5">
-                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectOrder(order)" disabled="@_busy"><Blazicon Svg="@(Lucide.List.WithSize("13px"))" aria-hidden="true" focusable="false" /><span>Lines</span></button>
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectOrder(order)" disabled="@_busy"><Blazicon Svg="@(Lucide.List.WithSize("13px"))" aria-hidden="true" focusable="false" /><span>@UiText.T("Lines")</span></button>
                                             @if (CanSubmitOrder(order))
                                             {
-                                                <ConfirmAction Label="Submit" Variant="primary"
-                                                               Prompt="@($"Submit {order.DocumentNumber} for approval?")"
-                                                               ConfirmLabel="Submit order"
+                                                <ConfirmAction Label="@UiText.T("Submit")" Variant="primary"
+                                                               Prompt="@UiText.T("Submit {0} for approval?", order.DocumentNumber)"
+                                                               ConfirmLabel="@UiText.T("Submit order")"
                                                                Disabled="@_busy"
                                                                OnConfirm="@(() => SubmitOrderAsync(order))" />
                                             }
                                             @if (CanApproveOrder(order))
                                             {
-                                                <ConfirmAction Label="Approve" Variant="primary"
-                                                               Prompt="@($"Approve {order.DocumentNumber} for {Display.Money(order.OrderedTotal)}?")"
-                                                               ConfirmLabel="Approve order"
+                                                <ConfirmAction Label="@UiText.T("Approve")" Variant="primary"
+                                                               Prompt="@UiText.T("Approve {0} for {1}?", order.DocumentNumber, Display.Money(order.OrderedTotal))"
+                                                               ConfirmLabel="@UiText.T("Approve order")"
                                                                Disabled="@_busy"
                                                                OnConfirm="@(() => ApproveOrderAsync(order))" />
                                             }
                                             @if (CanIssueOrder(order))
                                             {
-                                                <ConfirmAction Label="Issue" Variant="primary"
-                                                               Prompt="@($"Issue {order.DocumentNumber} to {SupplierLabel(order.SupplierId)}?")"
-                                                               ConfirmLabel="Issue"
+                                                <ConfirmAction Label="@UiText.T("Issue")" Variant="primary"
+                                                               Prompt="@UiText.T("Issue {0} to {1}?", order.DocumentNumber, SupplierLabel(order.SupplierId))"
+                                                               ConfirmLabel="@UiText.T("Issue")"
                                                                Disabled="@_busy"
                                                                OnConfirm="@(() => IssueOrderAsync(order))" />
                                             }
                                             @if (CanReceiveAll(order))
                                             {
-                                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover min-h-7 px-2.5 text-xs" @onclick="() => OpenReceiveChain(order)" disabled="@_busy">Receive all</button>
+                                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover min-h-7 px-2.5 text-xs" @onclick="() => OpenReceiveChain(order)" disabled="@_busy">@UiText.T("Receive all")</button>
                                             }
                                             @if (CanReturnOrder(order))
                                             {
-                                                <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" href="@ReturnHref(order)">Return</a>
+                                                <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" href="@ReturnHref(order)">@UiText.T("Return")</a>
                                             }
                                             @if (CanCloseOrder(order))
                                             {
-                                                <ConfirmAction Label="Close" Variant="secondary"
-                                                               Prompt="@($"Close {order.DocumentNumber}?")"
-                                                               ConfirmLabel="Close order"
+                                                <ConfirmAction Label="@UiText.T("Close")" Variant="secondary"
+                                                               Prompt="@UiText.T("Close {0}?", order.DocumentNumber)"
+                                                               ConfirmLabel="@UiText.T("Close order")"
                                                                Disabled="@_busy"
                                                                OnConfirm="@(() => CloseOrderAsync(order))" />
                                             }
                                             @if (CanCancelOrder(order))
                                             {
-                                                <ConfirmAction Label="Cancel" Variant="secondary"
-                                                               Prompt="@($"Cancel {order.DocumentNumber}? This cannot be undone.")"
-                                                               ConfirmLabel="Cancel order"
+                                                <ConfirmAction Label="@UiText.T("Cancel")" Variant="secondary"
+                                                               Prompt="@UiText.T("Cancel {0}? This cannot be undone.", order.DocumentNumber)"
+                                                               ConfirmLabel="@UiText.T("Cancel order")"
                                                                Disabled="@_busy"
                                                                OnConfirm="@(() => CancelOrderAsync(order))" />
                                             }
                                             @if (CanRejectOrder(order))
                                             {
-                                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-danger-line text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => BeginReject(order)" disabled="@_busy">Reject</button>
+                                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-danger-line text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => BeginReject(order)" disabled="@_busy">@UiText.T("Reject")</button>
                                             }
                                             @if (OrderAwaitsAnotherApprover(order))
                                             {
-                                                <span class="text-xs text-muted" title="Approvals are separate from creation.">You raised this — another approver must approve or reject it.</span>
+                                                <span class="text-xs text-muted" title="@UiText.T("Approvals are separate from creation.")">@UiText.T("You raised this — another approver must approve or reject it.")</span>
                                             }
                                         </div>
                                     </td>
@@ -160,7 +160,7 @@
                         </tbody>
                         <tfoot class="max-sm:hidden">
                             <tr class="bg-surface-2 font-semibold">
-                                <td colspan="4" class="border-t-2 border-line px-2 py-2">Filtered total · @filteredOrders.Count @(filteredOrders.Count == 1 ? "order" : "orders")</td>
+                                <td colspan="4" class="border-t-2 border-line px-2 py-2">@(filteredOrders.Count == 1 ? UiText.T("Filtered total · {0} order", filteredOrders.Count) : UiText.T("Filtered total · {0} orders", filteredOrders.Count))</td>
                                 <td class="border-t-2 border-line px-2 py-2 text-right tabular-nums">@Display.Money(orderTotals.Total, orderTotals.Currency)</td>
                                 <td class="border-t-2 border-line px-2 py-2"></td>
                                 <td class="border-t-2 border-line px-2 py-2"></td>
@@ -229,17 +229,17 @@
     <div class="fixed inset-0 z-[150] grid place-items-center bg-[rgba(19,30,41,0.48)] p-4" @onclick="CancelReject">
         <section class="grid w-[min(30rem,100%)] gap-3 rounded-panel bg-surface p-5 shadow-dialog" role="dialog" aria-modal="true" aria-labelledby="po-list-reject-title" @onclick:stopPropagation>
             <header class="grid gap-1">
-                <h2 id="po-list-reject-title" class="m-0 text-base">Reject @rejectOrder.DocumentNumber</h2>
-                <p class="m-0 text-[0.8125rem] leading-[1.45] text-muted">The order is rejected with this reason and can be revised back to draft before resubmission.</p>
+                <h2 id="po-list-reject-title" class="m-0 text-base">@UiText.T("Reject {0}", rejectOrder.DocumentNumber)</h2>
+                <p class="m-0 text-[0.8125rem] leading-[1.45] text-muted">@UiText.T("The order is rejected with this reason and can be revised back to draft before resubmission.")</p>
             </header>
             <ProblemAlert Problem="@_rejectProblem" />
             <label class="grid gap-1 text-xs font-semibold text-ink" for="po-list-reject-reason">
-                Reason
-                <textarea id="po-list-reject-reason" rows="3" maxlength="500" required @bind="_rejectReason" @bind:event="oninput" placeholder="Say what needs to change before the order can be approved."></textarea>
+                @UiText.T("Reason")
+                <textarea id="po-list-reject-reason" rows="3" maxlength="500" required @bind="_rejectReason" @bind:event="oninput" placeholder="@UiText.T("Say what needs to change before the order can be approved.")"></textarea>
             </label>
             <div class="flex justify-end gap-2">
-                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" disabled="@_rejectBusy" @onclick="CancelReject">Cancel</button>
-                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-danger-line text-danger-text hover:bg-danger-bg" disabled="@(_rejectBusy || string.IsNullOrWhiteSpace(_rejectReason))" @onclick="ConfirmRejectAsync">@(_rejectBusy ? "Rejecting…" : "Reject order")</button>
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" disabled="@_rejectBusy" @onclick="CancelReject">@UiText.T("Cancel")</button>
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-danger-line text-danger-text hover:bg-danger-bg" disabled="@(_rejectBusy || string.IsNullOrWhiteSpace(_rejectReason))" @onclick="ConfirmRejectAsync">@(_rejectBusy ? UiText.T("Rejecting…") : UiText.T("Reject order"))</button>
             </div>
         </section>
     </div>
@@ -252,7 +252,7 @@
                      Problem="@_chainResult?.Problem"
                      Busy="_chainBusy"
                      ProblemHref="@($"/quality/inspections?entity={EntityId}")"
-                     ProblemHrefLabel="Open Quality inspections"
+                     ProblemHrefLabel="@UiText.T("Open Quality inspections")"
                      OnConfirm="ConfirmChainAsync"
                      OnClose="CloseChain" />
 }

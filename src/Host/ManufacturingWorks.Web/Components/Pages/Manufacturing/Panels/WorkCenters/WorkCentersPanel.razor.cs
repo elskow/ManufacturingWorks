@@ -165,13 +165,13 @@ public partial class WorkCentersPanel
 
         if (!DateOnly.TryParseExact(_calExceptionDate.Trim(), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var date))
         {
-            _actionProblem = Missing("exceptions.date", "Choose the exception date.");
+            _actionProblem = Missing("exceptions.date", UiText.T("Choose the exception date."));
             return;
         }
 
         if (!TryMinutes(_calExceptionMinutes, out var minutes))
         {
-            _actionProblem = Missing("exceptions.capacityMinutes", "Enter exception capacity minutes of zero or more.");
+            _actionProblem = Missing("exceptions.capacityMinutes", UiText.T("Enter exception capacity minutes of zero or more."));
             return;
         }
 
@@ -204,7 +204,7 @@ public partial class WorkCentersPanel
         {
             if (!TryMinutes(_calWeekdays[index], out var minutes))
             {
-                _actionProblem = Missing("days.capacityMinutes", "Enter capacity minutes of zero or more for every weekday.");
+                _actionProblem = Missing("days.capacityMinutes", UiText.T("Enter capacity minutes of zero or more for every weekday."));
                 return;
             }
 
@@ -235,7 +235,7 @@ public partial class WorkCentersPanel
             return;
         }
 
-        _success = $"Calendar saved for {center.Code}.";
+        _success = UiText.T("Calendar saved for {0}.", center.Code);
         _calendarCenter = null;
         await LoadAsync();
         if (IsLoadTab)
@@ -270,13 +270,13 @@ public partial class WorkCentersPanel
     private static string WeekdayLabel(int index) =>
         index switch
         {
-            0 => "Monday",
-            1 => "Tuesday",
-            2 => "Wednesday",
-            3 => "Thursday",
-            4 => "Friday",
-            5 => "Saturday",
-            _ => "Sunday",
+            0 => UiText.T("Monday"),
+            1 => UiText.T("Tuesday"),
+            2 => UiText.T("Wednesday"),
+            3 => UiText.T("Thursday"),
+            4 => UiText.T("Friday"),
+            5 => UiText.T("Saturday"),
+            _ => UiText.T("Sunday"),
         };
 
     private static bool TryMinutes(string raw, out decimal minutes) =>
@@ -285,7 +285,7 @@ public partial class WorkCentersPanel
 
     private async Task WorkCenterCreatedAsync(WorkCenter center)
     {
-        _success = $"Work center {center.Code} created.";
+        _success = UiText.T("Work center {0} created.", center.Code);
         _actionProblem = null;
         await LoadAsync();
     }
@@ -324,7 +324,7 @@ public partial class WorkCentersPanel
 
         if (string.IsNullOrWhiteSpace(_editCode) || string.IsNullOrWhiteSpace(_editName) || _editFacilityId is null)
         {
-            _actionProblem = Missing("code", "Give the work center a code, a name, and a facility.");
+            _actionProblem = Missing("code", UiText.T("Give the work center a code, a name, and a facility."));
             return;
         }
 
@@ -349,7 +349,7 @@ public partial class WorkCentersPanel
             return;
         }
 
-        _success = $"Work center {result.Value.Code} updated.";
+        _success = UiText.T("Work center {0} updated.", result.Value.Code);
         _editCenter = null;
         await LoadAsync();
     }
@@ -374,8 +374,8 @@ public partial class WorkCentersPanel
         }
 
         _success = activate
-            ? $"Work center {result.Value.Code} reactivated."
-            : $"Work center {result.Value.Code} deactivated.";
+            ? UiText.T("Work center {0} reactivated.", result.Value.Code)
+            : UiText.T("Work center {0} deactivated.", result.Value.Code);
         await LoadAsync();
     }
 
@@ -395,7 +395,7 @@ public partial class WorkCentersPanel
             return;
         }
 
-        _success = $"Work center {center.Code} deleted.";
+        _success = UiText.T("Work center {0} deleted.", center.Code);
         if (_editCenter?.Id == center.Id)
         {
             CancelEdit();
@@ -422,7 +422,7 @@ public partial class WorkCentersPanel
             return;
         }
 
-        _success = $"Rate effective {rate.EffectiveFrom:yyyy-MM-dd} removed from {center.Code}.";
+        _success = UiText.T("Rate effective {0} removed from {1}.", rate.EffectiveFrom.ToString("yyyy-MM-dd"), center.Code);
         await LoadAsync();
     }
 
@@ -438,7 +438,7 @@ public partial class WorkCentersPanel
     {
         if (LoadCenter is not { } center)
         {
-            _loadProblem = Missing("workCenterId", "Choose a work center to inspect its capacity.");
+            _loadProblem = Missing("workCenterId", UiText.T("Choose a work center to inspect its capacity."));
             return;
         }
 
@@ -478,9 +478,9 @@ public partial class WorkCentersPanel
 
     private static string SourceLabel(string source) => source switch
     {
-        "weekly" => "Weekly",
-        "exception" => "Exception",
-        _ => "Closed",
+        "weekly" => UiText.T("Weekly"),
+        "exception" => UiText.T("Exception"),
+        _ => UiText.T("Closed"),
     };
 
     private void BeginRate(WorkCenter center)
@@ -528,20 +528,20 @@ public partial class WorkCentersPanel
 
         if (!TryMoney(_rateLabor, out var labor) || !TryMoney(_rateMachine, out var machine))
         {
-            _actionProblem = Missing("rate", "Enter non-negative labor and machine rates per hour.");
+            _actionProblem = Missing("rate", UiText.T("Enter non-negative labor and machine rates per hour."));
             return;
         }
 
         if (!decimal.TryParse(_rateOverhead.Trim().Replace(',', '.'), System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var overhead)
             || overhead < 0 || overhead > 100)
         {
-            _actionProblem = Missing("overheadPercentage", "Enter overhead as a percentage between 0 and 100.");
+            _actionProblem = Missing("overheadPercentage", UiText.T("Enter overhead as a percentage between 0 and 100."));
             return;
         }
 
         if (!DateOnly.TryParseExact(_rateFrom, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var effectiveFrom))
         {
-            _actionProblem = Missing("effectiveFrom", "Choose the date this rate takes effect.");
+            _actionProblem = Missing("effectiveFrom", UiText.T("Choose the date this rate takes effect."));
             return;
         }
 
@@ -551,13 +551,13 @@ public partial class WorkCentersPanel
         {
             if (!DateOnly.TryParseExact(_rateTo, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsedTo))
             {
-                _actionProblem = Missing("effectiveTo", "Enter the effective-to date as yyyy-MM-dd or leave it blank.");
+                _actionProblem = Missing("effectiveTo", UiText.T("Enter the effective-to date as yyyy-MM-dd or leave it blank."));
                 return;
             }
 
             if (parsedTo < effectiveFrom)
             {
-                _actionProblem = Missing("effectiveTo", "Effective-to must be on or after effective-from.");
+                _actionProblem = Missing("effectiveTo", UiText.T("Effective-to must be on or after effective-from."));
                 return;
             }
 
@@ -601,8 +601,8 @@ public partial class WorkCentersPanel
         _rateCenter = null;
         _editingRateId = null;
         _success = editing
-            ? $"Rate effective {_rateFrom} updated on {updatedCenter.Code}."
-            : $"Rate effective {_rateFrom} added to {updatedCenter.Code}.";
+            ? UiText.T("Rate effective {0} updated on {1}.", _rateFrom, updatedCenter.Code)
+            : UiText.T("Rate effective {0} added to {1}.", _rateFrom, updatedCenter.Code);
         await LoadAsync();
         _workCenters = _workCenters
             .Select(centerItem => centerItem.Id == updatedCenter.Id ? updatedCenter : centerItem)
@@ -623,13 +623,13 @@ public partial class WorkCentersPanel
     }
 
     private static ApiProblem Missing(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 
     private string FacilityCode(Guid facilityId) =>
         _facilities.FirstOrDefault(x => x.Id == facilityId)?.Code ?? ShortId(facilityId);
 
     private static string ShortId(Guid? id) =>
-        id is null ? "None" : id.Value.ToString()[..8];
+        id is null ? UiText.T("None") : id.Value.ToString()[..8];
 
     private static string OverheadText(string percentage) =>
         decimal.TryParse(percentage, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var value)

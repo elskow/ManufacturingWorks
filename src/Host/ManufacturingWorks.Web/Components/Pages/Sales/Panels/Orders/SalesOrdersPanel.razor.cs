@@ -331,7 +331,7 @@ public partial class SalesOrdersPanel
             return;
         }
 
-        _success = $"Sales order {result.Value.OrderNumber} confirmed.";
+        _success = UiText.T("Sales order {0} confirmed.", result.Value.OrderNumber);
         await LoadAsync();
         _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
     }
@@ -361,7 +361,7 @@ public partial class SalesOrdersPanel
             if (locationId is null)
             {
                 _busy = false;
-                _actionProblem = SalesPanelHelpers.Missing("storageLocationId", $"Warehouse {SalesPanelHelpers.WarehouseLabel(_warehouses, line.WarehouseId)} has no default storage location.");
+                _actionProblem = SalesPanelHelpers.Missing("storageLocationId", UiText.T("Warehouse {0} has no default storage location.", SalesPanelHelpers.WarehouseLabel(_warehouses, line.WarehouseId)));
                 return;
             }
 
@@ -387,7 +387,7 @@ public partial class SalesOrdersPanel
             return;
         }
 
-        _success = $"Sales order {result.Value.OrderNumber} is {Display.Label(result.Value.Status)}.";
+        _success = UiText.T("Sales order {0} is {1}.", result.Value.OrderNumber, Display.Label(result.Value.Status));
         await LoadAsync();
         _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
     }
@@ -426,7 +426,7 @@ public partial class SalesOrdersPanel
             return;
         }
 
-        _success = $"Sales order {result.Value.OrderNumber} is {Display.Label(result.Value.Status)}.";
+        _success = UiText.T("Sales order {0} is {1}.", result.Value.OrderNumber, Display.Label(result.Value.Status));
         await LoadAsync();
         _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
     }
@@ -463,7 +463,7 @@ public partial class SalesOrdersPanel
             return;
         }
 
-        _success = $"Line {line.LineNumber} on {result.Value.OrderNumber} cancelled.";
+        _success = UiText.T("Line {0} on {1} cancelled.", line.LineNumber, result.Value.OrderNumber);
         await LoadAsync();
         _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
     }
@@ -471,7 +471,7 @@ public partial class SalesOrdersPanel
     private async Task OrderAmendedAsync(SalesOrder order)
     {
         _actionProblem = null;
-        _success = $"Sales order {order.OrderNumber} amended to version {order.Version}.";
+        _success = UiText.T("Sales order {0} amended to version {1}.", order.OrderNumber, order.Version);
         await LoadAsync();
         _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
     }
@@ -495,7 +495,7 @@ public partial class SalesOrdersPanel
             return;
         }
 
-        _success = $"Sales order {result.Value.OrderNumber} cancelled.";
+        _success = UiText.T("Sales order {0} cancelled.", result.Value.OrderNumber);
         await LoadAsync();
         _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
     }
@@ -503,7 +503,7 @@ public partial class SalesOrdersPanel
     private async Task OnOrderCreatedAsync(SalesOrder order)
     {
         _actionProblem = null;
-        _success = $"Sales order {order.OrderNumber} created.";
+        _success = UiText.T("Sales order {0} created.", order.OrderNumber);
         await LoadAsync();
         _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
     }
@@ -541,7 +541,7 @@ public partial class SalesOrdersPanel
 
         if (delivery is null)
         {
-            return "No delivery";
+            return UiText.T("No delivery");
         }
 
         var shipment = LatestShipmentForDelivery(delivery.Id);

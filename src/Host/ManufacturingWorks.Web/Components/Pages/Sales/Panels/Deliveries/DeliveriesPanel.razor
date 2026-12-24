@@ -14,13 +14,13 @@
 <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
     <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
         <div class="flex items-center gap-2">
-            <h2 id="deliveries">Delivery request list</h2>
+            <h2 id="deliveries">@UiText.T("Delivery request list")</h2>
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted tabular-nums">@_deliveries.Count</span>
         </div>
         <div class="flex items-center gap-2">
             @if (_canDelivery)
             {
-                <CreatePanelLink PanelId="create-delivery" Label="New delivery" />
+                <CreatePanelLink PanelId="create-delivery" Label="@UiText.T("New delivery")" />
             }
         </div>
     </div>
@@ -28,8 +28,8 @@
     @if (_deliveries.Count == 0)
     {
         <EmptyState Icon="Lucide.Truck"
-                    Title="No delivery requests"
-                    Description="Request a delivery from a confirmed sales order to move stock out." />
+                    Title="@UiText.T("No delivery requests")"
+                    Description="@UiText.T("Request a delivery from a confirmed sales order to move stock out.")" />
     }
     else
     {
@@ -37,16 +37,16 @@
 
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div class="*:mb-0">
-                <StatusChips Groups="DeliveryStatusGroups" @bind-Value="_deliveryStatusFilter" Total="@_deliveries.Count" AriaLabel="Filter delivery requests by status" />
+                <StatusChips Groups="DeliveryStatusGroups" @bind-Value="_deliveryStatusFilter" Total="@_deliveries.Count" AriaLabel="@UiText.T("Filter delivery requests by status")" />
             </div>
             <div class="flex items-center gap-2">
                 <div class="relative min-w-52 sm:w-64">
                     <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted">
                         <Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" />
                     </span>
-                    <input class="pl-8" type="search" placeholder="Filter deliveries…" @bind="_deliveryFilter" @bind:event="oninput" aria-label="Filter deliveries" />
+                    <input class="pl-8" type="search" placeholder="@UiText.T("Filter deliveries…")" @bind="_deliveryFilter" @bind:event="oninput" aria-label="@UiText.T("Filter deliveries")" />
                 </div>
-                <span class="text-muted text-xs tabular-nums whitespace-nowrap">@filteredDeliveries.Count of @_deliveries.Count</span>
+                <span class="text-muted text-xs tabular-nums whitespace-nowrap">@UiText.T("{0} of {1}", filteredDeliveries.Count, _deliveries.Count)</span>
             </div>
         </div>
 
@@ -68,24 +68,24 @@
 
         @if (filteredDeliveries.Count == 0)
         {
-            <p class="text-muted">No delivery requests match the current filter.</p>
+            <p class="text-muted">@UiText.T("No delivery requests match the current filter.")</p>
         }
         else
         {
             <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
                 <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-1 max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-2 max-sm:[&_th:first-child]:bg-surface">
-                    <caption class="sr-only">Delivery request list</caption>
+                    <caption class="sr-only">@UiText.T("Delivery request list")</caption>
                     <thead>
                         <tr>
-                            <th scope="col">Number</th>
-                            <th scope="col">Sales order</th>
-                            <th scope="col">Status</th>
-                            <th scope="col">Pick / pack</th>
-                            <th scope="col">Shipment</th>
-                            <th scope="col">Ship date</th>
-                            <th scope="col">Invoice</th>
-                            <th scope="col">Stock posting</th>
-                            <th scope="col">Actions</th>
+                            <th scope="col">@UiText.T("Number")</th>
+                            <th scope="col">@UiText.T("Sales order")</th>
+                            <th scope="col">@UiText.T("Status")</th>
+                            <th scope="col">@UiText.T("Pick / pack")</th>
+                            <th scope="col">@UiText.T("Shipment")</th>
+                            <th scope="col">@UiText.T("Ship date")</th>
+                            <th scope="col">@UiText.T("Invoice")</th>
+                            <th scope="col">@UiText.T("Stock posting")</th>
+                            <th scope="col">@UiText.T("Actions")</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -121,12 +121,12 @@
                                         }
                                         @if (shipment.ReceivedAt is { } receivedAt)
                                         {
-                                            <span class="block text-[0.6875rem] text-muted">POD @Display.Timestamp(receivedAt)@(string.IsNullOrWhiteSpace(shipment.RecipientName) ? "" : $" · {shipment.RecipientName}")</span>
+                                            <span class="block text-[0.6875rem] text-muted">@UiText.T("POD") @Display.Timestamp(receivedAt)@(string.IsNullOrWhiteSpace(shipment.RecipientName) ? "" : $" · {shipment.RecipientName}")</span>
                                         }
                                     }
                                     else
                                     {
-                                        <span class="text-muted">No shipment</span>
+                                        <span class="text-muted">@UiText.T("No shipment")</span>
                                     }
                                 </td>
                                 <td>@delivery.ShipDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
@@ -135,21 +135,21 @@
                                 <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation @onkeydown:stopPropagation>
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectDelivery(delivery)" disabled="@_busy">
                                         <Blazicon Svg="@(Lucide.List.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                                        <span>@(isSelected ? "Hide" : "Details")</span>
+                                        <span>@(isSelected ? UiText.T("Hide") : UiText.T("Details"))</span>
                                     </button>
                                     @if (delivery.Status == "open" && _canDelivery)
                                     {
                                         @if (delivery.PickTaskStatus is not ("open" or "in_progress"))
                                         {
-                                            <ConfirmAction Label="Confirm" Variant="primary"
-                                                           Prompt="Confirm this delivery, issue stock, and create the customer invoice?"
-                                                           ConfirmLabel="Confirm delivery"
+                                            <ConfirmAction Label="@UiText.T("Confirm")" Variant="primary"
+                                                           Prompt="@UiText.T("Confirm this delivery, issue stock, and create the customer invoice?")"
+                                                           ConfirmLabel="@UiText.T("Confirm delivery")"
                                                            Disabled="@_busy"
                                                            OnConfirm="@(() => ConfirmDeliveryAsync(delivery))" />
                                         }
-                                        <ConfirmAction Label="Cancel" Variant="secondary"
-                                                       Prompt="@($"Cancel delivery request {delivery.DeliveryRequestNumber} and release its reservations?")"
-                                                       ConfirmLabel="Cancel delivery"
+                                        <ConfirmAction Label="@UiText.T("Cancel")" Variant="secondary"
+                                                       Prompt="@UiText.T("Cancel delivery request {0} and release its reservations?", delivery.DeliveryRequestNumber)"
+                                                       ConfirmLabel="@UiText.T("Cancel delivery")"
                                                        Disabled="@_busy"
                                                        OnConfirm="@(() => CancelDeliveryAsync(delivery))" />
                                     }
@@ -172,7 +172,7 @@
                             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(delivery.Status)">@Display.Label(delivery.Status)</span>
                         </div>
                         <div class="grid gap-0.5 text-xs text-muted">
-                            <span class="tabular-nums">Ship date @delivery.ShipDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
+                            <span class="tabular-nums">@UiText.T("Ship date {0}", delivery.ShipDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))</span>
                             <span class="tabular-nums">@SalesPanelHelpers.PickPackProgress(delivery)</span>
                             @if (delivery.PickTaskNumber is not null)
                             {
@@ -180,33 +180,33 @@
                             }
                             @if (delivery.Shipment is { } mobileShipment)
                             {
-                                <span class="tabular-nums">Shipment @Display.Label(mobileShipment.Status) · @mobileShipment.Carrier@(string.IsNullOrWhiteSpace(mobileShipment.TrackingNumber) ? "" : $" · {mobileShipment.TrackingNumber}")</span>
+                                <span class="tabular-nums">@UiText.T("Shipment") @Display.Label(mobileShipment.Status) · @mobileShipment.Carrier@(string.IsNullOrWhiteSpace(mobileShipment.TrackingNumber) ? "" : $" · {mobileShipment.TrackingNumber}")</span>
                                 @if (mobileShipment.ReceivedAt is { } mobileReceivedAt)
                                 {
-                                    <span class="tabular-nums">POD @Display.Timestamp(mobileReceivedAt) · @mobileShipment.RecipientName</span>
+                                    <span class="tabular-nums">@UiText.T("POD") @Display.Timestamp(mobileReceivedAt) · @mobileShipment.RecipientName</span>
                                 }
                             }
                             else
                             {
-                                <span>No shipment</span>
+                                <span>@UiText.T("No shipment")</span>
                             }
-                            <span class="font-mono">@(string.IsNullOrWhiteSpace(delivery.InvoiceNumber) ? "No invoice yet" : $"Invoice {delivery.InvoiceNumber}")</span>
+                            <span class="font-mono">@(string.IsNullOrWhiteSpace(delivery.InvoiceNumber) ? UiText.T("No invoice yet") : UiText.T("Invoice {0}", delivery.InvoiceNumber))</span>
                         </div>
                         <div class="flex flex-wrap gap-1.5">
-                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectDelivery(delivery)" disabled="@_busy">Open details</button>
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectDelivery(delivery)" disabled="@_busy">@UiText.T("Open details")</button>
                             @if (delivery.Status == "open" && _canDelivery)
                             {
                                 @if (delivery.PickTaskStatus is not ("open" or "in_progress"))
                                 {
-                                    <ConfirmAction Label="Confirm" Variant="primary"
-                                                   Prompt="Confirm this delivery, issue stock, and create the customer invoice?"
-                                                   ConfirmLabel="Confirm delivery"
+                                    <ConfirmAction Label="@UiText.T("Confirm")" Variant="primary"
+                                                   Prompt="@UiText.T("Confirm this delivery, issue stock, and create the customer invoice?")"
+                                                   ConfirmLabel="@UiText.T("Confirm delivery")"
                                                    Disabled="@_busy"
                                                    OnConfirm="@(() => ConfirmDeliveryAsync(delivery))" />
                                 }
-                                <ConfirmAction Label="Cancel" Variant="secondary"
-                                               Prompt="@($"Cancel delivery request {delivery.DeliveryRequestNumber} and release its reservations?")"
-                                               ConfirmLabel="Cancel delivery"
+                                <ConfirmAction Label="@UiText.T("Cancel")" Variant="secondary"
+                                               Prompt="@UiText.T("Cancel delivery request {0} and release its reservations?", delivery.DeliveryRequestNumber)"
+                                               ConfirmLabel="@UiText.T("Cancel delivery")"
                                                Disabled="@_busy"
                                                OnConfirm="@(() => CancelDeliveryAsync(delivery))" />
                             }

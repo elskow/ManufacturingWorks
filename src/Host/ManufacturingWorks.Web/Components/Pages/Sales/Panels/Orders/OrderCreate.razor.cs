@@ -345,7 +345,7 @@ public partial class OrderCreate
 
         if (EntityId is not { } entityId || line.WarehouseId is not { } warehouseId || line.StorageLocationId is not { } locationId)
         {
-            line.StockProblem = "Choose a warehouse and storage location to view eligible stock.";
+            line.StockProblem = UiText.T("Choose a warehouse and storage location to view eligible stock.");
             return;
         }
 
@@ -381,13 +381,13 @@ public partial class OrderCreate
 
         if (_customerId is null)
         {
-            _problem = SalesPanelHelpers.Missing("customerId", "Choose a customer.");
+            _problem = SalesPanelHelpers.Missing("customerId", UiText.T("Choose a customer."));
             return;
         }
 
         if (!SalesPanelHelpers.TryDate(_date, out var orderDate) || !SalesPanelHelpers.TryDate(_deliveryDate, out var deliveryDate))
         {
-            _problem = SalesPanelHelpers.Missing("orderDate", "Enter dates as yyyy-MM-dd.");
+            _problem = SalesPanelHelpers.Missing("orderDate", UiText.T("Enter dates as yyyy-MM-dd."));
             return;
         }
 
@@ -397,7 +397,7 @@ public partial class OrderCreate
         {
             if (!SalesPanelHelpers.TryDate(_customerPurchaseOrderDate, out var parsedPurchaseOrderDate))
             {
-                _problem = SalesPanelHelpers.Missing("customerPurchaseOrderDate", "Enter the customer PO date as yyyy-MM-dd.");
+                _problem = SalesPanelHelpers.Missing("customerPurchaseOrderDate", UiText.T("Enter the customer PO date as yyyy-MM-dd."));
                 return;
             }
 
@@ -437,13 +437,13 @@ public partial class OrderCreate
         {
             if (line.ItemId is not { } itemId)
             {
-                _problem = SalesPanelHelpers.Missing("lines.itemId", "Choose an item on every line.");
+                _problem = SalesPanelHelpers.Missing("lines.itemId", UiText.T("Choose an item on every line."));
                 return;
             }
 
             if (line.WarehouseId is not { } lineWarehouseId)
             {
-                _problem = SalesPanelHelpers.Missing("lines.warehouseId", "Choose a warehouse on every line.");
+                _problem = SalesPanelHelpers.Missing("lines.warehouseId", UiText.T("Choose a warehouse on every line."));
                 return;
             }
 
@@ -451,19 +451,19 @@ public partial class OrderCreate
 
             if (item is null)
             {
-                _problem = SalesPanelHelpers.Missing("lines.itemId", "Choose an item on every line.");
+                _problem = SalesPanelHelpers.Missing("lines.itemId", UiText.T("Choose an item on every line."));
                 return;
             }
 
             if (!SalesPanelHelpers.TryPositive(line.Quantity, out var quantity))
             {
-                _problem = SalesPanelHelpers.Missing("lines.quantity", "Enter a quantity greater than zero.");
+                _problem = SalesPanelHelpers.Missing("lines.quantity", UiText.T("Enter a quantity greater than zero."));
                 return;
             }
 
             if (SalesPanelHelpers.IsSerialTracked(item) && quantity != 1m)
             {
-                _problem = SalesPanelHelpers.Missing("lines.quantity", "Serial-tracked lines require a quantity of exactly one.");
+                _problem = SalesPanelHelpers.Missing("lines.quantity", UiText.T("Serial-tracked lines require a quantity of exactly one."));
                 return;
             }
 
@@ -471,7 +471,7 @@ public partial class OrderCreate
 
             if ((SalesPanelHelpers.IsLotTracked(item) || SalesPanelHelpers.IsSerialTracked(item)) && line.StorageLocationId is null)
             {
-                _problem = SalesPanelHelpers.Missing("lines.storageLocationId", "Choose a warehouse with an active storage location for tracked items.");
+                _problem = SalesPanelHelpers.Missing("lines.storageLocationId", UiText.T("Choose a warehouse with an active storage location for tracked items."));
                 return;
             }
 
@@ -505,7 +505,7 @@ public partial class OrderCreate
             {
                 if (!SalesPanelHelpers.TryPositive(priceText, out _))
                 {
-                    _problem = SalesPanelHelpers.Missing("lines.unitPrice", "Enter a price greater than zero or leave it blank to resolve automatically.");
+                    _problem = SalesPanelHelpers.Missing("lines.unitPrice", UiText.T("Enter a price greater than zero or leave it blank to resolve automatically."));
                     return;
                 }
 
@@ -518,7 +518,7 @@ public partial class OrderCreate
             {
                 if (!SalesPanelHelpers.TryDiscount(discountText, out _))
                 {
-                    _problem = SalesPanelHelpers.Missing("lines.discountPercent", "Enter a discount between 0 and 100 percent, or leave it blank.");
+                    _problem = SalesPanelHelpers.Missing("lines.discountPercent", UiText.T("Enter a discount between 0 and 100 percent, or leave it blank."));
                     return;
                 }
 
@@ -542,13 +542,13 @@ public partial class OrderCreate
         {
             if (!Guid.TryParse(_mirrorPurchaseOrderId.Trim(), out var parsedMirror))
             {
-                _problem = SalesPanelHelpers.Missing("intercompanyPurchaseOrderId", "Enter the mirror purchase order identifier, or leave it blank.");
+                _problem = SalesPanelHelpers.Missing("intercompanyPurchaseOrderId", UiText.T("Enter the mirror purchase order identifier, or leave it blank."));
                 return;
             }
 
             if (counterpartId is null)
             {
-                _problem = SalesPanelHelpers.Missing("intercompanyPurchaseOrderId", "Choose a customer that represents another legal entity before linking a mirror order.");
+                _problem = SalesPanelHelpers.Missing("intercompanyPurchaseOrderId", UiText.T("Choose a customer that represents another legal entity before linking a mirror order."));
                 return;
             }
 

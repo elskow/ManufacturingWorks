@@ -214,7 +214,7 @@ public partial class Units
             return;
         }
 
-        _success = $"Unit {result.Value.Code} created.";
+        _success = UiText.T("Unit {0} created.", result.Value.Code);
         _newUomCode = "";
         _newUomName = "";
         await LoadAsync();
@@ -228,7 +228,7 @@ public partial class Units
 
         if (_selectedItemId is not { } itemId)
         {
-            _actionProblem = new ApiProblem("WEB_FIELD_REQUIRED", "Choose an item.", 400, new Dictionary<string, string> { ["itemId"] = "Required." });
+            _actionProblem = new ApiProblem("WEB_FIELD_REQUIRED", UiText.T("Choose an item."), 400, new Dictionary<string, string> { ["itemId"] = UiText.T("Required.") });
             _busy = false;
             return;
         }
@@ -252,7 +252,7 @@ public partial class Units
         }
 
         var createdItemId = _selectedItemId;
-        _success = $"Conversion {result.Value.FromUom} → {result.Value.ToUom} created.";
+        _success = UiText.T("Conversion {0} → {1} created.", result.Value.FromUom, result.Value.ToUom);
         _newAlternateUom = "";
         _newFactor = "";
         await BaseUomChangedAsync();
@@ -300,7 +300,7 @@ public partial class Units
 
         _editingConversionId = null;
         _editConversionFactor = "";
-        _success = $"Conversion {result.Value.FromUom} → {result.Value.ToUom} updated.";
+        _success = UiText.T("Conversion {0} → {1} updated.", result.Value.FromUom, result.Value.ToUom);
         await ReloadConversionsAsync();
     }
 
@@ -328,7 +328,7 @@ public partial class Units
             _editConversionFactor = "";
         }
 
-        _success = $"Conversion {conversion.FromUom} → {conversion.ToUom} removed.";
+        _success = UiText.T("Conversion {0} → {1} removed.", conversion.FromUom, conversion.ToUom);
         await ReloadConversionsAsync();
     }
 
@@ -386,7 +386,7 @@ public partial class Units
 
         _editingUomCode = null;
         _editUomName = "";
-        _success = $"Unit {result.Value.Code} updated.";
+        _success = UiText.T("Unit {0} updated.", result.Value.Code);
         await LoadAsync();
     }
 
@@ -409,12 +409,14 @@ public partial class Units
             return;
         }
 
-        _success = $"Unit {result.Value.Code} {(result.Value.IsActive ? "reactivated" : "deactivated")}.";
+        _success = result.Value.IsActive
+            ? UiText.T("Unit {0} reactivated.", result.Value.Code)
+            : UiText.T("Unit {0} deactivated.", result.Value.Code);
         await LoadAsync();
     }
 
     private string ItemCode(Guid id) =>
-        _items.FirstOrDefault(x => x.Id == id)?.Code ?? "None";
+        _items.FirstOrDefault(x => x.Id == id)?.Code ?? UiText.T("None");
 
     private string? ItemName(Guid id) =>
         _items.FirstOrDefault(x => x.Id == id)?.Name;

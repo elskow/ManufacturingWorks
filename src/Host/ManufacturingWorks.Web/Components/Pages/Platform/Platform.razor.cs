@@ -102,8 +102,8 @@ public partial class Platform
         {
             _result = result.Value;
             _success = result.Status == 200
-                ? $"Tenant {result.Value.TenantId} was already provisioned; its identifiers are replayed."
-                : $"Tenant {result.Value.TenantId} is provisioned.";
+                ? UiText.T("Tenant {0} was already provisioned; its identifiers are replayed.", result.Value.TenantId)
+                : UiText.T("Tenant {0} is provisioned.", result.Value.TenantId);
             await LoadAsync();
         }
         else
@@ -142,9 +142,9 @@ public partial class Platform
             {
                 _attachmentProblem = new ApiProblem(
                     "WEB_FILE_TOO_LARGE",
-                    "The signed order may not exceed 25 MB.",
+                    UiText.T("The signed order may not exceed 25 MB."),
                     0,
-                    new Dictionary<string, string> { ["file"] = "At most 25 MB." });
+                    new Dictionary<string, string> { ["file"] = UiText.T("At most 25 MB.") });
                 return;
             }
 
@@ -167,7 +167,7 @@ public partial class Platform
             if (result.Ok && result.Value is not null)
             {
                 _attachment = result.Value;
-                _attachmentSuccess = $"Attachment {result.Value.Id} stored.";
+                _attachmentSuccess = UiText.T("Attachment {0} stored.", result.Value.Id);
             }
             else
             {
@@ -178,7 +178,7 @@ public partial class Platform
         {
             _attachmentProblem = new ApiProblem(
                 "WEB_FILE_TOO_LARGE",
-                "The file could not be read within the 25 MB limit.",
+                UiText.T("The file could not be read within the 25 MB limit."),
                 0,
                 new Dictionary<string, string>());
         }

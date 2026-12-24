@@ -202,13 +202,13 @@ public partial class RevisionEditor
 
         if (string.IsNullOrWhiteSpace(_revisionCode))
         {
-            _problem = Missing("revisionCode", "Give the revision a code.");
+            _problem = Missing("revisionCode", UiText.T("Give the revision a code."));
             return;
         }
 
         if (!DateOnly.TryParseExact(_effectiveFrom, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var effectiveFrom))
         {
-            _problem = Missing("effectiveFrom", "Choose the date this revision takes effect.");
+            _problem = Missing("effectiveFrom", UiText.T("Choose the date this revision takes effect."));
             return;
         }
 
@@ -218,13 +218,13 @@ public partial class RevisionEditor
         {
             if (!DateOnly.TryParseExact(_effectiveTo, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedTo))
             {
-                _problem = Missing("effectiveTo", "Enter the effective-to date as yyyy-MM-dd or leave it blank.");
+                _problem = Missing("effectiveTo", UiText.T("Enter the effective-to date as yyyy-MM-dd or leave it blank."));
                 return;
             }
 
             if (parsedTo < effectiveFrom)
             {
-                _problem = Missing("effectiveTo", "Effective-to must be on or after effective-from.");
+                _problem = Missing("effectiveTo", UiText.T("Effective-to must be on or after effective-from."));
                 return;
             }
 
@@ -233,7 +233,7 @@ public partial class RevisionEditor
 
         if (_lines.Count == 0)
         {
-            _problem = Missing("lines", "Add at least one bill-of-material line.");
+            _problem = Missing("lines", UiText.T("Add at least one bill-of-material line."));
             return;
         }
 
@@ -245,7 +245,7 @@ public partial class RevisionEditor
 
             if (line.ItemId is not { } itemId)
             {
-                _problem = Missing("lines.itemId", $"Choose an item on bill-of-material line {index + 1}.");
+                _problem = Missing("lines.itemId", UiText.T("Choose an item on bill-of-material line {0}.", index + 1));
                 return;
             }
 
@@ -253,7 +253,7 @@ public partial class RevisionEditor
 
             if (item is null)
             {
-                _problem = Missing("lines.itemId", $"The item on line {index + 1} is no longer available.");
+                _problem = Missing("lines.itemId", UiText.T("The item on line {0} is no longer available.", index + 1));
                 return;
             }
 
@@ -261,7 +261,7 @@ public partial class RevisionEditor
             {
                 if (!IsProcess)
                 {
-                    _problem = Missing("lines.lineType", "Discrete definitions carry components only; remove the output line.");
+                    _problem = Missing("lines.lineType", UiText.T("Discrete definitions carry components only; remove the output line."));
                     return;
                 }
 
@@ -269,7 +269,7 @@ public partial class RevisionEditor
 
                 if (yield is not { } percentage || percentage <= 0 || percentage > 100)
                 {
-                    _problem = Missing("lines.plannedYieldPercentage", $"Enter a planned yield between 0 and 100 on output line {index + 1}.");
+                    _problem = Missing("lines.plannedYieldPercentage", UiText.T("Enter a planned yield between 0 and 100 on output line {0}.", index + 1));
                     return;
                 }
 
@@ -290,7 +290,7 @@ public partial class RevisionEditor
 
             if (ParseDecimal(line.Quantity) is not { } quantity || quantity <= 0)
             {
-                _problem = Missing("lines.quantity", $"Enter a positive quantity on bill-of-material line {index + 1}.");
+                _problem = Missing("lines.quantity", UiText.T("Enter a positive quantity on bill-of-material line {0}.", index + 1));
                 return;
             }
 
@@ -300,7 +300,7 @@ public partial class RevisionEditor
             {
                 if (ParseDecimal(line.ScrapFactor) is not { } scrap || scrap < 0 || scrap > 100)
                 {
-                    _problem = Missing("lines.scrapFactor", $"Enter a scrap factor between 0 and 100 on line {index + 1}.");
+                    _problem = Missing("lines.scrapFactor", UiText.T("Enter a scrap factor between 0 and 100 on line {0}.", index + 1));
                     return;
                 }
 
@@ -319,7 +319,7 @@ public partial class RevisionEditor
 
         if (_operations.Count == 0)
         {
-            _problem = Missing("operations", "Add at least one routing operation.");
+            _problem = Missing("operations", UiText.T("Add at least one routing operation."));
             return;
         }
 
@@ -333,31 +333,31 @@ public partial class RevisionEditor
             if (!int.TryParse(operation.Sequence.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var sequence)
                 || sequence is < 1 or > 9999)
             {
-                _problem = Missing("operations.sequence", $"Enter a whole number from 1 to 9999 for operation {index + 1}.");
+                _problem = Missing("operations.sequence", UiText.T("Enter a whole number from 1 to 9999 for operation {0}.", index + 1));
                 return;
             }
 
             if (!sequences.Add(sequence))
             {
-                _problem = Missing("operations.sequence", $"Operation sequence {sequence} appears twice.");
+                _problem = Missing("operations.sequence", UiText.T("Operation sequence {0} appears twice.", sequence));
                 return;
             }
 
             if (operation.WorkCenterId is not { } workCenterId)
             {
-                _problem = Missing("operations.workCenterId", $"Choose a work center for operation {sequence}.");
+                _problem = Missing("operations.workCenterId", UiText.T("Choose a work center for operation {0}.", sequence));
                 return;
             }
 
             if (!int.TryParse(operation.SetupMinutes.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var setup) || setup < 0)
             {
-                _problem = Missing("operations.setupMinutes", $"Enter setup minutes as a whole number for operation {sequence}.");
+                _problem = Missing("operations.setupMinutes", UiText.T("Enter setup minutes as a whole number for operation {0}.", sequence));
                 return;
             }
 
             if (ParseDecimal(operation.RunMinutes) is not { } runMinutes || runMinutes < 0)
             {
-                _problem = Missing("operations.runTimeMinutesPerUnit", $"Enter minutes per unit as a non-negative number for operation {sequence}.");
+                _problem = Missing("operations.runTimeMinutesPerUnit", UiText.T("Enter minutes per unit as a non-negative number for operation {0}.", sequence));
                 return;
             }
 
@@ -425,5 +425,5 @@ public partial class RevisionEditor
     }
 
     private static ApiProblem Missing(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 }

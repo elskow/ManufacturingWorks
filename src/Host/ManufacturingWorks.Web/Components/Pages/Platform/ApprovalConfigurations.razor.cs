@@ -117,7 +117,7 @@ public partial class ApprovalConfigurations
         else
         {
             _entities = [];
-            _entityNote = entities.Problem?.Detail ?? "Legal entities could not be loaded; choose an entity from the existing approval configurations.";
+            _entityNote = entities.Problem?.Detail ?? UiText.T("Legal entities could not be loaded; choose an entity from the existing approval configurations.");
         }
 
         if (_entityId is null || _entities.All(x => x.Id != _entityId))
@@ -172,20 +172,20 @@ public partial class ApprovalConfigurations
 
         if (_entityId is not { } entityId)
         {
-            _actionProblem = FieldProblem("legalEntityId", "Choose a legal entity.");
+            _actionProblem = FieldProblem("legalEntityId", UiText.T("Choose a legal entity."));
             return;
         }
 
         if (!decimal.TryParse(_bandMinAmount.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var minAmount)
             || minAmount < 0)
         {
-            _actionProblem = FieldProblem("minAmount", "Enter a minimum amount of zero or more.");
+            _actionProblem = FieldProblem("minAmount", UiText.T("Enter a minimum amount of zero or more."));
             return;
         }
 
         if (!DateOnly.TryParseExact(_bandEffectiveFrom.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var effectiveFrom))
         {
-            _actionProblem = FieldProblem("effectiveFrom", "Enter a valid effective date.");
+            _actionProblem = FieldProblem("effectiveFrom", UiText.T("Enter a valid effective date."));
             return;
         }
 
@@ -195,7 +195,7 @@ public partial class ApprovalConfigurations
 
         if (steps.Count is 0 or > 5)
         {
-            _actionProblem = FieldProblem("steps", "Enter one to five approver roles separated by commas, in decision order.");
+            _actionProblem = FieldProblem("steps", UiText.T("Enter one to five approver roles separated by commas, in decision order."));
             return;
         }
 
@@ -218,7 +218,7 @@ public partial class ApprovalConfigurations
             return;
         }
 
-        _success = $"Approval band for {_bandDocumentType.Trim()} from {minAmount.ToString("0.0000", CultureInfo.InvariantCulture)} recorded.";
+        _success = UiText.T("Approval band for {0} from {1} recorded.", _bandDocumentType.Trim(), minAmount.ToString("0.0000", CultureInfo.InvariantCulture));
         _bandMinAmount = "";
         await LoadConfigurationsAsync(entityId);
     }
@@ -248,7 +248,7 @@ public partial class ApprovalConfigurations
 
         if (_entityId is not { } entityId)
         {
-            _actionProblem = FieldProblem("legalEntityId", "Choose a legal entity.");
+            _actionProblem = FieldProblem("legalEntityId", UiText.T("Choose a legal entity."));
             return;
         }
 
@@ -256,7 +256,7 @@ public partial class ApprovalConfigurations
 
         if (documentType.Length is 0 or > 64)
         {
-            _actionProblem = FieldProblem("documentType", "Enter a document type of at most 64 characters.");
+            _actionProblem = FieldProblem("documentType", UiText.T("Enter a document type of at most 64 characters."));
             return;
         }
 
@@ -264,7 +264,7 @@ public partial class ApprovalConfigurations
             || threshold < 0m
             || decimal.Round(threshold, 4) != threshold)
         {
-            _actionProblem = FieldProblem("threshold", "Enter a non-negative threshold with at most four decimal places.");
+            _actionProblem = FieldProblem("threshold", UiText.T("Enter a non-negative threshold with at most four decimal places."));
             return;
         }
 
@@ -272,13 +272,13 @@ public partial class ApprovalConfigurations
 
         if (approverRole.Length == 0)
         {
-            _actionProblem = FieldProblem("approverRoleCode", "Choose an approver role.");
+            _actionProblem = FieldProblem("approverRoleCode", UiText.T("Choose an approver role."));
             return;
         }
 
         if (!DateOnly.TryParseExact(_effectiveFrom, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var effectiveFrom))
         {
-            _actionProblem = FieldProblem("effectiveFrom", "Choose an effective-from date.");
+            _actionProblem = FieldProblem("effectiveFrom", UiText.T("Choose an effective-from date."));
             return;
         }
 
@@ -304,7 +304,7 @@ public partial class ApprovalConfigurations
             return;
         }
 
-        _success = $"Approval configuration saved: {result.Value.DocumentType} requires {RoleLabel(result.Value.ApproverRoleCode)} at {result.Value.Threshold.ToString("0.####", CultureInfo.InvariantCulture)} and above, effective {result.Value.EffectiveFrom:yyyy-MM-dd}.";
+        _success = UiText.T("Approval configuration saved: {0} requires {1} at {2} and above, effective {3}.", result.Value.DocumentType, RoleLabel(result.Value.ApproverRoleCode), result.Value.Threshold.ToString("0.####", CultureInfo.InvariantCulture), result.Value.EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         await LoadConfigurationsAsync(entityId);
     }
 
@@ -319,20 +319,20 @@ public partial class ApprovalConfigurations
 
         if (documentType.Length == 0)
         {
-            _actionProblem = FieldProblem("previewDocumentType", "Enter a document type to preview.");
+            _actionProblem = FieldProblem("previewDocumentType", UiText.T("Enter a document type to preview."));
             return Task.CompletedTask;
         }
 
         if (!decimal.TryParse(_previewAmount.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var rawAmount)
             || rawAmount < 0m)
         {
-            _actionProblem = FieldProblem("previewAmount", "Enter an amount of zero or more.");
+            _actionProblem = FieldProblem("previewAmount", UiText.T("Enter an amount of zero or more."));
             return Task.CompletedTask;
         }
 
         if (!DateOnly.TryParseExact(_previewDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
         {
-            _actionProblem = FieldProblem("previewDate", "Choose a document date.");
+            _actionProblem = FieldProblem("previewDate", UiText.T("Choose a document date."));
             return Task.CompletedTask;
         }
 
@@ -349,19 +349,19 @@ public partial class ApprovalConfigurations
         if (configuration is null)
         {
             _previewRequiresApproval = false;
-            _previewSummary = "No configuration applies on this date.";
-            _previewDetail = $"{documentType} with amount {amount.ToString("0.0000", CultureInfo.InvariantCulture)} on {date:yyyy-MM-dd} has no effective rule, so it does not require approval.";
+            _previewSummary = UiText.T("No configuration applies on this date.");
+            _previewDetail = UiText.T("{0} with amount {1} on {2} has no effective rule, so it does not require approval.", documentType, amount.ToString("0.0000", CultureInfo.InvariantCulture), date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
             return Task.CompletedTask;
         }
 
         _previewRequiresApproval = amount >= configuration.Threshold;
         var role = RoleLabel(configuration.ApproverRoleCode);
         _previewSummary = _previewRequiresApproval
-            ? $"Approval required · {role}"
-            : "Approval not required";
+            ? UiText.T("Approval required · {0}", role)
+            : UiText.T("Approval not required");
         _previewDetail = _previewRequiresApproval
-            ? $"{documentType} at {amount.ToString("0.0000", CultureInfo.InvariantCulture)} meets the threshold {configuration.Threshold.ToString("0.####", CultureInfo.InvariantCulture)} of configuration effective {configuration.EffectiveFrom:yyyy-MM-dd}. Approver: {role}. Segregation required: {(configuration.SegregationRequired ? "yes" : "no")}; configuration is {(configuration.IsActive ? "active" : "inactive")}."
-            : $"{documentType} at {amount.ToString("0.0000", CultureInfo.InvariantCulture)} is below the threshold {configuration.Threshold.ToString("0.####", CultureInfo.InvariantCulture)} of configuration effective {configuration.EffectiveFrom:yyyy-MM-dd}. Approver when triggered: {role}. Segregation required: {(configuration.SegregationRequired ? "yes" : "no")}; configuration is {(configuration.IsActive ? "active" : "inactive")}.";
+            ? UiText.T("{0} at {1} meets the threshold {2} of configuration effective {3}. Approver: {4}. Segregation required: {5}; configuration is {6}.", documentType, amount.ToString("0.0000", CultureInfo.InvariantCulture), configuration.Threshold.ToString("0.####", CultureInfo.InvariantCulture), configuration.EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), role, UiText.T(configuration.SegregationRequired ? "yes" : "no"), UiText.T(configuration.IsActive ? "active" : "inactive"))
+            : UiText.T("{0} at {1} is below the threshold {2} of configuration effective {3}. Approver when triggered: {4}. Segregation required: {5}; configuration is {6}.", documentType, amount.ToString("0.0000", CultureInfo.InvariantCulture), configuration.Threshold.ToString("0.####", CultureInfo.InvariantCulture), configuration.EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), role, UiText.T(configuration.SegregationRequired ? "yes" : "no"), UiText.T(configuration.IsActive ? "active" : "inactive"));
         return Task.CompletedTask;
     }
 
@@ -378,7 +378,7 @@ public partial class ApprovalConfigurations
             .Select(x => x.Label)
             .FirstOrDefault();
 
-        return string.IsNullOrWhiteSpace(label) ? roleCode : $"{label} ({roleCode})";
+        return string.IsNullOrWhiteSpace(label) ? roleCode : $"{UiText.T(label)} ({roleCode})";
     }
 
     private static string ActiveClass(bool active) =>
@@ -387,5 +387,5 @@ public partial class ApprovalConfigurations
             : "inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted";
 
     private static ApiProblem FieldProblem(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 }

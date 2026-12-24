@@ -71,19 +71,19 @@ public partial class QualityReasonCodesPanel
 
         if (code.Length == 0)
         {
-            _actionProblem = QualitySupport.Missing("code", "Enter a reason code.");
+            _actionProblem = QualitySupport.Missing("code", UiText.T("Enter a reason code."));
             return;
         }
 
         if (code.Length > 48)
         {
-            _actionProblem = QualitySupport.Missing("code", "A reason code may not exceed 48 characters.");
+            _actionProblem = QualitySupport.Missing("code", UiText.T("A reason code may not exceed 48 characters."));
             return;
         }
 
         if (description.Length > 256)
         {
-            _actionProblem = QualitySupport.Missing("description", "A description may not exceed 256 characters.");
+            _actionProblem = QualitySupport.Missing("description", UiText.T("A description may not exceed 256 characters."));
             return;
         }
 
@@ -104,7 +104,7 @@ public partial class QualityReasonCodesPanel
         _code = "";
         _description = "";
         _panel?.Close();
-        _success = $"Reason code {result.Value.Code} added.";
+        _success = UiText.T("Reason code {0} added.", result.Value.Code);
         await LoadAsync();
     }
 
@@ -134,7 +134,7 @@ public partial class QualityReasonCodesPanel
         }
 
         _success = result.Value.IsActive
-            ? $"Reason code {result.Value.Code} reactivated."
-            : $"Reason code {result.Value.Code} deactivated.";
+            ? UiText.T("Reason code {0} reactivated.", result.Value.Code)
+            : UiText.T("Reason code {0} deactivated.", result.Value.Code);
     }
 }

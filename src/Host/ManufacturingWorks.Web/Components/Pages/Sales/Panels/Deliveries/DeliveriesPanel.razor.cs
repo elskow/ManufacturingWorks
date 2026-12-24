@@ -257,7 +257,7 @@ public partial class DeliveriesPanel
 
         var result = await Api.PostAsync<DeliveryRequest>(
             $"delivery-requests/{delivery.Id}/cancel",
-            new { reason = "Cancelled from the web console." },
+            new { reason = UiText.T("Cancelled from the web console.") },
             idempotencyKey: $"web-delivery-cancel:{delivery.Id}:{delivery.Version}",
             ifMatch: delivery.Version);
 
@@ -270,7 +270,7 @@ public partial class DeliveriesPanel
             return;
         }
 
-        _success = $"Delivery request {result.Value.DeliveryRequestNumber} cancelled.";
+        _success = UiText.T("Delivery request {0} cancelled.", result.Value.DeliveryRequestNumber);
         await LoadAsync();
         _selectedDelivery = _deliveries.FirstOrDefault(x => x.Id == delivery.Id);
     }
@@ -306,15 +306,15 @@ public partial class DeliveriesPanel
             var code = invoiceRequest.FailureCode ?? "SALES_INVOICE_UNAVAILABLE";
             _actionProblem = new ApiProblem(
                 code,
-                $"Delivery request {result.Value.DeliveryRequestNumber} confirmed, but the invoice request failed: {code}. Retry it from Invoices.",
+                UiText.T("Delivery request {0} confirmed, but the invoice request failed: {1}. Retry it from Invoices.", result.Value.DeliveryRequestNumber, code),
                 422,
                 new Dictionary<string, string>());
             return;
         }
 
         _success = string.IsNullOrWhiteSpace(result.Value.InvoiceNumber)
-            ? $"Delivery request {result.Value.DeliveryRequestNumber} confirmed."
-            : $"Delivery request {result.Value.DeliveryRequestNumber} confirmed; invoice {result.Value.InvoiceNumber} created.";
+            ? UiText.T("Delivery request {0} confirmed.", result.Value.DeliveryRequestNumber)
+            : UiText.T("Delivery request {0} confirmed; invoice {1} created.", result.Value.DeliveryRequestNumber, result.Value.InvoiceNumber);
     }
 
     private async Task RefreshSelectedDeliveryAsync()
@@ -333,7 +333,7 @@ public partial class DeliveriesPanel
     private async Task OnDeliveryCreatedAsync(DeliveryRequest delivery)
     {
         _actionProblem = null;
-        _success = $"Delivery request {delivery.DeliveryRequestNumber} created.";
+        _success = UiText.T("Delivery request {0} created.", delivery.DeliveryRequestNumber);
         await LoadAsync();
         _selectedDelivery = _deliveries.FirstOrDefault(x => x.Id == delivery.Id);
     }

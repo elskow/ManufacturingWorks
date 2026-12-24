@@ -25,7 +25,7 @@ public partial class Security
         {
             _enrollment = result.Value;
             _code = "";
-            _success = "Enrollment started. Add the secret to your authenticator app, then confirm a code.";
+            _success = UiText.T("Enrollment started. Add the secret to your authenticator app, then confirm a code.");
         }
         else
         {
@@ -41,9 +41,9 @@ public partial class Security
         {
             _problem = new ApiProblem(
                 "WEB_VALIDATION_FAILED",
-                "Enter the 6-digit code from your authenticator app.",
+                UiText.T("Enter the 6-digit code from your authenticator app."),
                 0,
-                new Dictionary<string, string> { ["code"] = "A 6-digit code is required." });
+                new Dictionary<string, string> { ["code"] = UiText.T("A 6-digit code is required.") });
             return;
         }
 
@@ -60,7 +60,7 @@ public partial class Security
             _confirmed = result.Value.Confirmed;
             _enrollment = null;
             _code = "";
-            _success = "Authenticator confirmed. Future sign-ins can verify your code.";
+            _success = UiText.T("Authenticator confirmed. Future sign-ins can verify your code.");
         }
         else
         {

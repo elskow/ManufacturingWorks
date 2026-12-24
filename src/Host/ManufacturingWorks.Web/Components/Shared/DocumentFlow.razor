@@ -39,7 +39,7 @@
 @code {
     [Parameter] public IReadOnlyList<Step> Steps { get; set; } = [];
     [Parameter] public int CurrentIndex { get; set; } = -1;
-    [Parameter] public string AriaLabel { get; set; } = "Document flow";
+    [Parameter] public string AriaLabel { get; set; } = UiText.T("Document flow");
 
     private ElementReference _flow;
     private string? _lastScrollKey;

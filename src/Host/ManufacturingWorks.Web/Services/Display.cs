@@ -161,13 +161,13 @@ public static class Display
     private sealed record MoneyFormat(string Symbol, char Group, char Decimal, int Decimals);
 
     public static string Timestamp(DateTimeOffset? value) =>
-        value is null ? "None" : value.Value.ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
+        value is null ? UiText.T("None") : value.Value.ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
 
     public static string DateInZone(DateTimeOffset? value, string? timeZone)
     {
         if (value is null)
         {
-            return "None";
+            return UiText.T("None");
         }
 
         if (!string.IsNullOrWhiteSpace(timeZone)
@@ -184,7 +184,7 @@ public static class Display
     {
         if (value is null)
         {
-            return "None";
+            return UiText.T("None");
         }
 
         if (!string.IsNullOrWhiteSpace(timeZone)
@@ -201,7 +201,7 @@ public static class Display
     {
         if (value is null)
         {
-            return "None";
+            return UiText.T("None");
         }
 
         if (!string.IsNullOrWhiteSpace(timeZone)
@@ -218,11 +218,17 @@ public static class Display
     }
 
     public static string Text(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? "None" : value;
+        string.IsNullOrWhiteSpace(value) ? UiText.T("None") : value;
 
-    public static string Label(string value) =>
-        string.Join(' ', value.Split('_', StringSplitOptions.RemoveEmptyEntries)
+    public static string Label(string value)
+    {
+        var formatted = string.Join(' ', value.Split('_', StringSplitOptions.RemoveEmptyEntries)
             .Select(part => char.ToUpperInvariant(part[0]) + part[1..]));
+
+        return formatted.Length == 0
+            ? formatted
+            : UiText.Resolve(formatted) ?? formatted;
+    }
 
     private const string BadgeDot =
         "before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1";

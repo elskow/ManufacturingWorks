@@ -57,7 +57,7 @@ public partial class ProductionReportDialog
     private readonly Dictionary<Guid, List<SerialView>> _outputSerialsByItem = [];
 
     private string WorkCenterLabel(Guid workCenterId) =>
-        WorkCenters.FirstOrDefault(center => center.Id == workCenterId)?.Name ?? "Work center";
+        WorkCenters.FirstOrDefault(center => center.Id == workCenterId)?.Name ?? UiText.T("Work center");
 
     protected override async Task OnParametersSetAsync()
     {
@@ -165,17 +165,17 @@ public partial class ProductionReportDialog
 
         if (_consumptions.Any(line => line.ItemId == match.Item.Id))
         {
-            _scanNotice = $"Material {match.Item.Code} · {match.Item.Name} confirmed.";
+            _scanNotice = UiText.T("Material {0} · {1} confirmed.", match.Item.Code, match.Item.Name);
             return Task.CompletedTask;
         }
 
         if (_outputs.Any(line => line.ItemId == match.Item.Id))
         {
-            _scanNotice = $"Output {match.Item.Code} · {match.Item.Name} confirmed.";
+            _scanNotice = UiText.T("Output {0} · {1} confirmed.", match.Item.Code, match.Item.Name);
             return Task.CompletedTask;
         }
 
-        _scanProblem = $"{match.Item.Code} · {match.Item.Name} is not a material or output on this production order.";
+        _scanProblem = UiText.T("{0} · {1} is not a material or output on this production order.", match.Item.Code, match.Item.Name);
         return Task.CompletedTask;
     }
 
@@ -308,7 +308,7 @@ public partial class ProductionReportDialog
                 || !TryNonNegative(_completed, out completed)
                 || !TryNonNegative(_rejected, out rejected))
             {
-                _problem = Missing("quantities", "Enter started, completed, and rejected quantities.");
+                _problem = Missing("quantities", UiText.T("Enter started, completed, and rejected quantities."));
                 return;
             }
 
@@ -319,7 +319,7 @@ public partial class ProductionReportDialog
 
             if (startedValue < completedValue + rejectedValue)
             {
-                _problem = QuantityInvalid("Started quantity must cover completed plus rejected quantity.");
+                _problem = QuantityInvalid(UiText.T("Started quantity must cover completed plus rejected quantity."));
                 return;
             }
 
@@ -328,7 +328,7 @@ public partial class ProductionReportDialog
                     || completedValue < operation.CompletedQuantity.Amount
                     || rejectedValue < operation.RejectedQuantity.Amount))
             {
-                _problem = QuantityInvalid("Operation quantities must not decrease.");
+                _problem = QuantityInvalid(UiText.T("Operation quantities must not decrease."));
                 return;
             }
 
@@ -336,7 +336,7 @@ public partial class ProductionReportDialog
                 && startedValue > operation.PlannedQuantity.Amount
                 && string.IsNullOrWhiteSpace(_progressOverrideReason))
             {
-                _problem = QuantityInvalid("Exceeding the planned quantity requires an override reason.");
+                _problem = QuantityInvalid(UiText.T("Exceeding the planned quantity requires an override reason."));
                 return;
             }
         }
@@ -354,13 +354,13 @@ public partial class ProductionReportDialog
             {
                 if (!TryQuantity(output.Quantity, out var outputQuantity))
                 {
-                    _problem = Missing($"outputs.{output.LineNumber}.quantity", $"Enter a positive output quantity for {ItemLabel(output.ItemId)} or leave it blank.");
+                    _problem = Missing($"outputs.{output.LineNumber}.quantity", UiText.T("Enter a positive output quantity for {0} or leave it blank.", ItemLabel(output.ItemId)));
                     return;
                 }
 
                 if (output.WarehouseId is not { } warehouseId || output.LocationId is not { } locationId)
                 {
-                    _problem = Missing($"outputs.{output.LineNumber}.stock", $"Choose a warehouse and storage location for {ItemLabel(output.ItemId)}.");
+                    _problem = Missing($"outputs.{output.LineNumber}.stock", UiText.T("Choose a warehouse and storage location for {0}.", ItemLabel(output.ItemId)));
                     return;
                 }
 
@@ -371,7 +371,7 @@ public partial class ProductionReportDialog
 
                 if (output.LotChoice == "new" && newLotCode is null)
                 {
-                    _problem = Missing($"outputs.{output.LineNumber}.lotCode", "Enter the new lot code.");
+                    _problem = Missing($"outputs.{output.LineNumber}.lotCode", UiText.T("Enter the new lot code."));
                     return;
                 }
 
@@ -381,7 +381,7 @@ public partial class ProductionReportDialog
                 {
                     if (!DateOnly.TryParseExact(output.LotExpiresAt, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var expiry))
                     {
-                        _problem = Missing($"outputs.{output.LineNumber}.lotExpiresAt", "Enter a valid expiry date.");
+                        _problem = Missing($"outputs.{output.LineNumber}.lotExpiresAt", UiText.T("Enter a valid expiry date."));
                         return;
                     }
 
@@ -397,7 +397,7 @@ public partial class ProductionReportDialog
 
                 if (output.SerialChoice == "new" && newSerialCode is null)
                 {
-                    _problem = Missing($"outputs.{output.LineNumber}.serialCode", "Enter the new serial code.");
+                    _problem = Missing($"outputs.{output.LineNumber}.serialCode", UiText.T("Enter the new serial code."));
                     return;
                 }
 
@@ -424,13 +424,13 @@ public partial class ProductionReportDialog
         {
             if (!TryQuantity(_scrapQuantity, out var scrapQuantity))
             {
-                _problem = Missing("scrap.quantity", "Enter a positive scrap or loss quantity, or leave it blank.");
+                _problem = Missing("scrap.quantity", UiText.T("Enter a positive scrap or loss quantity, or leave it blank."));
                 return;
             }
 
             if (string.IsNullOrWhiteSpace(_scrapReasonCode))
             {
-                _problem = Missing("scrap.reasonCode", "Enter a reason code for the scrap or loss.");
+                _problem = Missing("scrap.reasonCode", UiText.T("Enter a reason code for the scrap or loss."));
                 return;
             }
 
@@ -462,7 +462,7 @@ public partial class ProductionReportDialog
         {
             if (_consumptionWarehouseId is null && consumptionDrafts.Any(draft => draft.WarehouseId is null))
             {
-                _problem = Missing("consumptions.stock", "Choose a warehouse and storage location for material consumption.");
+                _problem = Missing("consumptions.stock", UiText.T("Choose a warehouse and storage location for material consumption."));
                 return;
             }
 
@@ -472,13 +472,13 @@ public partial class ProductionReportDialog
             {
                 if (!TryQuantity(draft.Quantity, out var consumptionQuantity))
                 {
-                    _problem = Missing("consumptions.quantity", "Enter a positive consumption quantity on every consumption line.");
+                    _problem = Missing("consumptions.quantity", UiText.T("Enter a positive consumption quantity on every consumption line."));
                     return;
                 }
 
                 if (!int.TryParse(draft.OperationSequence, NumberStyles.Integer, CultureInfo.InvariantCulture, out var consumptionSequence) || consumptionSequence < 1)
                 {
-                    _problem = Missing("consumptions.operationSequence", "Enter an operation sequence of one or more on every consumption line.");
+                    _problem = Missing("consumptions.operationSequence", UiText.T("Enter an operation sequence of one or more on every consumption line."));
                     return;
                 }
 
@@ -489,7 +489,7 @@ public partial class ProductionReportDialog
 
                 if (effectiveWarehouseId is null || effectiveLocationId is null)
                 {
-                    _problem = Missing("consumptions.stock", "Choose a warehouse and storage location for material consumption.");
+                    _problem = Missing("consumptions.stock", UiText.T("Choose a warehouse and storage location for material consumption."));
                     return;
                 }
 
@@ -514,7 +514,7 @@ public partial class ProductionReportDialog
         {
             if (!DateOnly.TryParseExact(_reportDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var reportDay))
             {
-                _problem = Missing("reportedAt", "Enter the report date as yyyy-MM-dd or leave it blank.");
+                _problem = Missing("reportedAt", UiText.T("Enter the report date as yyyy-MM-dd or leave it blank."));
                 return;
             }
 
@@ -554,7 +554,7 @@ public partial class ProductionReportDialog
             return;
         }
 
-        await OnRecorded.InvokeAsync($"Production report {result.Value.ReportNumber} recorded.");
+        await OnRecorded.InvokeAsync(UiText.T("Production report {0} recorded.", result.Value.ReportNumber));
     }
 
     private static string NewKey(string kind) =>
@@ -590,7 +590,7 @@ public partial class ProductionReportDialog
         raw.Trim().Replace(',', '.');
 
     private static ApiProblem Missing(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 
     private static ApiProblem QuantityInvalid(string detail) =>
         new(
@@ -599,9 +599,9 @@ public partial class ProductionReportDialog
             400,
             new Dictionary<string, string>
             {
-                ["startedQuantity"] = "Must cover completed plus rejected and must not decrease.",
-                ["completedQuantity"] = "Must not decrease.",
-                ["rejectedQuantity"] = "Must not decrease.",
+                ["startedQuantity"] = UiText.T("Must cover completed plus rejected and must not decrease."),
+                ["completedQuantity"] = UiText.T("Must not decrease."),
+                ["rejectedQuantity"] = UiText.T("Must not decrease."),
             });
 
     private sealed class ConsumptionDraft

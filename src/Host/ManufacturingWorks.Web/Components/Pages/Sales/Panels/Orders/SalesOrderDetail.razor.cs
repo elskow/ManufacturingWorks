@@ -144,11 +144,11 @@ public partial class SalesOrderDetail
         && !HasUnapprovedCreditHold;
 
     private string AmendDisabledReason =>
-        !_canOrderManage ? "Requires sales.order.manage."
-        : Order.Status is not ("draft" or "confirmed" or "partially_reserved" or "reserved") ? $"An order in {Display.Label(Order.Status)} cannot be amended."
-        : HasOrderDeliveries || HasOrderInvoiceRequests ? "Amendments are disabled after a delivery or invoice request exists."
-        : HasOrderCommittedQuantity ? "Amendments are disabled after delivered or invoiced quantity exists."
-        : HasUnapprovedCreditHold ? "Amendments are disabled while credit is on unapproved hold."
+        !_canOrderManage ? UiText.T("Requires sales.order.manage.")
+        : Order.Status is not ("draft" or "confirmed" or "partially_reserved" or "reserved") ? UiText.T("An order in {0} cannot be amended.", Display.Label(Order.Status))
+        : HasOrderDeliveries || HasOrderInvoiceRequests ? UiText.T("Amendments are disabled after a delivery or invoice request exists.")
+        : HasOrderCommittedQuantity ? UiText.T("Amendments are disabled after delivered or invoiced quantity exists.")
+        : HasUnapprovedCreditHold ? UiText.T("Amendments are disabled while credit is on unapproved hold.")
         : "";
 
     protected override async Task OnParametersSetAsync()
@@ -268,7 +268,7 @@ public partial class SalesOrderDetail
 
         if (state.StorageLocationId is not { } locationId)
         {
-            state.Problem = "Choose a storage location.";
+            state.Problem = UiText.T("Choose a storage location.");
             return;
         }
 
@@ -318,7 +318,7 @@ public partial class SalesOrderDetail
         {
             if (state.StorageLocationId is not { } locationId)
             {
-                _reserveProblem = SalesPanelHelpers.Missing("storageLocationId", "Choose a storage location for every remaining line.");
+                _reserveProblem = SalesPanelHelpers.Missing("storageLocationId", UiText.T("Choose a storage location for every remaining line."));
                 return;
             }
 
@@ -326,13 +326,13 @@ public partial class SalesOrderDetail
             {
                 if (state.LotOptions.Count == 0)
                 {
-                    _reserveProblem = SalesPanelHelpers.Missing("lotId", "No eligible lots are available for a lot-tracked line in the selected location.");
+                    _reserveProblem = SalesPanelHelpers.Missing("lotId", UiText.T("No eligible lots are available for a lot-tracked line in the selected location."));
                     return;
                 }
 
                 if (state.LotId is null)
                 {
-                    _reserveProblem = SalesPanelHelpers.Missing("lotId", "Choose a lot for every lot-tracked line.");
+                    _reserveProblem = SalesPanelHelpers.Missing("lotId", UiText.T("Choose a lot for every lot-tracked line."));
                     return;
                 }
             }
@@ -341,13 +341,13 @@ public partial class SalesOrderDetail
             {
                 if (state.SerialOptions.Count == 0)
                 {
-                    _reserveProblem = SalesPanelHelpers.Missing("serialId", "No eligible serial numbers are available for a serial-tracked line in the selected location.");
+                    _reserveProblem = SalesPanelHelpers.Missing("serialId", UiText.T("No eligible serial numbers are available for a serial-tracked line in the selected location."));
                     return;
                 }
 
                 if (state.SerialId is null)
                 {
-                    _reserveProblem = SalesPanelHelpers.Missing("serialId", "Choose a serial number for every serial-tracked line.");
+                    _reserveProblem = SalesPanelHelpers.Missing("serialId", UiText.T("Choose a serial number for every serial-tracked line."));
                     return;
                 }
             }
@@ -468,9 +468,9 @@ public partial class SalesOrderDetail
         {
             _amendProblem = new ApiProblem(
                 "PLATFORM_SETTING_VALUE_INVALID",
-                "An amendment reason is required.",
+                UiText.T("An amendment reason is required."),
                 422,
-                new Dictionary<string, string> { ["reason"] = "Required." });
+                new Dictionary<string, string> { ["reason"] = UiText.T("Required.") });
             return;
         }
 
@@ -550,9 +550,9 @@ public partial class SalesOrderDetail
         if (order.SourceQuotationId is { } quotationId)
         {
             var quotation = Quotations.FirstOrDefault(x => x.Id == quotationId);
-            steps.Add(new("Quotation", quotation?.QuotationNumber ?? QuotationNumber(quotationId), Lucide.FileText, quotation?.Status, SalesPanelHelpers.QuotationHref(order.LegalEntityId, quotationId)));
+            steps.Add(new(UiText.T("Quotation"), quotation?.QuotationNumber ?? QuotationNumber(quotationId), Lucide.FileText, quotation?.Status, SalesPanelHelpers.QuotationHref(order.LegalEntityId, quotationId)));
         }
-        steps.Add(new("Sales order", order.OrderNumber, Lucide.ShoppingCart, order.Status, SalesPanelHelpers.OrderHref(order), Current: true));
+        steps.Add(new(UiText.T("Sales order"), order.OrderNumber, Lucide.ShoppingCart, order.Status, SalesPanelHelpers.OrderHref(order), Current: true));
         SalesPanelHelpers.AddDeliveryAndInvoice(steps, order.LegalEntityId, SalesPanelHelpers.LatestDeliveryFor(Deliveries, order.Id), InvoiceRequests);
         return steps;
     }

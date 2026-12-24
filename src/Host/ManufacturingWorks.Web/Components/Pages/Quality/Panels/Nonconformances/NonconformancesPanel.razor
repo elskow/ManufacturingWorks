@@ -8,18 +8,18 @@
                 @_success
                 @if (_createdReworkOrder is { } reworkOrder)
                 {
-                    <a class="ml-1 font-semibold underline" href="@($"/manufacturing/orders?entity={reworkOrder.LegalEntityId}&order={reworkOrder.Id}")">Open @reworkOrder.Number</a>
+                    <a class="ml-1 font-semibold underline" href="@($"/manufacturing/orders?entity={reworkOrder.LegalEntityId}&order={reworkOrder.Id}")">@UiText.T("Open {0}", reworkOrder.Number)</a>
                 }
             </div>
         }
     </div>
     <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
-        <h2 id="nonconformances">Nonconformances</h2>
+        <h2 id="nonconformances">@UiText.T("Nonconformances")</h2>
         <div class="flex items-center gap-2">
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_nonconformances.Count</span>
             @if (_canRecord)
             {
-                <CreatePanelLink PanelId="create-nonconformance" Label="Record nonconformance" />
+                <CreatePanelLink PanelId="create-nonconformance" Label="@UiText.T("Record nonconformance")" />
             }
         </div>
     </div>
@@ -27,58 +27,58 @@
     @if (_nonconformances.Count == 0)
     {
         <EmptyState Icon="Lucide.TriangleExclamationPoint"
-                    Title="No nonconformances"
-                    Description="Record a failed inspection or quality deviation to start resolution." />
+                    Title="@UiText.T("No nonconformances")"
+                    Description="@UiText.T("Record a failed inspection or quality deviation to start resolution.")" />
     }
     else
     {
         var filteredNonconformances = FilteredNonconformances;
-        <StatusChips Groups="NonconformanceStatusGroups" @bind-Value="_nonconformanceStatusFilter" Total="@_nonconformances.Count" AriaLabel="Filter nonconformances by status" />
+        <StatusChips Groups="NonconformanceStatusGroups" @bind-Value="_nonconformanceStatusFilter" Total="@_nonconformances.Count" AriaLabel="@UiText.T("Filter nonconformances by status")" />
         <div class="mb-3 flex flex-wrap items-center gap-2">
             <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
                 <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
-                <input class="pl-8" type="search" placeholder="Filter nonconformances" @bind="_nonconformanceFilter" @bind:event="oninput" aria-label="Filter nonconformances" />
+                <input class="pl-8" type="search" placeholder="@UiText.T("Filter nonconformances")" @bind="_nonconformanceFilter" @bind:event="oninput" aria-label="@UiText.T("Filter nonconformances")" />
             </div>
-            <select class="min-w-[11rem]" @bind="_nonconformanceSupplierFilter" aria-label="Filter nonconformances by supplier">
-                <option value="">All suppliers</option>
+            <select class="min-w-[11rem]" @bind="_nonconformanceSupplierFilter" aria-label="@UiText.T("Filter nonconformances by supplier")">
+                <option value="">@UiText.T("All suppliers")</option>
                 @foreach (var supplierOption in SupplierOptions)
                 {
                     <option value="@supplierOption.Id">@supplierOption.Code · @supplierOption.Name</option>
                 }
             </select>
-            <select class="min-w-[10rem]" @bind="_nonconformancePurchaseOrderFilter" aria-label="Filter nonconformances by purchase order">
-                <option value="">All purchase orders</option>
+            <select class="min-w-[10rem]" @bind="_nonconformancePurchaseOrderFilter" aria-label="@UiText.T("Filter nonconformances by purchase order")">
+                <option value="">@UiText.T("All purchase orders")</option>
                 @foreach (var purchaseOrderOption in PurchaseOrderOptions)
                 {
                     <option value="@purchaseOrderOption.Id">@purchaseOrderOption.DocumentNumber</option>
                 }
             </select>
-            <span class="text-muted text-xs">@filteredNonconformances.Count of @_nonconformances.Count</span>
+            <span class="text-muted text-xs">@UiText.T("{0} of {1}", filteredNonconformances.Count, _nonconformances.Count)</span>
         </div>
         @if (filteredNonconformances.Count == 0)
         {
-            <p class="text-muted">No nonconformances match the current filter.</p>
+            <p class="text-muted">@UiText.T("No nonconformances match the current filter.")</p>
         }
         else
         {
         <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
             <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36">
-                <caption class="sr-only">Nonconformances</caption>
+                <caption class="sr-only">@UiText.T("Nonconformances")</caption>
                 <thead>
                     <tr>
-                        <th scope="col">Number</th>
-                        <th scope="col">Item</th>
-                        <th scope="col">Inspection</th>
-                        <th scope="col">Supplier</th>
-                        <th scope="col">Purchase order</th>
-                        <th scope="col" class="text-right tabular-nums">Affected</th>
-                        <th scope="col" class="text-right tabular-nums">Remaining</th>
-                        <th scope="col">Reason</th>
-                        <th scope="col">Severity</th>
-                        <th scope="col">Source</th>
-                        <th scope="col">Due</th>
-                        <th scope="col">Status</th>
-                        <th scope="col">Actions</th>
+                        <th scope="col">@UiText.T("Number")</th>
+                        <th scope="col">@UiText.T("Item")</th>
+                        <th scope="col">@UiText.T("Inspection")</th>
+                        <th scope="col">@UiText.T("Supplier")</th>
+                        <th scope="col">@UiText.T("Purchase order")</th>
+                        <th scope="col" class="text-right tabular-nums">@UiText.T("Affected")</th>
+                        <th scope="col" class="text-right tabular-nums">@UiText.T("Remaining")</th>
+                        <th scope="col">@UiText.T("Reason")</th>
+                        <th scope="col">@UiText.T("Severity")</th>
+                        <th scope="col">@UiText.T("Source")</th>
+                        <th scope="col">@UiText.T("Due")</th>
+                        <th scope="col">@UiText.T("Status")</th>
+                        <th scope="col">@UiText.T("Actions")</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -96,12 +96,12 @@
                             <td>@Display.Label(nonconformance.Severity)</td>
                             <td>@Display.Label(nonconformance.SourceType)</td>
                             <td class="tabular-nums">@(nonconformance.DueDate?.ToString("yyyy-MM-dd") ?? "—")</td>
-                            <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(nonconformance.IsVoided ? "voided" : nonconformance.Status)">@(nonconformance.IsVoided ? "Voided" : Display.Label(nonconformance.Status))</span></td>
+                            <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(nonconformance.IsVoided ? "voided" : nonconformance.Status)">@(nonconformance.IsVoided ? UiText.T("Voided") : Display.Label(nonconformance.Status))</span></td>
                             <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation>
-                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectNonconformance(nonconformance)" disabled="@_busy">Details</button>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectNonconformance(nonconformance)" disabled="@_busy">@UiText.T("Details")</button>
                                 @if (nonconformance.Status == "open" && _canDecide)
                                 {
-                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => StartDispositionAsync(nonconformance)" disabled="@_busy">Record disposition</button>
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => StartDispositionAsync(nonconformance)" disabled="@_busy">@UiText.T("Record disposition")</button>
                                 }
                             </td>
                         </tr>
@@ -119,18 +119,18 @@
                             <div class="whitespace-nowrap font-mono text-xs font-medium">@nonconformance.NonconformanceNumber</div>
                             <div class="mt-0.5 text-sm font-semibold leading-snug">@QualitySupport.ItemLabel(_items, nonconformance.ItemId)</div>
                         </div>
-                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(nonconformance.IsVoided ? "voided" : nonconformance.Status)">@(nonconformance.IsVoided ? "Voided" : Display.Label(nonconformance.Status))</span>
+                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(nonconformance.IsVoided ? "voided" : nonconformance.Status)">@(nonconformance.IsVoided ? UiText.T("Voided") : Display.Label(nonconformance.Status))</span>
                     </div>
                     <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-muted">
                         <span>@nonconformance.ReasonCode · @Display.Label(nonconformance.Severity) · @Display.Label(nonconformance.SourceType) · @QualitySupport.InspectionNumber(_inspections, nonconformance.InspectionId)</span>
-                        <span>@SupplierLabel(nonconformance) · PO @PurchaseOrderLabel(nonconformance)</span>
-                        <span class="tabular-nums">Remaining @Display.Quantity(nonconformance.RemainingQuantity)</span>
+                        <span>@SupplierLabel(nonconformance) · @UiText.T("PO {0}", PurchaseOrderLabel(nonconformance))</span>
+                        <span class="tabular-nums">@UiText.T("Remaining {0}", Display.Quantity(nonconformance.RemainingQuantity))</span>
                     </div>
                     <div class="flex flex-wrap gap-1.5">
-                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectNonconformance(nonconformance)" disabled="@_busy">Details</button>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectNonconformance(nonconformance)" disabled="@_busy">@UiText.T("Details")</button>
                         @if (nonconformance.Status == "open" && _canDecide)
                         {
-                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-9 px-3 text-xs" @onclick="() => StartDispositionAsync(nonconformance)" disabled="@_busy">Record disposition</button>
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-9 px-3 text-xs" @onclick="() => StartDispositionAsync(nonconformance)" disabled="@_busy">@UiText.T("Record disposition")</button>
                         }
                     </div>
                 </li>
@@ -146,20 +146,20 @@
 
     @if (_voidingNonconformance is { } voidTarget && _canRecord)
     {
-        <DetailPanel Eyebrow="Nonconformance" Title="@($"Void · {voidTarget.NonconformanceNumber}")" OnClose="CancelVoid" Problem="@_actionProblem">
+        <DetailPanel Eyebrow="@UiText.T("Nonconformance")" Title="@UiText.T("Void · {0}", voidTarget.NonconformanceNumber)" OnClose="CancelVoid" Problem="@_actionProblem">
             <form @onsubmit="VoidNonconformanceAsync" @onsubmit:preventDefault>
                 <div class="grid gap-3 mb-3">
-                    <p class="m-0 text-[0.8125rem] text-muted">Voiding closes a false-alarm or duplicate nonconformance without a successor. The record is retained.</p>
+                    <p class="m-0 text-[0.8125rem] text-muted">@UiText.T("Voiding closes a false-alarm or duplicate nonconformance without a successor. The record is retained.")</p>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="void-reason">Void reason</label>
-                        <textarea id="void-reason" rows="3" @bind="_voidReason" maxlength="512" required placeholder="Why is this nonconformance voided?"></textarea>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="void-reason">@UiText.T("Void reason")</label>
+                        <textarea id="void-reason" rows="3" @bind="_voidReason" maxlength="512" required placeholder="@UiText.T("Why is this nonconformance voided?")"></textarea>
                     </div>
                 </div>
                 <div class="flex flex-wrap items-end gap-2">
                     <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
-                        @(_busy ? "Working…" : "Void nonconformance")
+                        @(_busy ? UiText.T("Working…") : UiText.T("Void nonconformance"))
                     </button>
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelVoid" disabled="@_busy">Cancel</button>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelVoid" disabled="@_busy">@UiText.T("Cancel")</button>
                 </div>
             </form>
         </DetailPanel>
@@ -167,13 +167,13 @@
 
     @if (_correctingNonconformance is { } correctionTarget && _canRecord)
     {
-        <DetailPanel Eyebrow="Nonconformance" Title="@($"Correct · {correctionTarget.NonconformanceNumber}")" OnClose="CancelCorrection" Problem="@_actionProblem">
+        <DetailPanel Eyebrow="@UiText.T("Nonconformance")" Title="@UiText.T("Correct · {0}", correctionTarget.NonconformanceNumber)" OnClose="CancelCorrection" Problem="@_actionProblem">
             <form @onsubmit="CorrectNonconformanceAsync" @onsubmit:preventDefault>
                 <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="correction-reason">Correction reason code</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="correction-reason">@UiText.T("Correction reason code")</label>
                         <select id="correction-reason" @bind="_correctionReasonCode" required>
-                            <option value="">Choose a reason code</option>
+                            <option value="">@UiText.T("Choose a reason code")</option>
                             @foreach (var reason in ActiveReasonCodes)
                             {
                                 <option value="@reason.Code">@reason.Code · @reason.Description</option>
@@ -181,22 +181,22 @@
                         </select>
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="correction-successor">Successor nonconformance (optional)</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="correction-successor">@UiText.T("Successor nonconformance (optional)")</label>
                         <select id="correction-successor" @bind="_correctionSuccessorId">
-                            <option value="">No successor</option>
+                            <option value="">@UiText.T("No successor")</option>
                             @foreach (var successor in SuccessorOptions(correctionTarget))
                             {
                                 <option value="@successor.Id">@successor.NonconformanceNumber · @successor.Status · @successor.ReasonCode</option>
                             }
                         </select>
-                        <span class="text-muted text-xs">The original closes with this reason and remains readable. A successor must be open.</span>
+                        <span class="text-muted text-xs">@UiText.T("The original closes with this reason and remains readable. A successor must be open.")</span>
                     </div>
                 </div>
                 <div class="flex flex-wrap items-end gap-2">
                     <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
-                        @(_busy ? "Working…" : "Correct nonconformance")
+                        @(_busy ? UiText.T("Working…") : UiText.T("Correct nonconformance"))
                     </button>
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelCorrection" disabled="@_busy">Cancel</button>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelCorrection" disabled="@_busy">@UiText.T("Cancel")</button>
                 </div>
             </form>
         </DetailPanel>
@@ -204,21 +204,21 @@
 
     @if (_editingNonconformance is { } editTarget && _canRecord)
     {
-        <DetailPanel Eyebrow="Nonconformance" Title="@($"Edit · {editTarget.NonconformanceNumber}")" OnClose="CancelEdit" Problem="@_actionProblem">
+        <DetailPanel Eyebrow="@UiText.T("Nonconformance")" Title="@UiText.T("Edit · {0}", editTarget.NonconformanceNumber)" OnClose="CancelEdit" Problem="@_actionProblem">
             <form @onsubmit="UpdateNonconformanceAsync" @onsubmit:preventDefault>
                 <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="edit-severity">Severity</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="edit-severity">@UiText.T("Severity")</label>
                         <select id="edit-severity" @bind="_editSeverity">
-                            <option value="minor">Minor</option>
-                            <option value="major">Major</option>
-                            <option value="critical">Critical</option>
+                            <option value="minor">@UiText.T("Minor")</option>
+                            <option value="major">@UiText.T("Major")</option>
+                            <option value="critical">@UiText.T("Critical")</option>
                         </select>
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="edit-supplier">Supplier (optional)</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="edit-supplier">@UiText.T("Supplier (optional)")</label>
                         <select id="edit-supplier" @bind="_editSupplierId" @bind:after="EditSupplierChanged">
-                            <option value="">No supplier</option>
+                            <option value="">@UiText.T("No supplier")</option>
                             @foreach (var supplier in EditSupplierOptions)
                             {
                                 <option value="@supplier.Id">@supplier.Code · @supplier.Name</option>
@@ -226,9 +226,9 @@
                         </select>
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="edit-purchase-order">Purchase order (optional)</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="edit-purchase-order">@UiText.T("Purchase order (optional)")</label>
                         <select id="edit-purchase-order" @bind="_editPurchaseOrderId" @bind:after="EditPurchaseOrderChanged">
-                            <option value="">No purchase order</option>
+                            <option value="">@UiText.T("No purchase order")</option>
                             @foreach (var purchaseOrder in PurchaseOrderOptions)
                             {
                                 <option value="@purchaseOrder.Id">@purchaseOrder.DocumentNumber · @Display.Label(purchaseOrder.Status)</option>
@@ -236,9 +236,9 @@
                         </select>
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="edit-owner">Owner</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="edit-owner">@UiText.T("Owner")</label>
                         <select id="edit-owner" @bind="_editOwnerId">
-                            <option value="">Unassigned</option>
+                            <option value="">@UiText.T("Unassigned")</option>
                             @if (Session.UserId is { } currentUserId && _members.All(x => x.UserId != currentUserId))
                             {
                                 <option value="@currentUserId">@Session.Email</option>
@@ -250,19 +250,19 @@
                         </select>
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="edit-due">Due date</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="edit-due">@UiText.T("Due date")</label>
                         <input id="edit-due" type="date" value="@_editDueDate" @onchange="e => _editDueDate = e.Value?.ToString() ?? string.Empty" />
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="edit-containment">Containment</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="edit-containment">@UiText.T("Containment")</label>
                         <textarea id="edit-containment" rows="2" @bind="_editContainment" maxlength="1024"></textarea>
                     </div>
                 </div>
                 <div class="flex flex-wrap items-end gap-2">
                     <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
-                        @(_busy ? "Working…" : "Save nonconformance")
+                        @(_busy ? UiText.T("Working…") : UiText.T("Save nonconformance"))
                     </button>
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelEdit" disabled="@_busy">Cancel</button>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelEdit" disabled="@_busy">@UiText.T("Cancel")</button>
                 </div>
             </form>
         </DetailPanel>
@@ -270,12 +270,12 @@
 
     @if (_dispositionNonconformance is { } dispositionTarget && _canDecide)
     {
-        <DetailPanel Eyebrow="Nonconformance" Title="@($"Record disposition · {dispositionTarget.NonconformanceNumber}")" OnClose="CancelDisposition" Problem="@_actionProblem">
-            <div class="mb-3 rounded-control border border-line bg-surface-2 px-3 py-2.5" aria-label="Lot stock context">
-                <p class="m-0 mb-1.5 text-xs font-semibold text-ink">Lot context</p>
+        <DetailPanel Eyebrow="@UiText.T("Nonconformance")" Title="@UiText.T("Record disposition · {0}", dispositionTarget.NonconformanceNumber)" OnClose="CancelDisposition" Problem="@_actionProblem">
+            <div class="mb-3 rounded-control border border-line bg-surface-2 px-3 py-2.5" aria-label="@UiText.T("Lot stock context")">
+                <p class="m-0 mb-1.5 text-xs font-semibold text-ink">@UiText.T("Lot context")</p>
                 @if (_loadingDispositionContext)
                 {
-                    <p class="m-0 text-xs text-muted">Loading lot context…</p>
+                    <p class="m-0 text-xs text-muted">@UiText.T("Loading lot context…")</p>
                 }
                 else if (_dispositionContextProblem is not null)
                 {
@@ -292,22 +292,22 @@
             <form @onsubmit="CreateDispositionAsync" @onsubmit:preventDefault>
                 <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="disposition-decision">Decision</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="disposition-decision">@UiText.T("Decision")</label>
                         <select id="disposition-decision" @bind="_dispositionDecision" @bind:after="DispositionDecisionChanged">
-                            <option value="accept">Accept · available</option>
-                            <option value="reject">Reject · blocked</option>
-                            <option value="rework">Rework · blocked</option>
-                            <option value="return_to_supplier">Return to supplier · blocked</option>
-                            <option value="scrap">Scrap · scrap</option>
+                            <option value="accept">@UiText.T("Accept · available")</option>
+                            <option value="reject">@UiText.T("Reject · blocked")</option>
+                            <option value="rework">@UiText.T("Rework · blocked")</option>
+                            <option value="return_to_supplier">@UiText.T("Return to supplier · blocked")</option>
+                            <option value="scrap">@UiText.T("Scrap · scrap")</option>
                         </select>
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="disposition-quantity">Quantity</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="disposition-quantity">@UiText.T("Quantity")</label>
                         <input id="disposition-quantity" @bind="_dispositionQuantity" inputmode="decimal" required />
-                        <span class="text-muted text-xs">Remaining: @Display.Quantity(dispositionTarget.RemainingQuantity)</span>
+                        <span class="text-muted text-xs">@UiText.T("Remaining: {0}", Display.Quantity(dispositionTarget.RemainingQuantity))</span>
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="disposition-status">Applies to stock status</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="disposition-status">@UiText.T("Applies to stock status")</label>
                         <input id="disposition-status" value="@TargetStatus(_dispositionDecision)" readonly />
                     </div>
                 </div>
@@ -316,24 +316,24 @@
                     <div class="mb-3 rounded-control border border-line bg-surface-2 p-3">
                         <label class="flex items-start gap-2 text-xs font-semibold text-ink">
                             <input type="checkbox" @bind="_dispositionRework" />
-                            <span>Create rework production order for this quantity</span>
+                            <span>@UiText.T("Create rework production order for this quantity")</span>
                         </label>
-                        <p class="m-0 mt-1 text-xs text-muted">Optional. The order starts as draft for the same output item and quantity and is linked back to this nonconformance. Without it, stock is only moved to blocked.</p>
+                        <p class="m-0 mt-1 text-xs text-muted">@UiText.T("Optional. The order starts as draft for the same output item and quantity and is linked back to this nonconformance. Without it, stock is only moved to blocked.")</p>
                         @if (_dispositionRework)
                         {
                             <div class="mt-3 grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3">
                                 <div class="min-w-0">
-                                    <label class="block mb-1 text-xs font-semibold text-ink" for="rework-start">Planned start</label>
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="rework-start">@UiText.T("Planned start")</label>
                                     <input id="rework-start" type="date" value="@_reworkPlannedStart" @onchange="e => _reworkPlannedStart = e.Value?.ToString() ?? string.Empty" required />
                                 </div>
                                 <div class="min-w-0">
-                                    <label class="block mb-1 text-xs font-semibold text-ink" for="rework-finish">Planned finish</label>
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="rework-finish">@UiText.T("Planned finish")</label>
                                     <input id="rework-finish" type="date" value="@_reworkPlannedFinish" @onchange="e => _reworkPlannedFinish = e.Value?.ToString() ?? string.Empty" required />
                                 </div>
                                 <div class="min-w-0">
-                                    <label class="block mb-1 text-xs font-semibold text-ink" for="rework-facility">Facility</label>
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="rework-facility">@UiText.T("Facility")</label>
                                     <select id="rework-facility" @bind="_reworkFacilityId">
-                                        <option value="">Automatic</option>
+                                        <option value="">@UiText.T("Automatic")</option>
                                         @foreach (var facility in _facilities)
                                         {
                                             <option value="@facility.Id">@facility.Code · @facility.Name</option>
@@ -346,9 +346,9 @@
                 }
                 <div class="flex flex-wrap items-end gap-2">
                     <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
-                        @(_busy ? "Working…" : "Record disposition")
+                        @(_busy ? UiText.T("Working…") : UiText.T("Record disposition"))
                     </button>
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelDisposition" disabled="@_busy">Cancel</button>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelDisposition" disabled="@_busy">@UiText.T("Cancel")</button>
                 </div>
             </form>
         </DetailPanel>

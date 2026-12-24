@@ -5,20 +5,20 @@
     <div class="grid grid-cols-[repeat(auto-fit,minmax(11.25rem,1fr))] items-end gap-3.5">
         <label class="flex items-center gap-2 min-h-control text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="settings-purchasable-@Entity.Id">
             <input id="settings-purchasable-@Entity.Id" type="checkbox" @bind="_purchasable" />
-            <span>Purchasable</span>
+            <span>@UiText.T("Purchasable")</span>
         </label>
         <label class="flex items-center gap-2 min-h-control text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="settings-sellable-@Entity.Id">
             <input id="settings-sellable-@Entity.Id" type="checkbox" @bind="_sellable" />
-            <span>Sellable</span>
+            <span>@UiText.T("Sellable")</span>
         </label>
         <label class="flex items-center gap-2 min-h-control text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="settings-stock-@Entity.Id">
             <input id="settings-stock-@Entity.Id" type="checkbox" @bind="_stockManaged" />
-            <span>Stock managed</span>
+            <span>@UiText.T("Stock managed")</span>
         </label>
         <div class="min-w-0">
-            <label class="block mb-1 text-xs font-semibold text-ink" for="settings-tax-@Entity.Id">Default tax code</label>
+            <label class="block mb-1 text-xs font-semibold text-ink" for="settings-tax-@Entity.Id">@UiText.T("Default tax code")</label>
             <select id="settings-tax-@Entity.Id" @bind="_taxCode">
-                <option value="">None</option>
+                <option value="">@UiText.T("None")</option>
                 @foreach (var taxCode in TaxCodeOptions(_taxCode))
                 {
                     <option value="@taxCode">@taxCode</option>
@@ -28,12 +28,12 @@
     </div>
 
     <div class="grid gap-3 rounded-control border border-line bg-page p-3.5">
-        <p class="m-0 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">Purchasing defaults</p>
+        <p class="m-0 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">@UiText.T("Purchasing defaults")</p>
         <div class="grid grid-cols-[repeat(auto-fit,minmax(11.25rem,1fr))] gap-3.5">
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-purch-uom-@Entity.Id">Purchasing unit</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-purch-uom-@Entity.Id">@UiText.T("Purchasing unit")</label>
                 <select id="settings-purch-uom-@Entity.Id" @bind="_purchasingUom">
-                    <option value="">Use base unit @Item.BaseUom</option>
+                    <option value="">@UiText.T("Use base unit {0}", Item.BaseUom)</option>
                     @foreach (var uom in UomOptions(_purchasingUom))
                     {
                         <option value="@uom">@uom</option>
@@ -41,9 +41,9 @@
                 </select>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-purch-tax-@Entity.Id">Purchasing tax code</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-purch-tax-@Entity.Id">@UiText.T("Purchasing tax code")</label>
                 <select id="settings-purch-tax-@Entity.Id" @bind="_purchasingTaxCode">
-                    <option value="">None</option>
+                    <option value="">@UiText.T("None")</option>
                     @foreach (var taxCode in TaxCodeOptions(_purchasingTaxCode))
                     {
                         <option value="@taxCode">@taxCode</option>
@@ -51,24 +51,24 @@
                 </select>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-buyer-group-@Entity.Id">Buyer group</label>
-                <input id="settings-buyer-group-@Entity.Id" @bind="_buyerGroup" maxlength="64" placeholder="Optional" />
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-buyer-group-@Entity.Id">@UiText.T("Buyer group")</label>
+                <input id="settings-buyer-group-@Entity.Id" @bind="_buyerGroup" maxlength="64" placeholder="@UiText.T("Optional")" />
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-base-purchase-@Entity.Id">Base purchase price (@Entity.BaseCurrency)</label>
-                <input id="settings-base-purchase-@Entity.Id" inputmode="decimal" placeholder="Optional" @bind="_basePurchasePrice" />
-                <p class="m-0 mt-1 text-[0.6875rem] text-muted">Per @Item.BaseUom.</p>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-base-purchase-@Entity.Id">@UiText.T("Base purchase price ({0})", Entity.BaseCurrency)</label>
+                <input id="settings-base-purchase-@Entity.Id" inputmode="decimal" placeholder="@UiText.T("Optional")" @bind="_basePurchasePrice" />
+                <p class="m-0 mt-1 text-[0.6875rem] text-muted">@UiText.T("Per {0}.", Item.BaseUom)</p>
             </div>
         </div>
     </div>
 
     <div class="grid gap-3 rounded-control border border-line bg-page p-3.5">
-        <p class="m-0 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">Sales defaults</p>
+        <p class="m-0 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">@UiText.T("Sales defaults")</p>
         <div class="grid grid-cols-[repeat(auto-fit,minmax(11.25rem,1fr))] gap-3.5">
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-sales-uom-@Entity.Id">Sales unit</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-sales-uom-@Entity.Id">@UiText.T("Sales unit")</label>
                 <select id="settings-sales-uom-@Entity.Id" @bind="_salesUom">
-                    <option value="">Use base unit @Item.BaseUom</option>
+                    <option value="">@UiText.T("Use base unit {0}", Item.BaseUom)</option>
                     @foreach (var uom in UomOptions(_salesUom))
                     {
                         <option value="@uom">@uom</option>
@@ -76,12 +76,12 @@
                 </select>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-price-list-@Entity.Id">Price list</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-price-list-@Entity.Id">@UiText.T("Price list")</label>
                 <select id="settings-price-list-@Entity.Id" @bind="_priceListId">
-                    <option value="">No price list</option>
+                    <option value="">@UiText.T("No price list")</option>
                     @if (_priceListId is { } currentPriceListId && _priceLists.All(x => x.Id != currentPriceListId))
                     {
-                        <option value="@currentPriceListId">Current price list</option>
+                        <option value="@currentPriceListId">@UiText.T("Current price list")</option>
                     }
                     @foreach (var priceList in PriceListOptions(_priceListId))
                     {
@@ -90,9 +90,9 @@
                 </select>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-sales-tax-@Entity.Id">Sales tax code</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-sales-tax-@Entity.Id">@UiText.T("Sales tax code")</label>
                 <select id="settings-sales-tax-@Entity.Id" @bind="_salesTaxCode">
-                    <option value="">None</option>
+                    <option value="">@UiText.T("None")</option>
                     @foreach (var taxCode in TaxCodeOptions(_salesTaxCode))
                     {
                         <option value="@taxCode">@taxCode</option>
@@ -100,43 +100,43 @@
                 </select>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-base-sales-@Entity.Id">Base sales price (@Entity.BaseCurrency)</label>
-                <input id="settings-base-sales-@Entity.Id" inputmode="decimal" placeholder="Optional" @bind="_baseSalesPrice" />
-                <p class="m-0 mt-1 text-[0.6875rem] text-muted">Per @Item.BaseUom.</p>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-base-sales-@Entity.Id">@UiText.T("Base sales price ({0})", Entity.BaseCurrency)</label>
+                <input id="settings-base-sales-@Entity.Id" inputmode="decimal" placeholder="@UiText.T("Optional")" @bind="_baseSalesPrice" />
+                <p class="m-0 mt-1 text-[0.6875rem] text-muted">@UiText.T("Per {0}.", Item.BaseUom)</p>
             </div>
         </div>
     </div>
 
     <div class="grid gap-3 rounded-control border border-line bg-page p-3.5">
-        <p class="m-0 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">Planning</p>
+        <p class="m-0 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">@UiText.T("Planning")</p>
         <div class="grid grid-cols-[repeat(auto-fit,minmax(11.25rem,1fr))] gap-3.5">
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-safety-stock-@Entity.Id">Safety stock (@Item.BaseUom)</label>
-                <input id="settings-safety-stock-@Entity.Id" inputmode="decimal" placeholder="Optional" @bind="_safetyStock" />
-                <p class="m-0 mt-1 text-[0.6875rem] text-muted">MRP keeps projected stock at or above this level.</p>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-safety-stock-@Entity.Id">@UiText.T("Safety stock ({0})", Item.BaseUom)</label>
+                <input id="settings-safety-stock-@Entity.Id" inputmode="decimal" placeholder="@UiText.T("Optional")" @bind="_safetyStock" />
+                <p class="m-0 mt-1 text-[0.6875rem] text-muted">@UiText.T("MRP keeps projected stock at or above this level.")</p>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-minimum-order-@Entity.Id">Minimum order quantity</label>
-                <input id="settings-minimum-order-@Entity.Id" inputmode="decimal" placeholder="Optional" @bind="_minimumOrder" />
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-minimum-order-@Entity.Id">@UiText.T("Minimum order quantity")</label>
+                <input id="settings-minimum-order-@Entity.Id" inputmode="decimal" placeholder="@UiText.T("Optional")" @bind="_minimumOrder" />
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-lot-multiple-@Entity.Id">Lot multiple</label>
-                <input id="settings-lot-multiple-@Entity.Id" inputmode="decimal" placeholder="Optional" @bind="_lotMultiple" />
-                <p class="m-0 mt-1 text-[0.6875rem] text-muted">Planned quantities round up to a multiple of this.</p>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-lot-multiple-@Entity.Id">@UiText.T("Lot multiple")</label>
+                <input id="settings-lot-multiple-@Entity.Id" inputmode="decimal" placeholder="@UiText.T("Optional")" @bind="_lotMultiple" />
+                <p class="m-0 mt-1 text-[0.6875rem] text-muted">@UiText.T("Planned quantities round up to a multiple of this.")</p>
             </div>
         </div>
     </div>
 
     <div class="grid gap-3 rounded-control border border-line bg-page p-3.5">
-        <p class="m-0 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">Inventory defaults</p>
+        <p class="m-0 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">@UiText.T("Inventory defaults")</p>
         <div class="grid grid-cols-[repeat(auto-fit,minmax(11.25rem,1fr))] gap-3.5">
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-warehouse-@Entity.Id">Default warehouse</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-warehouse-@Entity.Id">@UiText.T("Default warehouse")</label>
                 <select id="settings-warehouse-@Entity.Id" @bind="_defaultWarehouseId" @bind:after="WarehouseChangedAsync">
-                    <option value="">No default warehouse</option>
+                    <option value="">@UiText.T("No default warehouse")</option>
                     @if (_defaultWarehouseId is { } currentWarehouseId && _warehouses.All(x => x.Id != currentWarehouseId))
                     {
-                        <option value="@currentWarehouseId">Current warehouse</option>
+                        <option value="@currentWarehouseId">@UiText.T("Current warehouse")</option>
                     }
                     @foreach (var warehouse in WarehouseOptions(_defaultWarehouseId))
                     {
@@ -145,12 +145,12 @@
                 </select>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-location-@Entity.Id">Default storage location</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-location-@Entity.Id">@UiText.T("Default storage location")</label>
                 <select id="settings-location-@Entity.Id" @bind="_defaultStorageLocationId" disabled="@(_defaultWarehouseId is null)">
-                    <option value="">Warehouse default</option>
+                    <option value="">@UiText.T("Warehouse default")</option>
                     @if (_defaultStorageLocationId is { } currentLocationId && _locations.All(x => x.Id != currentLocationId))
                     {
-                        <option value="@currentLocationId">Current location</option>
+                        <option value="@currentLocationId">@UiText.T("Current location")</option>
                     }
                     @foreach (var location in LocationOptions(_defaultStorageLocationId))
                     {
@@ -159,20 +159,20 @@
                 </select>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-receipt-status-@Entity.Id">Receipt stock status</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-receipt-status-@Entity.Id">@UiText.T("Receipt stock status")</label>
                 <select id="settings-receipt-status-@Entity.Id" @bind="_receiptStockStatus">
-                    <option value="">Inherit category default</option>
-                    <option value="available">Available</option>
-                    <option value="quality_hold">Quality hold</option>
+                    <option value="">@UiText.T("Inherit category default")</option>
+                    <option value="available">@UiText.T("Available")</option>
+                    <option value="quality_hold">@UiText.T("Quality hold")</option>
                 </select>
             </div>
         </div>
     </div>
 
     <div class="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-        <span class="text-xs text-muted">Prices, tax codes, and units apply to legal entity @Entity.Code in @Entity.BaseCurrency.</span>
+        <span class="text-xs text-muted">@UiText.T("Prices, tax codes, and units apply to legal entity {0} in {1}.", Entity.Code, Entity.BaseCurrency)</span>
         <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-7 px-2.5 text-xs" type="submit" disabled="@_busy">
-            @(_busy ? "Saving…" : Settings is null ? "Create settings" : "Save settings")
+            @(_busy ? UiText.T("Saving…") : Settings is null ? UiText.T("Create settings") : UiText.T("Save settings"))
         </button>
     </div>
 
@@ -385,31 +385,31 @@
 
         if (!TryOptionalPrice(_baseSalesPrice, out var baseSalesPrice))
         {
-            _problem = FieldProblem("baseSalesPrice", "Enter a base sales price of zero or more, or leave it blank.");
+            _problem = FieldProblem("baseSalesPrice", UiText.T("Enter a base sales price of zero or more, or leave it blank."));
             return;
         }
 
         if (!TryOptionalPrice(_basePurchasePrice, out var basePurchasePrice))
         {
-            _problem = FieldProblem("basePurchasePrice", "Enter a base purchase price of zero or more, or leave it blank.");
+            _problem = FieldProblem("basePurchasePrice", UiText.T("Enter a base purchase price of zero or more, or leave it blank."));
             return;
         }
 
         if (!TryOptionalQuantity(_safetyStock, out var safetyStockQuantity))
         {
-            _problem = FieldProblem("safetyStockQuantity", "Enter a safety stock quantity of zero or more, or leave it blank.");
+            _problem = FieldProblem("safetyStockQuantity", UiText.T("Enter a safety stock quantity of zero or more, or leave it blank."));
             return;
         }
 
         if (!TryOptionalQuantity(_minimumOrder, out var minimumOrderQuantity))
         {
-            _problem = FieldProblem("minimumOrderQuantity", "Enter a minimum order quantity of zero or more, or leave it blank.");
+            _problem = FieldProblem("minimumOrderQuantity", UiText.T("Enter a minimum order quantity of zero or more, or leave it blank."));
             return;
         }
 
         if (!TryOptionalQuantity(_lotMultiple, out var lotMultipleQuantity))
         {
-            _problem = FieldProblem("lotMultipleQuantity", "Enter a lot multiple of zero or more, or leave it blank.");
+            _problem = FieldProblem("lotMultipleQuantity", UiText.T("Enter a lot multiple of zero or more, or leave it blank."));
             return;
         }
 
@@ -449,8 +449,8 @@
         }
 
         _message = Settings is null
-            ? $"Settings created for {Entity.Code}."
-            : $"Settings saved for {Entity.Code}.";
+            ? UiText.T("Settings created for {0}.", Entity.Code)
+            : UiText.T("Settings saved for {0}.", Entity.Code);
 
         await OnSaved.InvokeAsync();
     }
@@ -497,5 +497,5 @@
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static ApiProblem FieldProblem(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Invalid value." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Invalid value.") });
 }

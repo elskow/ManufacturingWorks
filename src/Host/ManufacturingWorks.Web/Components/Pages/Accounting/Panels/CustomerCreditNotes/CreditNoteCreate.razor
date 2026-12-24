@@ -1,34 +1,34 @@
 @using System.Globalization
 @inject ApiClient Api
 
-<CreatePanel Id="create-credit-note" Label="Create a credit note" Description="Correct a customer invoice with a posted credit note. Review the amounts before posting." Icon="Lucide.FileMinus" Compact="true">
+<CreatePanel Id="create-credit-note" Label="@UiText.T("Create a credit note")" Description="@UiText.T("Correct a customer invoice with a posted credit note. Review the amounts before posting.")" Icon="Lucide.FileMinus" Compact="true">
     <ProblemAlert Problem="@_problem" />
     @if (_reviewing && _review is { } review)
     {
         <section class="rounded-control border border-line bg-field p-3">
-            <p class="m-0 text-xs font-semibold uppercase tracking-[0.04em] text-muted">Review credit note before posting</p>
+            <p class="m-0 text-xs font-semibold uppercase tracking-[0.04em] text-muted">@UiText.T("Review credit note before posting")</p>
             <dl class="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
-                <div><dt class="m-0 text-muted">Customer</dt><dd class="m-0 mt-0.5 font-semibold text-ink">@review.CustomerName</dd></div>
-                <div><dt class="m-0 text-muted">Corrects invoice</dt><dd class="m-0 mt-0.5 font-mono text-ink">@review.InvoiceNumber</dd></div>
-                <div><dt class="m-0 text-muted">Credit date</dt><dd class="m-0 mt-0.5 text-ink">@review.CreditDate.ToString("yyyy-MM-dd")</dd></div>
-                <div><dt class="m-0 text-muted">Reason</dt><dd class="m-0 mt-0.5 text-ink">@review.Reason</dd></div>
-                <div class="col-span-2"><dt class="m-0 text-muted">Line</dt><dd class="m-0 mt-0.5 text-ink">@review.Description · @Display.Number(review.Quantity)@(string.IsNullOrWhiteSpace(review.Uom) ? "" : $" {review.Uom}") × @Display.Money(review.UnitPrice, Currency) · tax @review.TaxCode</dd></div>
+                <div><dt class="m-0 text-muted">@UiText.T("Customer")</dt><dd class="m-0 mt-0.5 font-semibold text-ink">@review.CustomerName</dd></div>
+                <div><dt class="m-0 text-muted">@UiText.T("Corrects invoice")</dt><dd class="m-0 mt-0.5 font-mono text-ink">@review.InvoiceNumber</dd></div>
+                <div><dt class="m-0 text-muted">@UiText.T("Credit date")</dt><dd class="m-0 mt-0.5 text-ink">@review.CreditDate.ToString("yyyy-MM-dd")</dd></div>
+                <div><dt class="m-0 text-muted">@UiText.T("Reason")</dt><dd class="m-0 mt-0.5 text-ink">@review.Reason</dd></div>
+                <div class="col-span-2"><dt class="m-0 text-muted">@UiText.T("Line")</dt><dd class="m-0 mt-0.5 text-ink">@review.Description · @Display.Number(review.Quantity)@(string.IsNullOrWhiteSpace(review.Uom) ? "" : $" {review.Uom}") × @Display.Money(review.UnitPrice, Currency) · @UiText.T("tax {0}", review.TaxCode)</dd></div>
             </dl>
             <div class="mt-3 grid grid-cols-3 gap-3 rounded-control border border-line bg-surface p-3 text-xs">
-                <div><p class="m-0 text-muted">Net</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(review.Net, Currency)</p></div>
-                <div><p class="m-0 text-muted">Tax</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(review.Tax, Currency)</p></div>
-                <div><p class="m-0 text-muted">Gross</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(review.Gross, Currency)</p></div>
+                <div><p class="m-0 text-muted">@UiText.T("Net")</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(review.Net, Currency)</p></div>
+                <div><p class="m-0 text-muted">@UiText.T("Tax")</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(review.Tax, Currency)</p></div>
+                <div><p class="m-0 text-muted">@UiText.T("Gross")</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(review.Gross, Currency)</p></div>
             </div>
             <div class="mt-3 grid gap-1 rounded-control border border-line bg-surface p-3 text-xs">
-                <p class="m-0 text-muted">Invoice outstanding before <strong class="font-semibold text-ink">@Display.Money(review.OutstandingBefore, Currency)</strong></p>
-                <p class="m-0 text-muted">Invoice outstanding after <strong class="font-semibold text-ink">@Display.Money(review.OutstandingAfter, Currency)</strong></p>
+                <p class="m-0 text-muted">@UiText.T("Invoice outstanding before") <strong class="font-semibold text-ink">@Display.Money(review.OutstandingBefore, Currency)</strong></p>
+                <p class="m-0 text-muted">@UiText.T("Invoice outstanding after") <strong class="font-semibold text-ink">@Display.Money(review.OutstandingAfter, Currency)</strong></p>
             </div>
             <div class="mt-4 flex flex-wrap items-center gap-2">
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" @onclick="PostCreditNoteAsync" disabled="@_busy">
                     <Blazicon Svg="@(Lucide.FileMinus.WithSize("14px"))" aria-hidden="true" focusable="false" />
-                    <span>@(_busy ? "Posting…" : "Post credit note")</span>
+                    <span>@(_busy ? UiText.T("Posting…") : UiText.T("Post credit note"))</span>
                 </button>
-                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="BackToEdit" disabled="@_busy">Back to edit</button>
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="BackToEdit" disabled="@_busy">@UiText.T("Back to edit")</button>
             </div>
         </section>
     }
@@ -36,9 +36,9 @@
     {
         <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="ReviewCreditNoteAsync" @onsubmit:preventDefault novalidate>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="credit-customer">Customer <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="credit-customer">@UiText.T("Customer") <span class="text-danger-text">*</span></label>
                 <select id="credit-customer" @bind="_creditCustomerId" @bind:after="CreditCustomerChanged" required aria-invalid="@AccountingInputs.Invalid(_problem, "customerId")">
-                    <option value="">Choose a customer</option>
+                    <option value="">@UiText.T("Choose a customer")</option>
                     @foreach (var customer in Customers)
                     {
                         <option value="@customer.Id">@customer.Code · @customer.Name</option>
@@ -46,28 +46,28 @@
                 </select>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="credit-invoice">Corrects invoice <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="credit-invoice">@UiText.T("Corrects invoice") <span class="text-danger-text">*</span></label>
                 <select id="credit-invoice" @bind="_creditInvoiceId" disabled="@(_creditCustomerId is null)" required aria-invalid="@AccountingInputs.Invalid(_problem, "correctsInvoiceId")">
-                    <option value="">Choose an invoice</option>
+                    <option value="">@UiText.T("Choose an invoice")</option>
                     @foreach (var invoice in CorrectableInvoices)
                     {
-                        <option value="@invoice.Id">@invoice.DocumentNumber · @Display.Money(invoice.OutstandingAmount) outstanding</option>
+                        <option value="@invoice.Id">@invoice.DocumentNumber · @UiText.T("{0} outstanding", Display.Money(invoice.OutstandingAmount))</option>
                     }
                 </select>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="credit-date">Credit date <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="credit-date">@UiText.T("Credit date") <span class="text-danger-text">*</span></label>
                 <input id="credit-date" type="date" value="@_creditDate" @onchange="e => _creditDate = e.Value?.ToString() ?? string.Empty" required aria-describedby="credit-date-hint" aria-invalid="@AccountingInputs.Invalid(_problem, "creditDate")" />
-                <p id="credit-date-hint" class="m-0 mt-1 text-xs text-muted">Stored as YYYY-MM-DD.</p>
+                <p id="credit-date-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Stored as YYYY-MM-DD.")</p>
             </div>
             <div class="min-w-0 col-span-full">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="credit-reason">Reason <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="credit-reason">@UiText.T("Reason") <span class="text-danger-text">*</span></label>
                 <input id="credit-reason" @bind="_creditReason" maxlength="512" required aria-invalid="@AccountingInputs.Invalid(_problem, "reason")" />
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="credit-item">Item <span class="font-normal text-muted">optional</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="credit-item">@UiText.T("Item") <span class="font-normal text-muted">@UiText.T("optional")</span></label>
                 <select id="credit-item" @bind="_creditItemId" @bind:after="CreditItemChanged">
-                    <option value="">No item</option>
+                    <option value="">@UiText.T("No item")</option>
                     @foreach (var item in ActiveItems)
                     {
                         <option value="@item.Id">@item.Code · @item.Name</option>
@@ -75,23 +75,23 @@
                 </select>
             </div>
             <div class="min-w-0 col-span-full">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="credit-description">Description <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="credit-description">@UiText.T("Description") <span class="text-danger-text">*</span></label>
                 <input id="credit-description" @bind="_creditDescription" maxlength="256" required aria-invalid="@AccountingInputs.Invalid(_problem, "lines.description")" />
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="credit-quantity">Quantity <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="credit-quantity">@UiText.T("Quantity") <span class="text-danger-text">*</span></label>
                 <input id="credit-quantity" inputmode="decimal" @bind="_creditQuantity" required aria-invalid="@AccountingInputs.Invalid(_problem, "lines.quantity")" />
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="credit-uom">Unit of measure</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="credit-uom">@UiText.T("Unit of measure")</label>
                 <input id="credit-uom" @bind="_creditUom" maxlength="16" />
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="credit-unit-price">Unit price (@Currency) <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="credit-unit-price">@UiText.T("Unit price ({0})", Currency) <span class="text-danger-text">*</span></label>
                 <input id="credit-unit-price" inputmode="decimal" placeholder="0.0000" @bind="_creditUnitPrice" required aria-invalid="@AccountingInputs.Invalid(_problem, "lines.unitPrice")" />
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="credit-tax-code">Tax code <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="credit-tax-code">@UiText.T("Tax code") <span class="text-danger-text">*</span></label>
                 <select id="credit-tax-code" @bind="_creditTaxCode" required aria-invalid="@AccountingInputs.Invalid(_problem, "lines.taxCode")">
                     @if (!OutputTaxCodes.Any())
                     {
@@ -105,15 +105,15 @@
             </div>
             <div class="min-w-0 col-span-full rounded-control border border-line bg-field px-3 py-2.5 text-xs">
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-                    <span>Net <strong class="tabular-nums text-ink">@Display.Money(PreviewNet, Currency)</strong></span>
-                    <span>Tax <strong class="tabular-nums text-ink">@Display.Money(PreviewTax, Currency)</strong></span>
-                    <span>Gross <strong class="tabular-nums text-ink">@Display.Money(PreviewGross, Currency)</strong></span>
+                    <span>@UiText.T("Net") <strong class="tabular-nums text-ink">@Display.Money(PreviewNet, Currency)</strong></span>
+                    <span>@UiText.T("Tax") <strong class="tabular-nums text-ink">@Display.Money(PreviewTax, Currency)</strong></span>
+                    <span>@UiText.T("Gross") <strong class="tabular-nums text-ink">@Display.Money(PreviewGross, Currency)</strong></span>
                 </div>
             </div>
             <div class="min-w-0 col-span-full flex flex-wrap items-center gap-2">
                 <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
                     <Blazicon Svg="@(Lucide.FileMinus.WithSize("14px"))" aria-hidden="true" focusable="false" />
-                    <span>Review credit note</span>
+                    <span>@UiText.T("Review credit note")</span>
                 </button>
             </div>
         </form>

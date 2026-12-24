@@ -1,59 +1,59 @@
-                    <DetailPanel Eyebrow="Goods receipt" Title="@Receipt.Number" Status="@Display.Label(Receipt.Status)" OnClose="OnClose">
+                    <DetailPanel Eyebrow="@UiText.T("Goods receipt")" Title="@Receipt.Number" Status="@Display.Label(Receipt.Status)" OnClose="OnClose">
                         <Facts>
                             <div>
-                                <dt class="text-[0.6875rem] font-semibold text-muted">Purchase order</dt>
+                                <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Purchase order")</dt>
                                 <dd class="m-0 mt-0.5 font-mono text-[0.82em]">
                                     <a href="@($"/procurement/orders?entity={Receipt.LegalEntityId}&order={Receipt.PurchaseOrderId}")">@OrderNumber(Receipt.PurchaseOrderId)</a>
                                 </dd>
                             </div>
                             <div>
-                                <dt class="text-[0.6875rem] font-semibold text-muted">Received</dt>
+                                <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Received")</dt>
                                 <dd class="m-0 mt-0.5">@Display.Timestamp(Receipt.ReceivedAt)</dd>
                             </div>
                             <div>
-                                <dt class="text-[0.6875rem] font-semibold text-muted">Status</dt>
-                                <dd class="m-0 mt-0.5">@(Receipt.Status == "posted" ? "Posted to inventory" : "Open — awaiting inventory posting")</dd>
+                                <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Status")</dt>
+                                <dd class="m-0 mt-0.5">@(Receipt.Status == "posted" ? UiText.T("Posted to inventory") : UiText.T("Open — awaiting inventory posting"))</dd>
                             </div>
                             @if (Receipt.PostedAt is { } postedAt)
                             {
                                 <div>
-                                    <dt class="text-[0.6875rem] font-semibold text-muted">Posted at</dt>
+                                    <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Posted at")</dt>
                                     <dd class="m-0 mt-0.5">@Display.Timestamp(postedAt)</dd>
                                 </div>
                             }
                             <div>
-                                <dt class="text-[0.6875rem] font-semibold text-muted">Warehouse / location</dt>
+                                <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Warehouse / location")</dt>
                                 <dd class="m-0 mt-0.5 font-mono text-[0.82em]">@WarehouseCode(Receipt.WarehouseId) / @LocationCode(Receipt.StorageLocationId)</dd>
                             </div>
                             <div>
-                                <dt class="text-[0.6875rem] font-semibold text-muted">Stock posting</dt>
-                                <dd class="m-0 mt-0.5 font-mono text-[0.82em]">@(Receipt.StockPostingId is { } postingId ? ShortId(postingId) : "Not posted")</dd>
+                                <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Stock posting")</dt>
+                                <dd class="m-0 mt-0.5 font-mono text-[0.82em]">@(Receipt.StockPostingId is { } postingId ? ShortId(postingId) : UiText.T("Not posted"))</dd>
                             </div>
                             <div>
-                                <dt class="text-[0.6875rem] font-semibold text-muted">Accounting</dt>
+                                <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Accounting")</dt>
                                 <dd class="m-0 mt-0.5"><StockPostingStatusBadge PostingId="Receipt.StockPostingId" /></dd>
                             </div>
                             <div>
-                                <dt class="text-[0.6875rem] font-semibold text-muted">Lines</dt>
+                                <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Lines")</dt>
                                 <dd class="m-0 mt-0.5 tabular-nums">@Receipt.Lines.Count</dd>
                             </div>
                         </Facts>
                         <ChildContent>
-                            <DocumentFlow Steps="Flow" AriaLabel="Goods receipt document flow" />
+                            <DocumentFlow Steps="Flow" AriaLabel="@UiText.T("Goods receipt document flow")" />
                             <div class="w-full overflow-auto rounded-control border border-line mt-3">
                                 <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface bg-surface">
-                                    <caption class="sr-only">Goods receipt lines</caption>
+                                    <caption class="sr-only">@UiText.T("Goods receipt lines")</caption>
                                     <thead>
                                         <tr>
-                                            <th scope="col">Line</th>
-                                            <th scope="col">Item</th>
-                                            <th scope="col">Lot / serials</th>
-                                            <th scope="col" class="text-right tabular-nums">Quantity</th>
-                                            <th scope="col" class="text-right tabular-nums">Rejected</th>
-                                            <th scope="col" class="text-right tabular-nums">Unit cost</th>
-                                            <th scope="col" class="text-right tabular-nums">Landed cost</th>
-                                            <th scope="col">Ownership</th>
-                                            <th scope="col">Location</th>
+                                            <th scope="col">@UiText.T("Line")</th>
+                                            <th scope="col">@UiText.T("Item")</th>
+                                            <th scope="col">@UiText.T("Lot / serials")</th>
+                                            <th scope="col" class="text-right tabular-nums">@UiText.T("Quantity")</th>
+                                            <th scope="col" class="text-right tabular-nums">@UiText.T("Rejected")</th>
+                                            <th scope="col" class="text-right tabular-nums">@UiText.T("Unit cost")</th>
+                                            <th scope="col" class="text-right tabular-nums">@UiText.T("Landed cost")</th>
+                                            <th scope="col">@UiText.T("Ownership")</th>
+                                            <th scope="col">@UiText.T("Location")</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -62,7 +62,7 @@
                                             <tr @key="line.Id">
                                                 <td>@line.LineNumber</td>
                                                 <td>@ItemLabel(line.ItemId)</td>
-                                                <td class="font-mono text-[0.82em]">@(line.LotId is { } lotId ? ShortId(lotId) : "—")@(line.SerialIds.Count > 0 ? $" · {line.SerialIds.Count} serial(s)" : "")</td>
+                                                <td class="font-mono text-[0.82em]">@(line.LotId is { } lotId ? ShortId(lotId) : "—")@(line.SerialIds.Count > 0 ? " · " + UiText.T("{0} serial(s)", line.SerialIds.Count) : "")</td>
                                                 <td class="text-right tabular-nums">@Display.Quantity(line.Quantity)</td>
                                                 <td class="text-right tabular-nums">@Display.Quantity(line.RejectedQuantity)</td>
                                                 <td class="text-right tabular-nums">@Display.Money(line.UnitCost)</td>
@@ -76,7 +76,7 @@
                             </div>
                             @if (Receipt.Status == "open")
                             {
-                                <p class="mt-3 mb-0 text-xs text-muted">This receipt was recorded but inventory posting did not complete. Retry it from the receipt list once the stock issue is resolved (for example, a missing or mismatched storage location).</p>
+                                <p class="mt-3 mb-0 text-xs text-muted">@UiText.T("This receipt was recorded but inventory posting did not complete. Retry it from the receipt list once the stock issue is resolved (for example, a missing or mismatched storage location).")</p>
                             }
                         </ChildContent>
                     </DetailPanel>

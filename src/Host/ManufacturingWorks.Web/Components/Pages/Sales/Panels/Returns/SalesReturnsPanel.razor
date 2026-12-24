@@ -13,13 +13,13 @@
 <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
     <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
         <div class="flex items-center gap-2">
-            <h2 id="returns">Return list</h2>
+            <h2 id="returns">@UiText.T("SalesReturn.List")</h2>
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted tabular-nums">@_returns.Count</span>
         </div>
         <div class="flex items-center gap-2">
             @if (_canReturn && ReturnableDeliveries.Count > 0)
             {
-                <CreatePanelLink PanelId="create-sales-return" Label="New return" />
+                <CreatePanelLink PanelId="create-sales-return" Label="@UiText.T("SalesReturn.New")" />
             }
         </div>
     </div>
@@ -29,16 +29,16 @@
         @if (ReturnableDeliveries.Count > 0)
         {
             <EmptyState Icon="Lucide.Undo2"
-                        Title="No sales returns"
-                        Description="Create a return when delivered goods come back from a customer." />
+                        Title="@UiText.T("No sales returns")"
+                        Description="@UiText.T("Create a return when delivered goods come back from a customer.")" />
         }
         else
         {
             <EmptyState Icon="Lucide.Undo2"
-                        Title="No sales returns"
-                        Description="A return starts from a confirmed delivery that still has quantity to come back. Confirm a delivery first."
+                        Title="@UiText.T("No sales returns")"
+                        Description="@UiText.T("A return starts from a confirmed delivery that still has quantity to come back. Confirm a delivery first.")"
                         Href="@($"/sales/deliveries?entity={EntityId}")"
-                        LinkLabel="Go to deliveries" />
+                        LinkLabel="@UiText.T("Go to deliveries")" />
         }
     }
     else
@@ -47,16 +47,16 @@
 
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div class="[&>*]:mb-0">
-                <StatusChips Groups="ReturnStatusGroups" @bind-Value="_returnStatusFilter" Total="@_returns.Count" AriaLabel="Filter sales returns by status" />
+                <StatusChips Groups="ReturnStatusGroups" @bind-Value="_returnStatusFilter" Total="@_returns.Count" AriaLabel="@UiText.T("Filter sales returns by status")" />
             </div>
             <div class="flex items-center gap-2">
                 <div class="relative min-w-52 sm:w-64">
                     <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted">
                         <Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" />
                     </span>
-                    <input class="pl-8" type="search" placeholder="Filter returns…" @bind="_returnFilter" @bind:event="oninput" aria-label="Filter returns" />
+                    <input class="pl-8" type="search" placeholder="@UiText.T("Filter returns…")" @bind="_returnFilter" @bind:event="oninput" aria-label="@UiText.T("Filter returns")" />
                 </div>
-                <span class="text-muted text-xs tabular-nums whitespace-nowrap">@filteredReturns.Count of @_returns.Count</span>
+                <span class="text-muted text-xs tabular-nums whitespace-nowrap">@UiText.T("{0} of {1}", filteredReturns.Count, _returns.Count)</span>
             </div>
         </div>
 
@@ -76,22 +76,22 @@
 
         @if (filteredReturns.Count == 0)
         {
-            <p class="text-muted">No sales returns match the current filter.</p>
+            <p class="text-muted">@UiText.T("No sales returns match the current filter.")</p>
         }
         else
         {
             <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
                 <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
-                    <caption class="sr-only">Sales return list</caption>
+                    <caption class="sr-only">@UiText.T("Sales return list")</caption>
                     <thead>
                         <tr>
-                            <th scope="col">Number</th>
-                            <th scope="col">Sales order</th>
-                            <th scope="col">Delivery</th>
-                            <th scope="col">Status</th>
-                            <th scope="col">Reason</th>
-                            <th scope="col">Lines</th>
-                            <th scope="col">Actions</th>
+                            <th scope="col">@UiText.T("Number")</th>
+                            <th scope="col">@UiText.T("Sales order")</th>
+                            <th scope="col">@UiText.T("Delivery")</th>
+                            <th scope="col">@UiText.T("Status")</th>
+                            <th scope="col">@UiText.T("Reason")</th>
+                            <th scope="col">@UiText.T("Lines")</th>
+                            <th scope="col">@UiText.T("Actions")</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -113,7 +113,7 @@
                                     <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(salesReturn.Status)">@Display.Label(salesReturn.Status)</span>
                                     @if (salesReturn.AwaitingQualityDisposition)
                                     {
-                                        <span class="ml-1 inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-warn-line bg-warn-bg text-warn-text">Awaiting Quality disposition</span>
+                                        <span class="ml-1 inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-warn-line bg-warn-bg text-warn-text">@UiText.T("Awaiting Quality disposition")</span>
                                     }
                                 </td>
                                 <td>@salesReturn.Reason</td>
@@ -121,21 +121,21 @@
                                 <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation @onkeydown:stopPropagation>
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectReturnAsync(salesReturn)" disabled="@_busy">
                                         <Blazicon Svg="@(Lucide.List.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                                        <span>@(isSelected ? "Hide" : "Details")</span>
+                                        <span>@(isSelected ? UiText.T("Hide") : UiText.T("Details"))</span>
                                     </button>
                                     @if (salesReturn.Status == "draft" && _canReturn)
                                     {
-                                        <ConfirmAction Label="Authorize" Variant="primary"
-                                                       Prompt="Authorize this return and receive the stock?"
-                                                       ConfirmLabel="Authorize"
+                                        <ConfirmAction Label="@UiText.T("Authorize")" Variant="primary"
+                                                       Prompt="@UiText.T("Authorize this return and receive the stock?")"
+                                                       ConfirmLabel="@UiText.T("Authorize")"
                                                        Disabled="@_busy"
                                                        OnConfirm="@(() => AuthorizeReturnAsync(salesReturn))" />
                                     }
                                     @if (CanCancelReturn(salesReturn))
                                     {
-                                        <ConfirmAction Label="Cancel" Variant="secondary"
-                                                       Prompt="@($"Cancel sales return {salesReturn.ReturnNumber}?")"
-                                                       ConfirmLabel="Cancel return"
+                                        <ConfirmAction Label="@UiText.T("Cancel")" Variant="secondary"
+                                                       Prompt="@UiText.T("Cancel sales return {0}?", salesReturn.ReturnNumber)"
+                                                       ConfirmLabel="@UiText.T("Cancel return")"
                                                        Disabled="@_busy"
                                                        OnConfirm="@(() => CancelReturnAsync(salesReturn))" />
                                     }
@@ -159,29 +159,29 @@
                                 <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(salesReturn.Status)">@Display.Label(salesReturn.Status)</span>
                                 @if (salesReturn.AwaitingQualityDisposition)
                                 {
-                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-warn-line bg-warn-bg text-warn-text">Awaiting Quality disposition</span>
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-warn-line bg-warn-bg text-warn-text">@UiText.T("Awaiting Quality disposition")</span>
                                 }
                             </div>
                         </div>
                         <div class="grid gap-0.5 text-xs text-muted">
                             <span>@salesReturn.Reason</span>
-                            <span>@salesReturn.Lines.Count @(salesReturn.Lines.Count == 1 ? "line" : "lines")</span>
+                            <span>@(salesReturn.Lines.Count == 1 ? UiText.T("1 line") : UiText.T("{0} lines", salesReturn.Lines.Count))</span>
                         </div>
                         <div class="flex flex-wrap gap-1.5">
-                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectReturnAsync(salesReturn)" disabled="@_busy">Open details</button>
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectReturnAsync(salesReturn)" disabled="@_busy">@UiText.T("Open details")</button>
                             @if (salesReturn.Status == "draft" && _canReturn)
                             {
-                                <ConfirmAction Label="Authorize" Variant="primary"
-                                               Prompt="Authorize this return and receive the stock?"
-                                               ConfirmLabel="Authorize"
+                                <ConfirmAction Label="@UiText.T("Authorize")" Variant="primary"
+                                               Prompt="@UiText.T("Authorize this return and receive the stock?")"
+                                               ConfirmLabel="@UiText.T("Authorize")"
                                                Disabled="@_busy"
                                                OnConfirm="@(() => AuthorizeReturnAsync(salesReturn))" />
                             }
                             @if (CanCancelReturn(salesReturn))
                             {
-                                <ConfirmAction Label="Cancel" Variant="secondary"
-                                               Prompt="@($"Cancel sales return {salesReturn.ReturnNumber}?")"
-                                               ConfirmLabel="Cancel return"
+                                <ConfirmAction Label="@UiText.T("Cancel")" Variant="secondary"
+                                               Prompt="@UiText.T("Cancel sales return {0}?", salesReturn.ReturnNumber)"
+                                               ConfirmLabel="@UiText.T("Cancel return")"
                                                Disabled="@_busy"
                                                OnConfirm="@(() => CancelReturnAsync(salesReturn))" />
                             }
@@ -198,6 +198,6 @@
     }
     else if (_canReturn && _returns.Count > 0)
     {
-        <p class="mt-4 mb-0 text-xs text-muted">Every confirmed delivery has been fully returned. Nothing is waiting to come back.</p>
+        <p class="mt-4 mb-0 text-xs text-muted">@UiText.T("Every confirmed delivery has been fully returned. Nothing is waiting to come back.")</p>
     }
 </section>

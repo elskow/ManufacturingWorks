@@ -76,11 +76,11 @@ public partial class Manufacturing
 
     private string PageSubtitle => CurrentSection switch
     {
-        "definitions" => "Bills of material, routings, and the version each item builds from.",
-        "work-centers" => "Machines and labor, their capacity, and the hourly rates production costs use.",
-        "orders" => "Release shop-floor orders, report output, and close the run.",
-        "material-planning" => "Net requirements and replenishment suggestions across the planning horizon.",
-        _ => "Four workspaces for one legal entity, from the bill of material to the finished run."
+        "definitions" => UiText.T("Bills of material, routings, and the version each item builds from."),
+        "work-centers" => UiText.T("Machines and labor, their capacity, and the hourly rates production costs use."),
+        "orders" => UiText.T("Release shop-floor orders, report output, and close the run."),
+        "material-planning" => UiText.T("Net requirements and replenishment suggestions across the planning horizon."),
+        _ => UiText.T("Four workspaces for one legal entity, from the bill of material to the finished run.")
     };
 
     private bool IsSection(string name) => CurrentSection == name;

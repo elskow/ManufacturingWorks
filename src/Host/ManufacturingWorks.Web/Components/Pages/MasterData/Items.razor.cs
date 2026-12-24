@@ -222,7 +222,7 @@ public partial class Items
             return;
         }
 
-        _success = $"Item {item.Code} deactivated.";
+        _success = UiText.T("Item {0} deactivated.", item.Code);
         await LoadAsync();
     }
 

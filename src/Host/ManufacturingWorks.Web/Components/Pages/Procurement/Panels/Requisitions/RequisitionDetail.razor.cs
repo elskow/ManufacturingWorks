@@ -57,5 +57,5 @@ public partial class RequisitionDetail
     }
 
     private static string ShortId(Guid? id) =>
-        id is null ? "None" : id.Value.ToString()[..8];
+        id is null ? UiText.T("None") : id.Value.ToString()[..8];
 }

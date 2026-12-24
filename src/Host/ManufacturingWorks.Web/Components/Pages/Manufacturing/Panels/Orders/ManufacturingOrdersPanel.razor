@@ -1,6 +1,6 @@
         <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
             <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
-                <h2 id="orders">Order list</h2>
+                <h2 id="orders">@UiText.T("Order list")</h2>
                 <div class="flex items-center gap-2">
                     @if (!_loading)
                     {
@@ -8,7 +8,7 @@
                     }
                     @if (_canOrderCreate && _selectedOrder is null)
                     {
-                        <CreatePanelLink PanelId="create-production-order" Label="New order" />
+                        <CreatePanelLink PanelId="create-production-order" Label="@UiText.T("New order")" />
                     }
                 </div>
             </div>
@@ -24,17 +24,17 @@
 
             @if (_loading)
             {
-                <LoadingState Inline="true" Label="Loading manufacturing…" />
+                <LoadingState Inline="true" Label="@UiText.T("Loading manufacturing…")" />
             }
             else
             {
             @if (CostComposition.Any(segment => segment.Count > 0))
             {
                 <details class="mb-3 rounded-control border border-line bg-surface-2 px-3 py-2">
-                    <summary class="cursor-pointer text-[0.6875rem] font-bold uppercase tracking-[0.06em] text-muted">Production cost by element</summary>
+                    <summary class="cursor-pointer text-[0.6875rem] font-bold uppercase tracking-[0.06em] text-muted">@UiText.T("Production cost by element")</summary>
                     <div class="mt-2">
                         <DistributionBar Segments="CostComposition"
-                                         AriaLabel="Production cost by element"
+                                         AriaLabel="@UiText.T("Production cost by element")"
                                          ValueFormat="@(value => Display.Money(value, CostCurrency))" />
                     </div>
                 </details>
@@ -43,43 +43,43 @@
             @if (_orders.Count == 0)
             {
                 <EmptyState Icon="Lucide.Factory"
-                            Title="No production orders"
-                            Description="Release a production order from a definition when materials are available." />
+                            Title="@UiText.T("No production orders")"
+                            Description="@UiText.T("Release a production order from a definition when materials are available.")" />
             }
             else
             {
                 var filteredOrders = FilteredOrders;
-                <StatusChips Groups="OrderStatusGroups" @bind-Value="_orderStatusFilter" Total="@_orders.Count" AriaLabel="Filter production orders by status" />
+                <StatusChips Groups="OrderStatusGroups" @bind-Value="_orderStatusFilter" Total="@_orders.Count" AriaLabel="@UiText.T("Filter production orders by status")" />
                 <div class="mb-3 flex flex-wrap items-center gap-2">
                     <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
                         <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
-                        <input class="pl-8" type="search" placeholder="Filter production orders" @bind="_orderFilter" @bind:event="oninput" aria-label="Filter production orders" />
+                        <input class="pl-8" type="search" placeholder="@UiText.T("Filter production orders")" @bind="_orderFilter" @bind:event="oninput" aria-label="@UiText.T("Filter production orders")" />
                     </div>
                     @if (filteredOrders.Count != _orders.Count)
                     {
-                        <span class="text-muted text-xs">@filteredOrders.Count of @_orders.Count</span>
+                        <span class="text-muted text-xs">@UiText.T("{0} of {1}", filteredOrders.Count, _orders.Count)</span>
                     }
                 </div>
                 @if (filteredOrders.Count == 0)
                 {
-                    <p class="text-muted">No production orders match the current filter.</p>
+                    <p class="text-muted">@UiText.T("No production orders match the current filter.")</p>
                 }
                 else
                 {
                 <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
                     <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
-                        <caption class="sr-only">Production orders</caption>
+                        <caption class="sr-only">@UiText.T("Production orders")</caption>
                         <thead>
                             <tr>
-                                <SortableHeader Label="Order" Field="number" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
-                                <SortableHeader Label="Output item" Field="item" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
-                                <SortableHeader Label="Planned" Field="planned" Class="text-right tabular-nums" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
-                                <SortableHeader Label="Output" Field="output" Class="text-right tabular-nums" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
-                                <SortableHeader Label="Status" Field="status" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
-                                <SortableHeader Label="Start" Field="start" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
-                                <SortableHeader Label="Finish" Field="finish" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
-                                <SortableHeader Label="Revision" Field="revision" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
-                                <th scope="col">Actions</th>
+                                <SortableHeader Label="@UiText.T("Order")" Field="number" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
+                                <SortableHeader Label="@UiText.T("Output item")" Field="item" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
+                                <SortableHeader Label="@UiText.T("Planned")" Field="planned" Class="text-right tabular-nums" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
+                                <SortableHeader Label="@UiText.T("Output")" Field="output" Class="text-right tabular-nums" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
+                                <SortableHeader Label="@UiText.T("Status")" Field="status" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
+                                <SortableHeader Label="@UiText.T("Start")" Field="start" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
+                                <SortableHeader Label="@UiText.T("Finish")" Field="finish" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
+                                <SortableHeader Label="@UiText.T("Revision")" Field="revision" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
+                                <th scope="col">@UiText.T("Actions")</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -93,32 +93,32 @@
                                     <td>                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(order.Status)">@Display.Label(order.Status)</span>
                                     @if (IsOverdue(order))
                                     {
-                                        <span class="ml-1 inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-warn-line bg-warn-bg text-warn-text">Late</span>
+                                        <span class="ml-1 inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-warn-line bg-warn-bg text-warn-text">@UiText.T("Late")</span>
                                     }</td>
                                     <td>@order.PlannedStart.ToString("yyyy-MM-dd")</td>
                                     <td>@order.PlannedFinish.ToString("yyyy-MM-dd")</td>
                                     <td class="font-mono text-[0.82em]">@order.RevisionCode</td>
                                     <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation>
-                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectOrderAsync(order)" disabled="@_busy">Open</button>
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectOrderAsync(order)" disabled="@_busy">@UiText.T("Action.Open")</button>
                                         @if (order.Status == "draft" && _canOrderManage)
                                         {
-                                            <ConfirmAction Label="Plan" Variant="primary"
-                                                           Prompt="@($"Plan {order.OrderNumber}? It becomes ready to release.")"
-                                                           ConfirmLabel="Plan order"
+                                            <ConfirmAction Label="@UiText.T("Plan")" Variant="primary"
+                                                           Prompt="@UiText.T("Plan {0}? It becomes ready to release.", order.OrderNumber)"
+                                                           ConfirmLabel="@UiText.T("Plan order")"
                                                            Disabled="@_busy"
                                                            OnConfirm="@(() => PlanOrderAsync(order))" />
                                         }
                                         @if (order.Status == "planned" && _canOrderRelease)
                                         {
-                                            <ConfirmAction Label="Release" Variant="primary"
-                                                           Prompt="@($"Release {order.OrderNumber} for {Display.Quantity(order.PlannedQuantity)}? Materials are reserved and it becomes available for issue and reporting.")"
-                                                           ConfirmLabel="Release"
+                                            <ConfirmAction Label="@UiText.T("Release")" Variant="primary"
+                                                           Prompt="@UiText.T("Release {0} for {1}? Materials are reserved and it becomes available for issue and reporting.", order.OrderNumber, Display.Quantity(order.PlannedQuantity))"
+                                                           ConfirmLabel="@UiText.T("Release")"
                                                            Disabled="@_busy"
                                                            OnConfirm="@(() => ReleaseOrderAsync(order))" />
                                         }
                                         @if (order.Status is "released" or "in_progress" && _canReport)
                                         {
-                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => StartReportAsync(order)" disabled="@_busy">Report</button>
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => StartReportAsync(order)" disabled="@_busy">@UiText.T("Action.Report")</button>
                                         }
                                     </td>
                                 </tr>
@@ -140,35 +140,35 @@
                                     <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(order.Status)">@Display.Label(order.Status)</span>
                                     @if (IsOverdue(order))
                                     {
-                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-warn-line bg-warn-bg text-warn-text">Late</span>
+                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-warn-line bg-warn-bg text-warn-text">@UiText.T("Late")</span>
                                     }
                                 </div>
                             </div>
                             <div class="grid gap-1 text-xs text-muted">
-                                <span><span class="font-semibold text-ink tabular-nums">@Display.Quantity(order.OutputQuantity)</span> of @Display.Quantity(order.PlannedQuantity) recorded</span>
-                                <span class="tabular-nums">@order.PlannedStart.ToString("yyyy-MM-dd") → @order.PlannedFinish.ToString("yyyy-MM-dd") · revision @order.RevisionCode</span>
+                                <span>@UiText.T("{0} of {1} recorded", Display.Quantity(order.OutputQuantity), Display.Quantity(order.PlannedQuantity))</span>
+                                <span class="tabular-nums">@UiText.T("{0} → {1} · revision {2}", order.PlannedStart.ToString("yyyy-MM-dd"), order.PlannedFinish.ToString("yyyy-MM-dd"), order.RevisionCode)</span>
                             </div>
                             <div class="flex flex-wrap gap-1.5">
-                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectOrderAsync(order)" disabled="@_busy">Open</button>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectOrderAsync(order)" disabled="@_busy">@UiText.T("Action.Open")</button>
                                 @if (order.Status == "draft" && _canOrderManage)
                                 {
-                                    <ConfirmAction Label="Plan" Variant="primary"
-                                                   Prompt="@($"Plan {order.OrderNumber}? It becomes ready to release.")"
-                                                   ConfirmLabel="Plan order"
+                                    <ConfirmAction Label="@UiText.T("Plan")" Variant="primary"
+                                                   Prompt="@UiText.T("Plan {0}? It becomes ready to release.", order.OrderNumber)"
+                                                   ConfirmLabel="@UiText.T("Plan order")"
                                                    Disabled="@_busy"
                                                    OnConfirm="@(() => PlanOrderAsync(order))" />
                                 }
                                 @if (order.Status == "planned" && _canOrderRelease)
                                 {
-                                    <ConfirmAction Label="Release" Variant="primary"
-                                                   Prompt="@($"Release {order.OrderNumber} for {Display.Quantity(order.PlannedQuantity)}? Materials are reserved and it becomes available for issue and reporting.")"
-                                                   ConfirmLabel="Release"
+                                    <ConfirmAction Label="@UiText.T("Release")" Variant="primary"
+                                                   Prompt="@UiText.T("Release {0} for {1}? Materials are reserved and it becomes available for issue and reporting.", order.OrderNumber, Display.Quantity(order.PlannedQuantity))"
+                                                   ConfirmLabel="@UiText.T("Release")"
                                                    Disabled="@_busy"
                                                    OnConfirm="@(() => ReleaseOrderAsync(order))" />
                                 }
                                 @if (order.Status is "released" or "in_progress" && _canReport)
                                 {
-                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => StartReportAsync(order)" disabled="@_busy">Report</button>
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => StartReportAsync(order)" disabled="@_busy">@UiText.T("Action.Report")</button>
                                 }
                             </div>
                         </li>

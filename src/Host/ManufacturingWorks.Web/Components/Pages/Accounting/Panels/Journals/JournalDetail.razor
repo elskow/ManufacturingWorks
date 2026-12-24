@@ -1,6 +1,6 @@
 @inject SessionStore Session
 
-<DetailPanel Eyebrow="Journal entry" Title="@Entry.DocumentNumber" Status="@Entry.Status" OnClose="() => OnClose.InvokeAsync()"
+<DetailPanel Eyebrow="@UiText.T("Journal entry")" Title="@Entry.DocumentNumber" Status="@Entry.Status" OnClose="() => OnClose.InvokeAsync()"
              OnPrevious="() => OnPrevious.InvokeAsync()" OnNext="() => OnNext.InvokeAsync()"
              HasPrevious="@HasPrevious"
              HasNext="@HasNext"
@@ -8,73 +8,73 @@
     <Actions>
         @if (Entry.Status == "draft" && _canJournalPost)
         {
-            <ConfirmAction Label="Post" Variant="primary"
-                           Prompt="@($"Post journal {Entry.DocumentNumber} · {Display.Money(Entry.TotalDebit)}? This posts the entry to the ledger and it cannot be edited afterwards; corrections require a reversal.")"
-                           ConfirmLabel="Post journal"
+            <ConfirmAction Label="@UiText.T("Post")" Variant="primary"
+                           Prompt="@UiText.T("Post journal {0} · {1}? This posts the entry to the ledger and it cannot be edited afterwards; corrections require a reversal.", Entry.DocumentNumber, Display.Money(Entry.TotalDebit))"
+                           ConfirmLabel="@UiText.T("Post journal")"
                            Disabled="@Busy"
                            OnConfirm="@(() => OnPost.InvokeAsync(Entry))" />
         }
         @if (Entry.Status == "posted" && _canJournalPost)
         {
-            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OnReverse.InvokeAsync(Entry)" disabled="@Busy">Reverse</button>
+            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OnReverse.InvokeAsync(Entry)" disabled="@Busy">@UiText.T("Reverse")</button>
         }
     </Actions>
     <Facts>
         <div>
-            <dt>Entry date</dt>
+            <dt>@UiText.T("Entry date")</dt>
             <dd>@Entry.EntryDate.ToString("yyyy-MM-dd")</dd>
         </div>
         <div>
-            <dt>Fiscal period</dt>
+            <dt>@UiText.T("Fiscal period")</dt>
             <dd class="font-mono text-xs">@Entry.PeriodMonth</dd>
         </div>
         <div>
-            <dt>Total debit</dt>
+            <dt>@UiText.T("Total debit")</dt>
             <dd class="tabular-nums">@Display.Money(Entry.TotalDebit)</dd>
         </div>
         <div>
-            <dt>Total credit</dt>
+            <dt>@UiText.T("Total credit")</dt>
             <dd class="tabular-nums">@Display.Money(Entry.TotalCredit)</dd>
         </div>
         <div>
-            <dt>Posting rule</dt>
+            <dt>@UiText.T("Posting rule")</dt>
             <dd>@PostingRuleLabel</dd>
         </div>
         <div>
-            <dt>Recorded by</dt>
+            <dt>@UiText.T("Recorded by")</dt>
             <dd>@Entry.CreatedBy</dd>
         </div>
         @if (Entry.PostedAt is { } postedAt)
         {
             <div>
-                <dt>Posted at</dt>
+                <dt>@UiText.T("Posted at")</dt>
                 <dd>@Display.Timestamp(postedAt)</dd>
             </div>
         }
         @if (!string.IsNullOrWhiteSpace(Entry.PostedBy))
         {
             <div>
-                <dt>Posted by</dt>
+                <dt>@UiText.T("Posted by")</dt>
                 <dd>@Entry.PostedBy</dd>
             </div>
         }
     </Facts>
     <ChildContent>
-        <StatusTrack Steps="JournalProgressSteps" CurrentIndex="JournalProgressIndex(Entry.Status)" AriaLabel="Journal entry progress" />
+        <StatusTrack Steps="JournalProgressSteps" CurrentIndex="JournalProgressIndex(Entry.Status)" AriaLabel="@UiText.T("Journal entry progress")" />
 
         <section class="mt-3 rounded-control border border-line bg-field p-3">
-            <p class="m-0 text-[0.6875rem] font-semibold uppercase tracking-[0.04em] text-muted">Source document</p>
+            <p class="m-0 text-[0.6875rem] font-semibold uppercase tracking-[0.04em] text-muted">@UiText.T("Source document")</p>
             <dl class="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
                 <div>
-                    <dt class="m-0 text-muted">Module</dt>
-                    <dd class="m-0 mt-0.5 text-ink">@Display.Label(Entry.Source.Module)</dd>
+                    <dt class="m-0 text-muted">@UiText.T("Module")</dt>
+                    <dd class="m-0 mt-0.5 text-ink">@AccountingInputs.ModuleLabel(Entry.Source.Module)</dd>
                 </div>
                 <div>
-                    <dt class="m-0 text-muted">Document type</dt>
-                    <dd class="m-0 mt-0.5 text-ink">@Display.Label(Entry.Source.DocumentType)</dd>
+                    <dt class="m-0 text-muted">@UiText.T("Document type")</dt>
+                    <dd class="m-0 mt-0.5 text-ink">@AccountingInputs.DocumentTypeLabel(Entry.Source.DocumentType)</dd>
                 </div>
                 <div class="col-span-2">
-                    <dt class="m-0 text-muted">Document</dt>
+                    <dt class="m-0 text-muted">@UiText.T("Document")</dt>
                     <dd class="m-0 mt-0.5 text-ink">
                         @if (SourceHref is { } href)
                         {
@@ -91,11 +91,11 @@
                     </dd>
                 </div>
                 <div>
-                    <dt class="m-0 text-muted">Posting rule version</dt>
-                    <dd class="m-0 mt-0.5 text-ink">@(Entry.PostingRuleVersion is { } ruleVersion ? $"v{ruleVersion}" : "Not versioned")</dd>
+                    <dt class="m-0 text-muted">@UiText.T("Posting rule version")</dt>
+                    <dd class="m-0 mt-0.5 text-ink">@(Entry.PostingRuleVersion is { } ruleVersion ? $"v{ruleVersion}" : UiText.T("Not versioned"))</dd>
                 </div>
                 <div>
-                    <dt class="m-0 text-muted">Source delivery</dt>
+                    <dt class="m-0 text-muted">@UiText.T("Source delivery")</dt>
                     <dd class="m-0 mt-0.5 text-ink">
                         @if (Entry.SourceDeliveryId is { } deliveryId)
                         {
@@ -103,12 +103,12 @@
                         }
                         else
                         {
-                            <span class="text-muted">None</span>
+                            <span class="text-muted">@UiText.T("None")</span>
                         }
                     </dd>
                 </div>
                 <div class="col-span-2">
-                    <dt class="m-0 text-muted">Match reference</dt>
+                    <dt class="m-0 text-muted">@UiText.T("Match reference")</dt>
                     <dd class="m-0 mt-0.5 text-ink">
                         @if (Entry.MatchReferenceId is { } matchId)
                         {
@@ -116,7 +116,7 @@
                         }
                         else
                         {
-                            <span class="text-muted">None</span>
+                            <span class="text-muted">@UiText.T("None")</span>
                         }
                     </dd>
                 </div>
@@ -126,22 +126,22 @@
         <div class="mt-3 grid gap-1.5 text-xs text-muted">
             @if (!string.IsNullOrWhiteSpace(Entry.Reason))
             {
-                <p class="m-0"><span class="font-semibold text-ink">Reason</span> · @Entry.Reason</p>
+                <p class="m-0"><span class="font-semibold text-ink">@UiText.T("Reason")</span> · @Entry.Reason</p>
             }
             @if (Entry.ReversesEntryId is { } originalId)
             {
                 <p class="m-0">
-                    <span class="font-semibold text-ink">Reversal of</span>
+                    <span class="font-semibold text-ink">@UiText.T("Reversal of")</span>
                     <a class="font-mono text-accent underline" href="@($"/accounting/journals?entity={Entry.LegalEntityId}&journal={originalId}")">@AccountingInputs.ShortId(originalId)</a>
                 </p>
             }
             @if (!string.IsNullOrWhiteSpace(Entry.CorrelationId))
             {
-                <p class="m-0"><span class="font-semibold text-ink">Correlation ID</span> · <span class="font-mono">@Entry.CorrelationId</span></p>
+                <p class="m-0"><span class="font-semibold text-ink">@UiText.T("Correlation ID")</span> · <span class="font-mono">@Entry.CorrelationId</span></p>
             }
         </div>
 
-        <p class="m-0 mt-4 mb-2 text-[0.6875rem] font-semibold uppercase tracking-[0.04em] text-muted">Lines</p>
+        <p class="m-0 mt-4 mb-2 text-[0.6875rem] font-semibold uppercase tracking-[0.04em] text-muted">@UiText.T("Lines")</p>
         <div class="divide-y divide-line rounded-control border border-line">
             @foreach (var line in Entry.Lines)
             {

@@ -19,7 +19,7 @@
             </Menu>
         </Overlay>
         <ChildContent>
-            <button type="button" class="inline-grid size-8 cursor-pointer place-items-center rounded-control border-0 bg-transparent p-0 text-shell-ink hover:bg-surface pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="Create new" title="Create new">
+            <button type="button" class="inline-grid size-8 cursor-pointer place-items-center rounded-control border-0 bg-transparent p-0 text-shell-ink hover:bg-surface pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="@UiText.T("Create new")" title="@UiText.T("Create new")">
                 <Blazicon Svg="@(Lucide.Plus.WithSize("17px"))" aria-hidden="true" focusable="false" />
             </button>
         </ChildContent>
@@ -27,7 +27,10 @@
 }
 
 @code {
-    private sealed record CreateAction(string Label, string Href, SvgIcon Icon, string Permission);
+    private sealed record CreateAction(string LabelKey, string Href, SvgIcon Icon, string Permission)
+    {
+        public string Label => UiText.T(LabelKey);
+    }
 
     private static readonly CreateAction[] AllActions =
     [

@@ -44,23 +44,23 @@ internal static class ManufacturingProblems
 
         return problem.Code switch
         {
-            "MANUFACTURING_RELEASE_VALIDATION_FAILED" => "Some release checks did not pass. Review the items below.",
-            "MANUFACTURING_ORDER_INCOMPLETE" => "The order still has unfinished items.",
-            "MANUFACTURING_OPERATION_SEQUENCE_INVALID" => "Finish the earlier operations before reporting this one.",
-            "MANUFACTURING_OPERATIONS_INCOMPLETE" => "Every routing operation must be completed before the order can complete.",
-            "MANUFACTURING_DEFINITION_IN_USE" => "This definition is still used by released or in-progress production orders.",
-            "MANUFACTURING_WORK_CENTER_IN_USE" => "This work center is still used by production or routing operations.",
-            "MANUFACTURING_RESCHEDULE_NOT_ALLOWED" => "This order cannot be rescheduled after operations or reports have recorded movement.",
-            "MANUFACTURING_RESCHEDULE_DATE_INVALID" => "Check the planned start and finish dates.",
-            "MANUFACTURING_ALLOCATION_INVALID" => "Output cost allocations must each be above zero and total 100%.",
-            "MANUFACTURING_OUTPUT_LINE_DUPLICATE" => "An output item appears more than once. Report each output item once.",
-            "MANUFACTURING_OUTPUT_CONFLICT" => "Two output lines conflict on the same lot or serial.",
-            "MANUFACTURING_REPORT_DATE_OUT_OF_BOUNDS" => "The report date is outside the planned order dates. Supply a date exception reason.",
-            "MANUFACTURING_OPERATION_OVERRIDE_REASON_REQUIRED" => "Overriding operation sequence or quantity requires a reason.",
-            "MANUFACTURING_CONSUMPTION_EXCEEDS_ISSUED" => "Consumption cannot exceed the quantity issued to the order.",
-            "MANUFACTURING_QUALITY_HOLD_OPEN" => "The order is blocked by an open quality hold or inspection.",
-            "MANUFACTURING_OPEN_NONCONFORMANCE" => "The order or lot has an open nonconformance.",
-            _ => "Check the listed items.",
+            "MANUFACTURING_RELEASE_VALIDATION_FAILED" => UiText.T("Some release checks did not pass. Review the items below."),
+            "MANUFACTURING_ORDER_INCOMPLETE" => UiText.T("The order still has unfinished items."),
+            "MANUFACTURING_OPERATION_SEQUENCE_INVALID" => UiText.T("Finish the earlier operations before reporting this one."),
+            "MANUFACTURING_OPERATIONS_INCOMPLETE" => UiText.T("Every routing operation must be completed before the order can complete."),
+            "MANUFACTURING_DEFINITION_IN_USE" => UiText.T("This definition is still used by released or in-progress production orders."),
+            "MANUFACTURING_WORK_CENTER_IN_USE" => UiText.T("This work center is still used by production or routing operations."),
+            "MANUFACTURING_RESCHEDULE_NOT_ALLOWED" => UiText.T("This order cannot be rescheduled after operations or reports have recorded movement."),
+            "MANUFACTURING_RESCHEDULE_DATE_INVALID" => UiText.T("Check the planned start and finish dates."),
+            "MANUFACTURING_ALLOCATION_INVALID" => UiText.T("Output cost allocations must each be above zero and total 100%."),
+            "MANUFACTURING_OUTPUT_LINE_DUPLICATE" => UiText.T("An output item appears more than once. Report each output item once."),
+            "MANUFACTURING_OUTPUT_CONFLICT" => UiText.T("Two output lines conflict on the same lot or serial."),
+            "MANUFACTURING_REPORT_DATE_OUT_OF_BOUNDS" => UiText.T("The report date is outside the planned order dates. Supply a date exception reason."),
+            "MANUFACTURING_OPERATION_OVERRIDE_REASON_REQUIRED" => UiText.T("Overriding operation sequence or quantity requires a reason."),
+            "MANUFACTURING_CONSUMPTION_EXCEEDS_ISSUED" => UiText.T("Consumption cannot exceed the quantity issued to the order."),
+            "MANUFACTURING_QUALITY_HOLD_OPEN" => UiText.T("The order is blocked by an open quality hold or inspection."),
+            "MANUFACTURING_OPEN_NONCONFORMANCE" => UiText.T("The order or lot has an open nonconformance."),
+            _ => UiText.T("Check the listed items."),
         };
     }
 
@@ -70,25 +70,25 @@ internal static class ManufacturingProblems
 
         if (trimmed.Length == 0)
         {
-            return "Check this value.";
+            return UiText.T("Check this value.");
         }
 
         if (trimmed.Equals("Required.", StringComparison.OrdinalIgnoreCase))
         {
-            return "This field is required.";
+            return UiText.T("This field is required.");
         }
 
         if (trimmed.Equals("Duplicate.", StringComparison.OrdinalIgnoreCase))
         {
-            return "This value appears twice.";
+            return UiText.T("This value appears twice.");
         }
 
         if (trimmed.Equals("Not negative.", StringComparison.OrdinalIgnoreCase))
         {
-            return "Must not be negative.";
+            return UiText.T("Must not be negative.");
         }
 
-        return trimmed.Any(char.IsWhiteSpace) ? trimmed : $"Check this value ({trimmed}).";
+        return trimmed.Any(char.IsWhiteSpace) ? trimmed : UiText.T("Check this value ({0}).", trimmed);
     }
 
     private static string LabelFor(string key)
@@ -102,10 +102,10 @@ internal static class ManufacturingProblems
         {
             return key["definitionRevisionIds.".Length..] switch
             {
-                "formulaRevisionId" => "Formula revision",
-                "bomRevisionId" => "BOM revision",
-                "routingRevisionId" => "Routing revision",
-                _ => "Definition revisions",
+                "formulaRevisionId" => UiText.T("Formula revision"),
+                "bomRevisionId" => UiText.T("BOM revision"),
+                "routingRevisionId" => UiText.T("Routing revision"),
+                _ => UiText.T("Definition revisions"),
             };
         }
 
@@ -115,12 +115,12 @@ internal static class ManufacturingProblems
 
             if (rest.Equals("total", StringComparison.Ordinal))
             {
-                return "Total planned yield";
+                return UiText.T("Total planned yield");
             }
 
             if (rest.Equals("allocationPercentage", StringComparison.Ordinal))
             {
-                return "Total cost allocation";
+                return UiText.T("Total cost allocation");
             }
 
             return IndexedLabel("Line", rest, sequence: false);
@@ -158,27 +158,27 @@ internal static class ManufacturingProblems
 
         if (key.Equals("output", StringComparison.Ordinal))
         {
-            return "Output";
+            return UiText.T("Output");
         }
 
         if (key.StartsWith("output.", StringComparison.Ordinal))
         {
-            return $"Output {FieldLabel(key["output.".Length..])}";
+            return UiText.T("Output {0}", FieldLabel(key["output.".Length..]));
         }
 
         if (key.Equals("lines", StringComparison.Ordinal))
         {
-            return "Revision lines";
+            return UiText.T("Revision lines");
         }
 
         if (key.Equals("facility", StringComparison.Ordinal))
         {
-            return "Facility";
+            return UiText.T("Facility");
         }
 
         if (key.Equals("dates", StringComparison.Ordinal))
         {
-            return "Planned dates";
+            return UiText.T("Planned dates");
         }
 
         return FieldLabel(key);
@@ -190,14 +190,14 @@ internal static class ManufacturingProblems
 
         if (parts.Length == 0)
         {
-            return prefix;
+            return UiText.T(prefix);
         }
 
         var position = int.TryParse(parts[0], out var number)
             ? sequence ? number.ToString() : (number + 1).ToString()
             : parts[0];
 
-        var head = $"{prefix} {position}";
+        var head = UiText.T("{0} {1}", UiText.T(prefix), position);
 
         return parts.Length == 1 || parts[1].Length == 0
             ? head
@@ -206,78 +206,78 @@ internal static class ManufacturingProblems
 
     private static string FieldLabel(string field) => field switch
     {
-        "itemId" => "Item",
-        "item" => "Item",
-        "quantity" => "Quantity",
-        "uom" => "Unit",
-        "scrapFactor" => "Scrap factor",
-        "issuePolicy" => "Issue policy",
-        "lineType" => "Line type",
-        "plannedYieldPercentage" => "Planned yield %",
-        "outputType" => "Output type",
-        "allocationPercentage" => "Cost allocation %",
-        "sequence" => "Sequence",
-        "workCenterId" => "Work center",
-        "setupMinutes" => "Setup minutes",
-        "runTimeMinutesPerUnit" => "Minutes per unit",
-        "instructions" => "Instructions",
-        "settings" => "Company settings",
-        "stockManaged" => "Stock managed",
-        "reasonCode" => "Reason code",
-        "note" => "Note",
-        "startedQuantity" => "Started quantity",
-        "completedQuantity" => "Completed quantity",
-        "rejectedQuantity" => "Rejected quantity",
-        "operationSequence" => "Operation",
-        "reason" => "Reason",
-        "status" => "Status",
-        "revisionId" => "Revision",
-        "revisionCode" => "Revision code",
-        "effectiveFrom" => "Effective from",
-        "effectiveTo" => "Effective to",
-        "plannedStart" => "Planned start",
-        "plannedFinish" => "Planned finish",
-        "plannedQuantity" => "Planned quantity",
-        "definitionRevisionId" => "Definition revision",
-        "facilityId" => "Facility",
-        "legalEntityId" => "Legal entity",
-        "departmentId" => "Department",
-        "requiredDate" => "Required date",
-        "needDate" => "Need date",
-        "dueDate" => "Due date",
-        "runKey" => "Run key",
-        "horizonStart" => "Horizon start",
-        "horizonEnd" => "Horizon end",
-        "parentLotId" => "Parent output lot",
-        "outputLotId" => "New output lot",
-        "reworkQuantity" => "Rework quantity",
-        "warehouseId" => "Warehouse",
-        "storageLocationId" => "Storage location",
-        "lotId" => "Lot",
-        "lotCode" => "Lot code",
-        "serialCode" => "Serial code",
-        "overrideReason" => "Override reason",
-        "reportedAt" => "Report date",
-        "reportedAtReason" => "Date exception reason",
-        "progressOverrideReason" => "Progress override reason",
-        "qualityHeld" => "Quality held quantity",
-        "blocked" => "Blocked quantity",
-        "inspectionIds" => "Inspections",
-        "nonconformanceIds" => "Nonconformances",
-        "version" => "Version",
-        "Idempotency-Key" => "Idempotency key",
-        "materialLineId" => "Material line",
-        "plannedOutputPercentage" => "Planned output %",
-        "parentLotIds" => "Parent lots",
-        "serialId" => "Serial",
-        "date" => "Date",
-        "facility" => "Facility",
-        "dates" => "Planned dates",
-        "definition" => "Definition",
-        "revision" => "Revision",
-        "model" => "Production model",
-        "legalEntity" => "Legal entity",
-        "authorization" => "Authorization",
+        "itemId" => UiText.T("Item"),
+        "item" => UiText.T("Item"),
+        "quantity" => UiText.T("Quantity"),
+        "uom" => UiText.T("Unit"),
+        "scrapFactor" => UiText.T("Scrap factor"),
+        "issuePolicy" => UiText.T("Issue policy"),
+        "lineType" => UiText.T("Line type"),
+        "plannedYieldPercentage" => UiText.T("Planned yield %"),
+        "outputType" => UiText.T("Output type"),
+        "allocationPercentage" => UiText.T("Cost allocation %"),
+        "sequence" => UiText.T("Sequence"),
+        "workCenterId" => UiText.T("Work center"),
+        "setupMinutes" => UiText.T("Setup minutes"),
+        "runTimeMinutesPerUnit" => UiText.T("Minutes per unit"),
+        "instructions" => UiText.T("Instructions"),
+        "settings" => UiText.T("Company settings"),
+        "stockManaged" => UiText.T("Stock managed"),
+        "reasonCode" => UiText.T("Reason code"),
+        "note" => UiText.T("Note"),
+        "startedQuantity" => UiText.T("Started quantity"),
+        "completedQuantity" => UiText.T("Completed quantity"),
+        "rejectedQuantity" => UiText.T("Rejected quantity"),
+        "operationSequence" => UiText.T("Operation"),
+        "reason" => UiText.T("Reason"),
+        "status" => UiText.T("Status"),
+        "revisionId" => UiText.T("Revision"),
+        "revisionCode" => UiText.T("Revision code"),
+        "effectiveFrom" => UiText.T("Effective from"),
+        "effectiveTo" => UiText.T("Effective to"),
+        "plannedStart" => UiText.T("Planned start"),
+        "plannedFinish" => UiText.T("Planned finish"),
+        "plannedQuantity" => UiText.T("Planned quantity"),
+        "definitionRevisionId" => UiText.T("Definition revision"),
+        "facilityId" => UiText.T("Facility"),
+        "legalEntityId" => UiText.T("Legal entity"),
+        "departmentId" => UiText.T("Department"),
+        "requiredDate" => UiText.T("Required date"),
+        "needDate" => UiText.T("Need date"),
+        "dueDate" => UiText.T("Due date"),
+        "runKey" => UiText.T("Run key"),
+        "horizonStart" => UiText.T("Horizon start"),
+        "horizonEnd" => UiText.T("Horizon end"),
+        "parentLotId" => UiText.T("Parent output lot"),
+        "outputLotId" => UiText.T("New output lot"),
+        "reworkQuantity" => UiText.T("Rework quantity"),
+        "warehouseId" => UiText.T("Warehouse"),
+        "storageLocationId" => UiText.T("Storage location"),
+        "lotId" => UiText.T("Lot"),
+        "lotCode" => UiText.T("Lot code"),
+        "serialCode" => UiText.T("Serial code"),
+        "overrideReason" => UiText.T("Override reason"),
+        "reportedAt" => UiText.T("Report date"),
+        "reportedAtReason" => UiText.T("Date exception reason"),
+        "progressOverrideReason" => UiText.T("Progress override reason"),
+        "qualityHeld" => UiText.T("Quality held quantity"),
+        "blocked" => UiText.T("Blocked quantity"),
+        "inspectionIds" => UiText.T("Inspections"),
+        "nonconformanceIds" => UiText.T("Nonconformances"),
+        "version" => UiText.T("Version"),
+        "Idempotency-Key" => UiText.T("Idempotency key"),
+        "materialLineId" => UiText.T("Material line"),
+        "plannedOutputPercentage" => UiText.T("Planned output %"),
+        "parentLotIds" => UiText.T("Parent lots"),
+        "serialId" => UiText.T("Serial"),
+        "date" => UiText.T("Date"),
+        "facility" => UiText.T("Facility"),
+        "dates" => UiText.T("Planned dates"),
+        "definition" => UiText.T("Definition"),
+        "revision" => UiText.T("Revision"),
+        "model" => UiText.T("Production model"),
+        "legalEntity" => UiText.T("Legal entity"),
+        "authorization" => UiText.T("Authorization"),
         _ => SplitWords(field),
     };
 
@@ -285,7 +285,7 @@ internal static class ManufacturingProblems
     {
         if (string.IsNullOrWhiteSpace(field))
         {
-            return "Field";
+            return UiText.T("Field");
         }
 
         var spaced = string.Concat(field.Select((character, index) =>

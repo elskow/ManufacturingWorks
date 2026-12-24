@@ -145,5 +145,5 @@ public partial class DefinitionsPanel
         _facilities.FirstOrDefault(x => x.Id == facilityId)?.Code ?? ShortId(facilityId);
 
     private static string ShortId(Guid? id) =>
-        id is null ? "None" : id.Value.ToString()[..8];
+        id is null ? UiText.T("None") : id.Value.ToString()[..8];
 }

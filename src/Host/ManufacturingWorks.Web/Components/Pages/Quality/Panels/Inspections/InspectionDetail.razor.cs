@@ -42,7 +42,8 @@ public partial class InspectionDetail
 
     [Inject] private SessionStore Session { get; set; } = default!;
 
-    private static readonly string[] InspectionProgressSteps = ["Pending", "In Progress", "Completed"];
+    private IReadOnlyList<string> InspectionProgressSteps =>
+        [UiText.T("Pending"), UiText.T("In Progress"), UiText.T("Completed")];
 
     private bool _canRecord => Session.HasPermission("quality.inspection.record");
 
@@ -103,7 +104,7 @@ public partial class InspectionDetail
 
         if (string.IsNullOrWhiteSpace(_amendReason))
         {
-            _amendProblem = QualitySupport.Missing("reason", "Explain why the result is being amended.");
+            _amendProblem = QualitySupport.Missing("reason", UiText.T("Explain why the result is being amended."));
             return;
         }
 
@@ -117,7 +118,7 @@ public partial class InspectionDetail
                 DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
                 out var parsedInspectedAt))
             {
-                _amendProblem = QualitySupport.Missing("inspectedAt", "Enter a valid inspection timestamp or leave it blank.");
+                _amendProblem = QualitySupport.Missing("inspectedAt", UiText.T("Enter a valid inspection timestamp or leave it blank."));
                 return;
             }
 
@@ -156,7 +157,7 @@ public partial class InspectionDetail
             ? measuredValue
             : QualitySupport.Text(observation);
 
-    private static string AmendmentOutcome(bool passed) => passed ? "Pass" : "Fail";
+    private static string AmendmentOutcome(bool passed) => passed ? UiText.T("Pass") : UiText.T("Fail");
 
     private IReadOnlyList<CertificateOfAnalysis> InspectionCertificates =>
         Certificates
@@ -169,18 +170,21 @@ public partial class InspectionDetail
     private string? _releaseError;
 
     private string ReverseReleasePrompt =>
-        $"Return the latest active release of {QualitySupport.ItemLabel(Items, Inspection.ItemId)} from {Inspection.InspectionNumber} to quality hold? Earlier releases and any unreleased remainder stay intact.";
+        UiText.T(
+            "Return the latest active release of {0} from {1} to quality hold? Earlier releases and any unreleased remainder stay intact.",
+            QualitySupport.ItemLabel(Items, Inspection.ItemId),
+            Inspection.InspectionNumber);
 
     private string ReleaseStateLabel =>
         Inspection.ReleasedAt is { } releasedAt
-            ? $"Available since {QualitySupport.Timestamp(releasedAt, Timezone)}"
+            ? UiText.T("Available since {0}", QualitySupport.Timestamp(releasedAt, Timezone))
             : Inspection.ReleasedQuantity.Amount > 0
-                ? $"Partially released · {Display.Quantity(Inspection.ReleasedQuantity)}"
+                ? UiText.T("Partially released · {0}", Display.Quantity(Inspection.ReleasedQuantity))
                 : Inspection.ReleaseReversedAt is { } reversedAt
-                    ? $"Release reversed {QualitySupport.Timestamp(reversedAt, Timezone)}"
+                    ? UiText.T("Release reversed {0}", QualitySupport.Timestamp(reversedAt, Timezone))
                     : Inspection.Status == "passed"
-                        ? "Held at quality"
-                        : "Not released";
+                        ? UiText.T("Held at quality")
+                        : UiText.T("Not released");
 
     private async Task ReleaseAsync()
     {
@@ -188,7 +192,7 @@ public partial class InspectionDetail
 
         if (!string.IsNullOrWhiteSpace(_releaseQuantity) && !QualitySupport.TryPositive(_releaseQuantity, out _))
         {
-            _releaseError = "Enter a quantity greater than zero or leave the field blank to release the remainder.";
+            _releaseError = UiText.T("Enter a quantity greater than zero or leave the field blank to release the remainder.");
             return;
         }
 
@@ -206,7 +210,7 @@ public partial class InspectionDetail
 
             if (plan is not null && revision is not null)
             {
-                return $"{plan.PlanNumber} · Revision {revision.RevisionNumber}";
+                return UiText.T("{0} · Revision {1}", plan.PlanNumber, revision.RevisionNumber);
             }
 
             return plan?.PlanNumber ?? QualitySupport.ShortId(Inspection.PlanRevisionId);
@@ -233,21 +237,21 @@ public partial class InspectionDetail
         if (characteristic.CharacteristicType is "attribute" or "visual")
         {
             return string.IsNullOrWhiteSpace(characteristic.Uom)
-                ? "Observation"
-                : $"Observation · {characteristic.Uom}";
+                ? UiText.T("Observation")
+                : UiText.T("Observation · {0}", characteristic.Uom);
         }
 
-        return $"{characteristic.LowerLimit ?? "—"} to {characteristic.UpperLimit ?? "—"} {characteristic.Uom}";
+        return UiText.T("{0} to {1} {2}", characteristic.LowerLimit ?? "—", characteristic.UpperLimit ?? "—", characteristic.Uom);
     }
 
     private static string SampleState(InspectionSample sample) =>
         sample.Results.Any(x => !x.Passed)
-            ? "Failed"
+            ? UiText.T("Failed")
             : sample.Completed && sample.Passed
-                ? "Passed"
+                ? UiText.T("Passed")
                 : sample.Results.Count > 0
-                    ? "In progress"
-                    : "Pending";
+                    ? UiText.T("In progress")
+                    : UiText.T("Pending");
 
     private static string SampleStateClass(InspectionSample sample) =>
         sample.Results.Any(x => !x.Passed)
@@ -271,27 +275,27 @@ public partial class InspectionDetail
         var plan = Plans.FirstOrDefault(x => x.Id == inspection.InspectionPlanId)
             ?? Plans.FirstOrDefault(x => x.Revisions.Any(revision => revision.Id == inspection.PlanRevisionId));
 
-        steps.Add(new("Inspection plan", plan?.PlanNumber ?? QualitySupport.ShortId(inspection.InspectionPlanId), Lucide.ClipboardCheck, plan?.Status,
+        steps.Add(new(UiText.T("Inspection plan"), plan?.PlanNumber ?? QualitySupport.ShortId(inspection.InspectionPlanId), Lucide.ClipboardCheck, plan?.Status,
             $"/quality/plans?entity={inspection.LegalEntityId}"));
-        steps.Add(new("Inspection", inspection.InspectionNumber, Lucide.SquareCheck, inspection.Status, Current: true));
+        steps.Add(new(UiText.T("Inspection"), inspection.InspectionNumber, Lucide.SquareCheck, inspection.Status, Current: true));
 
         if (inspection.ReleasedAt is not null)
         {
-            steps.Add(new("Stock release", "Available", Lucide.Package, "released"));
+            steps.Add(new(UiText.T("Stock release"), UiText.T("Available"), Lucide.Package, "released"));
         }
         else if (inspection.ReleasedQuantity.Amount > 0)
         {
-            steps.Add(new("Stock release", "Partially released", Lucide.Package, "partial"));
+            steps.Add(new(UiText.T("Stock release"), UiText.T("Partially released"), Lucide.Package, "partial"));
         }
         else if (inspection.ReleaseReversedAt is not null)
         {
-            steps.Add(new("Stock release", "Reversed to quality hold", Lucide.Undo2, "reversed"));
+            steps.Add(new(UiText.T("Stock release"), UiText.T("Reversed to quality hold"), Lucide.Undo2, "reversed"));
         }
 
         var nonconformance = Nonconformances.FirstOrDefault(x => x.InspectionId == inspection.Id);
         steps.Add(nonconformance is null
-            ? new("Nonconformance", "Not linked", Lucide.TriangleExclamationPoint, Muted: true)
-            : new("Nonconformance", nonconformance.NonconformanceNumber, Lucide.TriangleExclamationPoint, nonconformance.Status,
+            ? new(UiText.T("Nonconformance"), UiText.T("Not linked"), Lucide.TriangleExclamationPoint, Muted: true)
+            : new(UiText.T("Nonconformance"), nonconformance.NonconformanceNumber, Lucide.TriangleExclamationPoint, nonconformance.Status,
                 $"/quality/nonconformances?entity={inspection.LegalEntityId}&nonconformance={nonconformance.Id}"));
 
         return steps;

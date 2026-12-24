@@ -14,8 +14,8 @@
 
     <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
         <div>
-            <h2 id="journals">Entry list</h2>
-            <p class="m-0 mt-1 text-xs text-muted">@EntityLabel@(string.IsNullOrWhiteSpace(Currency) ? "" : $" · Base currency {Currency}")</p>
+            <h2 id="journals">@UiText.T("Entry list")</h2>
+            <p class="m-0 mt-1 text-xs text-muted">@(string.IsNullOrWhiteSpace(Currency) ? EntityLabel : UiText.T("{0} · Base currency {1}", EntityLabel, Currency))</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_journals.Count</span>
@@ -23,12 +23,12 @@
             {
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ExportJournalsAsync" disabled="@_exportingJournals">
                     <Blazicon Svg="@(Lucide.Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                    <span>@(_exportingJournals ? "Exporting…" : "Export CSV")</span>
+                    <span>@(_exportingJournals ? UiText.T("Exporting…") : UiText.T("Export CSV"))</span>
                 </button>
             }
             @if (_canJournalManage)
             {
-                <CreatePanelLink PanelId="create-manual-journal" Label="New journal" />
+                <CreatePanelLink PanelId="create-manual-journal" Label="@UiText.T("New journal")" />
             }
         </div>
     </div>
@@ -36,36 +36,36 @@
     @if (_journals.Count == 0)
     {
         <EmptyState Icon="Lucide.Book"
-                    Title="No journal entries"
-                    Description="Post an entry or complete an operational flow that creates one automatically." />
+                    Title="@UiText.T("No journal entries")"
+                    Description="@UiText.T("Post an entry or complete an operational flow that creates one automatically.")" />
     }
     else
     {
         var filteredJournals = FilteredJournals;
         var journalTotals = JournalTotals(filteredJournals);
-        <StatusChips Groups="JournalStatusGroups" Value="@_journalStatusFilter" ValueChanged="JournalStatusChangedAsync" Total="@_journals.Count" AriaLabel="Filter journal entries by status" />
+        <StatusChips Groups="JournalStatusGroups" Value="@_journalStatusFilter" ValueChanged="JournalStatusChangedAsync" Total="@_journals.Count" AriaLabel="@UiText.T("Filter journal entries by status")" />
         <div class="mb-3 flex flex-wrap items-center gap-2">
             <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
                 <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
-                <input class="pl-8" type="search" placeholder="Filter journal entries" @bind="_journalFilter" @bind:event="oninput" @bind:after="ResetJournalPage" aria-label="Filter journal entries" />
+                <input class="pl-8" type="search" placeholder="@UiText.T("Filter journal entries")" @bind="_journalFilter" @bind:event="oninput" @bind:after="ResetJournalPage" aria-label="@UiText.T("Filter journal entries")" />
             </div>
-            <span class="text-muted text-xs">@filteredJournals.Count of @_journals.Count</span>
+            <span class="text-muted text-xs">@UiText.T("{0} of {1}", filteredJournals.Count, _journals.Count)</span>
         </div>
         @if (filteredJournals.Count == 0)
         {
-            <p class="text-muted">No journal entries match the current filter.</p>
+            <p class="text-muted">@UiText.T("No journal entries match the current filter.")</p>
         }
         else
         {
             <div class="hidden md:block w-full overflow-auto rounded-control border border-line">
                 <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2">
-                    <caption class="sr-only">Journal entries</caption>
+                    <caption class="sr-only">@UiText.T("Journal entries")</caption>
                     <thead>
                         <tr>
-                            <th scope="col">Number</th>
+                            <th scope="col">@UiText.T("Number")</th>
                             <th scope="col" aria-sort="@JournalSortAria("date")">
-                                <button type="button" class="inline-flex items-center gap-1 min-h-6 p-0 border-0 bg-transparent text-muted text-xs font-semibold cursor-pointer hover:text-accent pointer-coarse:min-h-11 pointer-coarse:min-w-11" title="Sort by entry date" @onclick="SortJournalByDate">
-                                    <span>Entry date</span>
+                                <button type="button" class="inline-flex items-center gap-1 min-h-6 p-0 border-0 bg-transparent text-muted text-xs font-semibold cursor-pointer hover:text-accent pointer-coarse:min-h-11 pointer-coarse:min-w-11" title="@UiText.T("Sort by entry date")" @onclick="SortJournalByDate">
+                                    <span>@UiText.T("Entry date")</span>
                                     @if (_journalSort == "date")
                                     {
                                         <Blazicon Svg="@((_journalSortDescending ? Lucide.ChevronDown : Lucide.ChevronUp).WithSize("12px"))" aria-hidden="true" focusable="false" />
@@ -73,18 +73,18 @@
                                 </button>
                             </th>
                             <th scope="col" aria-sort="@JournalSortAria("status")">
-                                <button type="button" class="inline-flex items-center gap-1 min-h-6 p-0 border-0 bg-transparent text-muted text-xs font-semibold cursor-pointer hover:text-accent pointer-coarse:min-h-11 pointer-coarse:min-w-11" title="Sort by status" @onclick="SortJournalByStatus">
-                                    <span>Status</span>
+                                <button type="button" class="inline-flex items-center gap-1 min-h-6 p-0 border-0 bg-transparent text-muted text-xs font-semibold cursor-pointer hover:text-accent pointer-coarse:min-h-11 pointer-coarse:min-w-11" title="@UiText.T("Sort by status")" @onclick="SortJournalByStatus">
+                                    <span>@UiText.T("Status")</span>
                                     @if (_journalSort == "status")
                                     {
                                         <Blazicon Svg="@((_journalSortDescending ? Lucide.ChevronDown : Lucide.ChevronUp).WithSize("12px"))" aria-hidden="true" focusable="false" />
                                     }
                                 </button>
                             </th>
-                            <th scope="col">Source</th>
+                            <th scope="col">@UiText.T("Source")</th>
                             <th scope="col" class="text-right tabular-nums" aria-sort="@JournalSortAria("debit")">
-                                <button type="button" class="inline-flex items-center gap-1 min-h-6 p-0 border-0 bg-transparent text-muted text-xs font-semibold cursor-pointer hover:text-accent pointer-coarse:min-h-11 pointer-coarse:min-w-11" title="Sort by debit" @onclick="SortJournalByDebit">
-                                    <span>Debit</span>
+                                <button type="button" class="inline-flex items-center gap-1 min-h-6 p-0 border-0 bg-transparent text-muted text-xs font-semibold cursor-pointer hover:text-accent pointer-coarse:min-h-11 pointer-coarse:min-w-11" title="@UiText.T("Sort by debit")" @onclick="SortJournalByDebit">
+                                    <span>@UiText.T("Debit")</span>
                                     @if (_journalSort == "debit")
                                     {
                                         <Blazicon Svg="@((_journalSortDescending ? Lucide.ChevronDown : Lucide.ChevronUp).WithSize("12px"))" aria-hidden="true" focusable="false" />
@@ -92,15 +92,15 @@
                                 </button>
                             </th>
                             <th scope="col" class="text-right tabular-nums" aria-sort="@JournalSortAria("credit")">
-                                <button type="button" class="inline-flex items-center gap-1 min-h-6 p-0 border-0 bg-transparent text-muted text-xs font-semibold cursor-pointer hover:text-accent pointer-coarse:min-h-11 pointer-coarse:min-w-11" title="Sort by credit" @onclick="SortJournalByCredit">
-                                    <span>Credit</span>
+                                <button type="button" class="inline-flex items-center gap-1 min-h-6 p-0 border-0 bg-transparent text-muted text-xs font-semibold cursor-pointer hover:text-accent pointer-coarse:min-h-11 pointer-coarse:min-w-11" title="@UiText.T("Sort by credit")" @onclick="SortJournalByCredit">
+                                    <span>@UiText.T("Credit")</span>
                                     @if (_journalSort == "credit")
                                     {
                                         <Blazicon Svg="@((_journalSortDescending ? Lucide.ChevronDown : Lucide.ChevronUp).WithSize("12px"))" aria-hidden="true" focusable="false" />
                                     }
                                 </button>
                             </th>
-                            <th scope="col">Actions</th>
+                            <th scope="col">@UiText.T("Actions")</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -109,27 +109,27 @@
                             <tr @key="entry.Id" class="cursor-pointer @(_selectedJournal?.Id == entry.Id ? "bg-accent-soft" : "")" tabindex="0" data-row-click aria-selected="@(_selectedJournal?.Id == entry.Id ? "true" : null)" @onclick="() => SelectJournal(entry)">
                                 <td class="font-mono text-xs font-semibold">@entry.DocumentNumber</td>
                                 <td>@entry.EntryDate.ToString("yyyy-MM-dd")</td>
-                                <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(entry.Status)">@Display.Label(entry.Status)</span></td>
+                                <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(entry.Status)">@AccountingInputs.StatusLabel(entry.Status)</span></td>
                                 <td class="max-w-[17rem]">
                                     <p class="m-0 text-xs font-semibold text-ink">@EventLabel(entry.EventType)</p>
-                                    <p class="m-0 mt-0.5 text-xs text-muted">@Display.Label(entry.Source.DocumentType)@(string.IsNullOrWhiteSpace(entry.Source.DocumentNumber) ? $" · {AccountingInputs.ShortId(entry.Source.DocumentId)}" : $" · {entry.Source.DocumentNumber}")</p>
+                                    <p class="m-0 mt-0.5 text-xs text-muted">@AccountingInputs.DocumentTypeLabel(entry.Source.DocumentType)@(string.IsNullOrWhiteSpace(entry.Source.DocumentNumber) ? $" · {AccountingInputs.ShortId(entry.Source.DocumentId)}" : $" · {entry.Source.DocumentNumber}")</p>
                                 </td>
                                 <td class="text-right tabular-nums">@Display.Money(entry.TotalDebit)</td>
                                 <td class="text-right tabular-nums">@Display.Money(entry.TotalCredit)</td>
                                 <td @onclick:stopPropagation>
                                     <div class="flex flex-wrap gap-1.5">
-                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectJournal(entry)" disabled="@_busy"><Blazicon Svg="@(Lucide.List.WithSize("13px"))" aria-hidden="true" focusable="false" /><span>Lines</span></button>
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectJournal(entry)" disabled="@_busy"><Blazicon Svg="@(Lucide.List.WithSize("13px"))" aria-hidden="true" focusable="false" /><span>@UiText.T("Lines")</span></button>
                                         @if (entry.Status == "draft" && _canJournalPost)
                                         {
-                                            <ConfirmAction Label="Post" Variant="primary"
-                           Prompt="@($"Post journal {entry.DocumentNumber} · {Display.Money(entry.TotalDebit)}? This posts the entry to the ledger and it cannot be edited afterwards; corrections require a reversal.")"
-                                                           ConfirmLabel="Post journal"
+                                            <ConfirmAction Label="@UiText.T("Post")" Variant="primary"
+                           Prompt="@UiText.T("Post journal {0} · {1}? This posts the entry to the ledger and it cannot be edited afterwards; corrections require a reversal.", entry.DocumentNumber, Display.Money(entry.TotalDebit))"
+                                                           ConfirmLabel="@UiText.T("Post journal")"
                                                            Disabled="@_busy"
                                                            OnConfirm="@(() => PostJournalAsync(entry))" />
                                         }
                                         @if (entry.Status == "posted" && _canJournalPost)
                                         {
-                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => StartReversal(entry)" disabled="@_busy">Reverse</button>
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => StartReversal(entry)" disabled="@_busy">@UiText.T("Reverse")</button>
                                         }
                                     </div>
                                 </td>
@@ -138,7 +138,7 @@
                     </tbody>
                     <tfoot>
                         <tr class="bg-surface-2 font-semibold">
-                            <td colspan="4" class="border-t-2 border-line px-3 py-2">Filtered totals · @filteredJournals.Count @(filteredJournals.Count == 1 ? "entry" : "entries")</td>
+                            <td colspan="4" class="border-t-2 border-line px-3 py-2">@(filteredJournals.Count == 1 ? UiText.T("Filtered totals · {0} entry", filteredJournals.Count) : UiText.T("Filtered totals · {0} entries", filteredJournals.Count))</td>
                             <td class="border-t-2 border-line px-3 py-2 text-right tabular-nums">@Display.Money(journalTotals.Debit, journalTotals.Currency)</td>
                             <td class="border-t-2 border-line px-3 py-2 text-right tabular-nums">@Display.Money(journalTotals.Credit, journalTotals.Currency)</td>
                             <td class="border-t-2 border-line px-3 py-2"></td>
@@ -155,26 +155,26 @@
                                 <p class="m-0 font-mono text-xs font-semibold text-ink">@entry.DocumentNumber</p>
                                 <p class="m-0 mt-0.5 text-xs text-muted">@entry.EntryDate.ToString("yyyy-MM-dd") · @EventLabel(entry.EventType)</p>
                             </div>
-                            <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(entry.Status)">@Display.Label(entry.Status)</span>
+                            <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(entry.Status)">@AccountingInputs.StatusLabel(entry.Status)</span>
                         </div>
-                        <p class="m-0 mt-2 text-xs text-muted">@Display.Label(entry.Source.DocumentType)@(string.IsNullOrWhiteSpace(entry.Source.DocumentNumber) ? $" · {AccountingInputs.ShortId(entry.Source.DocumentId)}" : $" · {entry.Source.DocumentNumber}")</p>
+                        <p class="m-0 mt-2 text-xs text-muted">@AccountingInputs.DocumentTypeLabel(entry.Source.DocumentType)@(string.IsNullOrWhiteSpace(entry.Source.DocumentNumber) ? $" · {AccountingInputs.ShortId(entry.Source.DocumentId)}" : $" · {entry.Source.DocumentNumber}")</p>
                         <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums">
-                            <span>Debit <strong class="text-ink">@Display.Money(entry.TotalDebit)</strong></span>
-                            <span>Credit <strong class="text-ink">@Display.Money(entry.TotalCredit)</strong></span>
+                            <span>@UiText.T("Debit") <strong class="text-ink">@Display.Money(entry.TotalDebit)</strong></span>
+                            <span>@UiText.T("Credit") <strong class="text-ink">@Display.Money(entry.TotalCredit)</strong></span>
                         </div>
                         <div class="mt-3 flex flex-wrap gap-2">
-                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs" @onclick="() => SelectJournal(entry)" disabled="@_busy"><Blazicon Svg="@(Lucide.List.WithSize("13px"))" aria-hidden="true" focusable="false" /><span>Lines</span></button>
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs" @onclick="() => SelectJournal(entry)" disabled="@_busy"><Blazicon Svg="@(Lucide.List.WithSize("13px"))" aria-hidden="true" focusable="false" /><span>@UiText.T("Lines")</span></button>
                             @if (entry.Status == "draft" && _canJournalPost)
                             {
-                                <ConfirmAction Label="Post" Variant="primary"
-                           Prompt="@($"Post journal {entry.DocumentNumber} · {Display.Money(entry.TotalDebit)}? This posts the entry to the ledger and it cannot be edited afterwards; corrections require a reversal.")"
-                                               ConfirmLabel="Post journal"
+                                <ConfirmAction Label="@UiText.T("Post")" Variant="primary"
+                           Prompt="@UiText.T("Post journal {0} · {1}? This posts the entry to the ledger and it cannot be edited afterwards; corrections require a reversal.", entry.DocumentNumber, Display.Money(entry.TotalDebit))"
+                                               ConfirmLabel="@UiText.T("Post journal")"
                                                Disabled="@_busy"
                                                OnConfirm="@(() => PostJournalAsync(entry))" />
                             }
                             @if (entry.Status == "posted" && _canJournalPost)
                             {
-                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs" @onclick="() => StartReversal(entry)" disabled="@_busy">Reverse</button>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs" @onclick="() => StartReversal(entry)" disabled="@_busy">@UiText.T("Reverse")</button>
                             }
                         </div>
                     </article>
@@ -203,25 +203,25 @@
 
     @if (_canJournalPost)
     {
-        <CreatePanel Id="reverse-journal" Label="@(_reversalJournal is { } journal ? $"Reverse {journal.DocumentNumber}" : "Reverse journal")" Description="Posts a mirrored entry that references the original." Icon="Lucide.RotateCcw" Compact="true">
+        <CreatePanel Id="reverse-journal" Label="@(_reversalJournal is { } journal ? UiText.T("Reverse {0}", journal.DocumentNumber) : UiText.T("Reverse journal"))" Description="@UiText.T("Posts a mirrored entry that references the original.")" Icon="Lucide.RotateCcw" Compact="true">
             @if (_reversalJournal is not null)
             {
             <ProblemAlert Problem="@_actionProblem" />
             <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="ReverseJournalAsync" @onsubmit:preventDefault novalidate>
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="reversal-date">Reversal date <span class="text-danger-text">*</span></label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="reversal-date">@UiText.T("Reversal date") <span class="text-danger-text">*</span></label>
                     <input id="reversal-date" type="date" value="@_reversalDate" @onchange="e => _reversalDate = e.Value?.ToString() ?? string.Empty" required aria-describedby="reversal-date-hint" aria-invalid="@AccountingInputs.Invalid(_actionProblem, "reversalDate")" />
-                    <p id="reversal-date-hint" class="m-0 mt-1 text-xs text-muted">Stored as YYYY-MM-DD; the open period must cover this date.</p>
+                    <p id="reversal-date-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Stored as YYYY-MM-DD; the open period must cover this date.")</p>
                 </div>
                 <div class="min-w-0 col-span-full">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="reversal-reason">Reason <span class="text-danger-text">*</span></label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="reversal-reason">@UiText.T("Reason") <span class="text-danger-text">*</span></label>
                     <input id="reversal-reason" @bind="_reversalReason" maxlength="512" required aria-invalid="@AccountingInputs.Invalid(_actionProblem, "reason")" />
                 </div>
                 <div class="min-w-0 col-span-full flex flex-wrap items-center gap-2">
                     <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
-                        @(_busy ? "Working…" : "Reverse entry")
+                        @(_busy ? UiText.T("Working…") : UiText.T("Reverse entry"))
                     </button>
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelReversal" disabled="@_busy">Cancel</button>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelReversal" disabled="@_busy">@UiText.T("Cancel")</button>
                 </div>
             </form>
             }

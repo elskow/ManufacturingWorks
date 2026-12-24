@@ -1,14 +1,14 @@
 @using System.Globalization
 @inject ApiClient Api
 
-<CreatePanel Id="create-supplier-note" Label="Create a supplier note" Description="Record a draft supplier credit or debit note against a posted invoice, then post it from the detail view." Icon="Lucide.FileMinus" Compact="true">
+<CreatePanel Id="create-supplier-note" Label="@UiText.T("Create a supplier note")" Description="@UiText.T("Record a draft supplier credit or debit note against a posted invoice, then post it from the detail view.")" Icon="Lucide.FileMinus" Compact="true">
     <ProblemAlert Problem="@_problem" />
     <form @onsubmit="CreateAsync" @onsubmit:preventDefault novalidate>
         <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-4">
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-note-supplier">Supplier <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-note-supplier">@UiText.T("Supplier") <span class="text-danger-text">*</span></label>
                 <select id="supplier-note-supplier" @bind="_supplierId" @bind:after="SupplierChanged" aria-invalid="@AccountingInputs.Invalid(_problem, "supplierId")">
-                    <option value="">Choose a supplier</option>
+                    <option value="">@UiText.T("Choose a supplier")</option>
                     @foreach (var supplier in Suppliers)
                     {
                         <option value="@supplier.Id">@supplier.Code · @supplier.Name</option>
@@ -16,38 +16,38 @@
                 </select>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-note-invoice">Corrects invoice <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-note-invoice">@UiText.T("Corrects invoice") <span class="text-danger-text">*</span></label>
                 <select id="supplier-note-invoice" @bind="_invoiceId" disabled="@(_supplierId is null)" aria-invalid="@AccountingInputs.Invalid(_problem, "correctsInvoiceId")">
-                    <option value="">Choose a posted invoice</option>
+                    <option value="">@UiText.T("Choose a posted invoice")</option>
                     @foreach (var invoice in CorrectableInvoices)
                     {
-                        <option value="@invoice.Id">@invoice.DocumentNumber · @Display.Money(invoice.OutstandingAmount) outstanding · @Display.Label(invoice.Status)</option>
+                        <option value="@invoice.Id">@invoice.DocumentNumber · @UiText.T("{0} outstanding", Display.Money(invoice.OutstandingAmount)) · @Display.Label(invoice.Status)</option>
                     }
                 </select>
-                <p class="m-0 mt-1 text-xs text-muted">Credit reduces AP and the corrected invoice outstanding; debit increases AP.</p>
+                <p class="m-0 mt-1 text-xs text-muted">@UiText.T("Credit reduces AP and the corrected invoice outstanding; debit increases AP.")</p>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-note-kind">Kind <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-note-kind">@UiText.T("Kind") <span class="text-danger-text">*</span></label>
                 <select id="supplier-note-kind" @bind="_kind" @bind:after="KindChanged" aria-invalid="@AccountingInputs.Invalid(_problem, "kind")">
-                    <option value="credit">Credit note (SCN)</option>
-                    <option value="debit">Debit note (SDN)</option>
+                    <option value="credit">@UiText.T("Credit note (SCN)")</option>
+                    <option value="debit">@UiText.T("Debit note (SDN)")</option>
                 </select>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-note-date">Note date <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-note-date">@UiText.T("Note date") <span class="text-danger-text">*</span></label>
                 <input id="supplier-note-date" type="date" value="@_noteDate" @onchange="e => _noteDate = e.Value?.ToString() ?? string.Empty" aria-invalid="@AccountingInputs.Invalid(_problem, "noteDate")" />
             </div>
             <div class="min-w-0 col-span-full">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-note-reason">Reason <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-note-reason">@UiText.T("Reason") <span class="text-danger-text">*</span></label>
                 <input id="supplier-note-reason" @bind="_reason" maxlength="512" required aria-invalid="@AccountingInputs.Invalid(_problem, "reason")" />
             </div>
         </div>
 
         <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <p class="m-0 text-[0.6875rem] font-semibold uppercase tracking-[0.04em] text-muted">Lines</p>
+            <p class="m-0 text-[0.6875rem] font-semibold uppercase tracking-[0.04em] text-muted">@UiText.T("Lines")</p>
             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="AddLine">
                 <Blazicon Svg="@(Lucide.Plus.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                <span>Add line</span>
+                <span>@UiText.T("Add line")</span>
             </button>
         </div>
 
@@ -58,17 +58,17 @@
                 var lineIndex = index;
                 <div @key="line" class="rounded-control border border-line bg-field p-3">
                     <div class="mb-2 flex items-center justify-between gap-2">
-                        <p class="m-0 text-xs font-semibold text-muted">Line @(lineIndex + 1)</p>
+                        <p class="m-0 text-xs font-semibold text-muted">@UiText.T("Line {0}", lineIndex + 1)</p>
                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => RemoveLine(line)" disabled="@(_lines.Count == 1)">
                             <Blazicon Svg="@(Lucide.Trash.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                            <span>Remove line</span>
+                            <span>@UiText.T("Remove line")</span>
                         </button>
                     </div>
                     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"supplier-note-item-{lineIndex}")">Item <span class="font-normal text-muted">optional</span></label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"supplier-note-item-{lineIndex}")">@UiText.T("Item") <span class="font-normal text-muted">@UiText.T("optional")</span></label>
                             <select id="@($"supplier-note-item-{lineIndex}")" @bind="line.ItemId" @bind:after="() => LineItemChanged(line)">
-                                <option value="">No item</option>
+                                <option value="">@UiText.T("No item")</option>
                                 @foreach (var item in ActiveItems)
                                 {
                                     <option value="@item.Id">@item.Code · @item.Name</option>
@@ -76,35 +76,35 @@
                             </select>
                         </div>
                         <div class="min-w-0 sm:col-span-2">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"supplier-note-description-{lineIndex}")">Description <span class="text-danger-text">*</span></label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"supplier-note-description-{lineIndex}")">@UiText.T("Description") <span class="text-danger-text">*</span></label>
                             <input id="@($"supplier-note-description-{lineIndex}")" @bind="line.Description" maxlength="256" aria-invalid="@AccountingInputs.Invalid(_problem, $"lines[{lineIndex}].description")" />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"supplier-note-role-{lineIndex}")">Account role</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"supplier-note-role-{lineIndex}")">@UiText.T("Account role")</label>
                             <select id="@($"supplier-note-role-{lineIndex}")" @bind="line.AccountRole">
-                                <option value="expense">Expense</option>
-                                <option value="gr_ir">Goods received / invoice received</option>
+                                <option value="expense">@UiText.T("Expense")</option>
+                                <option value="gr_ir">@UiText.T("Goods received / invoice received")</option>
                             </select>
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"supplier-note-quantity-{lineIndex}")">Quantity <span class="text-danger-text">*</span></label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"supplier-note-quantity-{lineIndex}")">@UiText.T("Quantity") <span class="text-danger-text">*</span></label>
                             <input id="@($"supplier-note-quantity-{lineIndex}")" inputmode="decimal" @bind="line.Quantity" aria-invalid="@AccountingInputs.Invalid(_problem, $"lines[{lineIndex}].quantity")" />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"supplier-note-uom-{lineIndex}")">Unit of measure</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"supplier-note-uom-{lineIndex}")">@UiText.T("Unit of measure")</label>
                             <input id="@($"supplier-note-uom-{lineIndex}")" @bind="line.Uom" maxlength="16" />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"supplier-note-price-{lineIndex}")">Unit price (@Currency) <span class="text-danger-text">*</span></label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"supplier-note-price-{lineIndex}")">@UiText.T("Unit price ({0})", Currency) <span class="text-danger-text">*</span></label>
                             <input id="@($"supplier-note-price-{lineIndex}")" inputmode="decimal" placeholder="0.0000" @bind="line.UnitPrice" aria-invalid="@AccountingInputs.Invalid(_problem, $"lines[{lineIndex}].unitPrice")" />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"supplier-note-tax-{lineIndex}")">Tax code <span class="text-danger-text">*</span></label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"supplier-note-tax-{lineIndex}")">@UiText.T("Tax code") <span class="text-danger-text">*</span></label>
                             <select id="@($"supplier-note-tax-{lineIndex}")" @bind="line.TaxCode" aria-invalid="@AccountingInputs.Invalid(_problem, $"lines[{lineIndex}].taxCode")">
-                                <option value="">Choose a tax code</option>
+                                <option value="">@UiText.T("Choose a tax code")</option>
                                 @foreach (var taxCode in InputTaxCodes)
                                 {
-                                    <option value="@taxCode.Code">@taxCode.Code · @((taxCode.Rate * 100m).ToString("0.##", CultureInfo.InvariantCulture))%@(taxCode.IsInclusive ? " inclusive" : "")</option>
+                                    <option value="@taxCode.Code">@taxCode.Code · @((taxCode.Rate * 100m).ToString("0.##", CultureInfo.InvariantCulture))%@(taxCode.IsInclusive ? $" {UiText.T("inclusive")}" : "")</option>
                                 }
                                 @if (line.TaxCode.Length > 0 && InputTaxCodes.All(x => !string.Equals(x.Code, line.TaxCode, StringComparison.OrdinalIgnoreCase)))
                                 {
@@ -120,11 +120,11 @@
         <div class="mt-4 flex flex-wrap items-center gap-2">
             <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@(_busy || InputTaxCodes.Count == 0)">
                 <Blazicon Svg="@(Lucide.FileMinus.WithSize("14px"))" aria-hidden="true" focusable="false" />
-                <span>@(_busy ? "Saving…" : "Create draft note")</span>
+                <span>@(_busy ? UiText.T("Saving…") : UiText.T("Create draft note"))</span>
             </button>
             @if (InputTaxCodes.Count == 0)
             {
-                <p class="m-0 text-xs text-muted">Create an input tax code for this legal entity before recording a supplier note.</p>
+                <p class="m-0 text-xs text-muted">@UiText.T("Create an input tax code for this legal entity before recording a supplier note.")</p>
             }
         </div>
     </form>

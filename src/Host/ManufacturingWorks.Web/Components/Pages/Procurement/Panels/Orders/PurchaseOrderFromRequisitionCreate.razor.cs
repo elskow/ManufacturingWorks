@@ -116,7 +116,7 @@ public partial class PurchaseOrderFromRequisitionCreate
         if (_orderRequisitionId is not { } requisitionId
             || _orderSupplierId is not { } supplierId)
         {
-            _actionProblem = Missing("purchaseOrder", "Choose an approved requisition and a supplier.");
+            _actionProblem = Missing("purchaseOrder", UiText.T("Choose an approved requisition and a supplier."));
             return;
         }
 
@@ -124,13 +124,13 @@ public partial class PurchaseOrderFromRequisitionCreate
 
         if (requisition is null)
         {
-            _actionProblem = Missing("source.documentId", "The requisition is no longer in this list.");
+            _actionProblem = Missing("source.documentId", UiText.T("The requisition is no longer in this list."));
             return;
         }
 
         if (_orderDraftLines.Count == 0)
         {
-            _actionProblem = Missing("lines", "The requisition has no lines.");
+            _actionProblem = Missing("lines", UiText.T("The requisition has no lines."));
             return;
         }
 
@@ -138,7 +138,7 @@ public partial class PurchaseOrderFromRequisitionCreate
 
         if (currency.Length != 3)
         {
-            _actionProblem = Missing("currency", "Enter a three-letter currency code.");
+            _actionProblem = Missing("currency", UiText.T("Enter a three-letter currency code."));
             return;
         }
 
@@ -158,7 +158,7 @@ public partial class PurchaseOrderFromRequisitionCreate
             {
                 if (!TryMoney(draft.UnitPrice, out var unitPrice))
                 {
-                    _actionProblem = Missing("lines.unitPrice", "Enter a unit price of zero or more on every line.");
+                    _actionProblem = Missing("lines.unitPrice", UiText.T("Enter a unit price of zero or more on every line."));
                     return;
                 }
 
@@ -176,13 +176,13 @@ public partial class PurchaseOrderFromRequisitionCreate
         {
             if (!Guid.TryParse(_orderMirrorSalesOrderId.Trim(), out var parsedMirror))
             {
-                _actionProblem = Missing("intercompanySalesOrderId", "Enter the mirror sales order identifier, or leave it blank.");
+                _actionProblem = Missing("intercompanySalesOrderId", UiText.T("Enter the mirror sales order identifier, or leave it blank."));
                 return;
             }
 
             if (counterpartId is null)
             {
-                _actionProblem = Missing("intercompanySalesOrderId", "Choose a supplier that represents another legal entity before linking a mirror order.");
+                _actionProblem = Missing("intercompanySalesOrderId", UiText.T("Choose a supplier that represents another legal entity before linking a mirror order."));
                 return;
             }
 
@@ -232,7 +232,7 @@ public partial class PurchaseOrderFromRequisitionCreate
     }
 
     private static string ShortId(Guid? id) =>
-        id is null ? "None" : id.Value.ToString()[..8];
+        id is null ? UiText.T("None") : id.Value.ToString()[..8];
 
     private static string? NullIfEmpty(string value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
@@ -254,7 +254,7 @@ public partial class PurchaseOrderFromRequisitionCreate
     }
 
     private static ApiProblem Missing(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 
     private sealed class OrderLineDraft
     {

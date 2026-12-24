@@ -1,15 +1,15 @@
 @page "/price-lists"
 @using System.Globalization
 
-<PageTitle>Price lists · ManufacturingWorks</PageTitle>
+<PageTitle>@UiText.T("Price lists") · ManufacturingWorks</PageTitle>
 
-<AppPageHeader Title="Price lists" Subtitle="Price lists set item selling prices per legal entity and currency.">
+<AppPageHeader Title="@UiText.T("Price lists")" Subtitle="@UiText.T("Price lists set item selling prices per legal entity and currency.")">
     <Tabs><ProcessFlow AppKey="masterdata" /></Tabs>
 </AppPageHeader>
 
 @if (_loading)
 {
-    <LoadingState Label="Loading price lists…" />
+    <LoadingState Label="@UiText.T("Loading price lists…")" />
 }
 else
 {
@@ -26,8 +26,8 @@ else
         <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
             <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
                 <div>
-                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Scope</p>
-                    <h2>Legal entity</h2>
+                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Scope")</p>
+                    <h2>@UiText.T("Legal entity")</h2>
                 </div>
                 @if (SelectedEntity is { } selectedEntity)
                 {
@@ -36,7 +36,7 @@ else
             </div>
             <div class="grid grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] items-end gap-3.5">
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="price-list-entity">Active legal entity</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="price-list-entity">@UiText.T("Active legal entity")</label>
                     <select id="price-list-entity" @bind="_entityId" @bind:after="EntityChangedAsync">
                         @foreach (var entity in _entities.Where(x => x.Status == "active"))
                         {
@@ -44,21 +44,21 @@ else
                         }
                     </select>
                 </div>
-                <p class="m-0 text-xs text-muted">All prices in a list use the legal entity base currency. Entries are priced per item base unit of measure.</p>
+                <p class="m-0 text-xs text-muted">@UiText.T("All prices in a list use the legal entity base currency. Entries are priced per item base unit of measure.")</p>
             </div>
         </section>
 
         @if (_entityId is null)
         {
-            <EmptyState Icon="Lucide.Tag" Title="No active legal entity" Description="Create an active legal entity before maintaining price lists." Href="/structure/entities" LinkLabel="Open legal entities" />
+            <EmptyState Icon="Lucide.Tag" Title="@UiText.T("No active legal entity")" Description="@UiText.T("Create an active legal entity before maintaining price lists.")" Href="/structure/entities" LinkLabel="@UiText.T("Open legal entities")" />
         }
         else
         {
             <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
                 <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
                     <div>
-                        <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Catalog</p>
-                        <h2>Price lists</h2>
+                        <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Catalog")</p>
+                        <h2>@UiText.T("Price lists")</h2>
                     </div>
                     <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_lists.Count</span>
                 </div>
@@ -67,39 +67,39 @@ else
                 {
                     <form class="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] items-end gap-3.5 mb-4 rounded-control border border-line bg-page p-3.5" @onsubmit="CreatePriceListAsync" @onsubmit:preventDefault>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="price-list-code">Code</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="price-list-code">@UiText.T("Code")</label>
                             <input id="price-list-code" @bind="_newCode" maxlength="32" placeholder="RETAIL" required />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="price-list-name">Name</label>
-                            <input id="price-list-name" @bind="_newName" maxlength="200" placeholder="Retail price list" required />
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="price-list-name">@UiText.T("Name")</label>
+                            <input id="price-list-name" @bind="_newName" maxlength="200" placeholder="@UiText.T("Retail price list")" required />
                         </div>
                         <div class="min-w-0">
-                            <span class="block mb-1 text-xs font-semibold text-ink">Currency</span>
-                            <p class="m-0 flex items-center min-h-control rounded-control border border-line bg-surface-2 px-3 text-[0.8125rem] text-muted">@(SelectedEntity?.BaseCurrency ?? "—") · legal entity base currency</p>
+                            <span class="block mb-1 text-xs font-semibold text-ink">@UiText.T("Currency")</span>
+                            <p class="m-0 flex items-center min-h-control rounded-control border border-line bg-surface-2 px-3 text-[0.8125rem] text-muted">@(SelectedEntity?.BaseCurrency ?? "—") · @UiText.T("legal entity base currency")</p>
                         </div>
                         <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" type="submit" disabled="@_busy">
-                            @(_busy ? "Saving…" : "Create price list")
+                            @(_busy ? UiText.T("Saving…") : UiText.T("Create price list"))
                         </button>
                     </form>
                 }
 
                 @if (_lists.Count == 0)
                 {
-                    <EmptyState Icon="Lucide.Tag" Title="No price lists yet" Description="Create a price list for this legal entity to price items by effective period." />
+                    <EmptyState Icon="Lucide.Tag" Title="@UiText.T("No price lists yet")" Description="@UiText.T("Create a price list for this legal entity to price items by effective period.")" />
                 }
                 else
                 {
                     <div class="w-full overflow-auto rounded-control border border-line">
                         <table class="w-full border-collapse text-[0.8125rem] [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
-                            <caption class="sr-only">Price lists for the selected legal entity</caption>
+                            <caption class="sr-only">@UiText.T("Price lists for the selected legal entity")</caption>
                             <thead>
                                 <tr>
-                                    <th scope="col">Code</th>
-                                    <th scope="col">Name</th>
-                                    <th scope="col">Currency</th>
-                                    <th scope="col">Status</th>
-                                    <th scope="col" class="text-right">Actions</th>
+                                    <th scope="col">@UiText.T("Code")</th>
+                                    <th scope="col">@UiText.T("Name")</th>
+                                    <th scope="col">@UiText.T("Currency")</th>
+                                    <th scope="col">@UiText.T("Status")</th>
+                                    <th scope="col" class="text-right">@UiText.T("Actions")</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -112,10 +112,10 @@ else
                                         <td><span class="@StatusClass(list.IsActive)">@StatusLabel(list.IsActive)</span></td>
                                         <td>
                                             <div class="flex flex-wrap items-center justify-end gap-1.5">
-                                                <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs" type="button" @onclick="() => SelectListAsync(list)">Entries</button>
+                                                <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs" type="button" @onclick="() => SelectListAsync(list)">@UiText.T("Entries")</button>
                                                 @if (_canManage && list.IsActive)
                                                 {
-                                                    <ConfirmAction Label="Deactivate" Prompt="@($"Deactivate price list {list.Code}? Existing entries remain visible for audit.")" ConfirmLabel="Deactivate" Disabled="@_busy" OnConfirm="() => DeactivatePriceListAsync(list)" />
+                                                    <ConfirmAction Label="@UiText.T("Deactivate")" Prompt="@(UiText.T("Deactivate price list {0}? Existing entries remain visible for audit.", list.Code))" ConfirmLabel="@UiText.T("Deactivate")" Disabled="@_busy" OnConfirm="() => DeactivatePriceListAsync(list)" />
                                                 }
                                             </div>
                                         </td>
@@ -132,25 +132,25 @@ else
                 <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
                     <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
                         <div>
-                            <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Entries</p>
+                            <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Entries")</p>
                             <h2 class="m-0 text-base font-semibold">@activeList.Code · @activeList.Name</h2>
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
                             <span class="@StatusClass(activeList.IsActive)">@StatusLabel(activeList.IsActive)</span>
                             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@activeList.CurrencyCode</span>
-                            <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="CloseEntries">Close entries</button>
+                            <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="CloseEntries">@UiText.T("Close entries")</button>
                         </div>
                     </div>
 
-                    <p class="mt-0 mb-3 text-xs text-muted">Entries apply per item base unit. Overlapping active periods for the same item are rejected, quantity breaks set lower unit prices at ascending minimum quantities, and prices use @(SelectedEntity?.BaseCurrency ?? "the legal entity currency").</p>
+                    <p class="mt-0 mb-3 text-xs text-muted">@UiText.T("Entries apply per item base unit. Overlapping active periods for the same item are rejected, quantity breaks set lower unit prices at ascending minimum quantities, and prices use {0}.", SelectedEntity?.BaseCurrency ?? UiText.T("the legal entity currency"))</p>
 
                     @if (_canManage && activeList.IsActive)
                     {
                         <form class="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] items-end gap-3.5 mb-4 rounded-control border border-line bg-page p-3.5" @onsubmit="CreateEntryAsync" @onsubmit:preventDefault>
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="price-entry-item">Item</label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="price-entry-item">@UiText.T("Item")</label>
                                 <select id="price-entry-item" @bind="_entryItemId">
-                                    <option value="">Choose an item</option>
+                                    <option value="">@UiText.T("Choose an item")</option>
                                     @foreach (var item in SelectableItems)
                                     {
                                         <option value="@item.Id">@item.Code · @item.Name (@item.BaseUom)</option>
@@ -159,33 +159,33 @@ else
                             </div>
                             <div class="min-w-0">
                                 <label class="block mb-1 text-xs font-semibold text-ink" for="price-entry-unit">
-                                    Unit price (@activeList.CurrencyCode)
+                                    @UiText.T("Unit price ({0})", activeList.CurrencyCode)
                                     @if (_entryItemId is { } pricedItemId)
                                     {
-                                        <span class="font-normal text-muted">per @ItemUom(pricedItemId)</span>
+                                        <span class="font-normal text-muted">@UiText.T("per {0}", ItemUom(pricedItemId))</span>
                                     }
                                 </label>
                                 <input id="price-entry-unit" inputmode="decimal" @bind="_entryUnitPrice" placeholder="12.5000" required />
                             </div>
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="price-entry-from">Effective from</label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="price-entry-from">@UiText.T("Effective from")</label>
                                 <input id="price-entry-from" type="date" value="@_entryEffectiveFrom" @onchange="e => _entryEffectiveFrom = e.Value?.ToString() ?? string.Empty" required />
                             </div>
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="price-entry-to">Effective to <span class="font-normal text-muted">optional</span></label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="price-entry-to">@UiText.T("Effective to") <span class="font-normal text-muted">@UiText.T("optional")</span></label>
                                 <input id="price-entry-to" type="date" value="@_entryEffectiveTo" @onchange="e => _entryEffectiveTo = e.Value?.ToString() ?? string.Empty" />
                             </div>
                             <div class="min-w-0 col-span-full">
                                 <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
                                     <div>
-                                        <span class="block text-xs font-semibold text-ink">Quantity price breaks <span class="font-normal text-muted">(optional)</span></span>
-                                        <span class="block text-[0.6875rem] text-muted">Minimum quantities increase per entry unit; the highest break at or below the ordered quantity sets its base price.</span>
+                                        <span class="block text-xs font-semibold text-ink">@UiText.T("Quantity price breaks") <span class="font-normal text-muted">@UiText.T("(optional)")</span></span>
+                                        <span class="block text-[0.6875rem] text-muted">@UiText.T("Minimum quantities increase per entry unit; the highest break at or below the ordered quantity sets its base price.")</span>
                                     </div>
-                                    <button class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2" type="button" @onclick="AddBreakDraft" disabled="@_busy">Add price break</button>
+                                    <button class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2" type="button" @onclick="AddBreakDraft" disabled="@_busy">@UiText.T("Add price break")</button>
                                 </div>
                                 @if (_entryBreaks.Count == 0)
                                 {
-                                    <p class="m-0 text-xs text-muted">No breaks; the unit price applies to every quantity.</p>
+                                    <p class="m-0 text-xs text-muted">@UiText.T("No breaks; the unit price applies to every quantity.")</p>
                                 }
                                 else
                                 {
@@ -195,14 +195,14 @@ else
                                             var breakDraft = _entryBreaks[index];
                                             <div class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] items-end gap-2" @key="breakDraft">
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="@($"price-break-min-{index}")">Minimum quantity @(index + 1)</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="@($"price-break-min-{index}")">@UiText.T("Minimum quantity {0}", index + 1)</label>
                                                     <input id="@($"price-break-min-{index}")" inputmode="decimal" @bind="breakDraft.MinimumQuantity" placeholder="10" />
                                                 </div>
                                                 <div class="min-w-0">
-                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="@($"price-break-price-{index}")">Unit price @(index + 1) (@activeList.CurrencyCode)</label>
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="@($"price-break-price-{index}")">@UiText.T("Unit price {0} ({1})", index + 1, activeList.CurrencyCode)</label>
                                                     <input id="@($"price-break-price-{index}")" inputmode="decimal" @bind="breakDraft.UnitPrice" placeholder="9.0000" />
                                                 </div>
-                                                <button class="inline-flex items-center justify-center min-h-control rounded-control border border-line-strong bg-surface px-3 text-sm font-semibold text-danger-text hover:bg-danger-bg" type="button" @onclick="() => RemoveBreakDraft(breakDraft)" disabled="@_busy">Remove</button>
+                                                <button class="inline-flex items-center justify-center min-h-control rounded-control border border-line-strong bg-surface px-3 text-sm font-semibold text-danger-text hover:bg-danger-bg" type="button" @onclick="() => RemoveBreakDraft(breakDraft)" disabled="@_busy">@UiText.T("Remove")</button>
                                             </div>
                                         }
                                     </div>
@@ -210,39 +210,39 @@ else
                             </div>
                             <div class="flex items-center gap-2">
                                 <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" type="submit" disabled="@_busy || _entryItemId is null">
-                                    @(_busy ? "Saving…" : _editingEntryId is null ? "Add entry" : "Save entry")
+                                    @(_busy ? UiText.T("Saving…") : _editingEntryId is null ? UiText.T("Add entry") : UiText.T("Save entry"))
                                 </button>
                                 @if (_editingEntryId is not null)
                                 {
-                                    <button class="inline-flex items-center justify-center min-h-control rounded-control border border-line-strong bg-surface px-3 text-sm font-semibold text-accent-hover" type="button" @onclick="CancelEditEntry">Cancel</button>
+                                    <button class="inline-flex items-center justify-center min-h-control rounded-control border border-line-strong bg-surface px-3 text-sm font-semibold text-accent-hover" type="button" @onclick="CancelEditEntry">@UiText.T("Cancel")</button>
                                 }
                             </div>
                         </form>
                     }
                     else if (!activeList.IsActive)
                     {
-                        <p class="mt-0 mb-3 rounded-control border border-line bg-page px-3.5 py-2.5 text-xs text-muted">This price list is inactive. Activate or create a new list to add entries.</p>
+                        <p class="mt-0 mb-3 rounded-control border border-line bg-page px-3.5 py-2.5 text-xs text-muted">@UiText.T("This price list is inactive. Activate or create a new list to add entries.")</p>
                     }
 
                     @if (_entries.Count == 0)
                     {
-                        <EmptyState Icon="Lucide.FileText" Title="No entries yet" Description="Add an item price with an effective date for this price list." />
+                        <EmptyState Icon="Lucide.FileText" Title="@UiText.T("No entries yet")" Description="@UiText.T("Add an item price with an effective date for this price list.")" />
                     }
                     else
                     {
                         <div class="w-full overflow-auto rounded-control border border-line">
                             <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
-                                <caption class="sr-only">Price list entries</caption>
+                                <caption class="sr-only">@UiText.T("Price list entries")</caption>
                                 <thead>
                                     <tr>
-                                        <th scope="col">Item</th>
-                                        <th scope="col">Unit</th>
-                                        <th scope="col" class="text-right">Unit price</th>
-                                        <th scope="col">Quantity breaks</th>
-                                        <th scope="col">Effective from</th>
-                                        <th scope="col">Effective to</th>
-                                        <th scope="col">Status</th>
-                                        <th scope="col" class="text-right">Actions</th>
+                                        <th scope="col">@UiText.T("Item")</th>
+                                        <th scope="col">@UiText.T("Unit")</th>
+                                        <th scope="col" class="text-right">@UiText.T("Unit price")</th>
+                                        <th scope="col">@UiText.T("Quantity breaks")</th>
+                                        <th scope="col">@UiText.T("Effective from")</th>
+                                        <th scope="col">@UiText.T("Effective to")</th>
+                                        <th scope="col">@UiText.T("Status")</th>
+                                        <th scope="col" class="text-right">@UiText.T("Actions")</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -254,21 +254,21 @@ else
                                             <td class="text-right">@entry.UnitPrice.ToString("0.####", CultureInfo.InvariantCulture) @activeList.CurrencyCode</td>
                                             <td>@BreaksLabel(entry.Breaks)</td>
                                             <td>@entry.EffectiveFrom.ToString("yyyy-MM-dd")</td>
-                                            <td>@(entry.EffectiveTo is { } to ? to.ToString("yyyy-MM-dd") : "Open")</td>
+                                            <td>@(entry.EffectiveTo is { } to ? to.ToString("yyyy-MM-dd") : UiText.T("Open"))</td>
                                             <td><span class="@StatusClass(entry.IsActive)">@StatusLabel(entry.IsActive)</span></td>
                                             <td>
                                                 <div class="flex flex-wrap items-center justify-end gap-1.5">
                                                     @if (_canManage)
                                                     {
-                                                        <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => StartEditEntry(entry)" disabled="@_busy">Edit</button>
+                                                        <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => StartEditEntry(entry)" disabled="@_busy">@UiText.T("Edit")</button>
                                                     }
                                                     @if (_canManage && entry.IsActive)
                                                     {
-                                                        <ConfirmAction Label="Deactivate" Prompt="@($"Deactivate the {ItemLabel(entry.ItemId)} entry effective {entry.EffectiveFrom:yyyy-MM-dd}?")" ConfirmLabel="Deactivate" Disabled="@_busy" OnConfirm="() => DeactivateEntryAsync(entry)" />
+                                                        <ConfirmAction Label="@UiText.T("Deactivate")" Prompt="@(UiText.T("Deactivate the {0} entry effective {1}?", ItemLabel(entry.ItemId), entry.EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))" ConfirmLabel="@UiText.T("Deactivate")" Disabled="@_busy" OnConfirm="() => DeactivateEntryAsync(entry)" />
                                                     }
                                                     else if (_canManage)
                                                     {
-                                                        <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => ReactivateEntryAsync(entry)" disabled="@_busy">Reactivate</button>
+                                                        <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => ReactivateEntryAsync(entry)" disabled="@_busy">@UiText.T("Reactivate")</button>
                                                     }
                                                 </div>
                                             </td>

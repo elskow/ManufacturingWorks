@@ -10,14 +10,14 @@
 
 <PageTitle>@(AppCatalog.TitleFor("quality", Section)) · ManufacturingWorks</PageTitle>
 
-<AppPageHeader Title="@AppCatalog.HeadingFor("quality", Section)" Subtitle="Inspection plans, inspections, certificates of analysis, nonconformances, and corrective actions for one legal entity.">
+<AppPageHeader Title="@AppCatalog.HeadingFor("quality", Section)" Subtitle="@UiText.T("Inspection plans, inspections, certificates of analysis, nonconformances, and corrective actions for one legal entity.")">
     <Actions>
         @if (_entities.Count > 0)
         {
             <div class="min-w-56 max-w-full">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="quality-entity">Legal entity</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="quality-entity">@UiText.T("Legal entity")</label>
                 <select id="quality-entity" @bind="_entityId" @bind:after="EntityChanged">
-                    <option value="">Choose a legal entity</option>
+                    <option value="">@UiText.T("Choose a legal entity")</option>
                     @foreach (var entity in _entities.Where(x => x.Status == "active"))
                     {
                         <option value="@entity.Id">@entity.Code · @entity.Name</option>
@@ -31,7 +31,7 @@
 
 @if (_loading)
 {
-    <LoadingState Label="Loading quality…" />
+    <LoadingState Label="@UiText.T("Loading quality…")" />
 }
 else
 {
@@ -46,8 +46,8 @@ else
     else if (_entityId is not { } entityId)
     {
         <EmptyState Icon="Lucide.CircleCheck"
-                    Title="Choose a legal entity"
-                    Description="Select a legal entity above to see its quality work queue, inspection plans, inspections, nonconformances, and corrective actions." />
+                    Title="@UiText.T("Choose a legal entity")"
+                    Description="@UiText.T("Select a legal entity above to see its quality work queue, inspection plans, inspections, nonconformances, and corrective actions.")" />
     }
     else if (CurrentSection is null)
     {

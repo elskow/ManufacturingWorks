@@ -264,7 +264,7 @@ public partial class QuotationsPanel
             return;
         }
 
-        _success = $"Quotation {result.Value.QuotationNumber} issued and confirmed.";
+        _success = UiText.T("Quotation {0} issued and confirmed.", result.Value.QuotationNumber);
         await LoadAsync();
         _selectedQuotation = _quotations.FirstOrDefault(x => x.Id == quotation.Id);
     }
@@ -288,7 +288,7 @@ public partial class QuotationsPanel
             return;
         }
 
-        _success = $"Quotation {result.Value.QuotationNumber} rejected.";
+        _success = UiText.T("Quotation {0} rejected.", result.Value.QuotationNumber);
         await LoadAsync();
         _selectedQuotation = _quotations.FirstOrDefault(x => x.Id == quotation.Id);
     }
@@ -309,7 +309,7 @@ public partial class QuotationsPanel
             return;
         }
 
-        _success = $"Quotation {result.Value.QuotationNumber} accepted.";
+        _success = UiText.T("Quotation {0} accepted.", result.Value.QuotationNumber);
         await LoadAsync();
         _selectedQuotation = _quotations.FirstOrDefault(x => x.Id == quotation.Id);
     }
@@ -317,7 +317,7 @@ public partial class QuotationsPanel
     private async Task OnQuotationCreatedAsync(Quotation quotation)
     {
         _actionProblem = null;
-        _success = $"Quotation {quotation.QuotationNumber} created.";
+        _success = UiText.T("Quotation {0} created.", quotation.QuotationNumber);
         await LoadAsync();
         _selectedQuotation = _quotations.FirstOrDefault(x => x.Id == quotation.Id);
     }
@@ -341,7 +341,7 @@ public partial class QuotationsPanel
             return;
         }
 
-        _success = $"Revision {result.Value.RevisionNumber} of quotation {quotation.QuotationNumber} created as draft.";
+        _success = UiText.T("Revision {0} of quotation {1} created as draft.", result.Value.RevisionNumber, quotation.QuotationNumber);
         await LoadAsync();
         _selectedQuotation = _quotations.FirstOrDefault(x => x.Id == quotation.Id);
     }

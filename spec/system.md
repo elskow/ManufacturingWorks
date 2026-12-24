@@ -265,8 +265,8 @@ These rules bind every module and the `Platform` OpenAPI tag. Platform owns tena
 
 ### Localization
 - `id-ID` is the default culture and `en-US` is supported via request localization middleware and the cookie provider. `GET /culture/set?culture=id-ID|en-US&returnUrl=/local` writes the one-year `.AspNetCore.Culture` cookie, ignores unsupported culture values by falling back to `id-ID`, rejects external return URLs by redirecting to `/`, and redirects locally.
-- Every supported culture ships its own `AppStrings` resource file (`AppStrings.resx` for `en-US`, `AppStrings.id-ID.resx` for `id-ID`). Strings use `IStringLocalizer<AppStrings>` and `UiText.T`; a missing key throws naming the key and the selected culture resources.
-- Sign-in, not-found, problem alerts, and authenticated shell chrome use resources. The root document sets `lang` from the active UI culture. Razor literal nodes must not exceed 3,410.
+- Every supported culture ships its own complete `AppStrings` resource file (`AppStrings.resx` for `en-US`, `AppStrings.id-ID.resx` for `id-ID`) with identical key sets. Shell components use `IStringLocalizer<AppStrings>` and page, dialog, code-behind, and service copy uses `UiText.T`; `Display.Label` and `AppCatalog` resolve keys at render time. A missing key throws naming the key and the selected culture resources; localized values are never cached in static fields.
+- Sign-in, not-found, problem alerts, authenticated shell chrome, and every business page use resources. The root document sets `lang` from the active UI culture. Razor literal nodes must not exceed 38.
 - Dates must format `yyyy-MM-dd`; UTC timestamps `yyyy-MM-dd HH:mm 'UTC'`; numbers and quantities use `Display` with the active culture separators (`1.234,5` in `id-ID`, `1,234.5` in `en-US`); money uses `Display` currency symbol and separator rules.
 - The user menu and sign-in page switch between `id-ID` and `en-US`; the active language persists through the culture cookie.
 - Business modules must not embed locale layout; added locales, RTL need no logic or schema change.

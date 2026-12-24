@@ -35,7 +35,7 @@ public partial class AcceptInvitation
         {
             _problem = new ApiProblem(
                 Error,
-                string.IsNullOrWhiteSpace(Detail) ? "The invitation could not be accepted." : Detail,
+                string.IsNullOrWhiteSpace(Detail) ? UiText.T("The invitation could not be accepted.") : Detail,
                 0,
                 new Dictionary<string, string>());
         }

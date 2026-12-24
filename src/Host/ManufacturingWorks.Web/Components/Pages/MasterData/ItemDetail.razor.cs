@@ -204,7 +204,7 @@ public partial class ItemDetail
 
     private async Task ReloadSettingsAsync()
     {
-        _success = "Company settings saved.";
+        _success = UiText.T("Company settings saved.");
         await LoadAsync();
     }
 
@@ -265,7 +265,7 @@ public partial class ItemDetail
         }
 
         _editingIdentity = false;
-        _success = $"Item {result.Value.Code} updated.";
+        _success = UiText.T("Item {0} updated.", result.Value.Code);
         await LoadAsync();
     }
 
@@ -318,7 +318,7 @@ public partial class ItemDetail
         }
 
         _editingTracking = false;
-        _success = $"Tracking policy for {result.Value.Code} updated.";
+        _success = UiText.T("Tracking policy for {0} updated.", result.Value.Code);
         await LoadAsync();
     }
 
@@ -326,7 +326,7 @@ public partial class ItemDetail
     {
         if (_item is null || string.IsNullOrWhiteSpace(_barcodeValue))
         {
-            _problem = new ApiProblem("WEB_BARCODE_REQUIRED", "Enter or scan a barcode value.", 400, new Dictionary<string, string> { ["value"] = "Required." });
+            _problem = new ApiProblem("WEB_BARCODE_REQUIRED", UiText.T("Enter or scan a barcode value."), 400, new Dictionary<string, string> { ["value"] = UiText.T("Required.") });
             return;
         }
 
@@ -351,7 +351,7 @@ public partial class ItemDetail
             return;
         }
 
-        _success = $"Barcode {result.Value.Value} added to {_item.Code}.";
+        _success = UiText.T("Barcode {0} added to {1}.", result.Value.Value, _item.Code);
         _barcodeValue = "";
         _barcodePrimary = false;
         await LoadAsync();
@@ -378,7 +378,7 @@ public partial class ItemDetail
             return;
         }
 
-        _success = $"Barcode {barcode.Value} removed.";
+        _success = UiText.T("Barcode {0} removed.", barcode.Value);
         await LoadAsync();
     }
 
@@ -387,7 +387,7 @@ public partial class ItemDetail
             ? _categories.FirstOrDefault(category => category.Id == id) is { } category
                 ? $"{category.Code} · {category.Name}"
                 : id.ToString()[..8]
-            : "None";
+            : UiText.T("None");
 
     private async Task DeactivateAsync()
     {
@@ -410,7 +410,7 @@ public partial class ItemDetail
             return;
         }
 
-        _success = $"Item {_item.Code} deactivated.";
+        _success = UiText.T("Item {0} deactivated.", _item.Code);
         await LoadAsync();
     }
 }

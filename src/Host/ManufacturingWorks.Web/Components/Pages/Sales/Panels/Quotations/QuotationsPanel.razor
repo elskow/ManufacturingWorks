@@ -14,13 +14,13 @@
 <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
     <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
         <div class="flex items-center gap-2">
-            <h2 id="quotations">Quotation list</h2>
+            <h2 id="quotations">@UiText.T("Quotation list")</h2>
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted tabular-nums">@_quotations.Count</span>
         </div>
         <div class="flex items-center gap-2">
             @if (_canOrderManage)
             {
-                <CreatePanelLink PanelId="create-quotation" Label="New quotation" />
+                <CreatePanelLink PanelId="create-quotation" Label="@UiText.T("New quotation")" />
             }
         </div>
     </div>
@@ -28,8 +28,8 @@
     @if (_quotations.Count == 0)
     {
         <EmptyState Icon="Lucide.FileText"
-                    Title="No quotations"
-                    Description="Prepare a quotation to price an opportunity before it becomes an order." />
+                    Title="@UiText.T("No quotations")"
+                    Description="@UiText.T("Prepare a quotation to price an opportunity before it becomes an order.")" />
     }
     else
     {
@@ -38,16 +38,16 @@
 
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div class="[&>*]:mb-0">
-                <StatusChips Groups="QuotationStatusGroups" @bind-Value="_quotationStatusFilter" Total="@_quotations.Count" AriaLabel="Filter quotations by status" />
+                <StatusChips Groups="QuotationStatusGroups" @bind-Value="_quotationStatusFilter" Total="@_quotations.Count" AriaLabel="@UiText.T("Filter quotations by status")" />
             </div>
             <div class="flex items-center gap-2">
                 <div class="relative min-w-52 sm:w-64">
                     <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted">
                         <Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" />
                     </span>
-                    <input class="pl-8" type="search" placeholder="Filter quotations…" @bind="_quotationFilter" @bind:event="oninput" aria-label="Filter quotations" />
+                    <input class="pl-8" type="search" placeholder="@UiText.T("Filter quotations…")" @bind="_quotationFilter" @bind:event="oninput" aria-label="@UiText.T("Filter quotations")" />
                 </div>
-                <span class="text-muted text-xs tabular-nums whitespace-nowrap">@filteredQuotations.Count of @_quotations.Count</span>
+                <span class="text-muted text-xs tabular-nums whitespace-nowrap">@UiText.T("{0} of {1}", filteredQuotations.Count, _quotations.Count)</span>
             </div>
         </div>
 
@@ -69,22 +69,22 @@
 
         @if (filteredQuotations.Count == 0)
         {
-            <p class="text-muted">No quotations match the current filter.</p>
+            <p class="text-muted">@UiText.T("No quotations match the current filter.")</p>
         }
         else
         {
             <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
                 <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-1 max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-2 max-sm:[&_th:first-child]:bg-surface">
-                    <caption class="sr-only">Customer quotation list</caption>
+                    <caption class="sr-only">@UiText.T("Customer quotation list")</caption>
                     <thead>
                         <tr>
-                            <SortableHeader Label="Number" Field="number" Sort="@_quotationSort" Descending="@_quotationSortDescending" OnSort="SortQuotationsBy" />
-                            <SortableHeader Label="Customer" Field="customer" Sort="@_quotationSort" Descending="@_quotationSortDescending" OnSort="SortQuotationsBy" />
-                            <SortableHeader Label="Status" Field="status" Sort="@_quotationSort" Descending="@_quotationSortDescending" OnSort="SortQuotationsBy" />
-                            <SortableHeader Label="Quoted" Field="date" Sort="@_quotationSort" Descending="@_quotationSortDescending" OnSort="SortQuotationsBy" />
-                            <SortableHeader Label="Valid until" Field="valid" Sort="@_quotationSort" Descending="@_quotationSortDescending" OnSort="SortQuotationsBy" />
-                            <SortableHeader Label="Total" Field="total" Class="text-right tabular-nums" Sort="@_quotationSort" Descending="@_quotationSortDescending" OnSort="SortQuotationsBy" />
-                            <th scope="col">Actions</th>
+                            <SortableHeader Label="@UiText.T("Number")" Field="number" Sort="@_quotationSort" Descending="@_quotationSortDescending" OnSort="SortQuotationsBy" />
+                            <SortableHeader Label="@UiText.T("Customer")" Field="customer" Sort="@_quotationSort" Descending="@_quotationSortDescending" OnSort="SortQuotationsBy" />
+                            <SortableHeader Label="@UiText.T("Status")" Field="status" Sort="@_quotationSort" Descending="@_quotationSortDescending" OnSort="SortQuotationsBy" />
+                            <SortableHeader Label="@UiText.T("Quoted")" Field="date" Sort="@_quotationSort" Descending="@_quotationSortDescending" OnSort="SortQuotationsBy" />
+                            <SortableHeader Label="@UiText.T("Valid until")" Field="valid" Sort="@_quotationSort" Descending="@_quotationSortDescending" OnSort="SortQuotationsBy" />
+                            <SortableHeader Label="@UiText.T("Total")" Field="total" Class="text-right tabular-nums" Sort="@_quotationSort" Descending="@_quotationSortDescending" OnSort="SortQuotationsBy" />
+                            <th scope="col">@UiText.T("Actions")</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -108,35 +108,35 @@
                                 <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation @onkeydown:stopPropagation>
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectQuotation(quotation)" disabled="@_busy">
                                         <Blazicon Svg="@(Lucide.List.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                                        <span>@(isSelected ? "Hide" : "Details")</span>
+                                        <span>@(isSelected ? UiText.T("Hide") : UiText.T("Details"))</span>
                                     </button>
                                     @if (_canOrderManage)
                                     {
                                         @if (quotation.Status == "draft")
                                         {
-                                            <ConfirmAction Label="Issue" Variant="primary"
-                                                           Prompt="@($"Issue {quotation.QuotationNumber}? It becomes confirmed and can then be accepted.")"
-                                                           ConfirmLabel="Issue quotation"
+                                            <ConfirmAction Label="@UiText.T("Issue")" Variant="primary"
+                                                           Prompt="@UiText.T("Issue {0}? It becomes confirmed and can then be accepted.", quotation.QuotationNumber)"
+                                                           ConfirmLabel="@UiText.T("Issue quotation")"
                                                            Disabled="@_busy"
                                                            OnConfirm="@(() => IssueQuotationAsync(quotation))" />
                                             <button type="button"
                                                     class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-muted min-h-7 px-2.5 text-xs"
                                                     disabled
-                                                    title="Issue the quotation before accepting."
-                                                    aria-label="@($"Issue {quotation.QuotationNumber} before accepting")">
-                                                Accept
+                                                    title="@UiText.T("Issue the quotation before accepting.")"
+                                                    aria-label="@UiText.T("Issue {0} before accepting", quotation.QuotationNumber)">
+                                                @UiText.T("Accept")
                                             </button>
                                         }
                                         else if (quotation.Status == "confirmed")
                                         {
-                                            <ConfirmAction Label="Accept" Variant="primary"
-                                                           Prompt="@($"Accept {quotation.QuotationNumber}?")"
-                                                           ConfirmLabel="Accept"
+                                            <ConfirmAction Label="@UiText.T("Accept")" Variant="primary"
+                                                           Prompt="@UiText.T("Accept {0}?", quotation.QuotationNumber)"
+                                                           ConfirmLabel="@UiText.T("Accept")"
                                                            Disabled="@_busy"
                                                            OnConfirm="@(() => AcceptQuotationAsync(quotation))" />
-                                            <ConfirmAction Label="Reject" Variant="secondary"
-                                                           Prompt="@($"Reject {quotation.QuotationNumber}?")"
-                                                           ConfirmLabel="Reject"
+                                            <ConfirmAction Label="@UiText.T("Reject")" Variant="secondary"
+                                                           Prompt="@UiText.T("Reject {0}?", quotation.QuotationNumber)"
+                                                           ConfirmLabel="@UiText.T("Reject")"
                                                            Disabled="@_busy"
                                                            OnConfirm="@(() => RejectQuotationAsync(quotation))" />
                                         }
@@ -147,7 +147,7 @@
                     </tbody>
                     <tfoot>
                         <tr class="bg-surface-2 font-semibold">
-                            <td colspan="5" class="border-t-2 border-line px-3 py-2">Total · @filteredQuotations.Count @(filteredQuotations.Count == 1 ? "quotation" : "quotations")</td>
+                            <td colspan="5" class="border-t-2 border-line px-3 py-2">@UiText.T(filteredQuotations.Count == 1 ? "Total · {0} quotation" : "Total · {0} quotations", filteredQuotations.Count)</td>
                             <td class="border-t-2 border-line px-3 py-2 text-right tabular-nums">@Display.Money(quotationTotals.Total, quotationTotals.Currency)</td>
                             <td class="border-t-2 border-line px-3 py-2"></td>
                         </tr>
@@ -167,38 +167,38 @@
                             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(quotation.Status)">@Display.Label(quotation.Status)</span>
                         </div>
                         <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-muted">
-                            <span class="tabular-nums">Valid until @quotation.ValidityEndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
+                            <span class="tabular-nums">@UiText.T("Valid until {0}", quotation.ValidityEndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))</span>
                             <span class="font-semibold tabular-nums text-ink">@Display.Money(quotation.TotalAmount)</span>
                         </div>
                         <div class="flex flex-wrap gap-1.5">
-                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectQuotation(quotation)" disabled="@_busy">Open details</button>
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectQuotation(quotation)" disabled="@_busy">@UiText.T("Open details")</button>
                             @if (_canOrderManage)
                             {
                                 @if (quotation.Status == "draft")
                                 {
-                                    <ConfirmAction Label="Issue" Variant="primary"
-                                                   Prompt="@($"Issue {quotation.QuotationNumber}? It becomes confirmed and can then be accepted.")"
-                                                   ConfirmLabel="Issue quotation"
+                                    <ConfirmAction Label="@UiText.T("Issue")" Variant="primary"
+                                                   Prompt="@UiText.T("Issue {0}? It becomes confirmed and can then be accepted.", quotation.QuotationNumber)"
+                                                   ConfirmLabel="@UiText.T("Issue quotation")"
                                                    Disabled="@_busy"
                                                    OnConfirm="@(() => IssueQuotationAsync(quotation))" />
                                     <button type="button"
                                             class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-muted min-h-9 px-3 text-xs"
                                             disabled
-                                            title="Issue the quotation before accepting."
-                                            aria-label="@($"Issue {quotation.QuotationNumber} before accepting")">
-                                        Accept
+                                            title="@UiText.T("Issue the quotation before accepting.")"
+                                            aria-label="@UiText.T("Issue {0} before accepting", quotation.QuotationNumber)">
+                                        @UiText.T("Accept")
                                     </button>
                                 }
                                 else if (quotation.Status == "confirmed")
                                 {
-                                    <ConfirmAction Label="Accept" Variant="primary"
-                                                   Prompt="@($"Accept {quotation.QuotationNumber}?")"
-                                                   ConfirmLabel="Accept"
+                                    <ConfirmAction Label="@UiText.T("Accept")" Variant="primary"
+                                                   Prompt="@UiText.T("Accept {0}?", quotation.QuotationNumber)"
+                                                   ConfirmLabel="@UiText.T("Accept")"
                                                    Disabled="@_busy"
                                                    OnConfirm="@(() => AcceptQuotationAsync(quotation))" />
-                                    <ConfirmAction Label="Reject" Variant="secondary"
-                                                   Prompt="@($"Reject {quotation.QuotationNumber}?")"
-                                                   ConfirmLabel="Reject"
+                                    <ConfirmAction Label="@UiText.T("Reject")" Variant="secondary"
+                                                   Prompt="@UiText.T("Reject {0}?", quotation.QuotationNumber)"
+                                                   ConfirmLabel="@UiText.T("Reject")"
                                                    Disabled="@_busy"
                                                    OnConfirm="@(() => RejectQuotationAsync(quotation))" />
                                 }

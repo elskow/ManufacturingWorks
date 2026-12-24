@@ -11,7 +11,7 @@
 
     @if (groups.Length > 0)
     {
-        <nav class="flex flex-wrap items-center gap-x-1 gap-y-1 pt-4 px-[var(--page-pad-x)] pb-2 m-0" aria-label="@($"{app.Name} process")">
+        <nav class="flex flex-wrap items-center gap-x-1 gap-y-1 pt-4 px-[var(--page-pad-x)] pb-2 m-0" aria-label="@UiText.T("{0} process", app.Name)">
             @for (var groupIndex = 0; groupIndex < groups.Length; groupIndex++)
             {
                 var group = groups[groupIndex];

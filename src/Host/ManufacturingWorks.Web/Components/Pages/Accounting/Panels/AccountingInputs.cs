@@ -44,7 +44,7 @@ internal static class AccountingInputs
         Display.TryParseAmountInput(raw, currency, out value);
 
     internal static ApiProblem Missing(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 
     internal static string ShortId(Guid? id) =>
         id is null ? "—" : id.Value.ToString()[..8];
@@ -59,23 +59,137 @@ internal static class AccountingInputs
         role?.Trim().ToLowerInvariant() switch
         {
             null or "" => "—",
-            "inventory" => "Inventory",
-            "wip" => "Work in progress",
-            "production_variance" => "Production variance",
-            "ap" => "Accounts payable",
-            "ar" => "Accounts receivable",
-            "tax" => "Tax",
-            "tax_output" => "Tax output",
-            "tax_input" => "Tax input",
-            "revenue" => "Revenue",
-            "expense" => "Expense",
-            "gr_ir" => "Goods received / invoice received",
-            "bank" => "Bank",
+            "inventory" => UiText.T("Inventory"),
+            "wip" => UiText.T("Work in progress"),
+            "production_variance" => UiText.T("Production variance"),
+            "ap" => UiText.T("Accounts payable"),
+            "ar" => UiText.T("Accounts receivable"),
+            "tax" => UiText.T("Tax"),
+            "tax_output" => UiText.T("Tax output"),
+            "tax_input" => UiText.T("Tax input"),
+            "revenue" => UiText.T("Revenue"),
+            "expense" => UiText.T("Expense"),
+            "gr_ir" => UiText.T("Goods received / invoice received"),
+            "bank" => UiText.T("Bank"),
             var other => Display.Label(other),
         };
 
     internal static string NormalBalanceFor(string accountType) =>
         accountType is "asset" or "expense" ? "debit" : "credit";
+
+    internal static string AccountTypeLabel(string? type) =>
+        type?.Trim().ToLowerInvariant() switch
+        {
+            "asset" => UiText.T("Asset"),
+            "liability" => UiText.T("Liability"),
+            "equity" => UiText.T("Equity"),
+            "revenue" => UiText.T("Revenue"),
+            "expense" => UiText.T("Expense"),
+            var other => Display.Label(other ?? ""),
+        };
+
+    internal static string NormalBalanceLabel(string? balance) =>
+        balance?.Trim().ToLowerInvariant() switch
+        {
+            "debit" => UiText.T("Debit"),
+            "credit" => UiText.T("Credit"),
+            var other => Display.Label(other ?? ""),
+        };
+
+    internal static string StatusLabel(string? status) =>
+        status?.Trim().ToLowerInvariant() switch
+        {
+            "draft" => UiText.T("Draft"),
+            "posted" => UiText.T("Posted"),
+            "pending" => UiText.T("Pending"),
+            "paid" => UiText.T("Paid"),
+            "expired" => UiText.T("Expired"),
+            "cancelled" => UiText.T("Cancelled"),
+            "failed" => UiText.T("Failed"),
+            "open" => UiText.T("Open"),
+            "closed" => UiText.T("Closed"),
+            "reversed" => UiText.T("Reversed"),
+            var other => Display.Label(other ?? ""),
+        };
+
+    internal static string ChecklistStatusLabel(string? status) =>
+        status?.Trim().ToLowerInvariant() switch
+        {
+            "clear" => UiText.T("Clear"),
+            "reconciled" => UiText.T("Reconciled"),
+            "blocked" => UiText.T("Blocked"),
+            "attention" => UiText.T("Attention"),
+            "mismatch" => UiText.T("Mismatch"),
+            "control_account_missing" => UiText.T("Account missing"),
+            var other => Display.Label(other ?? ""),
+        };
+
+    internal static string ControlKindLabel(string? kind) =>
+        kind?.Trim().ToLowerInvariant() switch
+        {
+            "ap" => "AP",
+            "ar" => "AR",
+            "inventory" => UiText.T("Inventory"),
+            "wip" => "WIP",
+            "gr_ir" => "GR/IR",
+            var other => other?.ToUpperInvariant() ?? "",
+        };
+
+    internal static string PostingEventLabel(string eventType, string? apiLabel = null)
+    {
+        var resolved = string.IsNullOrWhiteSpace(apiLabel) ? null : UiText.Resolve(apiLabel);
+        return resolved ?? Display.Label(eventType.Split('.').Last());
+    }
+
+    internal static string PostingEventDescription(string? apiDescription) =>
+        string.IsNullOrWhiteSpace(apiDescription) ? "" : UiText.Resolve(apiDescription) ?? apiDescription;
+
+    internal static string PostingEventExample(string? apiExample) =>
+        string.IsNullOrWhiteSpace(apiExample) ? "" : UiText.Resolve(apiExample) ?? apiExample;
+
+    internal static string DocumentTypeLabel(string? type) =>
+        type?.Trim().ToLowerInvariant() switch
+        {
+            "manual_journal" => UiText.T("Manual journal"),
+            "journal_entry" => UiText.T("Journal entry"),
+            "customer_invoice" => UiText.T("Customer invoice"),
+            "customer_credit_note" => UiText.T("Customer credit note"),
+            "supplier_invoice" => UiText.T("Supplier invoice"),
+            "supplier_credit_note" => UiText.T("Supplier credit note"),
+            "supplier_debit_note" => UiText.T("Supplier debit note"),
+            "supplier_note" => UiText.T("Supplier note"),
+            "supplier_payment" => UiText.T("Supplier payment"),
+            "customer_receipt" => UiText.T("Customer receipt"),
+            "goods_receipt" => UiText.T("Goods receipt"),
+            "delivery" => UiText.T("Delivery"),
+            "production_order" => UiText.T("Production order"),
+            "payment_instruction" => UiText.T("Payment instruction"),
+            "tax_invoice" => UiText.T("Tax invoice"),
+            var other => Display.Label(other ?? ""),
+        };
+
+    internal static string ModuleLabel(string? module) =>
+        module?.Trim().ToLowerInvariant() switch
+        {
+            "accounting" => UiText.T("Accounting"),
+            "inventory" => UiText.T("Inventory"),
+            "sales" => UiText.T("Sales"),
+            "procurement" or "purchasing" => UiText.T("Procurement"),
+            "manufacturing" => UiText.T("Manufacturing"),
+            "quality" => UiText.T("Quality"),
+            "reporting" => UiText.T("Reporting"),
+            "platform" => UiText.T("Platform"),
+            "other" => UiText.T("Other"),
+            var other => Display.Label(other ?? ""),
+        };
+
+    internal static string EnvironmentLabel(string? environment) =>
+        environment?.Trim().ToLowerInvariant() switch
+        {
+            "sandbox" => UiText.T("Sandbox"),
+            "production" => UiText.T("Production"),
+            var other => Display.Label(other ?? ""),
+        };
 
     internal static string? Invalid(ApiProblem? problem, string field) =>
         problem?.Fields.ContainsKey(field) == true ? "true" : null;

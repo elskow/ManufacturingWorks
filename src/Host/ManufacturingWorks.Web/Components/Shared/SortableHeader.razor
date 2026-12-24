@@ -1,7 +1,7 @@
 <th scope="col" class="@Class" aria-sort="@AriaSort">
     <button type="button"
             class="inline-flex items-center gap-1 min-h-6 p-0 border-0 bg-transparent text-muted text-xs font-semibold cursor-pointer hover:text-accent pointer-coarse:min-h-11 pointer-coarse:min-w-11"
-            title="@($"Sort by {Label.ToLowerInvariant()}")"
+            title="@UiText.T("Sort by {0}", Label.ToLowerInvariant())"
             @onclick="() => OnSort.InvokeAsync(Field)">
         <span>@Label</span>
         @if (IsActive)

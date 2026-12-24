@@ -177,7 +177,7 @@ public partial class QualityPlayground : IDisposable
 
         if (inspection.Status == "passed" && inspection.ReleasedAt is null && inspection.ReleasedQuantity.Amount > 0)
         {
-            quantity = $"{quantity} · released {Display.Quantity(inspection.ReleasedQuantity)}";
+            quantity = $"{quantity} · {UiText.T("released {0}", Display.Quantity(inspection.ReleasedQuantity))}";
         }
         var stage = inspection.Status switch
         {
@@ -188,7 +188,7 @@ public partial class QualityPlayground : IDisposable
 
         return new QualityCard(
             inspection,
-            item?.Name ?? item?.Code ?? "Item",
+            item?.Name ?? item?.Code ?? UiText.T("Item"),
             Display.Label(inspection.SourceType),
             quantity,
             stage);
@@ -255,10 +255,10 @@ public partial class QualityPlayground : IDisposable
 
     private static string DropLabel(QualityLane lane) => lane.Key switch
     {
-        "passed" or "failed" => "Drop to record results",
-        "released" => "Drop to release stock",
-        "disposed" => "Drop to dispose",
-        _ => "Drop here"
+        "passed" or "failed" => UiText.T("Drop to record results"),
+        "released" => UiText.T("Drop to release stock"),
+        "disposed" => UiText.T("Drop to dispose"),
+        _ => UiText.T("Drop here")
     };
 
     private bool CanDropOn(QualityLane lane)
@@ -415,7 +415,7 @@ public partial class QualityPlayground : IDisposable
         }
 
         await LoadEntityAsync();
-        ShowToast($"{inspection.InspectionNumber} released {Display.Quantity(result.Value.Quantity)} to available stock.");
+        ShowToast(UiText.T("{0} released {1} to available stock.", inspection.InspectionNumber, Display.Quantity(result.Value.Quantity)));
     }
 
     private async Task ReverseReleaseAsync(Inspection inspection)
@@ -437,7 +437,7 @@ public partial class QualityPlayground : IDisposable
         }
 
         await LoadEntityAsync();
-        ShowToast($"{inspection.InspectionNumber} returned {Display.Quantity(result.Value.Quantity)} to quality hold.");
+        ShowToast(UiText.T("{0} returned {1} to quality hold.", inspection.InspectionNumber, Display.Quantity(result.Value.Quantity)));
     }
 
     private async Task CompleteResultsAsync(string message)
@@ -512,13 +512,23 @@ public partial class QualityPlayground : IDisposable
 
     private string ReleasePrompt(Inspection inspection)
     {
-        var inspected = inspection.Quantity is { } quantity ? Display.Quantity(quantity) : "the inspected quantity";
+        var inspected = inspection.Quantity is { } quantity
+            ? Display.Quantity(quantity)
+            : UiText.T("the inspected quantity");
         var released = Display.Quantity(inspection.ReleasedQuantity);
-        return $"Release stock from {inspection.InspectionNumber} for {QualitySupport.ItemLabel(_items, inspection.ItemId)} to available stock. Inspected: {inspected}; already released: {released}. Reversing is possible only while the stock remains available.";
+        return UiText.T(
+            "Release stock from {0} for {1} to available stock. Inspected: {2}; already released: {3}. Reversing is possible only while the stock remains available.",
+            inspection.InspectionNumber,
+            QualitySupport.ItemLabel(_items, inspection.ItemId),
+            inspected,
+            released);
     }
 
     private string ReverseReleasePrompt(Inspection inspection) =>
-        $"Return the released quantity of {QualitySupport.ItemLabel(_items, inspection.ItemId)} from {inspection.InspectionNumber} to quality hold? Only stock that is still available can be reversed.";
+        UiText.T(
+            "Return the released quantity of {0} from {1} to quality hold? Only stock that is still available can be reversed.",
+            QualitySupport.ItemLabel(_items, inspection.ItemId),
+            inspection.InspectionNumber);
 
     private sealed record QualityCard(
         Inspection Inspection,

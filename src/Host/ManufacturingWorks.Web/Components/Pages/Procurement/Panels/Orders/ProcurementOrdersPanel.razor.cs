@@ -227,8 +227,8 @@ public partial class ProcurementOrdersPanel
         }
 
         _success = result.Value.Status == "pending_approval"
-            ? $"Purchase order {result.Value.DocumentNumber} submitted and awaiting approval."
-            : $"Purchase order {result.Value.DocumentNumber} submitted and approved.";
+            ? UiText.T("Purchase order {0} submitted and awaiting approval.", result.Value.DocumentNumber)
+            : UiText.T("Purchase order {0} submitted and approved.", result.Value.DocumentNumber);
         await LoadAsync();
         _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
     }
@@ -251,7 +251,7 @@ public partial class ProcurementOrdersPanel
             return;
         }
 
-        _success = $"Purchase order {result.Value.DocumentNumber} approved.";
+        _success = UiText.T("Purchase order {0} approved.", result.Value.DocumentNumber);
         await LoadAsync();
         _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
     }
@@ -284,7 +284,7 @@ public partial class ProcurementOrdersPanel
 
         if (string.IsNullOrWhiteSpace(_rejectReason))
         {
-            _rejectProblem = new ApiProblem("WEB_FIELD_REQUIRED", "Enter a reason for rejecting the order.", 400, new Dictionary<string, string> { ["reason"] = "Required." });
+            _rejectProblem = new ApiProblem("WEB_FIELD_REQUIRED", UiText.T("Enter a reason for rejecting the order."), 400, new Dictionary<string, string> { ["reason"] = UiText.T("Required.") });
             return;
         }
 
@@ -307,7 +307,7 @@ public partial class ProcurementOrdersPanel
         _rejectOrder = null;
         _rejectReason = "";
         _actionProblem = null;
-        _success = $"Purchase order {result.Value.DocumentNumber} rejected.";
+        _success = UiText.T("Purchase order {0} rejected.", result.Value.DocumentNumber);
         await LoadAsync();
         _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
     }
@@ -330,7 +330,7 @@ public partial class ProcurementOrdersPanel
             return;
         }
 
-        _success = $"Purchase order {result.Value.DocumentNumber} issued.";
+        _success = UiText.T("Purchase order {0} issued.", result.Value.DocumentNumber);
         await LoadAsync();
         _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
     }
@@ -353,7 +353,7 @@ public partial class ProcurementOrdersPanel
             return;
         }
 
-        _success = $"Purchase order {result.Value.DocumentNumber} cancelled.";
+        _success = UiText.T("Purchase order {0} cancelled.", result.Value.DocumentNumber);
         await LoadAsync();
         _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
     }
@@ -377,14 +377,14 @@ public partial class ProcurementOrdersPanel
             return;
         }
 
-        _success = $"Purchase order {result.Value.DocumentNumber} closed.";
+        _success = UiText.T("Purchase order {0} closed.", result.Value.DocumentNumber);
         await LoadAsync();
         _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
     }
 
     private async Task OrderCreatedAsync(PurchaseOrder order)
     {
-        _success = $"Purchase order {order.DocumentNumber} created.";
+        _success = UiText.T("Purchase order {0} created.", order.DocumentNumber);
         await LoadAsync();
         _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
     }
@@ -400,7 +400,7 @@ public partial class ProcurementOrdersPanel
 
     private async Task QuotationAwardedAsync(PurchaseOrder order)
     {
-        _success = $"Purchase order {order.DocumentNumber} created from the quotation.";
+        _success = UiText.T("Purchase order {0} created from the quotation.", order.DocumentNumber);
         await LoadAsync();
         _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
     }
@@ -629,7 +629,7 @@ public partial class ProcurementOrdersPanel
     {
         var steps = new List<DocumentFlow.Step>();
         AddPurchaseOrderSourceStep(steps, order);
-        steps.Add(new("Purchase order", order.DocumentNumber, Lucide.ShoppingCart, order.Status, PurchaseOrderHref(order), Current: true));
+        steps.Add(new(UiText.T("Purchase order"), order.DocumentNumber, Lucide.ShoppingCart, order.Status, PurchaseOrderHref(order), Current: true));
         AddReceiptAndInvoice(steps, order);
         return steps;
     }
@@ -639,15 +639,15 @@ public partial class ProcurementOrdersPanel
         if (order.Source is { Type: "purchase_requisition", DocumentId: var documentId } source)
         {
             var requisition = _requisitions.FirstOrDefault(x => x.Id == documentId);
-            steps.Add(new("Requisition", requisition?.DocumentNumber ?? Display.Text(source.DocumentNumber), Lucide.Clipboard, requisition?.Status, RequisitionHref(order.LegalEntityId, documentId)));
+            steps.Add(new(UiText.T("Requisition"), requisition?.DocumentNumber ?? Display.Text(source.DocumentNumber), Lucide.Clipboard, requisition?.Status, RequisitionHref(order.LegalEntityId, documentId)));
         }
         else if (order.Source is { } otherSource)
         {
-            steps.Add(new("Source", Display.Text(otherSource.DocumentNumber), Lucide.FileText, Muted: true));
+            steps.Add(new(UiText.T("Source"), Display.Text(otherSource.DocumentNumber), Lucide.FileText, Muted: true));
         }
         else
         {
-            steps.Add(new("Source", "Direct order", Lucide.FileText, Muted: true));
+            steps.Add(new(UiText.T("Source"), UiText.T("Direct order"), Lucide.FileText, Muted: true));
         }
     }
 
@@ -660,14 +660,14 @@ public partial class ProcurementOrdersPanel
 
         if (receipt is null)
         {
-            steps.Add(new("Receipt", "Not received", Lucide.Inbox, Muted: true));
+            steps.Add(new(UiText.T("Receipt"), UiText.T("Not received"), Lucide.Inbox, Muted: true));
         }
         else
         {
-            steps.Add(new("Receipt", receipt.Number, Lucide.Inbox, "received", Href: ReceiptHref(receipt)));
+            steps.Add(new(UiText.T("Receipt"), receipt.Number, Lucide.Inbox, "received", Href: ReceiptHref(receipt)));
         }
 
-        steps.Add(new("Supplier invoice", "Payables", Lucide.Receipt, Href: "/accounting/supplier-invoices"));
+        steps.Add(new(UiText.T("Supplier invoice"), UiText.T("Payables"), Lucide.Receipt, Href: "/accounting/supplier-invoices"));
     }
 
     private static string RequisitionHref(Guid legalEntityId, Guid requisitionId) =>
@@ -687,11 +687,11 @@ public partial class ProcurementOrdersPanel
 
     private string RaisedByLabel(Guid userId) =>
         userId == Session.UserId
-            ? "You"
+            ? UiText.T("You")
             : _memberships.FirstOrDefault(x => x.UserId == userId)?.Email ?? ShortId(userId);
 
     private static string ShortId(Guid? id) =>
-        id is null ? "None" : id.Value.ToString()[..8];
+        id is null ? UiText.T("None") : id.Value.ToString()[..8];
 
     private static string NewKey(string kind) =>
         $"web:{kind}:{Guid.NewGuid():N}:1";

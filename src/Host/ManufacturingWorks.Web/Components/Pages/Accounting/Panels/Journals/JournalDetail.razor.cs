@@ -29,7 +29,7 @@ public partial class JournalDetail
 
     [Parameter] public EventCallback<JournalEntry> OnReverse { get; set; }
 
-    private static readonly string[] JournalProgressSteps = ["Draft", "Posted"];
+    private IReadOnlyList<string> JournalProgressSteps => [UiText.T("Draft"), UiText.T("Posted")];
 
     private bool _canJournalPost => Session.HasPermission("accounting.journal.post");
 
@@ -47,12 +47,13 @@ public partial class JournalDetail
             : code;
 
     private string EventLabel =>
-        Events.FirstOrDefault(entry => string.Equals(entry.EventType, Entry.EventType, StringComparison.Ordinal))?.Label
-        ?? Display.Label(Entry.EventType.Split('.').Last());
+        AccountingInputs.PostingEventLabel(
+            Entry.EventType,
+            Events.FirstOrDefault(entry => string.Equals(entry.EventType, Entry.EventType, StringComparison.Ordinal))?.Label);
 
     private string PostingRuleLabel =>
         Entry.EventType == "manual_journal"
-            ? "Manual journal"
+            ? UiText.T("Manual journal")
             : Entry.PostingRuleVersion is { } version
                 ? $"{EventLabel} · v{version}"
                 : EventLabel;
@@ -66,8 +67,8 @@ public partial class JournalDetail
 
     private string SourceExplanation =>
         Entry.Source.Module == "Accounting"
-            ? "The source document number is not available for this accounting record."
-            : $"The source document number is stored in {Display.Label(Entry.Source.Module)}; this entry identifies it by ID.";
+            ? UiText.T("The source document number is not available for this accounting record.")
+            : UiText.T("The source document number is stored in {0}; this entry identifies it by ID.", AccountingInputs.ModuleLabel(Entry.Source.Module));
 
     private string? SourceHref
     {

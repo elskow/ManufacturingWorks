@@ -35,32 +35,32 @@ public partial class WorkCenterCreate
 
         if (_facilityId is null)
         {
-            _problem = Missing("facilityId", "Choose the facility this work center belongs to.");
+            _problem = Missing("facilityId", UiText.T("Choose the facility this work center belongs to."));
             return;
         }
 
         if (string.IsNullOrWhiteSpace(_code) || string.IsNullOrWhiteSpace(_name))
         {
-            _problem = Missing("code", "Give the work center a code and a name.");
+            _problem = Missing("code", UiText.T("Give the work center a code and a name."));
             return;
         }
 
         if (!TryMoney(_laborRate, out var labor) || !TryMoney(_machineRate, out var machine))
         {
-            _problem = Missing("rate", "Enter labor and machine rates per hour.");
+            _problem = Missing("rate", UiText.T("Enter labor and machine rates per hour."));
             return;
         }
 
         if (!decimal.TryParse(_overhead.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var overhead)
             || overhead < 0 || overhead > 100)
         {
-            _problem = Missing("overheadPercentage", "Enter overhead as a percentage between 0 and 100.");
+            _problem = Missing("overheadPercentage", UiText.T("Enter overhead as a percentage between 0 and 100."));
             return;
         }
 
         if (!DateOnly.TryParseExact(_effectiveFrom, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var effectiveFrom))
         {
-            _problem = Missing("effectiveFrom", "Choose the date this rate takes effect.");
+            _problem = Missing("effectiveFrom", UiText.T("Choose the date this rate takes effect."));
             return;
         }
 
@@ -127,5 +127,5 @@ public partial class WorkCenterCreate
     }
 
     private static ApiProblem Missing(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 }

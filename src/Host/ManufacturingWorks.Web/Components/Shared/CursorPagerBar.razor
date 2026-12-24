@@ -1,10 +1,10 @@
 @if (RowCount > 0 || HasPrevious || HasNext)
 {
     <div class="flex flex-wrap items-center justify-between gap-2 mt-3 text-xs text-muted">
-        <span class="text-muted tabular-nums" aria-live="polite">Page @PageNumber · @RowCount rows</span>
+        <span class="text-muted tabular-nums" aria-live="polite">@UiText.T("Page {0} · {1} rows", PageNumber, RowCount)</span>
         <div class="flex flex-wrap items-center gap-1.5">
             <label class="flex items-center gap-1">
-                <span>Rows</span>
+                <span>@UiText.T("Rows")</span>
                 <select class="w-auto min-h-8 py-0 text-xs" @onchange="HandlePageSize">
                     @foreach (var size in PageSizes)
                     {
@@ -13,14 +13,14 @@
                 </select>
             </label>
             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" disabled="@(!HasPrevious)"
-                    aria-label="Previous page" @onclick="() => Previous.InvokeAsync()">
+                    aria-label="@UiText.T("Previous page")" @onclick="() => Previous.InvokeAsync()">
                 <Blazicon Svg="@(Lucide.ChevronLeft.WithSize("14px"))" aria-hidden="true" focusable="false" />
-                <span>Prev</span>
+                <span>@UiText.T("Prev")</span>
             </button>
             <span class="text-muted tabular-nums">@PageNumber</span>
             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" disabled="@(!HasNext)"
-                    aria-label="Next page" @onclick="() => Next.InvokeAsync()">
-                <span>Next</span>
+                    aria-label="@UiText.T("Next page")" @onclick="() => Next.InvokeAsync()">
+                <span>@UiText.T("Next")</span>
                 <Blazicon Svg="@(Lucide.ChevronRight.WithSize("14px"))" aria-hidden="true" focusable="false" />
             </button>
         </div>

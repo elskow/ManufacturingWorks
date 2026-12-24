@@ -2,11 +2,11 @@
     <section class="grid max-h-[calc(100vh-2rem)] w-[min(48rem,100%)] gap-3 overflow-y-auto rounded-panel bg-surface p-5 shadow-dialog" role="dialog" aria-modal="true" aria-labelledby="dispose-sheet-title" @onclick:stopPropagation>
         <header class="flex items-start justify-between gap-4">
             <div>
-                <p class="m-0 mb-1 text-xs font-bold tracking-[0.06em] uppercase text-muted">Dispose failed stock</p>
+                <p class="m-0 mb-1 text-xs font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Dispose failed stock")</p>
                 <h2 id="dispose-sheet-title" class="m-0 text-base">@Inspection.InspectionNumber</h2>
-                <p class="mt-1 mb-0 text-xs text-muted">Each open nonconformance is dispositioned to a stock status. The quantity can be split across several dispositions later.</p>
+                <p class="mt-1 mb-0 text-xs text-muted">@UiText.T("Each open nonconformance is dispositioned to a stock status. The quantity can be split across several dispositions later.")</p>
             </div>
-            <button type="button" class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="Close disposition" @onclick="CancelAsync">
+            <button type="button" class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="@UiText.T("Close disposition")" @onclick="CancelAsync">
                 <Blazicon Svg="@(Lucide.X.WithSize("16px"))" aria-hidden="true" focusable="false" />
             </button>
         </header>
@@ -15,11 +15,11 @@
 
         @if (_loading)
         {
-            <LoadingState Label="Loading nonconformances…" />
+            <LoadingState Label="@UiText.T("Loading nonconformances…")" />
         }
         else if (_rows.Count == 0)
         {
-            <p class="text-muted text-xs">This inspection has no open nonconformance left to dispose.</p>
+            <p class="text-muted text-xs">@UiText.T("This inspection has no open nonconformance left to dispose.")</p>
         }
         else
         {
@@ -27,13 +27,13 @@
                 <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
                     <thead>
                         <tr>
-                            <th scope="col">Nonconformance</th>
-                            <th scope="col">Item</th>
-                            <th scope="col">Lot context</th>
-                            <th scope="col" class="text-right tabular-nums">Remaining</th>
-                            <th scope="col" class="text-right tabular-nums">Dispose now</th>
-                            <th scope="col">Decision</th>
-                            <th scope="col">State</th>
+                            <th scope="col">@UiText.T("Nonconformance")</th>
+                            <th scope="col">@UiText.T("Item")</th>
+                            <th scope="col">@UiText.T("Lot context")</th>
+                            <th scope="col" class="text-right tabular-nums">@UiText.T("Remaining")</th>
+                            <th scope="col" class="text-right tabular-nums">@UiText.T("Dispose now")</th>
+                            <th scope="col">@UiText.T("Decision")</th>
+                            <th scope="col">@UiText.T("State")</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -58,20 +58,20 @@
                                 <td class="text-right tabular-nums">@SheetInputs.Quantity(row.Remaining) @row.Uom</td>
                                 <td class="text-right">
                                     <input class="w-[6.5rem] text-right" inputmode="decimal" disabled="@row.Posted"
-                                           aria-label="@($"Disposition quantity for {row.Number}")"
+                                           aria-label="@UiText.T("Disposition quantity for {0}", row.Number)"
                                            @bind="row.Quantity" @bind:event="oninput" />
                                 </td>
                                 <td>
-                                    <select disabled="@row.Posted" aria-label="@($"Decision for {row.Number}")"
+                                    <select disabled="@row.Posted" aria-label="@UiText.T("Decision for {0}", row.Number)"
                                             @bind="row.Decision">
                                         @foreach (var decision in Decisions)
                                         {
-                                            <option value="@decision.Value">@decision.Label</option>
+                                            <option value="@decision.Value">@UiText.T(decision.Label)</option>
                                         }
                                     </select>
                                 </td>
                                 <td>
-                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(row.Posted ? "border-success-line bg-success-bg text-success before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1" : "border-line-strong bg-surface-2 text-muted before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1")">@(row.Posted ? "Disposed" : "Open")</span>
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(row.Posted ? "border-success-line bg-success-bg text-success before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1" : "border-line-strong bg-surface-2 text-muted before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1")">@(row.Posted ? UiText.T("Disposed") : UiText.T("Open"))</span>
                                 </td>
                             </tr>
                             @if (!row.Posted && row.Decision == "rework")
@@ -81,23 +81,23 @@
                                         <div class="rounded-control border border-line bg-surface-2 p-2">
                                             <label class="flex items-start gap-2 text-xs font-semibold text-ink">
                                                 <input type="checkbox" @bind="row.CreateRework" />
-                                                <span>Create rework production order for this quantity (optional)</span>
+                                                <span>@UiText.T("Create rework production order for this quantity (optional)")</span>
                                             </label>
                                             @if (row.CreateRework)
                                             {
                                                 <div class="mt-2 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-2">
                                                     <div class="min-w-0">
-                                                        <label class="block mb-1 text-xs font-semibold text-ink" for="@($"rework-start-{row.Id}")">Planned start</label>
+                                                        <label class="block mb-1 text-xs font-semibold text-ink" for="@($"rework-start-{row.Id}")">@UiText.T("Planned start")</label>
                                                         <input id="@($"rework-start-{row.Id}")" type="date" value="@row.ReworkStart" @onchange="e => row.ReworkStart = e.Value?.ToString() ?? string.Empty" />
                                                     </div>
                                                     <div class="min-w-0">
-                                                        <label class="block mb-1 text-xs font-semibold text-ink" for="@($"rework-finish-{row.Id}")">Planned finish</label>
+                                                        <label class="block mb-1 text-xs font-semibold text-ink" for="@($"rework-finish-{row.Id}")">@UiText.T("Planned finish")</label>
                                                         <input id="@($"rework-finish-{row.Id}")" type="date" value="@row.ReworkFinish" @onchange="e => row.ReworkFinish = e.Value?.ToString() ?? string.Empty" />
                                                     </div>
                                                     <div class="min-w-0">
-                                                        <label class="block mb-1 text-xs font-semibold text-ink" for="@($"rework-facility-{row.Id}")">Facility</label>
+                                                        <label class="block mb-1 text-xs font-semibold text-ink" for="@($"rework-facility-{row.Id}")">@UiText.T("Facility")</label>
                                                         <select id="@($"rework-facility-{row.Id}")" @bind="row.ReworkFacilityId">
-                                                            <option value="">Automatic</option>
+                                                            <option value="">@UiText.T("Automatic")</option>
                                                             @foreach (var facility in _facilities)
                                                             {
                                                                 <option value="@facility.Id">@facility.Code · @facility.Name</option>
@@ -116,9 +116,9 @@
             </div>
 
             <footer class="flex flex-wrap justify-end gap-2">
-                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelAsync" disabled="@_busy">Cancel</button>
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelAsync" disabled="@_busy">@UiText.T("Cancel")</button>
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" @onclick="DisposeAsync" disabled="@(_busy || _rows.All(row => row.Posted))">
-                    @(_busy ? "Disposing…" : "Record dispositions")
+                    @(_busy ? UiText.T("Disposing…") : UiText.T("Record dispositions"))
                 </button>
             </footer>
         }
@@ -218,7 +218,7 @@
 
                 if (!balances.Ok || balances.Value is null)
                 {
-                    _contextProblem = "Stock context unavailable.";
+                    _contextProblem = UiText.T("Stock context unavailable.");
                     return;
                 }
 
@@ -250,7 +250,7 @@
         }
         catch
         {
-            _contextProblem = "Stock context unavailable.";
+            _contextProblem = UiText.T("Stock context unavailable.");
         }
     }
 
@@ -258,7 +258,7 @@
     {
         if (row.LotId is not { } lotId)
         {
-            return ["No lot recorded"];
+            return [UiText.T("No lot recorded")];
         }
 
         var matching = _stockRows
@@ -270,7 +270,7 @@
 
         if (matching.Count == 0)
         {
-            return [$"Lot {QualitySupport.ShortId(lotId)} · no stock on hand"];
+            return [UiText.T("Lot {0} · no stock on hand", QualitySupport.ShortId(lotId))];
         }
 
         return matching
@@ -280,7 +280,7 @@
                     ?? QualitySupport.ShortId(balance.WarehouseId);
                 var location = _locationCodes.GetValueOrDefault(balance.StorageLocationId)
                     ?? QualitySupport.ShortId(balance.StorageLocationId);
-                return $"{warehouse} · {location} · {Display.Label(balance.StockStatus)} · on hand {Display.Quantity(balance.Quantity)}";
+                return UiText.T("{0} · {1} · {2} · on hand {3}", warehouse, location, Display.Label(balance.StockStatus), Display.Quantity(balance.Quantity));
             })
             .ToList();
     }
@@ -288,7 +288,7 @@
     private string ItemName(Guid itemId) =>
         Items.FirstOrDefault(item => item.Id == itemId)?.Name
         ?? Items.FirstOrDefault(item => item.Id == itemId)?.Code
-        ?? "Item";
+        ?? UiText.T("Item");
 
     private bool TryReworkDates(DispositionRow row, out DateOnly start, out DateOnly finish)
     {
@@ -320,9 +320,9 @@
             {
                 _problem = new ApiProblem(
                     "WEB_DISPOSITION_QUANTITY_INVALID",
-                    $"{row.Number}: enter a quantity between 0 and the remaining {SheetInputs.Quantity(row.Remaining)} {row.Uom}.",
+                    UiText.T("{0}: enter a quantity between 0 and the remaining {1} {2}.", row.Number, SheetInputs.Quantity(row.Remaining), row.Uom),
                     422,
-                    new Dictionary<string, string> { ["quantity"] = "Out of range." });
+                    new Dictionary<string, string> { ["quantity"] = UiText.T("Out of range.") });
                 return;
             }
         }
@@ -336,9 +336,9 @@
             {
                 _problem = new ApiProblem(
                     "WEB_REWORK_DATES_INVALID",
-                    $"{row.Number}: enter rework planned start and finish dates with finish on or after start.",
+                    UiText.T("{0}: enter rework planned start and finish dates with finish on or after start.", row.Number),
                     422,
-                    new Dictionary<string, string> { ["plannedStart"] = "A valid date range is required." });
+                    new Dictionary<string, string> { ["plannedStart"] = UiText.T("A valid date range is required.") });
                 return;
             }
         }
@@ -395,10 +395,14 @@
         }
 
         _busy = false;
-        var reworkSuffix = reworkOrderNumbers.Count == 0
-            ? ""
-            : $" Rework order(s): {string.Join(", ", reworkOrderNumbers)}.";
-        await OnCompleted.InvokeAsync($"Disposed {_rows.Count} nonconformance(s) from {Inspection.InspectionNumber}.{reworkSuffix}");
+        var message = UiText.T("Disposed {0} nonconformance(s) from {1}.", _rows.Count, Inspection.InspectionNumber);
+
+        if (reworkOrderNumbers.Count > 0)
+        {
+            message += " " + UiText.T("Rework order(s): {0}.", string.Join(", ", reworkOrderNumbers));
+        }
+
+        await OnCompleted.InvokeAsync(message);
     }
 
     private async Task CancelAsync()

@@ -2,9 +2,9 @@
 @inject ApiClient Api
 @inject SessionStore Session
 
-<PageTitle>Audit · ManufacturingWorks</PageTitle>
+<PageTitle>@UiText.T("Audit") · ManufacturingWorks</PageTitle>
 
-<AppPageHeader Title="Audit" Subtitle="Every change made in this workspace, newest first. Records cannot be edited.">
+<AppPageHeader Title="@UiText.T("Audit")" Subtitle="@UiText.T("Every change made in this workspace, newest first. Records cannot be edited.")">
     <Tabs><ProcessFlow AppKey="administration" /></Tabs>
 </AppPageHeader>
 
@@ -15,8 +15,8 @@
 
 <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
     <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5 pb-2.5 border-b border-line">
-        <h2 class="m-0 text-base font-semibold">Filters</h2>
-        <p class="m-0 text-xs text-muted">Times and date filters use <strong class="font-semibold text-ink">@TimeZoneLabel</strong>.</p>
+        <h2 class="m-0 text-base font-semibold">@UiText.T("Filters")</h2>
+        <p class="m-0 text-xs text-muted">@UiText.T("Times and date filters use {0}.", TimeZoneLabel)</p>
     </div>
 
     @if (_filterProblem is not null)
@@ -31,9 +31,9 @@
             @if (Session.IsPlatformOperator)
             {
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="audit-tenant">Tenant</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="audit-tenant">@UiText.T("Tenant")</label>
                     <select id="audit-tenant" @bind="_tenantId">
-                        <option value="">Choose a tenant</option>
+                        <option value="">@UiText.T("Choose a tenant")</option>
                         @foreach (var tenantOption in _tenants)
                         {
                             <option value="@tenantOption.Id.ToString("D")">@tenantOption.LegalName</option>
@@ -42,12 +42,12 @@
                 </div>
             }
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="audit-record-type">Record type</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="audit-record-type">@UiText.T("Record type")</label>
                 <select id="audit-record-type" @bind="_entityType">
-                    <option value="">All types</option>
+                    <option value="">@UiText.T("All types")</option>
                     @foreach (var option in KnownEntityTypes)
                     {
-                        <option value="@option.Value">@option.Label</option>
+                        <option value="@option.Value">@UiText.T(option.Label)</option>
                     }
                     @if (UnknownEntityType is { } unknownType)
                     {
@@ -57,9 +57,9 @@
             </div>
 
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="audit-user">User</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="audit-user">@UiText.T("User")</label>
                 <select id="audit-user" @bind="_actorUserId">
-                    <option value="">All users</option>
+                    <option value="">@UiText.T("All users")</option>
                     @foreach (var membership in _memberships)
                     {
                         <option value="@(membership.UserId.ToString("D"))">@membership.Email</option>
@@ -72,54 +72,54 @@
             </div>
 
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="audit-from">From</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="audit-from">@UiText.T("From")</label>
                 <input id="audit-from" type="date" value="@_from" @onchange="e => _from = e.Value?.ToString() ?? string.Empty" />
             </div>
 
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="audit-to">To</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="audit-to">@UiText.T("To")</label>
                 <input id="audit-to" type="date" value="@_to" @onchange="e => _to = e.Value?.ToString() ?? string.Empty" />
             </div>
 
             <div class="min-w-0 flex flex-wrap items-end gap-2">
                 <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border bg-surface border-line-strong px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" type="button" @onclick="ClearFiltersAsync" disabled="@_page.Loading">
-                    Clear
+                    @UiText.T("Clear")
                 </button>
                 <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" type="submit" disabled="@_page.Loading">
-                    @(_page.Loading ? "Loading…" : "Apply filters")
+                    @(_page.Loading ? UiText.T("Loading…") : UiText.T("Apply filters"))
                 </button>
             </div>
         </div>
 
         <div class="flex flex-wrap items-center gap-2 mt-3">
-            <span class="text-xs font-semibold text-muted">Quick range</span>
+            <span class="text-xs font-semibold text-muted">@UiText.T("Quick range")</span>
             <button class="inline-flex items-center justify-center min-h-7 rounded-control border bg-surface border-line-strong px-2.5 text-xs font-semibold leading-[1.2] text-accent-hover transition-colors cursor-pointer hover:bg-surface-2 pointer-coarse:min-h-11" type="button" @onclick="SetToday">
-                Today
+                @UiText.T("Today")
             </button>
             <button class="inline-flex items-center justify-center min-h-7 rounded-control border bg-surface border-line-strong px-2.5 text-xs font-semibold leading-[1.2] text-accent-hover transition-colors cursor-pointer hover:bg-surface-2 pointer-coarse:min-h-11" type="button" @onclick="SetLast7Days">
-                Last 7 days
+                @UiText.T("Last 7 days")
             </button>
             <button class="inline-flex items-center justify-center min-h-7 rounded-control border bg-surface border-line-strong px-2.5 text-xs font-semibold leading-[1.2] text-accent-hover transition-colors cursor-pointer hover:bg-surface-2 pointer-coarse:min-h-11" type="button" @onclick="SetThisMonth">
-                This month
+                @UiText.T("This month")
             </button>
             <button class="inline-flex items-center justify-center min-h-7 rounded-control border bg-surface border-line-strong px-2.5 text-xs font-semibold leading-[1.2] text-accent-hover transition-colors cursor-pointer hover:bg-surface-2 pointer-coarse:min-h-11" type="button" @onclick="ClearDates">
-                All dates
+                @UiText.T("All dates")
             </button>
         </div>
 
         <details class="mt-3 rounded-control border border-line bg-surface-2/50 px-3 py-2">
-            <summary class="cursor-pointer text-xs font-semibold text-ink">Advanced filters</summary>
+            <summary class="cursor-pointer text-xs font-semibold text-ink">@UiText.T("Advanced filters")</summary>
             <div class="grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-3 mt-3">
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="audit-actor">User ID</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="audit-actor">@UiText.T("User ID")</label>
                     <input id="audit-actor" @bind="_actorUserId" @bind:event="oninput" maxlength="64" placeholder="00000000-0000-0000-0000-000000000000" />
                 </div>
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="audit-entity-id">Record ID</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="audit-entity-id">@UiText.T("Record ID")</label>
                     <input id="audit-entity-id" @bind="_entityId" @bind:event="oninput" maxlength="64" placeholder="00000000-0000-0000-0000-000000000000" />
                 </div>
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="audit-correlation">Correlation ID</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="audit-correlation">@UiText.T("Correlation ID")</label>
                     <input id="audit-correlation" @bind="_correlationId" @bind:event="oninput" maxlength="128" />
                 </div>
             </div>
@@ -130,16 +130,16 @@
 <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
     <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
         <div class="flex flex-wrap items-center gap-2">
-            <h2>Audit rows</h2>
-            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@(_page.Rows.Count) on this page</span>
-            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">Newest first</span>
+            <h2>@UiText.T("Audit rows")</h2>
+            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@UiText.T("{0} on this page", _page.Rows.Count)</span>
+            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@UiText.T("Newest first")</span>
         </div>
         <div class="flex flex-wrap items-center gap-2">
             @if (_page.Rows.Count > 0)
             {
                 <a class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border bg-surface border-line-strong px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" href="@ExportPath()">
                     <Blazicon Svg="@(Lucide.Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                    <span>Export CSV</span>
+                    <span>@UiText.T("Export CSV")</span>
                 </a>
             }
         </div>
@@ -147,42 +147,42 @@
 
     @if (_page.Loading)
     {
-        <LoadingState Inline="true" Label="Loading audit rows…" />
+        <LoadingState Inline="true" Label="@UiText.T("Loading audit rows…")" />
     }
     else if (_page.Rows.Count == 0)
     {
         @if (_filterProblem is not null)
         {
             <EmptyState Icon="Lucide.Shield"
-                        Title="Check the filters"
-                        Description="Correct the highlighted filters and apply again." />
+                        Title="@UiText.T("Check the filters")"
+                        Description="@UiText.T("Correct the highlighted filters and apply again.")" />
         }
         else if (HasAppliedFilters)
         {
             <EmptyState Icon="Lucide.Shield"
-                        Title="No audit rows match"
-                        Description="Change the filters to review another event window." />
+                        Title="@UiText.T("No audit rows match")"
+                        Description="@UiText.T("Change the filters to review another event window.")" />
         }
         else
         {
             <EmptyState Icon="Lucide.Shield"
-                        Title="No audit events yet"
-                        Description="Changes made in this workspace will appear here." />
+                        Title="@UiText.T("No audit events yet")"
+                        Description="@UiText.T("Changes made in this workspace will appear here.")" />
         }
     }
     else
     {
         <div class="hidden w-full overflow-auto rounded-control border border-line md:block">
             <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:font-medium">
-                <caption class="sr-only">Audit rows, newest first</caption>
+                <caption class="sr-only">@UiText.T("Audit rows, newest first")</caption>
                 <thead>
                     <tr>
-                        <th scope="col">Occurred</th>
-                        <th scope="col">What happened</th>
-                        <th scope="col">Actor</th>
-                        <th scope="col">Legal entity</th>
-                        <th scope="col">Change</th>
-                        <th scope="col" class="text-right">Details</th>
+                        <th scope="col">@UiText.T("Occurred")</th>
+                        <th scope="col">@UiText.T("What happened")</th>
+                        <th scope="col">@UiText.T("Actor")</th>
+                        <th scope="col">@UiText.T("Legal entity")</th>
+                        <th scope="col">@UiText.T("Change")</th>
+                        <th scope="col" class="text-right">@UiText.T("Details")</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -199,7 +199,7 @@
                             <td class="max-w-[20rem]">@ChangeSummary(record)</td>
                             <td class="text-right">
                                 <button class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border bg-surface border-line-strong px-2.5 text-xs font-semibold leading-[1.2] text-accent-hover transition-colors cursor-pointer hover:bg-surface-2 pointer-coarse:min-h-11" type="button" aria-label="@DetailAriaLabel(record)" @onclick="() => OpenDetail(record)" @onclick:stopPropagation="true">
-                                    Details
+                                    @UiText.T("Details")
                                 </button>
                             </td>
                         </tr>
@@ -220,15 +220,15 @@
                         <span class="whitespace-nowrap text-xs tabular-nums text-muted">@LocalTimestamp(record.OccurredAt)</span>
                     </div>
                     <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 mt-3 mb-3 [&_dt]:text-xs [&_dt]:font-semibold [&_dt]:text-muted [&_dd]:m-0 [&_dd]:text-[0.8125rem] [&_dd]:break-words">
-                        <dt>Actor</dt>
+                        <dt>@UiText.T("Actor")</dt>
                         <dd>@ActorLabel(record)</dd>
-                        <dt>Legal entity</dt>
+                        <dt>@UiText.T("Legal entity")</dt>
                         <dd>@LegalEntityLabel(record)</dd>
-                        <dt>Change</dt>
+                        <dt>@UiText.T("Change")</dt>
                         <dd>@ChangeSummary(record)</dd>
                     </dl>
                     <button class="inline-flex w-full items-center justify-center gap-1.5 min-h-11 rounded-control border bg-surface border-line-strong px-3 text-sm font-semibold leading-[1.2] text-accent-hover transition-colors cursor-pointer hover:bg-surface-2" type="button" aria-label="@DetailAriaLabel(record)" @onclick="() => OpenDetail(record)">
-                        Details
+                        @UiText.T("Details")
                     </button>
                 </article>
             }
@@ -250,23 +250,23 @@
     <DetailPanel Eyebrow="@FriendlyAction(selected.Action)" Title="@RecordTitle(selected)" OnClose="CloseDetail">
         <Facts>
             <div>
-                <dt>Occurred (local)</dt>
+                <dt>@UiText.T("Occurred (local)")</dt>
                 <dd>@LocalTimestamp(selected.OccurredAt)</dd>
             </div>
             <div>
-                <dt>Occurred (UTC)</dt>
+                <dt>@UiText.T("Occurred (UTC)")</dt>
                 <dd>@UtcTimestamp(selected.OccurredAt)</dd>
             </div>
             <div>
-                <dt>Scope</dt>
+                <dt>@UiText.T("Scope")</dt>
                 <dd class="break-all">@ScopeLabel(selected)</dd>
             </div>
             <div>
-                <dt>Actor</dt>
+                <dt>@UiText.T("Actor")</dt>
                 <dd>
                     @if (selected.ActorUserId is null)
                     {
-                        <span>System</span>
+                        <span>@UiText.T("System")</span>
                     }
                     else
                     {
@@ -279,11 +279,11 @@
                 </dd>
             </div>
             <div>
-                <dt>Legal entity</dt>
+                <dt>@UiText.T("Legal entity")</dt>
                 <dd>
                     @if (selected.LegalEntityId is null)
                     {
-                        <span>Tenant-wide</span>
+                        <span>@UiText.T("Tenant-wide")</span>
                     }
                     else
                     {
@@ -296,35 +296,35 @@
                 </dd>
             </div>
             <div>
-                <dt>Entity type</dt>
+                <dt>@UiText.T("Entity type")</dt>
                 <dd>
                     <div>@FriendlyEntityType(selected.EntityType)</div>
                     <div class="font-mono text-xs text-muted break-all">@selected.EntityId</div>
                 </dd>
             </div>
             <div>
-                <dt>Correlation ID</dt>
+                <dt>@UiText.T("Correlation ID")</dt>
                 <dd class="font-mono text-xs break-all">@DisplayOrDash(selected.CorrelationId)</dd>
             </div>
             <div>
-                <dt>Action</dt>
+                <dt>@UiText.T("Action")</dt>
                 <dd>
                     <div>@FriendlyAction(selected.Action)</div>
                     <div class="font-mono text-xs text-muted break-all">@DisplayOrDash(selected.Action)</div>
                 </dd>
             </div>
             <div>
-                <dt>Time zone</dt>
+                <dt>@UiText.T("Time zone")</dt>
                 <dd>@TimeZoneLabel</dd>
             </div>
         </Facts>
 
         <ChildContent>
-        <h3 class="m-0 mb-2 text-sm font-semibold text-ink">Field changes</h3>
+        <h3 class="m-0 mb-2 text-sm font-semibold text-ink">@UiText.T("Field changes")</h3>
         @{ var changes = BuildFieldChanges(selected.Before, selected.After); }
         @if (changes.Count == 0)
         {
-            <p class="m-0 mb-4 text-[0.8125rem] text-muted">No field changes recorded.</p>
+            <p class="m-0 mb-4 text-[0.8125rem] text-muted">@UiText.T("No field changes recorded.")</p>
         }
         else
         {
@@ -335,12 +335,12 @@
                         <div class="mb-1.5 text-xs font-semibold text-ink">@change.Label</div>
                         <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2">
                             <div class="min-w-0">
-                                <div class="text-[0.6875rem] font-semibold uppercase tracking-wide text-muted">Before</div>
+                                <div class="text-[0.6875rem] font-semibold uppercase tracking-wide text-muted">@UiText.T("Before")</div>
                                 <div class="@(change.BeforeStructured ? "font-mono text-[0.75rem] break-all text-ink" : "text-[0.8125rem] break-words text-ink")">@change.Before</div>
                             </div>
                             <span class="pt-4 text-muted" aria-hidden="true">→</span>
                             <div class="min-w-0">
-                                <div class="text-[0.6875rem] font-semibold uppercase tracking-wide text-muted">After</div>
+                                <div class="text-[0.6875rem] font-semibold uppercase tracking-wide text-muted">@UiText.T("After")</div>
                                 <div class="@(change.AfterStructured ? "font-mono text-[0.75rem] break-all text-ink" : "text-[0.8125rem] break-words text-ink")">@change.After</div>
                             </div>
                         </div>
@@ -350,14 +350,14 @@
         }
 
         <details class="rounded-control border border-line bg-surface-2/50 px-3 py-2">
-            <summary class="cursor-pointer text-xs font-semibold text-ink">Raw JSON</summary>
+            <summary class="cursor-pointer text-xs font-semibold text-ink">@UiText.T("Raw JSON")</summary>
             <div class="grid gap-3 mt-3">
                 <div>
-                    <div class="mb-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-muted">Before</div>
+                    <div class="mb-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-muted">@UiText.T("Before")</div>
                     <pre class="m-0 max-h-56 overflow-auto rounded-control border border-line bg-surface p-2 font-mono text-[0.6875rem]">@PrettyJson(selected.Before)</pre>
                 </div>
                 <div>
-                    <div class="mb-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-muted">After</div>
+                    <div class="mb-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-muted">@UiText.T("After")</div>
                     <pre class="m-0 max-h-56 overflow-auto rounded-control border border-line bg-surface p-2 font-mono text-[0.6875rem]">@PrettyJson(selected.After)</pre>
                 </div>
             </div>

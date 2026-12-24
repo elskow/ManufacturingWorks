@@ -303,7 +303,7 @@ public partial class EquipmentPanel
         }
 
         _formMode = null;
-        _success = $"Measuring equipment {result.Value.Code} created.";
+        _success = UiText.T("Measuring equipment {0} created.", result.Value.Code);
         await LoadAsync();
     }
 
@@ -339,7 +339,7 @@ public partial class EquipmentPanel
         }
 
         _formMode = null;
-        _success = $"Measuring equipment {result.Value.Code} updated.";
+        _success = UiText.T("Measuring equipment {0} updated.", result.Value.Code);
         await LoadAsync();
     }
 
@@ -357,7 +357,7 @@ public partial class EquipmentPanel
         {
             if (!TryUtcTimestamp(_performedAt, out var parsedPerformedAt))
             {
-                _formProblem = QualitySupport.Missing("performedAt", "Enter a valid calibration time.");
+                _formProblem = QualitySupport.Missing("performedAt", UiText.T("Enter a valid calibration time."));
                 return;
             }
 
@@ -368,7 +368,7 @@ public partial class EquipmentPanel
         {
             if (!TryUtcTimestamp(_nextDueAt, out var parsedNextDueAt))
             {
-                _formProblem = QualitySupport.Missing("nextDueAt", "Enter a valid next-due time.");
+                _formProblem = QualitySupport.Missing("nextDueAt", UiText.T("Enter a valid next-due time."));
                 return;
             }
 
@@ -397,7 +397,7 @@ public partial class EquipmentPanel
         }
 
         _formMode = null;
-        _success = $"Calibration recorded as {Display.Label(response.Value.Result).ToLowerInvariant()} for {equipment.Code}.";
+        _success = UiText.T("Calibration recorded as {0} for {1}.", Display.Label(response.Value.Result).ToLowerInvariant(), equipment.Code);
         await LoadAsync();
     }
 
@@ -409,7 +409,7 @@ public partial class EquipmentPanel
             return true;
         }
 
-        _formProblem = QualitySupport.Missing("calibrationIntervalDays", "Enter a whole number of days between 1 and 36500.");
+        _formProblem = QualitySupport.Missing("calibrationIntervalDays", UiText.T("Enter a whole number of days between 1 and 36500."));
         return false;
     }
 

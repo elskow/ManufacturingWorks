@@ -138,19 +138,19 @@ public partial class RfqsPanel
             return;
         }
 
-        _success = $"RFQ {result.Value.DocumentNumber} closed.";
+        _success = UiText.T("RFQ {0} closed.", result.Value.DocumentNumber);
         await LoadAsync();
     }
 
     private async Task RfqCreatedAsync(Rfq rfq)
     {
-        _success = $"RFQ {rfq.DocumentNumber} issued.";
+        _success = UiText.T("RFQ {0} issued.", rfq.DocumentNumber);
         await LoadAsync();
     }
 
     private async Task QuotationRecordedAsync()
     {
-        _success = "Supplier quotation recorded.";
+        _success = UiText.T("Supplier quotation recorded.");
         await LoadAsync();
     }
 
@@ -167,5 +167,5 @@ public partial class RfqsPanel
     }
 
     private static string ShortId(Guid? id) =>
-        id is null ? "None" : id.Value.ToString()[..8];
+        id is null ? UiText.T("None") : id.Value.ToString()[..8];
 }

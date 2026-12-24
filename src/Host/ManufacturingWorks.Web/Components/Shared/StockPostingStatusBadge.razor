@@ -19,10 +19,10 @@
 
     private string StatusLabel => _status?.AccountingStatus switch
     {
-        "pending" => "Accounting pending",
-        "failed" => "Accounting failed",
-        "posted" => "Accounting posted",
-        _ => "No accounting effect",
+        "pending" => UiText.T("Accounting pending"),
+        "failed" => UiText.T("Accounting failed"),
+        "posted" => UiText.T("Accounting posted"),
+        _ => UiText.T("No accounting effect"),
     };
 
     private string StatusClass => _status?.AccountingStatus switch
@@ -34,8 +34,8 @@
     };
 
     private string Title => _status?.AccountingCode is { Length: > 0 } code
-        ? $"Accounting status {_status.AccountingStatus}: {code}"
-        : $"Accounting status {_status?.AccountingStatus ?? "unavailable"}";
+        ? UiText.T("Accounting status {0}: {1}", _status.AccountingStatus, code)
+        : UiText.T("Accounting status {0}", _status?.AccountingStatus ?? UiText.T("unavailable"));
 
     protected override async Task OnParametersSetAsync()
     {

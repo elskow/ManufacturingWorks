@@ -147,7 +147,7 @@ public partial class DocumentSeriesPage
         else
         {
             _entities = [];
-            _entityNote = entities.Problem?.Detail ?? "Legal entities could not be loaded; choose an entity from the existing series.";
+            _entityNote = entities.Problem?.Detail ?? UiText.T("Legal entities could not be loaded; choose an entity from the existing series.");
         }
 
         var series = await Api.GetAllAsync<DocumentSeries>("document-series");
@@ -189,7 +189,7 @@ public partial class DocumentSeriesPage
 
         if (_entityId is not { } entityId)
         {
-            _actionProblem = FieldProblem("legalEntityId", "Choose a legal entity.");
+            _actionProblem = FieldProblem("legalEntityId", UiText.T("Choose a legal entity."));
             return;
         }
 
@@ -197,7 +197,7 @@ public partial class DocumentSeriesPage
 
         if (module.Length is 0 or > 48)
         {
-            _actionProblem = FieldProblem("module", "Choose a module.");
+            _actionProblem = FieldProblem("module", UiText.T("Choose a module."));
             return;
         }
 
@@ -205,14 +205,14 @@ public partial class DocumentSeriesPage
 
         if (documentType.Length is 0 or > 64)
         {
-            _actionProblem = FieldProblem("documentType", "Enter a document type of at most 64 characters.");
+            _actionProblem = FieldProblem("documentType", UiText.T("Enter a document type of at most 64 characters."));
             return;
         }
 
         if (!int.TryParse(_year.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var year)
             || year is < 2000 or > 9999)
         {
-            _actionProblem = FieldProblem("year", "Enter a valid year between 2000 and 9999.");
+            _actionProblem = FieldProblem("year", UiText.T("Enter a valid year between 2000 and 9999."));
             return;
         }
 
@@ -220,7 +220,7 @@ public partial class DocumentSeriesPage
 
         if (prefix.Length is < 1 or > 8 || !prefix.All(char.IsAsciiLetterOrDigit))
         {
-            _actionProblem = FieldProblem("prefix", "Enter an uppercase prefix of 1 to 8 letters or digits.");
+            _actionProblem = FieldProblem("prefix", UiText.T("Enter an uppercase prefix of 1 to 8 letters or digits."));
             return;
         }
 
@@ -247,7 +247,7 @@ public partial class DocumentSeriesPage
         }
 
         _created = result.Value;
-        _success = $"Series {result.Value.Prefix} created for {result.Value.Module} · {result.Value.DocumentType} in {result.Value.Year}.";
+        _success = UiText.T("Series {0} created for {1} · {2} in {3}.", result.Value.Prefix, result.Value.Module, result.Value.DocumentType, result.Value.Year);
         _prefix = "";
 
         var refreshed = await Api.GetAllAsync<DocumentSeries>("document-series");
@@ -288,14 +288,14 @@ public partial class DocumentSeriesPage
 
         if (prefix.Length is < 1 or > 8 || !prefix.All(char.IsAsciiLetterOrDigit))
         {
-            _actionProblem = FieldProblem("prefix", "Enter an uppercase prefix of 1 to 8 letters or digits.");
+            _actionProblem = FieldProblem("prefix", UiText.T("Enter an uppercase prefix of 1 to 8 letters or digits."));
             return;
         }
 
         if (!int.TryParse(_editNextNumber.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var nextNumber)
             || nextNumber < 1)
         {
-            _actionProblem = FieldProblem("nextNumber", "Enter the next number, at least 1.");
+            _actionProblem = FieldProblem("nextNumber", UiText.T("Enter the next number, at least 1."));
             return;
         }
 
@@ -314,7 +314,7 @@ public partial class DocumentSeriesPage
             return;
         }
 
-        _success = $"Series {result.Value.Prefix} updated; next document is {NextDocumentPreview(result.Value)}.";
+        _success = UiText.T("Series {0} updated; next document is {1}.", result.Value.Prefix, NextDocumentPreview(result.Value));
         _editingId = null;
 
         var refreshed = await Api.GetAllAsync<DocumentSeries>("document-series");
@@ -335,5 +335,5 @@ public partial class DocumentSeriesPage
         $"{series.Prefix}-{series.Year:D4}-{series.NextNumber:D8}";
 
     private static ApiProblem FieldProblem(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 }

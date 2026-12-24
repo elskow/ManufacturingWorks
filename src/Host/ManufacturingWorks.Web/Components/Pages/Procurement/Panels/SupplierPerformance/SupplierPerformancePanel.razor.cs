@@ -109,5 +109,5 @@ public partial class SupplierPerformancePanel
         _orders.FirstOrDefault(x => x.Id == orderId)?.DocumentNumber ?? ShortId(orderId);
 
     private static string ShortId(Guid? id) =>
-        id is null ? "None" : id.Value.ToString()[..8];
+        id is null ? UiText.T("None") : id.Value.ToString()[..8];
 }

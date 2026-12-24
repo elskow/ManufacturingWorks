@@ -35,7 +35,7 @@ public partial class ReturnDetail
 
     [Parameter] public EventCallback OnClose { get; set; }
 
-    private static readonly string[] ReturnProgressSteps = ["Draft", "Authorized"];
+    private static IReadOnlyList<string> ReturnProgressSteps => [UiText.T("Draft"), UiText.T("Authorized")];
     private bool _printBusy;
     private ApiProblem? _printProblem;
 
@@ -85,20 +85,20 @@ public partial class ReturnDetail
         var delivery = Deliveries.FirstOrDefault(x => x.Id == salesReturn.DeliveryRequestId);
 
         steps.Add(order is null
-            ? new("Sales order", OrderNumber(salesReturn.SalesOrderId), Lucide.ShoppingCart, Muted: true)
-            : new("Sales order", order.OrderNumber, Lucide.ShoppingCart, order.Status, SalesPanelHelpers.OrderHref(order)));
+            ? new(UiText.T("Sales order"), OrderNumber(salesReturn.SalesOrderId), Lucide.ShoppingCart, Muted: true)
+            : new(UiText.T("Sales order"), order.OrderNumber, Lucide.ShoppingCart, order.Status, SalesPanelHelpers.OrderHref(order)));
         steps.Add(delivery is null
-            ? new("Delivery", DeliveryNumber(salesReturn.DeliveryRequestId), Lucide.Truck, Muted: true)
-            : new("Delivery", delivery.DeliveryRequestNumber, Lucide.Truck, delivery.Status, SalesPanelHelpers.DeliveryHref(delivery)));
-        steps.Add(new("Return", salesReturn.ReturnNumber, Lucide.Undo2, salesReturn.Status, Current: true));
+            ? new(UiText.T("Delivery"), DeliveryNumber(salesReturn.DeliveryRequestId), Lucide.Truck, Muted: true)
+            : new(UiText.T("Delivery"), delivery.DeliveryRequestNumber, Lucide.Truck, delivery.Status, SalesPanelHelpers.DeliveryHref(delivery)));
+        steps.Add(new(UiText.T("SalesReturn.Step"), salesReturn.ReturnNumber, Lucide.Undo2, salesReturn.Status, Current: true));
 
         if (string.IsNullOrWhiteSpace(salesReturn.StockPostingNumber))
         {
-            steps.Add(new("Stock posting", "Not posted", Lucide.Package, Muted: true));
+            steps.Add(new(UiText.T("Stock posting"), UiText.T("Not posted"), Lucide.Package, Muted: true));
         }
         else
         {
-            steps.Add(new("Stock posting", salesReturn.StockPostingNumber, Lucide.Package, Href: "/stock/ledger"));
+            steps.Add(new(UiText.T("Stock posting"), salesReturn.StockPostingNumber, Lucide.Package, Href: "/stock/ledger"));
         }
 
         return steps;

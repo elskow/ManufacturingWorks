@@ -204,7 +204,7 @@ public partial class Access
     private IReadOnlyList<(Guid Id, string Label)> PermCheckScopeOptions =>
         _permCheckScopeType switch
         {
-            "tenant" => Session.TenantId is { } tenantId ? [(tenantId, "Tenant")] : [],
+            "tenant" => Session.TenantId is { } tenantId ? [(tenantId, UiText.T("Tenant"))] : [],
             "organization" => _organizations
                 .Where(x => x.Status == "active")
                 .OrderBy(x => x.Code, StringComparer.Ordinal)
@@ -232,12 +232,12 @@ public partial class Access
     {
         if (decision.DecidingScopeId is not { } scopeId)
         {
-            return "None";
+            return UiText.T("None");
         }
 
         var name = decision.DecidingScopeType switch
         {
-            "tenant" => "Tenant",
+            "tenant" => UiText.T("Tenant"),
             "organization" => _organizations.FirstOrDefault(x => x.Id == scopeId) is { } organization ? $"{organization.Code} · {organization.Name}" : scopeId.ToString(),
             "legal_entity" => _legalEntities.FirstOrDefault(x => x.Id == scopeId) is { } entity ? $"{entity.Code} · {entity.Name}" : scopeId.ToString(),
             "facility" => _facilities.FirstOrDefault(x => x.Id == scopeId) is { } facility ? $"{facility.Code} · {facility.Name}" : scopeId.ToString(),
@@ -245,7 +245,7 @@ public partial class Access
             _ => scopeId.ToString(),
         };
 
-        return decision.DecidingScopeType is { } type ? $"{ScopeTypeLabel(type)}: {name}" : name;
+        return decision.DecidingScopeType is { } type ? UiText.T("{0}: {1}", ScopeTypeLabel(type), name) : name;
     }
 
     private void PermCheckScopeTypeChanged()
@@ -262,19 +262,19 @@ public partial class Access
 
         if (_permCheckUserId is null)
         {
-            _permCheckProblem = Missing("userId", "Choose a user to check.");
+            _permCheckProblem = Missing("userId", UiText.T("Choose a user to check."));
             return;
         }
 
         if (string.IsNullOrWhiteSpace(_permCheckPermission))
         {
-            _permCheckProblem = Missing("permission", "Choose a permission to check.");
+            _permCheckProblem = Missing("permission", UiText.T("Choose a permission to check."));
             return;
         }
 
         if (_permCheckScopeId is null)
         {
-            _permCheckProblem = Missing("scopeId", "Choose a scope to check.");
+            _permCheckProblem = Missing("scopeId", UiText.T("Choose a scope to check."));
             return;
         }
 
@@ -523,7 +523,7 @@ public partial class Access
             return;
         }
 
-        _success = $"Session {target.Id.ToString()[..8]} revoked for {membership.Email}.";
+        _success = UiText.T("Session {0} revoked for {1}.", target.Id.ToString()[..8], membership.Email);
         await LoadUserSessionsAsync();
     }
 
@@ -543,7 +543,7 @@ public partial class Access
             return;
         }
 
-        _success = $"All active sessions for {membership.Email} were revoked.";
+        _success = UiText.T("All active sessions for {0} were revoked.", membership.Email);
         await LoadUserSessionsAsync();
     }
 
@@ -590,19 +590,19 @@ public partial class Access
 
         if (!TenantRoles.Any(role => string.Equals(role.Code, _assignmentRoleCode, StringComparison.OrdinalIgnoreCase)))
         {
-            _assignmentProblem = Missing("roleCode", "Choose a role for the assignment.");
+            _assignmentProblem = Missing("roleCode", UiText.T("Choose a role for the assignment."));
             return;
         }
 
         if (!AssignableScopeTypes.Contains(_assignmentScopeType, StringComparer.Ordinal))
         {
-            _assignmentProblem = Missing("scopeType", "Choose a scope type.");
+            _assignmentProblem = Missing("scopeType", UiText.T("Choose a scope type."));
             return;
         }
 
         if (_assignmentScopeId is null)
         {
-            _assignmentProblem = Missing("scopeId", "Choose a scope for the assignment.");
+            _assignmentProblem = Missing("scopeId", UiText.T("Choose a scope for the assignment."));
             return;
         }
 
@@ -627,7 +627,7 @@ public partial class Access
             return;
         }
 
-        _success = $"Role {RoleName(result.Value.RoleCode)} assigned at {AssignmentScopeLabel(result.Value)}.";
+        _success = UiText.T("Role {0} assigned at {1}.", RoleName(result.Value.RoleCode), AssignmentScopeLabel(result.Value));
         _assignmentScopeId = null;
         await ReloadAsync();
         await LoadAssignmentsAsync();
@@ -648,7 +648,7 @@ public partial class Access
             return;
         }
 
-        _success = $"Role {RoleName(assignment.RoleCode)} at {AssignmentScopeLabel(assignment)} removed.";
+        _success = UiText.T("Role {0} at {1} removed.", RoleName(assignment.RoleCode), AssignmentScopeLabel(assignment));
         await ReloadAsync();
         await LoadAssignmentsAsync();
     }
@@ -667,19 +667,19 @@ public partial class Access
         "warehouse" => _warehouses.FirstOrDefault(x => x.Id == assignment.ScopeId) is { } warehouse
             ? $"{warehouse.Code} · {warehouse.Name}"
             : ShortScope(assignment.ScopeId),
-        "tenant" => "Tenant",
+        "tenant" => UiText.T("Tenant"),
         _ => Display.Label(assignment.ScopeType)
     };
 
     private static string ShortScope(Guid? scopeId) =>
-        scopeId is { } id ? id.ToString()[..8] : "Tenant";
+        scopeId is { } id ? id.ToString()[..8] : UiText.T("Tenant");
 
     private static string ScopeTypeLabel(string scopeType) => scopeType switch
     {
-        "organization" => "Organization",
-        "legal_entity" => "Legal entity",
-        "facility" => "Facility",
-        "warehouse" => "Warehouse",
+        "organization" => UiText.T("Organization"),
+        "legal_entity" => UiText.T("Legal entity"),
+        "facility" => UiText.T("Facility"),
+        "warehouse" => UiText.T("Warehouse"),
         _ => Display.Label(scopeType)
     };
 
@@ -693,7 +693,7 @@ public partial class Access
 
         if (email.Length == 0)
         {
-            SetInviteProblem(Missing("email", "Enter the email address to invite."));
+            SetInviteProblem(Missing("email", UiText.T("Enter the email address to invite.")));
             return;
         }
 
@@ -707,7 +707,7 @@ public partial class Access
 
         if (!result.Ok || result.Value is null)
         {
-            SetInviteProblem(result.Problem ?? new ApiProblem("INVITATION_FAILED", "The invitation could not be created. Try again.", result.Status, new Dictionary<string, string>()));
+            SetInviteProblem(result.Problem ?? new ApiProblem("INVITATION_FAILED", UiText.T("The invitation could not be created. Try again."), result.Status, new Dictionary<string, string>()));
             return;
         }
 
@@ -736,7 +736,7 @@ public partial class Access
             return;
         }
 
-        _success = $"Invitation for {invitation.Email} revoked.";
+        _success = UiText.T("Invitation for {0} revoked.", invitation.Email);
         await ReloadAsync();
     }
 
@@ -775,7 +775,7 @@ public partial class Access
             return;
         }
 
-        _success = $"User {membership.Email} unlocked.";
+        _success = UiText.T("User {0} unlocked.", membership.Email);
         await ReloadAsync();
     }
 
@@ -797,7 +797,7 @@ public partial class Access
             return;
         }
 
-        _success = $"Membership for {membership.Email} suspended.";
+        _success = UiText.T("Membership for {0} suspended.", membership.Email);
         await ReloadAsync();
     }
 
@@ -817,7 +817,7 @@ public partial class Access
             return;
         }
 
-        _success = $"Membership for {membership.Email} reactivated.";
+        _success = UiText.T("Membership for {0} reactivated.", membership.Email);
         await ReloadAsync();
     }
 
@@ -837,7 +837,7 @@ public partial class Access
             return;
         }
 
-        _success = $"Authenticator reset for {membership.Email}; their sessions were revoked.";
+        _success = UiText.T("Authenticator reset for {0}; their sessions were revoked.", membership.Email);
         await ReloadAsync();
     }
 
@@ -857,7 +857,7 @@ public partial class Access
             return;
         }
 
-        _success = $"User {membership.Email} deactivated; their sessions were revoked.";
+        _success = UiText.T("User {0} deactivated; their sessions were revoked.", membership.Email);
         await ReloadAsync();
     }
 
@@ -877,7 +877,7 @@ public partial class Access
             return;
         }
 
-        _success = $"User {membership.Email} reactivated.";
+        _success = UiText.T("User {0} reactivated.", membership.Email);
         await ReloadAsync();
     }
 
@@ -890,13 +890,13 @@ public partial class Access
 
         if (email.Length == 0)
         {
-            _actionProblem = Missing("email", "Enter the email address of an existing user.");
+            _actionProblem = Missing("email", UiText.T("Enter the email address of an existing user."));
             return;
         }
 
         if (!TenantRoles.Any(role => string.Equals(role.Code, _newMemberRoleCode, StringComparison.OrdinalIgnoreCase)))
         {
-            _actionProblem = Missing("roleCode", "Choose a role for the new membership.");
+            _actionProblem = Missing("roleCode", UiText.T("Choose a role for the new membership."));
             return;
         }
 
@@ -915,7 +915,7 @@ public partial class Access
         }
 
         _newMemberEmail = "";
-        _success = $"Membership created for {result.Value.Email}.";
+        _success = UiText.T("Membership created for {0}.", result.Value.Email);
         await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "add-member");
         await ReloadAsync();
     }
@@ -986,9 +986,9 @@ public partial class Access
     private string SessionTenantLabel(UserSessionView session) =>
         session.TenantId is { } tenantId
             ? tenantId == Session.TenantId
-                ? $"This tenant ({tenantId.ToString()[..8]})"
-                : $"Tenant {tenantId.ToString()[..8]}"
-            : "Platform";
+                ? UiText.T("This tenant ({0})", tenantId.ToString()[..8])
+                : UiText.T("Tenant {0}", tenantId.ToString()[..8])
+            : UiText.T("Platform");
 
     private string RoleName(string roleCode) =>
         _roles.FirstOrDefault(role => string.Equals(role.Code, roleCode, StringComparison.OrdinalIgnoreCase))?.Name
@@ -1001,7 +1001,7 @@ public partial class Access
             .Distinct(StringComparer.Ordinal)
             .ToArray();
 
-        return names.Length == 0 ? "None" : string.Join(", ", names);
+        return names.Length == 0 ? UiText.T("None") : string.Join(", ", names);
     }
 
     private int RoleMemberCount(string roleCode) =>
@@ -1014,13 +1014,13 @@ public partial class Access
     {
         if (role.Permissions.Count == 0)
         {
-            return "No permissions assigned.";
+            return UiText.T("No permissions assigned.");
         }
 
         var groups = PermissionGroups(role);
-        var permissions = role.Permissions.Count == 1 ? "1 permission" : $"{role.Permissions.Count} permissions";
-        var areas = groups.Count == 1 ? "1 area" : $"{groups.Count} areas";
-        return $"Tenant-wide access with {permissions} across {areas}.";
+        var permissions = role.Permissions.Count == 1 ? UiText.T("1 permission") : UiText.T("{0} permissions", role.Permissions.Count);
+        var areas = groups.Count == 1 ? UiText.T("1 area") : UiText.T("{0} areas", groups.Count);
+        return UiText.T("Tenant-wide access with {0} across {1}.", permissions, areas);
     }
 
     private static IReadOnlyList<PermissionGroup> PermissionGroups(Role role) =>
@@ -1039,15 +1039,15 @@ public partial class Access
 
     private static string ModuleLabel(string module) => module.ToLowerInvariant() switch
     {
-        "platform" => "Platform",
-        "masterdata" => "Master data",
-        "inventory" => "Inventory",
-        "procurement" => "Purchasing",
-        "manufacturing" => "Manufacturing",
-        "accounting" => "Accounting",
-        "quality" => "Quality",
-        "sales" => "Sales",
-        "reporting" => "Reporting",
+        "platform" => UiText.T("Platform"),
+        "masterdata" => UiText.T("Master data"),
+        "inventory" => UiText.T("Inventory"),
+        "procurement" => UiText.T("Purchasing"),
+        "manufacturing" => UiText.T("Manufacturing"),
+        "accounting" => UiText.T("Accounting"),
+        "quality" => UiText.T("Quality"),
+        "sales" => UiText.T("Sales"),
+        "reporting" => UiText.T("Reporting"),
         _ => Display.Label(module)
     };
 
@@ -1055,7 +1055,7 @@ public partial class Access
     {
         if (PermissionLabels.TryGetValue(permission, out var label))
         {
-            return label;
+            return UiText.T(label);
         }
 
         var parts = permission.Split('.', StringSplitOptions.RemoveEmptyEntries);
@@ -1066,15 +1066,15 @@ public partial class Access
 
         var verb = parts[^1].ToLowerInvariant() switch
         {
-            "read" or "view" => "View",
-            "manage" => "Manage",
-            "approve" => "Approve",
-            "post" => "Post",
-            "configure" => "Configure",
-            "assign" => "Assign",
-            "inspect" => "Inspect",
-            "provision" => "Provision",
-            "override" => "Override",
+            "read" or "view" => UiText.T("View"),
+            "manage" => UiText.T("Manage"),
+            "approve" => UiText.T("Approve"),
+            "post" => UiText.T("Post"),
+            "configure" => UiText.T("Configure"),
+            "assign" => UiText.T("Assign"),
+            "inspect" => UiText.T("Inspect"),
+            "provision" => UiText.T("Provision"),
+            "override" => UiText.T("Override"),
             _ => Display.Label(parts[^1])
         };
         var subject = string.Join(' ', parts[..^1].Select(part => Display.Label(part).ToLowerInvariant()));
@@ -1130,10 +1130,10 @@ public partial class Access
 
     private static string InviteFieldLabel(string field) => field.ToLowerInvariant() switch
     {
-        "email" => "Email",
-        "rolecode" or "role" => "Role",
-        "scopetype" or "scopeid" => "Scope",
-        "tenantid" => "Tenant",
+        "email" => UiText.T("Email"),
+        "rolecode" or "role" => UiText.T("Role"),
+        "scopetype" or "scopeid" => UiText.T("Scope"),
+        "tenantid" => UiText.T("Tenant"),
         _ => Display.Label(field.Replace('.', '_').Replace('-', '_'))
     };
 

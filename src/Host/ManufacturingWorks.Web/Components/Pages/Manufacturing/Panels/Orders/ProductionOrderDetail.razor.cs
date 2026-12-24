@@ -47,7 +47,7 @@ public partial class ProductionOrderDetail
 
     [Inject] private SessionStore Session { get; set; } = default!;
 
-    private static readonly string[] OrderProgressSteps = ["Draft", "Planned", "Released", "In Progress", "Completed", "Closed"];
+    private string[] OrderProgressSteps => [UiText.T("Draft"), UiText.T("OrderStatus.Planned"), UiText.T("Released"), UiText.T("In Progress"), UiText.T("Completed"), UiText.T("Closed")];
 
     private bool _busy;
     private List<StorageLocation> _stockLocations = [];
@@ -124,12 +124,12 @@ public partial class ProductionOrderDetail
 
             if (incomplete.Count > 0)
             {
-                blockers.Add($"Operation {string.Join(", ", incomplete)} is not completed.");
+                blockers.Add(UiText.T("Operation {0} is not completed.", string.Join(", ", incomplete)));
             }
 
             if (Order.OutputQuantity.Amount <= 0)
             {
-                blockers.Add("No output has been recorded into stock.");
+                blockers.Add(UiText.T("No output has been recorded into stock."));
             }
 
             var unconsumed = Order.MaterialRequirements
@@ -139,7 +139,7 @@ public partial class ProductionOrderDetail
 
             if (unconsumed.Count > 0)
             {
-                blockers.Add($"Material line {string.Join(", ", unconsumed)} has no consumption recorded.");
+                blockers.Add(UiText.T("Material line {0} has no consumption recorded.", string.Join(", ", unconsumed)));
             }
 
             return blockers;
@@ -147,10 +147,10 @@ public partial class ProductionOrderDetail
     }
 
     private string CompletionPrompt => CompletionBlockers.Count > 0
-        ? $"This order cannot complete yet: {string.Join(" ", CompletionBlockers)}"
-        : $"Complete {Order.OrderNumber}? Recorded output of {Display.Quantity(Order.OutputQuantity)} is posted and the order stops accepting reports.";
+        ? UiText.T("This order cannot complete yet: {0}", string.Join(" ", CompletionBlockers))
+        : UiText.T("Complete {0}? Recorded output of {1} is posted and the order stops accepting reports.", Order.OrderNumber, Display.Quantity(Order.OutputQuantity));
 
-    private string VarianceText => Order.VarianceValue is { } variance ? Display.Money(variance) : "no variance";
+    private string VarianceText => Order.VarianceValue is { } variance ? Display.Money(variance) : UiText.T("no variance");
 
     private async Task PlanOrderAsync()
     {
@@ -169,7 +169,7 @@ public partial class ProductionOrderDetail
             return;
         }
 
-        await NotifyAsync($"Production order {result.Value.OrderNumber} planned and ready to release.");
+        await NotifyAsync(UiText.T("Production order {0} planned and ready to release.", result.Value.OrderNumber));
     }
 
     private async Task ShowProblemAsync(ApiProblem? problem)
@@ -315,7 +315,7 @@ public partial class ProductionOrderDetail
     {
         if (_stockWarehouseId is not { } warehouseId || _stockLocationId is not { } locationId)
         {
-            await ShowProblemAsync(Missing("stock", "Choose a warehouse and a storage location for the issue."));
+            await ShowProblemAsync(Missing("stock", UiText.T("Choose a warehouse and a storage location for the issue.")));
             return;
         }
 
@@ -330,7 +330,7 @@ public partial class ProductionOrderDetail
 
             if (!TryQuantity(line.Quantity, out var quantity))
             {
-                await ShowProblemAsync(Missing("issue.quantity", "Enter a positive quantity on every issue line."));
+                await ShowProblemAsync(Missing("issue.quantity", UiText.T("Enter a positive quantity on every issue line.")));
                 return;
             }
 
@@ -349,7 +349,7 @@ public partial class ProductionOrderDetail
 
         if (lines.Count == 0)
         {
-            await ShowProblemAsync(Missing("issue.lines", "Nothing remains to issue for this order."));
+            await ShowProblemAsync(Missing("issue.lines", UiText.T("Nothing remains to issue for this order.")));
             return;
         }
 
@@ -369,7 +369,7 @@ public partial class ProductionOrderDetail
             return;
         }
 
-        await NotifyAsync($"Material issue {result.Value.ReportNumber} recorded.");
+        await NotifyAsync(UiText.T("Material issue {0} recorded.", result.Value.ReportNumber));
     }
 
     private bool CanReverseReport(ProductionReport report) =>
@@ -406,7 +406,7 @@ public partial class ProductionOrderDetail
 
         if (string.IsNullOrWhiteSpace(_reverseReason))
         {
-            await ShowProblemAsync(Missing("reason", "Say why the production report is being reversed."));
+            await ShowProblemAsync(Missing("reason", UiText.T("Say why the production report is being reversed.")));
             return;
         }
 
@@ -429,7 +429,7 @@ public partial class ProductionOrderDetail
 
         _reversingReport = null;
         _reverseReason = "";
-        await NotifyAsync($"Production report {report.ReportNumber ?? report.Id.ToString()[..8]} reversed; movement {result.Value.ReversalMovementReference} posted.");
+        await NotifyAsync(UiText.T("Production report {0} reversed; movement {1} posted.", report.ReportNumber ?? report.Id.ToString()[..8], result.Value.ReversalMovementReference));
     }
 
     private async Task BeginReturnAsync()
@@ -537,13 +537,13 @@ public partial class ProductionOrderDetail
     {
         if (string.IsNullOrWhiteSpace(_returnReason))
         {
-            await ShowProblemAsync(Missing("reason", "Say why the issued material is being returned."));
+            await ShowProblemAsync(Missing("reason", UiText.T("Say why the issued material is being returned.")));
             return;
         }
 
         if (_returnWarehouseId is not { } warehouseId || _returnLocationId is not { } locationId)
         {
-            await ShowProblemAsync(Missing("return", "Choose a warehouse and storage location for the returned material."));
+            await ShowProblemAsync(Missing("return", UiText.T("Choose a warehouse and storage location for the returned material.")));
             return;
         }
 
@@ -555,20 +555,20 @@ public partial class ProductionOrderDetail
 
             if (line.MaterialLineId is not { } materialLineId)
             {
-                await ShowProblemAsync(Missing($"lines.{index}.materialLineId", "Choose a material line for every return line."));
+                await ShowProblemAsync(Missing($"lines.{index}.materialLineId", UiText.T("Choose a material line for every return line.")));
                 return;
             }
 
             if (string.IsNullOrWhiteSpace(line.Uom))
             {
-                await ShowProblemAsync(Missing($"lines.{index}.uom", "Enter the return unit of measure."));
+                await ShowProblemAsync(Missing($"lines.{index}.uom", UiText.T("Enter the return unit of measure.")));
                 return;
             }
 
             if (!decimal.TryParse(line.Quantity.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var quantity)
                 || quantity <= 0m)
             {
-                await ShowProblemAsync(Missing($"lines.{index}.quantity", "Enter a positive return quantity."));
+                await ShowProblemAsync(Missing($"lines.{index}.quantity", UiText.T("Enter a positive return quantity.")));
                 return;
             }
 
@@ -587,7 +587,7 @@ public partial class ProductionOrderDetail
 
         if (lines.Count == 0)
         {
-            await ShowProblemAsync(Missing("lines", "Add at least one material return line."));
+            await ShowProblemAsync(Missing("lines", UiText.T("Add at least one material return line.")));
             return;
         }
 
@@ -613,7 +613,7 @@ public partial class ProductionOrderDetail
         }
 
         AbortReturn();
-        await NotifyAsync($"Material return {result.Value.ReturnNumber} recorded.");
+        await NotifyAsync(UiText.T("Material return {0} recorded.", result.Value.ReturnNumber));
     }
 
     private List<LotView> ReturnLotsFor(Guid? materialLineId)
@@ -678,7 +678,7 @@ public partial class ProductionOrderDetail
 
         _holding = false;
         _holdReason = "";
-        await NotifyAsync($"Production order {result.Value.OrderNumber} placed on hold.");
+        await NotifyAsync(UiText.T("Production order {0} placed on hold.", result.Value.OrderNumber));
     }
 
     private void BeginSchedule()
@@ -707,13 +707,13 @@ public partial class ProductionOrderDetail
         if (!DateOnly.TryParseExact(_scheduleStart, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var plannedStart)
             || !DateOnly.TryParseExact(_scheduleFinish, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var plannedFinish))
         {
-            await ShowProblemAsync(Missing("plannedStart", "Choose both a planned start and planned finish date."));
+            await ShowProblemAsync(Missing("plannedStart", UiText.T("Choose both a planned start and planned finish date.")));
             return;
         }
 
         if (plannedFinish < plannedStart)
         {
-            await ShowProblemAsync(Missing("plannedFinish", "Planned finish must be on or after planned start."));
+            await ShowProblemAsync(Missing("plannedFinish", UiText.T("Planned finish must be on or after planned start.")));
             return;
         }
 
@@ -738,7 +738,7 @@ public partial class ProductionOrderDetail
         }
 
         _scheduling = false;
-        await NotifyAsync($"Production order {result.Value.OrderNumber} rescheduled to {result.Value.PlannedStart:yyyy-MM-dd} – {result.Value.PlannedFinish:yyyy-MM-dd}.");
+        await NotifyAsync(UiText.T("Production order {0} rescheduled to {1} – {2}.", result.Value.OrderNumber, result.Value.PlannedStart.ToString("yyyy-MM-dd"), result.Value.PlannedFinish.ToString("yyyy-MM-dd")));
     }
 
     private async Task ResumeOrderAsync()
@@ -758,7 +758,7 @@ public partial class ProductionOrderDetail
             return;
         }
 
-        await NotifyAsync($"Production order {result.Value.OrderNumber} resumed in progress.");
+        await NotifyAsync(UiText.T("Production order {0} resumed in progress.", result.Value.OrderNumber));
     }
 
     private void ToggleReworkOperation(int sequence, bool selected)
@@ -804,20 +804,20 @@ public partial class ProductionOrderDetail
 
         if (parentLotId is not { } lotId)
         {
-            await ShowProblemAsync(new ApiProblem("WEB_FIELD_REQUIRED", "Choose the parent output lot to rework.", 400, new Dictionary<string, string> { ["parentLotId"] = "Required." }));
+            await ShowProblemAsync(new ApiProblem("WEB_FIELD_REQUIRED", UiText.T("Choose the parent output lot to rework."), 400, new Dictionary<string, string> { ["parentLotId"] = UiText.T("Required.") }));
             return;
         }
 
         if (!decimal.TryParse(_reworkQuantity.Trim().Replace(',', '.'), System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var quantity)
             || quantity <= 0)
         {
-            await ShowProblemAsync(new ApiProblem("WEB_FIELD_REQUIRED", "Enter the quantity to rework.", 400, new Dictionary<string, string> { ["reworkQuantity"] = "A positive quantity." }));
+            await ShowProblemAsync(new ApiProblem("WEB_FIELD_REQUIRED", UiText.T("Enter the quantity to rework."), 400, new Dictionary<string, string> { ["reworkQuantity"] = UiText.T("A positive quantity.") }));
             return;
         }
 
         if (Order.Operations.Count > 0 && _reworkOperationSequences.Count == 0)
         {
-            await ShowProblemAsync(Missing("operationSequences", "Choose at least one operation to rework."));
+            await ShowProblemAsync(Missing("operationSequences", UiText.T("Choose at least one operation to rework.")));
             return;
         }
 
@@ -852,7 +852,7 @@ public partial class ProductionOrderDetail
         _reworkLotId = null;
         _reworkLots = [];
         _reworkOperationSequences = [];
-        await NotifyAsync($"Rework order {result.Value.OrderNumber} created from {Order.OrderNumber}.");
+        await NotifyAsync(UiText.T("Rework order {0} created from {1}.", result.Value.OrderNumber, Order.OrderNumber));
     }
 
     private void BeginCancel()
@@ -900,7 +900,7 @@ public partial class ProductionOrderDetail
 
         _cancelling = false;
         _cancelReason = "";
-        await NotifyAsync($"Production order {result.Value.OrderNumber} cancelled.");
+        await NotifyAsync(UiText.T("Production order {0} cancelled.", result.Value.OrderNumber));
     }
 
     private async Task CompleteOrderAsync()
@@ -921,7 +921,7 @@ public partial class ProductionOrderDetail
             return;
         }
 
-        await NotifyAsync($"Production order {result.Value.OrderNumber} completed.");
+        await NotifyAsync(UiText.T("Production order {0} completed.", result.Value.OrderNumber));
     }
 
     private async Task CloseOrderAsync()
@@ -942,8 +942,8 @@ public partial class ProductionOrderDetail
             return;
         }
 
-        var variance = result.Value.VarianceValue is { } amount ? Display.Money(amount) : "None";
-        await NotifyAsync($"Production order {result.Value.OrderNumber} closed with variance {variance}.");
+        var variance = result.Value.VarianceValue is { } amount ? Display.Money(amount) : UiText.T("None");
+        await NotifyAsync(UiText.T("Production order {0} closed with variance {1}.", result.Value.OrderNumber, variance));
     }
 
     private List<LotView> LotsFor(Guid itemId) =>
@@ -969,29 +969,29 @@ public partial class ProductionOrderDetail
         var steps = new List<DocumentFlow.Step>();
         var definition = Definitions.FirstOrDefault(x => x.Id == order.DefinitionId);
 
-        steps.Add(new("Definition", definition?.Code ?? ShortId(order.DefinitionId), Lucide.Layers, Href: "/manufacturing/definitions"));
+        steps.Add(new(UiText.T("Definition"), definition?.Code ?? ShortId(order.DefinitionId), Lucide.Layers, Href: "/manufacturing/definitions"));
 
         if (order.ParentProductionOrderId is { } parentId)
         {
             var parent = Orders.FirstOrDefault(x => x.Id == parentId);
             steps.Add(parent is null
-                ? new("Parent order", ShortId(parentId), Lucide.Factory, Muted: true)
-                : new("Parent order", parent.OrderNumber, Lucide.Factory, parent.Status,
+                ? new(UiText.T("Parent order"), ShortId(parentId), Lucide.Factory, Muted: true)
+                : new(UiText.T("Parent order"), parent.OrderNumber, Lucide.Factory, parent.Status,
                     $"/manufacturing/orders?entity={order.LegalEntityId}&order={parentId}"));
         }
 
-        steps.Add(new("Production order", order.OrderNumber, Lucide.Factory, Current: true));
+        steps.Add(new(UiText.T("Production order"), order.OrderNumber, Lucide.Factory, Current: true));
 
         var issued = order.MaterialRequirements.Sum(requirement => requirement.IssuedQuantity.Amount);
         steps.Add(issued > 0
-            ? new("Material issue", "Issued", Lucide.Package, Href: "/stock/ledger")
-            : new("Material issue", "Pending", Lucide.Package, Muted: true));
+            ? new(UiText.T("Material issue"), UiText.T("Stock.Issued"), Lucide.Package, Href: "/stock/ledger")
+            : new(UiText.T("Material issue"), UiText.T("Pending"), Lucide.Package, Muted: true));
 
         steps.Add(order.OutputQuantity.Amount > 0
-            ? new("Output", Display.Quantity(order.OutputQuantity), Lucide.Warehouse, Href: "/stock/balances")
-            : new("Output", "Pending", Lucide.Warehouse, Muted: true));
+            ? new(UiText.T("Output"), Display.Quantity(order.OutputQuantity), Lucide.Warehouse, Href: "/stock/balances")
+            : new(UiText.T("Output"), UiText.T("Pending"), Lucide.Warehouse, Muted: true));
 
-        steps.Add(new("Quality", "Inspections", Lucide.CircleCheck, Href: $"/quality/inspections?entity={order.LegalEntityId}"));
+        steps.Add(new(UiText.T("Quality"), UiText.T("Inspections"), Lucide.CircleCheck, Href: $"/quality/inspections?entity={order.LegalEntityId}"));
 
         return steps;
     }
@@ -1009,7 +1009,7 @@ public partial class ProductionOrderDetail
         };
 
     private static string ShortId(Guid? id) =>
-        id is null ? "None" : id.Value.ToString()[..8];
+        id is null ? UiText.T("None") : id.Value.ToString()[..8];
 
     private static string NewKey(string kind) =>
         $"web:{kind}:{Guid.NewGuid():N}:1";
@@ -1028,7 +1028,7 @@ public partial class ProductionOrderDetail
     }
 
     private static ApiProblem Missing(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 
     private sealed class MaterialIssueDraft
     {

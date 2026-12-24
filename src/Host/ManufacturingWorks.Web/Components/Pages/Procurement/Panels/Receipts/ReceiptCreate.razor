@@ -1,11 +1,12 @@
-<CreatePanel Id="create-goods-receipt" Label="Record a goods receipt" Description="Record one or more purchase-order lines into a warehouse. Inventory receives only the accepted quantity; if posting fails the receipt stays open for retry." Icon="Lucide.Inbox">
+@using System.Globalization
+<CreatePanel Id="create-goods-receipt" Label="@UiText.T("Record a goods receipt")" Description="@UiText.T("Record one or more purchase-order lines into a warehouse. Inventory receives only the accepted quantity; if posting fails the receipt stays open for retry.")" Icon="Lucide.Inbox">
     <ProblemAlert Problem="@_actionProblem" />
     <form @onsubmit="PostReceiptAsync" @onsubmit:preventDefault>
         <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-order">Purchase order</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-order">@UiText.T("Purchase order")</label>
                 <select id="receipt-order" @bind="_receiptOrderId" @bind:after="ReceiptOrderChangedAsync" required>
-                    <option value="">Choose a purchase order</option>
+                    <option value="">@UiText.T("Choose a purchase order")</option>
                     @foreach (var order in Orders)
                     {
                         <option value="@order.Id">@order.DocumentNumber · @Display.Label(order.Status)</option>
@@ -13,9 +14,9 @@
                 </select>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-warehouse">Warehouse</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-warehouse">@UiText.T("Warehouse")</label>
                 <select id="receipt-warehouse" @bind="_receiptWarehouseId" @bind:after="() => { _warehouseTouched = true; return ReceiptWarehouseChangedAsync(); }" required>
-                    <option value="">Choose a warehouse</option>
+                    <option value="">@UiText.T("Choose a warehouse")</option>
                     @foreach (var warehouse in Warehouses)
                     {
                         <option value="@warehouse.Id">@warehouse.Code · @warehouse.Name</option>
@@ -23,25 +24,25 @@
                 </select>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-location">Storage location <span class="font-normal text-muted">optional</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-location">@UiText.T("Storage location") <span class="font-normal text-muted">@UiText.T("optional")</span></label>
                 <select id="receipt-location" @bind="_receiptLocationId" disabled="@(_receiptWarehouseId is null)">
-                    <option value="">Warehouse default</option>
+                    <option value="">@UiText.T("Warehouse default")</option>
                     @foreach (var location in _receiptLocations)
                     {
-                        <option value="@location.Id">@location.Code · @location.Name@(location.IsDefault ? " (default)" : "")</option>
+                        <option value="@location.Id">@location.Code · @location.Name@(location.IsDefault ? " " + UiText.T("(default)") : "")</option>
                     }
                 </select>
-                <button type="button" class="mt-1.5 inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="SuggestLocationAsync" disabled="@(_receiptWarehouseId is null)">Suggest location</button>
+                <button type="button" class="mt-1.5 inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="SuggestLocationAsync" disabled="@(_receiptWarehouseId is null)">@UiText.T("Suggest location")</button>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-currency">Currency</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-currency">@UiText.T("Currency")</label>
                 <input id="receipt-currency" @bind="_receiptCurrency" maxlength="3" required />
             </div>
         </div>
 
         <div class="mb-3 max-w-md">
-            <ScanInput Label="Scan item to add a receipt line"
-                       Placeholder="Scan barcode or type item code"
+            <ScanInput Label="@UiText.T("Scan item to add a receipt line")"
+                       Placeholder="@UiText.T("Scan barcode or type item code")"
                        Disabled="@(_receiptOrderId is null || _busy)"
                        OnResolved="ApplyScanAsync" />
         </div>
@@ -53,78 +54,78 @@
                 var lineIndex = index;
 
                 <fieldset class="rounded-control border border-line bg-surface-2 px-3 py-3 m-0 min-w-0" @key="draft">
-                    <legend class="text-xs font-semibold text-ink px-1">Line @(lineIndex + 1)</legend>
+                    <legend class="text-xs font-semibold text-ink px-1">@UiText.T("Line {0}", lineIndex + 1)</legend>
                     <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-3">
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-line-@lineIndex">PO line</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-line-@lineIndex">@UiText.T("PO line")</label>
                             <select id="receipt-line-@lineIndex" @bind="draft.LineId" @bind:after="() => DraftLineChangedAsync(draft)" disabled="@(_receiptOrderId is null)" required>
-                                <option value="">Choose a line</option>
+                                <option value="">@UiText.T("Choose a line")</option>
                                 @foreach (var line in ReceiptLines)
                                 {
-                                    <option value="@line.Id" disabled="@LineChosenElsewhere(line.Id, draft)">@line.LineNumber · @ItemLabel(line.ItemId) · @Display.Quantity(line.RemainingQuantity) remaining</option>
+                                    <option value="@line.Id" disabled="@LineChosenElsewhere(line.Id, draft)">@line.LineNumber · @ItemLabel(line.ItemId) · @UiText.T("{0} remaining", Display.Quantity(line.RemainingQuantity))</option>
                                 }
                             </select>
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-quantity-@lineIndex">Received quantity</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-quantity-@lineIndex">@UiText.T("Received quantity")</label>
                             <input id="receipt-quantity-@lineIndex" @bind="draft.Quantity" inputmode="decimal" placeholder="1.000000" required />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-rejected-@lineIndex">Rejected quantity</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-rejected-@lineIndex">@UiText.T("Rejected quantity")</label>
                             <input id="receipt-rejected-@lineIndex" @bind="draft.RejectedQuantity" inputmode="decimal" placeholder="0.000000" />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-unit-cost-@lineIndex">Unit cost</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-unit-cost-@lineIndex">@UiText.T("Unit cost")</label>
                             <input id="receipt-unit-cost-@lineIndex" @bind="draft.UnitCost" inputmode="decimal" placeholder="0.0000" required />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-landed-cost-@lineIndex">Landed cost <span class="font-normal text-muted">freight and duties on this line, capitalized into valuation</span></label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-landed-cost-@lineIndex">@UiText.T("Landed cost") <span class="font-normal text-muted">@UiText.T("freight and duties on this line, capitalized into valuation")</span></label>
                             <input id="receipt-landed-cost-@lineIndex" @bind="draft.LandedCost" inputmode="decimal" placeholder="0.00" />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-ownership-@lineIndex">Ownership</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-ownership-@lineIndex">@UiText.T("Ownership")</label>
                             <select id="receipt-ownership-@lineIndex" @bind="draft.Ownership">
-                                <option value="owned">Owned</option>
-                                <option value="consignment">Consignment (supplier-owned)</option>
+                                <option value="owned">@UiText.T("Owned")</option>
+                                <option value="consignment">@UiText.T("Consignment (supplier-owned)")</option>
                             </select>
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-lot-@lineIndex">Lot / batch <span class="font-normal text-muted">existing lot, or create a new one</span></label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-lot-@lineIndex">@UiText.T("Lot / batch") <span class="font-normal text-muted">@UiText.T("existing lot, or create a new one")</span></label>
                             <select id="receipt-lot-@lineIndex" @bind="draft.LotChoice">
-                                <option value="">No lot</option>
+                                <option value="">@UiText.T("No lot")</option>
                                 @foreach (var lot in draft.Lots)
                                 {
-                                    <option value="@lot.Id">@lot.Code@(lot.ExpiresAt is null ? "" : $" · expires {lot.ExpiresAt:yyyy-MM-dd}")</option>
+                                    <option value="@lot.Id">@lot.Code@(lot.ExpiresAt is null ? "" : " · " + UiText.T("expires {0}", lot.ExpiresAt.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))</option>
                                 }
-                                <option value="new">New lot…</option>
+                                <option value="new">@UiText.T("New lot…")</option>
                             </select>
                         </div>
                         @if (draft.LotChoice == "new")
                         {
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-lot-new-@lineIndex">New lot code</label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-lot-new-@lineIndex">@UiText.T("New lot code")</label>
                                 <input id="receipt-lot-new-@lineIndex" @bind="draft.NewLotCode" maxlength="64" placeholder="LOT-2026-001" />
                             </div>
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-lot-expiry-@lineIndex">Lot expiry <span class="font-normal text-muted">required for expiry-controlled items</span></label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-lot-expiry-@lineIndex">@UiText.T("Lot expiry") <span class="font-normal text-muted">@UiText.T("required for expiry-controlled items")</span></label>
                                 <input id="receipt-lot-expiry-@lineIndex" @bind="draft.LotExpiresAt" placeholder="YYYY-MM-DD" />
                             </div>
                         }
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-serial-@lineIndex">Serial <span class="font-normal text-muted">existing serial, or create a new one</span></label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-serial-@lineIndex">@UiText.T("Serial") <span class="font-normal text-muted">@UiText.T("existing serial, or create a new one")</span></label>
                             <select id="receipt-serial-@lineIndex" @bind="draft.SerialChoice">
-                                <option value="">No serial</option>
+                                <option value="">@UiText.T("No serial")</option>
                                 @foreach (var serial in draft.Serials)
                                 {
                                     <option value="@serial.Id">@serial.Code</option>
                                 }
-                                <option value="new">New serial…</option>
+                                <option value="new">@UiText.T("New serial…")</option>
                             </select>
                         </div>
                         @if (draft.SerialChoice == "new")
                         {
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-serial-new-@lineIndex">New serial code</label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-serial-new-@lineIndex">@UiText.T("New serial code")</label>
                                 <input id="receipt-serial-new-@lineIndex" @bind="draft.NewSerialCode" maxlength="64" placeholder="SN-0001" />
                             </div>
                         }
@@ -133,7 +134,7 @@
                         <p class="m-0 text-xs text-muted">@ReceiptStatusHint(draft)</p>
                         @if (_drafts.Count > 1)
                         {
-                            <button class="inline-flex items-center justify-center gap-1.5 rounded-control border px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-line-strong bg-surface text-ink hover:bg-surface-2 min-h-7" type="button" @onclick="() => RemoveDraftLine(draft)" disabled="@_busy">Remove line</button>
+                            <button class="inline-flex items-center justify-center gap-1.5 rounded-control border px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-line-strong bg-surface text-ink hover:bg-surface-2 min-h-7" type="button" @onclick="() => RemoveDraftLine(draft)" disabled="@_busy">@UiText.T("Remove line")</button>
                         }
                     </div>
                 </fieldset>
@@ -143,11 +144,11 @@
         <div class="flex flex-wrap items-end gap-2">
             @if (_receiptOrderId is not null && HasUnchosenLine)
             {
-                <button class="inline-flex items-center justify-center gap-1.5 rounded-control border px-3 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-line-strong bg-surface text-ink hover:bg-surface-2 min-h-control" type="button" @onclick="AddDraftLineAsync" disabled="@_busy">Add line</button>
+                <button class="inline-flex items-center justify-center gap-1.5 rounded-control border px-3 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-line-strong bg-surface text-ink hover:bg-surface-2 min-h-control" type="button" @onclick="AddDraftLineAsync" disabled="@_busy">@UiText.T("Add line")</button>
             }
             <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
                 <Blazicon Svg="@(Lucide.Inbox.WithSize("14px"))" aria-hidden="true" focusable="false" />
-                <span>@(_busy ? "Working…" : "Record receipt")</span>
+                <span>@(_busy ? UiText.T("Working…") : UiText.T("Record receipt"))</span>
             </button>
         </div>
     </form>

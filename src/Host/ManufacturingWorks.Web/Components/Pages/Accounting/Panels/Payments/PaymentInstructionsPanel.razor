@@ -13,27 +13,27 @@
     </div>
 
     <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
-        <h2 id="online-payments">Online payments</h2>
+        <h2 id="online-payments">@UiText.T("Online payments")</h2>
         <div class="flex flex-wrap items-center gap-2">
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_instructions.Count</span>
-            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ReloadAsync" disabled="@_loading">Refresh</button>
+            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ReloadAsync" disabled="@_loading">@UiText.T("Refresh")</button>
         </div>
     </div>
 
     @if (_loading)
     {
-        <LoadingState Label="Loading online payments…" />
+        <LoadingState Label="@UiText.T("Loading online payments…")" />
     }
     else
     {
         @if (_canManageSettings)
         {
-            <CreatePanel Id="payment-provider-settings" Label="Payment provider settings" Description="Configure provider credentials per legal entity and environment. Secrets are encrypted at rest and never shown again." Icon="Lucide.CreditCard">
+            <CreatePanel Id="payment-provider-settings" Label="@UiText.T("Payment provider settings")" Description="@UiText.T("Configure provider credentials per legal entity and environment. Secrets are encrypted at rest and never shown again.")" Icon="Lucide.CreditCard">
                 <ProblemAlert Problem="@_settingsProblem" />
                 <form @onsubmit="SaveSettingsAsync" @onsubmit:preventDefault novalidate>
                     <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="payment-provider-name">Provider</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="payment-provider-name">@UiText.T("Provider")</label>
                             <select id="payment-provider-name" class="w-full" @bind="_settingProvider" @bind:after="SettingSelectionChanged" disabled="@_settingsBusy">
                                 @foreach (var providerItem in Providers)
                                 {
@@ -42,15 +42,15 @@
                             </select>
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="payment-provider-environment">Environment</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="payment-provider-environment">@UiText.T("Environment")</label>
                             <select id="payment-provider-environment" class="w-full" @bind="_settingEnvironment" @bind:after="SettingSelectionChanged" disabled="@_settingsBusy">
-                                <option value="sandbox">Sandbox</option>
-                                <option value="production">Production</option>
+                                <option value="sandbox">@UiText.T("Sandbox")</option>
+                                <option value="production">@UiText.T("Production")</option>
                             </select>
                         </div>
                         <label class="flex items-center gap-2 min-h-control text-sm text-ink" for="payment-provider-active">
                             <input id="payment-provider-active" type="checkbox" @bind="_isActive" disabled="@_settingsBusy" />
-                            <span>Active</span>
+                            <span>@UiText.T("Active")</span>
                         </label>
                     </div>
                     @if (SettingProvider is { } provider)
@@ -59,12 +59,12 @@
                         @if (CurrentSetting is { } existing)
                         {
                             <p class="m-0 mb-3 text-xs text-muted">
-                                Configured for @existing.Environment: @ConfiguredFieldLabels(existing, provider). Leave credential fields blank to keep stored values.
+                                @UiText.T("Configured for {0}: {1}. Leave credential fields blank to keep stored values.", AccountingInputs.EnvironmentLabel(existing.Environment), ConfiguredFieldLabels(existing, provider))
                             </p>
                         }
                         else
                         {
-                            <p class="m-0 mb-3 text-xs text-muted">No @provider.Name credential is configured for @_settingEnvironment yet.</p>
+                            <p class="m-0 mb-3 text-xs text-muted">@UiText.T("No {0} credential is configured for {1} yet.", provider.Name, AccountingInputs.EnvironmentLabel(_settingEnvironment))</p>
                         }
                         @foreach (var field in provider.CredentialFields)
                         {
@@ -104,10 +104,10 @@
                                 <p class="m-0 mt-1 text-xs text-muted">@callback.Description</p>
                             </div>
                         }
-                        <p class="m-0 mb-3 text-xs text-muted">New instructions in this deployment use @(_catalog?.InstructionEnvironment) credentials.</p>
+                        <p class="m-0 mb-3 text-xs text-muted">@UiText.T("New instructions in this deployment use {0} credentials.", AccountingInputs.EnvironmentLabel(_catalog?.InstructionEnvironment))</p>
                     }
                     <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] border-transparent bg-accent text-accent-ink hover:bg-accent-hover disabled:opacity-50" type="submit" disabled="@(_settingsBusy || SettingProvider is null)">
-                        @(_settingsBusy ? "Working…" : CurrentSetting is null ? "Save provider settings" : "Update provider settings")
+                        @(_settingsBusy ? UiText.T("Working…") : CurrentSetting is null ? UiText.T("Save provider settings") : UiText.T("Update provider settings"))
                     </button>
                 </form>
             </CreatePanel>
@@ -115,14 +115,14 @@
 
         @if (_settings.Count > 0)
         {
-            <div class="flex flex-wrap items-center gap-2 mb-4" aria-label="Configured payment providers">
-                <span class="text-xs font-semibold text-muted">Configured:</span>
+            <div class="flex flex-wrap items-center gap-2 mb-4" aria-label="@UiText.T("Configured payment providers")">
+                <span class="text-xs font-semibold text-muted">@UiText.T("Configured:")</span>
                 @foreach (var setting in _settings)
                 {
                     <span @key="setting.Id" class="inline-flex items-center gap-1.5 min-h-6 rounded-control border border-line bg-surface-2 px-2 text-xs">
                         <span class="font-semibold text-ink">@ProviderName(setting.Provider)</span>
-                        <span class="text-muted">@setting.Environment</span>
-                        <span class="@(setting.IsActive ? "text-success" : "text-muted")">@(setting.IsActive ? "active" : "inactive")</span>
+                        <span class="text-muted">@AccountingInputs.EnvironmentLabel(setting.Environment)</span>
+                        <span class="@(setting.IsActive ? "text-success" : "text-muted")">@(setting.IsActive ? UiText.T("active") : UiText.T("inactive"))</span>
                     </span>
                 }
             </div>
@@ -133,17 +133,17 @@
             @if (_openInvoices.Count == 0)
             {
                 <p class="m-0 mb-4 rounded-control border border-line bg-field px-3 py-2.5 text-xs text-muted">
-                    No posted IDR customer invoice with a whole-rupiah open balance is ready for QRIS or virtual account collection.
+                    @UiText.T("No posted IDR customer invoice with a whole-rupiah open balance is ready for QRIS or virtual account collection.")
                 </p>
             }
             else
             {
-                <CreatePanel Id="create-payment-instruction" Label="Create QRIS / virtual account payment" Description="Create a payment instruction for an open IDR customer invoice." Icon="Lucide.QrCode">
+                <CreatePanel Id="create-payment-instruction" Label="@UiText.T("Create QRIS / virtual account payment")" Description="@UiText.T("Create a payment instruction for an open IDR customer invoice.")" Icon="Lucide.QrCode">
                     <ProblemAlert Problem="@_createProblem" />
                     <form @onsubmit="CreateInstructionAsync" @onsubmit:preventDefault novalidate>
                         <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="payment-instruction-provider">Provider <span class="text-danger-text">*</span></label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="payment-instruction-provider">@UiText.T("Provider") <span class="text-danger-text">*</span></label>
                                 <select id="payment-instruction-provider" class="w-full" @bind="_instructionProvider" @bind:after="InstructionProviderChanged">
                                     @foreach (var providerItem in Providers)
                                     {
@@ -152,17 +152,17 @@
                                 </select>
                             </div>
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="payment-instruction-invoice">Open invoice <span class="text-danger-text">*</span></label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="payment-instruction-invoice">@UiText.T("Open invoice") <span class="text-danger-text">*</span></label>
                                 <select id="payment-instruction-invoice" class="w-full" @bind="_invoiceId" @bind:after="InstructionFieldsChanged">
-                                    <option value="">Choose an invoice</option>
+                                    <option value="">@UiText.T("Choose an invoice")</option>
                                     @foreach (var invoice in _openInvoices)
                                     {
-                                        <option value="@invoice.Id">@invoice.DocumentNumber · @PartnerLabel(invoice.CustomerId) · @Display.Money(invoice.OutstandingAmount) open</option>
+                                        <option value="@invoice.Id">@UiText.T("{0} · {1} · {2} open", invoice.DocumentNumber, PartnerLabel(invoice.CustomerId), Display.Money(invoice.OutstandingAmount))</option>
                                     }
                                 </select>
                             </div>
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="payment-instruction-method">Method <span class="text-danger-text">*</span></label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="payment-instruction-method">@UiText.T("Method") <span class="text-danger-text">*</span></label>
                                 <select id="payment-instruction-method" class="w-full" @bind="_method" @bind:after="InstructionMethodChanged">
                                     @foreach (var method in SelectedMethods)
                                     {
@@ -173,9 +173,9 @@
                             @if (_method == "va")
                             {
                                 <div class="min-w-0">
-                                    <label class="block mb-1 text-xs font-semibold text-ink" for="payment-instruction-bank">Virtual account bank <span class="text-danger-text">*</span></label>
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="payment-instruction-bank">@UiText.T("Virtual account bank") <span class="text-danger-text">*</span></label>
                                     <select id="payment-instruction-bank" class="w-full" @bind="_bankCode" @bind:after="InstructionFieldsChanged">
-                                        <option value="">Choose a bank</option>
+                                        <option value="">@UiText.T("Choose a bank")</option>
                                         @foreach (var bank in SelectedBanks)
                                         {
                                             <option value="@bank.Code">@bank.Label</option>
@@ -184,9 +184,9 @@
                                 </div>
                             }
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="payment-instruction-account">Bank account to credit <span class="text-danger-text">*</span></label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="payment-instruction-account">@UiText.T("Bank account to credit") <span class="text-danger-text">*</span></label>
                                 <select id="payment-instruction-account" class="w-full" @bind="_bankAccountCode" @bind:after="InstructionFieldsChanged">
-                                    <option value="">Choose a bank account</option>
+                                    <option value="">@UiText.T("Choose a bank account")</option>
                                     @foreach (var account in _bankAccounts)
                                     {
                                         <option value="@account.Code">@account.Code · @account.Name</option>
@@ -197,16 +197,16 @@
                         @if (!HasActiveProvider)
                         {
                             <p class="m-0 mb-3 rounded-control border border-danger-line bg-danger-bg px-3 py-2.5 text-xs text-danger-text">
-                                @(SelectedProvider?.Name ?? "The selected provider") has no active @(_catalog?.InstructionEnvironment) credential for this legal entity. Configure and activate it in provider settings.
+                                @UiText.T("{0} has no active {1} credential for this legal entity. Configure and activate it in provider settings.", SelectedProvider?.Name ?? UiText.T("The selected provider"), AccountingInputs.EnvironmentLabel(_catalog?.InstructionEnvironment))
                             </p>
                         }
-                        <p class="m-0 mb-3 text-xs text-muted">The customer pays through @(SelectedProvider?.Name ?? "the selected provider"). A verified provider notification records and posts the customer receipt automatically.</p>
+                        <p class="m-0 mb-3 text-xs text-muted">@UiText.T("The customer pays through {0}. A verified provider notification records and posts the customer receipt automatically.", SelectedProvider?.Name ?? UiText.T("the selected provider"))</p>
                         <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] border-transparent bg-accent text-accent-ink hover:bg-accent-hover disabled:opacity-50" type="submit" disabled="@(_createBusy || _bankAccounts.Count == 0 || _invoiceId is null || !HasActiveProvider || SelectedMethod is null || (_method == "va" && string.IsNullOrWhiteSpace(_bankCode)))">
-                            @(_createBusy ? "Working…" : "Create payment instruction")
+                            @(_createBusy ? UiText.T("Working…") : UiText.T("Create payment instruction"))
                         </button>
                         @if (_bankAccounts.Count == 0)
                         {
-                            <p class="m-0 mt-2 text-xs text-danger-text">Add an active bank account in the chart of accounts before collecting online payments.</p>
+                            <p class="m-0 mt-2 text-xs text-danger-text">@UiText.T("Add an active bank account in the chart of accounts before collecting online payments.")</p>
                         }
                     </form>
                 </CreatePanel>
@@ -217,22 +217,22 @@
             @if (_instructions.Count == 0)
             {
                 <EmptyState Icon="Lucide.QrCode"
-                            Title="No online payment instructions"
-                            Description="Create a QRIS or virtual account instruction for an open IDR customer invoice to collect payment online." />
+                            Title="@UiText.T("No online payment instructions")"
+                            Description="@UiText.T("Create a QRIS or virtual account instruction for an open IDR customer invoice to collect payment online.")" />
             }
             else
             {
                 <div class="hidden md:block w-full overflow-auto rounded-control border border-line">
                     <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0">
-                        <caption class="sr-only">Online payment instructions</caption>
+                        <caption class="sr-only">@UiText.T("Online payment instructions")</caption>
                         <thead>
                             <tr>
-                                <th scope="col">Number</th>
-                                <th scope="col">Invoice</th>
-                                <th scope="col">Provider and method</th>
-                                <th scope="col" class="text-right">Amount</th>
-                                <th scope="col">Status</th>
-                                <th scope="col">Actions</th>
+                                <th scope="col">@UiText.T("Number")</th>
+                                <th scope="col">@UiText.T("Invoice")</th>
+                                <th scope="col">@UiText.T("Provider and method")</th>
+                                <th scope="col" class="text-right">@UiText.T("Amount")</th>
+                                <th scope="col">@UiText.T("Status")</th>
+                                <th scope="col">@UiText.T("Actions")</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -246,29 +246,29 @@
                                         <span class="block text-xs text-muted">@MethodLabel(instruction)</span>
                                     </td>
                                     <td class="text-right font-semibold tabular-nums">@Display.Money(instruction.Amount)</td>
-                                    <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(instruction.Status)">@Display.Label(instruction.Status)</span></td>
+                                    <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(instruction.Status)">@AccountingInputs.StatusLabel(instruction.Status)</span></td>
                                     <td>
                                         @if (!string.IsNullOrWhiteSpace(instruction.VirtualAccountNumber) && instruction.Status == "pending")
                                         {
                                             <div class="flex flex-wrap items-center gap-2">
                                                 <span class="font-mono text-xs font-semibold">@instruction.VirtualAccountNumber</span>
-                                                <button type="button" class="inline-flex items-center gap-1 min-h-6 rounded-control border border-line-strong bg-surface px-2 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => CopyAsync(instruction.VirtualAccountNumber)">Copy</button>
+                                                <button type="button" class="inline-flex items-center gap-1 min-h-6 rounded-control border border-line-strong bg-surface px-2 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => CopyAsync(instruction.VirtualAccountNumber)">@UiText.T("Copy")</button>
                                             </div>
                                         }
                                         else if (!string.IsNullOrWhiteSpace(instruction.RedirectUrl) && instruction.Status == "pending")
                                         {
                                             <a class="inline-flex items-center gap-1 text-xs font-semibold" href="@instruction.RedirectUrl" target="_blank" rel="noopener noreferrer">
-                                                <span>Open payment page</span>
+                                                <span>@UiText.T("Open payment page")</span>
                                                 <Blazicon Svg="@(Lucide.ExternalLink.WithSize("12px"))" aria-hidden="true" focusable="false" />
                                             </a>
                                         }
                                         else if (instruction.Status == "paid")
                                         {
-                                            <span class="text-xs text-success">Receipt posted</span>
+                                            <span class="text-xs text-success">@UiText.T("Receipt posted")</span>
                                         }
                                         else
                                         {
-                                            <span class="text-xs text-muted">@(instruction.PaidAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "No payment")</span>
+                                            <span class="text-xs text-muted">@(instruction.PaidAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? UiText.T("No payment"))</span>
                                         }
                                     </td>
                                 </tr>
@@ -285,26 +285,26 @@
                                     <p class="m-0 font-mono text-xs font-semibold text-ink">@instruction.DocumentNumber</p>
                                     <p class="m-0 mt-0.5 text-sm font-semibold text-ink">@InvoiceLabel(instruction.CustomerInvoiceId)</p>
                                 </div>
-                                <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(instruction.Status)">@Display.Label(instruction.Status)</span>
+                                <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(instruction.Status)">@AccountingInputs.StatusLabel(instruction.Status)</span>
                             </div>
                             <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-                                <div><dt class="m-0 text-muted">Provider</dt><dd class="m-0 mt-0.5 text-ink">@ProviderName(instruction.Provider)</dd></div>
-                                <div><dt class="m-0 text-muted">Method</dt><dd class="m-0 mt-0.5 text-ink">@MethodLabel(instruction)</dd></div>
-                                <div><dt class="m-0 text-muted">Amount</dt><dd class="m-0 mt-0.5 font-semibold tabular-nums text-ink">@Display.Money(instruction.Amount)</dd></div>
+                                <div><dt class="m-0 text-muted">@UiText.T("Provider")</dt><dd class="m-0 mt-0.5 text-ink">@ProviderName(instruction.Provider)</dd></div>
+                                <div><dt class="m-0 text-muted">@UiText.T("Method")</dt><dd class="m-0 mt-0.5 text-ink">@MethodLabel(instruction)</dd></div>
+                                <div><dt class="m-0 text-muted">@UiText.T("Amount")</dt><dd class="m-0 mt-0.5 font-semibold tabular-nums text-ink">@Display.Money(instruction.Amount)</dd></div>
                             </dl>
                             @if (!string.IsNullOrWhiteSpace(instruction.VirtualAccountNumber) && instruction.Status == "pending")
                             {
                                 <div class="mt-3 flex flex-wrap items-center gap-2">
-                                    <span class="text-xs text-muted">Virtual account</span>
+                                    <span class="text-xs text-muted">@UiText.T("Virtual account")</span>
                                     <span class="font-mono text-xs font-semibold">@instruction.VirtualAccountNumber</span>
-                                    <button type="button" class="inline-flex items-center gap-1 min-h-6 rounded-control border border-line-strong bg-surface px-2 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => CopyAsync(instruction.VirtualAccountNumber)">Copy</button>
+                                    <button type="button" class="inline-flex items-center gap-1 min-h-6 rounded-control border border-line-strong bg-surface px-2 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => CopyAsync(instruction.VirtualAccountNumber)">@UiText.T("Copy")</button>
                                 </div>
                             }
                             else if (!string.IsNullOrWhiteSpace(instruction.RedirectUrl) && instruction.Status == "pending")
                             {
                                 <div class="mt-3">
                                     <a class="inline-flex items-center gap-1 text-xs font-semibold" href="@instruction.RedirectUrl" target="_blank" rel="noopener noreferrer">
-                                        <span>Open payment page</span>
+                                        <span>@UiText.T("Open payment page")</span>
                                         <Blazicon Svg="@(Lucide.ExternalLink.WithSize("12px"))" aria-hidden="true" focusable="false" />
                                     </a>
                                 </div>
@@ -430,7 +430,7 @@
     private string CredentialPlaceholder(PaymentProviderCredentialField field) =>
         CurrentSetting is { } existing
         && existing.ConfiguredFields.Contains(field.Key, StringComparer.Ordinal)
-            ? "Leave blank to keep the stored value"
+            ? UiText.T("Leave blank to keep the stored value")
             : field.Label;
 
     private async Task ReloadAsync()
@@ -576,7 +576,7 @@
             }
 
             _credentialValues.Clear();
-            _success = $"{ProviderName(_settingProvider)} {_settingEnvironment} settings saved.";
+            _success = UiText.T("{0} {1} settings saved.", ProviderName(_settingProvider), AccountingInputs.EnvironmentLabel(_settingEnvironment));
             await LoadAsync(entityId);
         }
         finally
@@ -623,9 +623,9 @@
             _createKey = null;
             _success = result.Value is { } created
                 ? !string.IsNullOrWhiteSpace(created.VirtualAccountNumber)
-                    ? $"Created {created.DocumentNumber} via {ProviderName(created.Provider)} ({MethodLabel(created)}). Share virtual account {created.VirtualAccountNumber} with the customer."
-                    : $"Created {created.DocumentNumber} via {ProviderName(created.Provider)} ({MethodLabel(created)}). Open the payment page to share or pay it."
-                : "Payment instruction created.";
+                    ? UiText.T("Created {0} via {1} ({2}). Share virtual account {3} with the customer.", created.DocumentNumber, ProviderName(created.Provider), MethodLabel(created), created.VirtualAccountNumber)
+                    : UiText.T("Created {0} via {1} ({2}). Open the payment page to share or pay it.", created.DocumentNumber, ProviderName(created.Provider), MethodLabel(created))
+                : UiText.T("Payment instruction created.");
             _invoiceId = null;
             await LoadAsync(entityId);
         }
@@ -646,7 +646,7 @@
         {
             if (await JS.InvokeAsync<bool>("mwShell.copyText", text))
             {
-                _success = "Virtual account number copied.";
+                _success = UiText.T("Virtual account number copied.");
             }
         }
         catch (JSException)
@@ -660,7 +660,7 @@
             .Where(field => setting.ConfiguredFields.Contains(field.Key, StringComparer.Ordinal))
             .Select(field => field.Label)
             .ToList();
-        return labels.Count == 0 ? "no readable fields" : string.Join(", ", labels);
+        return labels.Count == 0 ? UiText.T("no readable fields") : string.Join(", ", labels);
     }
 
     private string ProviderName(string code) =>
@@ -691,7 +691,7 @@
                 .FirstOrDefault(x => x.Code == instruction.Provider)?
                 .Methods.FirstOrDefault(x => x.Code == "va")?
                 .Banks.FirstOrDefault(x => x.Code == instruction.BankCode);
-            return $"Virtual account · {bank?.Label ?? instruction.BankCode?.ToUpperInvariant() ?? ""}";
+            return UiText.T("Virtual account · {0}", bank?.Label ?? instruction.BankCode?.ToUpperInvariant() ?? "");
         }
 
         return Display.Label(instruction.Method);

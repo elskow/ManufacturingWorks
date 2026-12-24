@@ -3,9 +3,9 @@
 @inject SessionStore Session
 @inject NavigationManager Nav
 
-<PageTitle>Platform · ManufacturingWorks</PageTitle>
+<PageTitle>@UiText.T("Platform") · ManufacturingWorks</PageTitle>
 
-<AppPageHeader Title="Platform" Subtitle="Provision tenants and review the SaaS estate." />
+<AppPageHeader Title="@UiText.T("Platform")" Subtitle="@UiText.T("Provision tenants and review the SaaS estate.")" />
 
 <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
     <ProblemAlert Problem="@_pageProblem" />
@@ -19,38 +19,38 @@
 <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
     <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
         <div>
-            <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Estate</p>
-            <h2>Tenants</h2>
+            <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Estate")</p>
+            <h2>@UiText.T("Tenants")</h2>
         </div>
         <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_tenants.Count</span>
     </div>
 
     @if (_tenants.Count > 0)
     {
-        <RankedBars Caption="Tenants by country" Items="TenantsByCountry" Unit="tenant" />
+        <RankedBars Caption="@UiText.T("Tenants by country")" Items="TenantsByCountry" Unit="@UiText.T("tenant")" />
     }
 
     @if (_loading)
     {
-        <LoadingState Label="Loading tenants…" />
+        <LoadingState Label="@UiText.T("Loading tenants…")" />
     }
     else if (_tenants.Count == 0)
     {
-        <p class="text-muted">No tenant exists yet.</p>
+        <p class="text-muted">@UiText.T("No tenant exists yet.")</p>
     }
     else
     {
         <div class="w-full overflow-auto rounded-control border border-line">
             <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
-                <caption class="sr-only">Tenants</caption>
+                <caption class="sr-only">@UiText.T("Tenants")</caption>
                 <thead>
                     <tr>
-                        <th scope="col">Legal name</th>
-                        <th scope="col">Tenant identifier</th>
-                        <th scope="col">Country</th>
-                        <th scope="col">Currency</th>
-                        <th scope="col">Status</th>
-                        <th scope="col">Provisioned</th>
+                        <th scope="col">@UiText.T("Legal name")</th>
+                        <th scope="col">@UiText.T("Tenant identifier")</th>
+                        <th scope="col">@UiText.T("Country")</th>
+                        <th scope="col">@UiText.T("Currency")</th>
+                        <th scope="col">@UiText.T("Status")</th>
+                        <th scope="col">@UiText.T("Provisioned")</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -74,37 +74,37 @@
 <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
     <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
         <div>
-            <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Provisioning</p>
-            <h2>Create a tenant</h2>
+            <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Provisioning")</p>
+            <h2>@UiText.T("Create a tenant")</h2>
         </div>
     </div>
-    <p class="text-muted">One operation creates the tenant, organization, first legal entity, default facility, default warehouse and storage location, chart of accounts, fiscal calendar, and document series. Reusing a request key with the same payload returns the original identifiers.</p>
+    <p class="text-muted">@UiText.T("One operation creates the tenant, organization, first legal entity, default facility, default warehouse and storage location, chart of accounts, fiscal calendar, and document series. Reusing a request key with the same payload returns the original identifiers.")</p>
 
     <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="ProvisionAsync" @onsubmit:preventDefault>
         <div class="min-w-0">
-            <label class="block mb-1 text-xs font-semibold text-ink" for="platform-legal-name">Legal name</label>
+            <label class="block mb-1 text-xs font-semibold text-ink" for="platform-legal-name">@UiText.T("Legal name")</label>
             <input id="platform-legal-name" @bind="_legalName" maxlength="200" required />
         </div>
         <div class="min-w-0">
-            <label class="block mb-1 text-xs font-semibold text-ink" for="platform-country">Country code <span class="font-normal text-muted">ISO 3166-1 alpha-2</span></label>
+            <label class="block mb-1 text-xs font-semibold text-ink" for="platform-country">@UiText.T("Country code") <span class="font-normal text-muted">ISO 3166-1 alpha-2</span></label>
             <input id="platform-country" @bind="_countryCode" maxlength="2" placeholder="ID" required />
         </div>
         <div class="min-w-0">
-            <label class="block mb-1 text-xs font-semibold text-ink" for="platform-timezone">Time zone <span class="font-normal text-muted">IANA identifier</span></label>
+            <label class="block mb-1 text-xs font-semibold text-ink" for="platform-timezone">@UiText.T("Time zone") <span class="font-normal text-muted">@UiText.T("IANA identifier")</span></label>
             <input id="platform-timezone" @bind="_timeZone" placeholder="Asia/Jakarta" required />
         </div>
         <div class="min-w-0">
-            <label class="block mb-1 text-xs font-semibold text-ink" for="platform-currency">Base currency <span class="font-normal text-muted">ISO 4217</span></label>
+            <label class="block mb-1 text-xs font-semibold text-ink" for="platform-currency">@UiText.T("Base currency") <span class="font-normal text-muted">ISO 4217</span></label>
             <input id="platform-currency" @bind="_baseCurrency" maxlength="3" placeholder="IDR" required />
         </div>
         <div class="min-w-0">
-            <label class="block mb-1 text-xs font-semibold text-ink" for="platform-request-key">Provisioning request key</label>
+            <label class="block mb-1 text-xs font-semibold text-ink" for="platform-request-key">@UiText.T("Provisioning request key")</label>
             <input id="platform-request-key" @bind="_requestKey" maxlength="200" required />
-            <span class="font-normal text-muted">Send the same key with the same payload to replay a request safely.</span>
+            <span class="font-normal text-muted">@UiText.T("Send the same key with the same payload to replay a request safely.")</span>
         </div>
         <div class="min-w-0 flex flex-wrap items-end gap-2">
             <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" type="submit" disabled="@_busy">
-                @(_busy ? "Provisioning…" : "Provision tenant")
+                @UiText.T(_busy ? "Provisioning…" : "Provision tenant")
             </button>
         </div>
     </form>
@@ -112,12 +112,12 @@
     @if (_result is not null)
     {
         <dl class="grid grid-cols-[repeat(auto-fit,minmax(11.875rem,1fr))] gap-y-3 gap-x-4 m-0 [&_dt]:mb-0.5 [&_dt]:text-[0.6875rem] [&_dt]:font-semibold [&_dt]:text-muted [&_dd]:m-0 [&_dd]:text-[0.8125rem] [&_dd]:break-words">
-            <div><dt>Tenant</dt><dd class="font-mono text-[0.82em]">@_result.TenantId</dd></div>
-            <div><dt>Organization</dt><dd class="font-mono text-[0.82em]">@_result.OrganizationId</dd></div>
-            <div><dt>Legal entity</dt><dd class="font-mono text-[0.82em]">@_result.LegalEntityId</dd></div>
-            <div><dt>Facility</dt><dd class="font-mono text-[0.82em]">@_result.FacilityId</dd></div>
-            <div><dt>Warehouse</dt><dd class="font-mono text-[0.82em]">@_result.WarehouseId</dd></div>
-            <div><dt>Storage location</dt><dd class="font-mono text-[0.82em]">@_result.StorageLocationId</dd></div>
+            <div><dt>@UiText.T("Tenant")</dt><dd class="font-mono text-[0.82em]">@_result.TenantId</dd></div>
+            <div><dt>@UiText.T("Organization")</dt><dd class="font-mono text-[0.82em]">@_result.OrganizationId</dd></div>
+            <div><dt>@UiText.T("Legal entity")</dt><dd class="font-mono text-[0.82em]">@_result.LegalEntityId</dd></div>
+            <div><dt>@UiText.T("Facility")</dt><dd class="font-mono text-[0.82em]">@_result.FacilityId</dd></div>
+            <div><dt>@UiText.T("Warehouse")</dt><dd class="font-mono text-[0.82em]">@_result.WarehouseId</dd></div>
+            <div><dt>@UiText.T("Storage location")</dt><dd class="font-mono text-[0.82em]">@_result.StorageLocationId</dd></div>
         </dl>
     }
 </section>
@@ -127,14 +127,14 @@
     <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
         <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
             <div>
-                <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Evidence</p>
-                <h2>Signed order document</h2>
+                <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Evidence")</p>
+                <h2>@UiText.T("Signed order document")</h2>
             </div>
         </div>
-        <p class="text-muted">Attach the signed order to tenant <span class="font-mono text-[0.82em]">@_result.TenantId</span>. PDF, PNG, or JPEG, at most 25 MB.</p>
+        <p class="text-muted">@UiText.T("Attach the signed order to tenant {0}. PDF, PNG, or JPEG, at most 25 MB.", _result.TenantId)</p>
 
         <div class="min-w-0">
-            <label class="block mb-1 text-xs font-semibold text-ink" for="platform-attachment">File</label>
+            <label class="block mb-1 text-xs font-semibold text-ink" for="platform-attachment">@UiText.T("File")</label>
             <InputFile id="platform-attachment" OnChange="SelectAttachment" />
         </div>
 
@@ -148,15 +148,15 @@
         @if (_attachment is not null)
         {
             <dl class="grid grid-cols-[repeat(auto-fit,minmax(11.875rem,1fr))] gap-y-3 gap-x-4 m-0 [&_dt]:mb-0.5 [&_dt]:text-[0.6875rem] [&_dt]:font-semibold [&_dt]:text-muted [&_dd]:m-0 [&_dd]:text-[0.8125rem] [&_dd]:break-words">
-                <div><dt>Attachment</dt><dd class="font-mono text-[0.82em]">@_attachment.Id</dd></div>
-                <div><dt>Size</dt><dd>@_attachment.SizeBytes bytes</dd></div>
+                <div><dt>@UiText.T("Attachment")</dt><dd class="font-mono text-[0.82em]">@_attachment.Id</dd></div>
+                <div><dt>@UiText.T("Size")</dt><dd>@UiText.T("{0} bytes", _attachment.SizeBytes)</dd></div>
                 <div><dt>SHA-256</dt><dd class="font-mono text-[0.82em]">@_attachment.Checksum</dd></div>
             </dl>
         }
 
         <div class="flex flex-wrap items-end gap-2">
             <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" type="button" @onclick="UploadAttachmentAsync" disabled="@(_uploading || _attachmentFile is null)">
-                @(_uploading ? "Uploading…" : "Upload signed order")
+                @UiText.T(_uploading ? "Uploading…" : "Upload signed order")
             </button>
         </div>
     </section>

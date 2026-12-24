@@ -213,8 +213,8 @@ public partial class ProcurementOrderDetail
         }
 
         var message = result.Value.Status == "pending_approval"
-            ? $"Purchase order {result.Value.DocumentNumber} submitted and awaiting approval."
-            : $"Purchase order {result.Value.DocumentNumber} submitted and approved.";
+            ? UiText.T("Purchase order {0} submitted and awaiting approval.", result.Value.DocumentNumber)
+            : UiText.T("Purchase order {0} submitted and approved.", result.Value.DocumentNumber);
         await OnUpdated.InvokeAsync(message);
     }
 
@@ -235,7 +235,7 @@ public partial class ProcurementOrderDetail
             return;
         }
 
-        await OnUpdated.InvokeAsync($"Purchase order {result.Value.DocumentNumber} approved.");
+        await OnUpdated.InvokeAsync(UiText.T("Purchase order {0} approved.", result.Value.DocumentNumber));
     }
 
     private void BeginClose()
@@ -264,7 +264,7 @@ public partial class ProcurementOrderDetail
 
         if (string.IsNullOrWhiteSpace(_closeReason))
         {
-            _closeProblem = Missing("reason", "Enter a short-close reason.");
+            _closeProblem = Missing("reason", UiText.T("Enter a short-close reason."));
             return;
         }
 
@@ -285,7 +285,7 @@ public partial class ProcurementOrderDetail
 
         _closing = false;
         _closeReason = "";
-        await OnUpdated.InvokeAsync($"Purchase order {result.Value.DocumentNumber} closed.");
+        await OnUpdated.InvokeAsync(UiText.T("Purchase order {0} closed.", result.Value.DocumentNumber));
     }
 
     private async Task CancelOrderAsync()
@@ -305,7 +305,7 @@ public partial class ProcurementOrderDetail
             return;
         }
 
-        await OnUpdated.InvokeAsync($"Purchase order {result.Value.DocumentNumber} cancelled.");
+        await OnUpdated.InvokeAsync(UiText.T("Purchase order {0} cancelled.", result.Value.DocumentNumber));
     }
 
     private void BeginReject()
@@ -327,7 +327,7 @@ public partial class ProcurementOrderDetail
     {
         if (string.IsNullOrWhiteSpace(_rejectReason))
         {
-            _formProblem = Missing("reason", "Enter the reason for rejecting the order.");
+            _formProblem = Missing("reason", UiText.T("Enter the reason for rejecting the order."));
             return;
         }
 
@@ -349,7 +349,7 @@ public partial class ProcurementOrderDetail
 
         _rejecting = false;
         _rejectReason = "";
-        await OnUpdated.InvokeAsync($"Purchase order {result.Value.DocumentNumber} rejected.");
+        await OnUpdated.InvokeAsync(UiText.T("Purchase order {0} rejected.", result.Value.DocumentNumber));
     }
 
     private void BeginRevise()
@@ -407,7 +407,7 @@ public partial class ProcurementOrderDetail
 
         if (_reviseSupplierId is not { } supplierId)
         {
-            _formProblem = Missing("supplierId", "Choose a supplier.");
+            _formProblem = Missing("supplierId", UiText.T("Choose a supplier."));
             return;
         }
 
@@ -415,19 +415,19 @@ public partial class ProcurementOrderDetail
 
         if (currency.Length != 3)
         {
-            _formProblem = Missing("currency", "Enter a three-letter currency code.");
+            _formProblem = Missing("currency", UiText.T("Enter a three-letter currency code."));
             return;
         }
 
         if (!DateOnly.TryParse(_revisePromisedDate, CultureInfo.InvariantCulture, out _))
         {
-            _formProblem = Missing("promisedDate", "Enter the promised date as yyyy-MM-dd.");
+            _formProblem = Missing("promisedDate", UiText.T("Enter the promised date as yyyy-MM-dd."));
             return;
         }
 
         if (_reviseLines.Count == 0)
         {
-            _formProblem = Missing("lines", "Add at least one line.");
+            _formProblem = Missing("lines", UiText.T("Add at least one line."));
             return;
         }
 
@@ -437,7 +437,7 @@ public partial class ProcurementOrderDetail
         {
             if (line.ItemId is not { } itemId)
             {
-                _formProblem = Missing("lines.itemId", "Choose an item on every line.");
+                _formProblem = Missing("lines.itemId", UiText.T("Choose an item on every line."));
                 return;
             }
 
@@ -445,33 +445,33 @@ public partial class ProcurementOrderDetail
 
             if (item is null)
             {
-                _formProblem = Missing("lines.itemId", "An item is no longer in this list.");
+                _formProblem = Missing("lines.itemId", UiText.T("An item is no longer in this list."));
                 return;
             }
 
             if (!decimal.TryParse(line.Quantity.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var quantity)
                 || quantity <= 0)
             {
-                _formProblem = Missing("lines.quantity", "Enter a quantity greater than zero on every line.");
+                _formProblem = Missing("lines.quantity", UiText.T("Enter a quantity greater than zero on every line."));
                 return;
             }
 
             if (!decimal.TryParse(line.UnitPrice.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var unitPrice)
                 || unitPrice < 0)
             {
-                _formProblem = Missing("lines.unitPrice", "Enter a unit price of zero or more on every line.");
+                _formProblem = Missing("lines.unitPrice", UiText.T("Enter a unit price of zero or more on every line."));
                 return;
             }
 
             if (!DateOnly.TryParse(line.PromisedDate, CultureInfo.InvariantCulture, out _))
             {
-                _formProblem = Missing("lines.promisedDate", "Enter a promised date on every line.");
+                _formProblem = Missing("lines.promisedDate", UiText.T("Enter a promised date on every line."));
                 return;
             }
 
             if (line.TaxCode.Trim().Length > 32)
             {
-                _formProblem = Missing("lines.taxCode", "A tax code may not exceed 32 characters.");
+                _formProblem = Missing("lines.taxCode", UiText.T("A tax code may not exceed 32 characters."));
                 return;
             }
 
@@ -526,7 +526,7 @@ public partial class ProcurementOrderDetail
 
         _revising = false;
         _reviseLines = [];
-        await OnUpdated.InvokeAsync($"Purchase order {result.Value.DocumentNumber} revised to draft.");
+        await OnUpdated.InvokeAsync(UiText.T("Purchase order {0} revised to draft.", result.Value.DocumentNumber));
     }
 
     private void BeginAmend()
@@ -567,7 +567,7 @@ public partial class ProcurementOrderDetail
 
         if (string.IsNullOrWhiteSpace(_amendReason))
         {
-            _formProblem = Missing("reason", "Enter the reason for the amendment.");
+            _formProblem = Missing("reason", UiText.T("Enter the reason for the amendment."));
             return;
         }
 
@@ -580,7 +580,7 @@ public partial class ProcurementOrderDetail
             if (!decimal.TryParse(line.Quantity.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var quantity)
                 || quantity <= 0)
             {
-                _formProblem = Missing("lines.orderedQuantity", $"Line {line.LineNumber}: enter an ordered quantity greater than zero.");
+                _formProblem = Missing("lines.orderedQuantity", UiText.T("Line {0}: enter an ordered quantity greater than zero.", line.LineNumber));
                 return;
             }
 
@@ -596,7 +596,7 @@ public partial class ProcurementOrderDetail
             if (!decimal.TryParse(line.UnitPrice.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var unitPrice)
                 || unitPrice < 0)
             {
-                _formProblem = Missing("lines.unitPrice", $"Line {line.LineNumber}: enter a unit price of zero or more.");
+                _formProblem = Missing("lines.unitPrice", UiText.T("Line {0}: enter a unit price of zero or more.", line.LineNumber));
                 return;
             }
 
@@ -611,7 +611,7 @@ public partial class ProcurementOrderDetail
 
             if (!DateOnly.TryParseExact(line.PromisedDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var promisedDate))
             {
-                _formProblem = Missing("lines.promisedDate", $"Line {line.LineNumber}: enter the promised date as yyyy-MM-dd.");
+                _formProblem = Missing("lines.promisedDate", UiText.T("Line {0}: enter the promised date as yyyy-MM-dd.", line.LineNumber));
                 return;
             }
 
@@ -631,7 +631,7 @@ public partial class ProcurementOrderDetail
 
         if (changed.Count == 0)
         {
-            _formProblem = Missing("lines", "Change at least one line quantity, unit price, or promised date.");
+            _formProblem = Missing("lines", UiText.T("Change at least one line quantity, unit price, or promised date."));
             return;
         }
 
@@ -652,8 +652,8 @@ public partial class ProcurementOrderDetail
 
         _amending = false;
         var message = result.Value.Status == "pending_approval"
-            ? $"Purchase order {result.Value.DocumentNumber} amended to version {result.Value.Version} and awaits re-approval."
-            : $"Purchase order {result.Value.DocumentNumber} amended to version {result.Value.Version}.";
+            ? UiText.T("Purchase order {0} amended to version {1} and awaits re-approval.", result.Value.DocumentNumber, result.Value.Version)
+            : UiText.T("Purchase order {0} amended to version {1}.", result.Value.DocumentNumber, result.Value.Version);
         await OnUpdated.InvokeAsync(message);
     }
 
@@ -692,7 +692,7 @@ public partial class ProcurementOrderDetail
 
         if (string.IsNullOrWhiteSpace(_waiveReason))
         {
-            _formProblem = Missing("reason", "Enter the reason for waiving the remaining quantity.");
+            _formProblem = Missing("reason", UiText.T("Enter the reason for waiving the remaining quantity."));
             return;
         }
 
@@ -703,13 +703,13 @@ public partial class ProcurementOrderDetail
             if (!decimal.TryParse(line.WaivedQuantity.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var quantity)
                 || quantity < 0)
             {
-                _formProblem = Missing("lines.waivedQuantity", $"Line {line.LineNumber}: enter a waived quantity of zero or more.");
+                _formProblem = Missing("lines.waivedQuantity", UiText.T("Line {0}: enter a waived quantity of zero or more.", line.LineNumber));
                 return;
             }
 
             if (quantity > line.Remaining)
             {
-                _formProblem = Missing("lines.waivedQuantity", $"Line {line.LineNumber}: the waived quantity exceeds the remaining quantity.");
+                _formProblem = Missing("lines.waivedQuantity", UiText.T("Line {0}: the waived quantity exceeds the remaining quantity.", line.LineNumber));
                 return;
             }
 
@@ -731,7 +731,7 @@ public partial class ProcurementOrderDetail
 
         if (waived.Count == 0)
         {
-            _formProblem = Missing("lines.waivedQuantity", "Enter a waived quantity greater than zero on at least one line.");
+            _formProblem = Missing("lines.waivedQuantity", UiText.T("Enter a waived quantity greater than zero on at least one line."));
             return;
         }
 
@@ -751,7 +751,7 @@ public partial class ProcurementOrderDetail
         }
 
         _waiving = false;
-        await OnUpdated.InvokeAsync($"Purchase order {result.Value.DocumentNumber} waived quantities updated.");
+        await OnUpdated.InvokeAsync(UiText.T("Purchase order {0} waived quantities updated.", result.Value.DocumentNumber));
     }
 
     private string ItemLabel(Guid itemId)
@@ -762,21 +762,21 @@ public partial class ProcurementOrderDetail
 
     private string LineLabel(Guid purchaseOrderLineId) =>
         Order.Lines.FirstOrDefault(x => x.Id == purchaseOrderLineId) is { } line
-            ? $"Line {line.LineNumber} · {ItemLabel(line.ItemId)}"
+            ? UiText.T("Line {0} · {1}", line.LineNumber, ItemLabel(line.ItemId))
             : ShortId(purchaseOrderLineId);
 
     private string ActorLabel(Guid? actorUserId) =>
         actorUserId is null
-            ? "Unknown"
+            ? UiText.T("Unknown")
             : actorUserId == Session.UserId
-                ? "You"
+                ? UiText.T("You")
                 : ShortId(actorUserId);
 
     private static string ShortId(Guid? id) =>
-        id is null ? "None" : id.Value.ToString()[..8];
+        id is null ? UiText.T("None") : id.Value.ToString()[..8];
 
     private static ApiProblem Missing(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 
     private sealed class AmendLineDraft
     {

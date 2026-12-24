@@ -135,7 +135,7 @@ public partial class PurchaseReturnCreate
             || _returnWarehouseId is not { } warehouseId
             || _returnLocationId is not { } locationId)
         {
-            _actionProblem = Missing("return", "Choose a purchase order, line, warehouse, and storage location.");
+            _actionProblem = Missing("return", UiText.T("Choose a purchase order, line, warehouse, and storage location."));
             return;
         }
 
@@ -143,7 +143,7 @@ public partial class PurchaseReturnCreate
 
         if (line is null)
         {
-            _actionProblem = Missing("purchaseOrderLineId", "The line is no longer returnable.");
+            _actionProblem = Missing("purchaseOrderLineId", UiText.T("The line is no longer returnable."));
             return;
         }
 
@@ -151,7 +151,7 @@ public partial class PurchaseReturnCreate
             || !decimal.TryParse(quantity, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var parsedQuantity)
             || parsedQuantity > Returnable(line))
         {
-            _actionProblem = Missing("quantity", "The return quantity exceeds the received quantity minus the quantity already returned.");
+            _actionProblem = Missing("quantity", UiText.T("The return quantity exceeds the received quantity minus the quantity already returned."));
             return;
         }
 
@@ -159,7 +159,7 @@ public partial class PurchaseReturnCreate
 
         if (tracking == "lot" && _returnLotId is null)
         {
-            _actionProblem = Missing("lotId", "Choose the lot for this lot-tracked item.");
+            _actionProblem = Missing("lotId", UiText.T("Choose the lot for this lot-tracked item."));
             return;
         }
 
@@ -167,13 +167,13 @@ public partial class PurchaseReturnCreate
         {
             if (_returnSerialIds.Count == 0)
             {
-                _actionProblem = Missing("serialIds", "Choose at least one serial number for this serial-tracked item.");
+                _actionProblem = Missing("serialIds", UiText.T("Choose at least one serial number for this serial-tracked item."));
                 return;
             }
 
             if (parsedQuantity != _returnSerialIds.Count)
             {
-                _actionProblem = Missing("quantity", "Choose one serial number per returned unit.");
+                _actionProblem = Missing("quantity", UiText.T("Choose one serial number per returned unit."));
                 return;
             }
         }
@@ -234,7 +234,7 @@ public partial class PurchaseReturnCreate
     }
 
     private static string ShortId(Guid? id) =>
-        id is null ? "None" : id.Value.ToString()[..8];
+        id is null ? UiText.T("None") : id.Value.ToString()[..8];
 
     private static string NewKey(string kind) =>
         $"web:{kind}:{Guid.NewGuid():N}:1";
@@ -253,5 +253,5 @@ public partial class PurchaseReturnCreate
     }
 
     private static ApiProblem Missing(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 }

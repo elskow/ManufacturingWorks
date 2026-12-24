@@ -1,18 +1,18 @@
-<DetailPanel Eyebrow="Sales return" Title="@Return.ReturnNumber" Status="@Return.Status" OnClose="OnClose">
+<DetailPanel Eyebrow="@UiText.T("Sales return")" Title="@Return.ReturnNumber" Status="@Return.Status" OnClose="OnClose">
     <Actions>
         @if (Return.Status == "draft" && _canReturn)
         {
-            <ConfirmAction Label="Authorize" Variant="primary"
-                           Prompt="Authorize this return and receive the stock?"
-                           ConfirmLabel="Authorize"
+            <ConfirmAction Label="@UiText.T("Authorize")" Variant="primary"
+                           Prompt="@UiText.T("Authorize this return and receive the stock?")"
+                           ConfirmLabel="@UiText.T("Authorize")"
                            Disabled="@Busy"
                            OnConfirm="@(() => OnAuthorize.InvokeAsync(Return))" />
         }
         @if (CanCancel)
         {
-            <ConfirmAction Label="Cancel return" Variant="secondary"
-                           Prompt="@($"Cancel sales return {Return.ReturnNumber}?")"
-                           ConfirmLabel="Cancel return"
+            <ConfirmAction Label="@UiText.T("Cancel return")" Variant="secondary"
+                           Prompt="@UiText.T("Cancel sales return {0}?", Return.ReturnNumber)"
+                           ConfirmLabel="@UiText.T("Cancel return")"
                            Disabled="@Busy"
                            OnConfirm="@(() => OnCancel.InvokeAsync(Return))" />
         }
@@ -21,7 +21,7 @@
                 disabled="@(_printBusy || Busy)"
                 @onclick="PrintAsync">
             <Blazicon Svg="@(Lucide.FileText.WithSize("13px"))" aria-hidden="true" focusable="false" />
-            <span>@(_printBusy ? "Preparing…" : "Print / Download")</span>
+            <span>@(_printBusy ? UiText.T("Preparing…") : UiText.T("Print / Download"))</span>
         </button>
     </Actions>
     <ChildContent>
@@ -31,50 +31,50 @@
         }
         <dl class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3 m-0 mb-3 text-[0.8125rem]">
             <div>
-                <dt class="text-[0.6875rem] font-semibold text-muted">Sales order</dt>
+                <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Sales order")</dt>
                 <dd class="m-0 mt-0.5 font-mono text-[0.82em]">@OrderNumber(Return.SalesOrderId)</dd>
             </div>
             <div>
-                <dt class="text-[0.6875rem] font-semibold text-muted">Delivery</dt>
+                <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Delivery")</dt>
                 <dd class="m-0 mt-0.5 font-mono text-[0.82em]">@DeliveryNumber(Return.DeliveryRequestId)</dd>
             </div>
             <div>
-                <dt class="text-[0.6875rem] font-semibold text-muted">Customer</dt>
+                <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Customer")</dt>
                 <dd class="m-0 mt-0.5 font-medium text-ink">@CustomerLabel(Return.CustomerId)</dd>
             </div>
         </dl>
 
-        <StatusTrack Steps="ReturnProgressSteps" CurrentIndex="ReturnProgressIndex(Return.Status)" AriaLabel="Sales return progress" />
-        <DocumentFlow Steps="ReturnFlow(Return)" AriaLabel="Sales return document flow" />
-        <p class="text-muted text-xs mt-2 mb-3">Reason @Return.Reason · authorized @Display.Timestamp(Return.AuthorizedAt)@(string.IsNullOrWhiteSpace(Return.StockPostingNumber) ? "" : $" · stock posting {Return.StockPostingNumber}")@(string.IsNullOrWhiteSpace(Return.AccountingReference) ? "" : $" · credit note {Return.AccountingReference}") <StockPostingStatusBadge PostingId="Return.StockPostingId" /></p>
+        <StatusTrack Steps="ReturnProgressSteps" CurrentIndex="ReturnProgressIndex(Return.Status)" AriaLabel="@UiText.T("Sales return progress")" />
+        <DocumentFlow Steps="ReturnFlow(Return)" AriaLabel="@UiText.T("Sales return document flow")" />
+        <p class="text-muted text-xs mt-2 mb-3">@UiText.T("Reason {0}", Return.Reason) · @UiText.T("authorized {0}", Display.Timestamp(Return.AuthorizedAt))@(string.IsNullOrWhiteSpace(Return.StockPostingNumber) ? "" : $" · {UiText.T("stock posting {0}", Return.StockPostingNumber)}")@(string.IsNullOrWhiteSpace(Return.AccountingReference) ? "" : $" · {UiText.T("credit note {0}", Return.AccountingReference)}") <StockPostingStatusBadge PostingId="Return.StockPostingId" /></p>
         @if (Return.CancelledAt is { } cancelledAt)
         {
-            <p class="text-muted text-xs mt-0 mb-3">Cancelled @Display.Timestamp(cancelledAt)@(string.IsNullOrWhiteSpace(Return.CancellationReason) ? "" : $" · {Return.CancellationReason}").</p>
+            <p class="text-muted text-xs mt-0 mb-3">@UiText.T("Cancelled {0}", Display.Timestamp(cancelledAt))@(string.IsNullOrWhiteSpace(Return.CancellationReason) ? "" : $" · {Return.CancellationReason}").</p>
         }
         @if (!string.IsNullOrWhiteSpace(Return.StockStatus))
         {
-            <p class="text-muted text-xs mt-0 mb-3">Returned stock status <strong class="text-ink">@Display.Label(Return.StockStatus)</strong>@(string.IsNullOrWhiteSpace(Return.DispositionReference) ? "" : $" · disposition reference {Return.DispositionReference}").</p>
+            <p class="text-muted text-xs mt-0 mb-3">@UiText.T("Returned stock status") <strong class="text-ink">@Display.Label(Return.StockStatus)</strong>@(string.IsNullOrWhiteSpace(Return.DispositionReference) ? "" : $" · {UiText.T("disposition reference {0}", Return.DispositionReference)}").</p>
         }
         @if (Return.AwaitingQualityDisposition)
         {
-            <div class="mb-3 px-3 py-2 rounded-control border border-warn-line bg-warn-bg text-warn-text text-xs font-semibold" role="status">Awaiting Quality disposition</div>
+            <div class="mb-3 px-3 py-2 rounded-control border border-warn-line bg-warn-bg text-warn-text text-xs font-semibold" role="status">@UiText.T("Awaiting Quality disposition")</div>
         }
 
         <div class="w-full overflow-auto rounded-control border border-line bg-surface">
             <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-9 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-9 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
-                <caption class="sr-only">Sales return lines</caption>
+                <caption class="sr-only">@UiText.T("Sales return lines")</caption>
                 <thead>
                     <tr>
-                        <th scope="col">Line</th>
-                        <th scope="col" class="min-w-56">Item</th>
-                        <th scope="col">Location</th>
-                        <th scope="col">Lot / serial</th>
-                        <th scope="col" class="text-right tabular-nums">Quantity</th>
-                        <th scope="col" class="text-right tabular-nums">Unit price</th>
-                        <th scope="col" class="text-right tabular-nums">Line amount</th>
-                        <th scope="col">Returned stock</th>
-                        <th scope="col">Lot status</th>
-                        <th scope="col">Disposition</th>
+                        <th scope="col">@UiText.T("Line")</th>
+                        <th scope="col" class="min-w-56">@UiText.T("Item")</th>
+                        <th scope="col">@UiText.T("Location")</th>
+                        <th scope="col">@UiText.T("Lot / serial")</th>
+                        <th scope="col" class="text-right tabular-nums">@UiText.T("Quantity")</th>
+                        <th scope="col" class="text-right tabular-nums">@UiText.T("Unit price")</th>
+                        <th scope="col" class="text-right tabular-nums">@UiText.T("Line amount")</th>
+                        <th scope="col">@UiText.T("Returned stock")</th>
+                        <th scope="col">@UiText.T("Lot status")</th>
+                        <th scope="col">@UiText.T("Disposition")</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -87,12 +87,12 @@
                             <td class="whitespace-nowrap font-mono text-[0.75rem] text-muted">
                                 @if (line.LotId is { } lotId)
                                 {
-                                    <span>Lot @SalesPanelHelpers.ShortId(lotId)</span>
+                                    <span>@UiText.T("Lot {0}", SalesPanelHelpers.ShortId(lotId))</span>
                                 }
                                 @if (line.SerialId is { } serialId)
                                 {
                                     @(line.LotId is null ? "" : " · ")
-                                    <span>Serial @SalesPanelHelpers.ShortId(serialId)</span>
+                                    <span>@UiText.T("Serial {0}", SalesPanelHelpers.ShortId(serialId))</span>
                                 }
                                 @if (line.LotId is null && line.SerialId is null)
                                 {

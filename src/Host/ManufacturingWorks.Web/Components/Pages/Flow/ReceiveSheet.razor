@@ -4,11 +4,11 @@
     <section class="grid max-h-[calc(100vh-2rem)] w-[min(48rem,100%)] gap-3 overflow-y-auto rounded-panel bg-surface p-5 shadow-dialog" role="dialog" aria-modal="true" aria-labelledby="receive-sheet-title" @onclick:stopPropagation>
         <header class="flex items-start justify-between gap-4">
             <div>
-                <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Receive purchase order</p>
+                <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Receive purchase order")</p>
                 <h2 id="receive-sheet-title" class="m-0 text-base">@Order.DocumentNumber</h2>
-                <p class="mt-1 mb-0 text-xs text-muted">@Order.Lines.Count @(Order.Lines.Count == 1 ? "line" : "lines") · post what arrived; a partial quantity keeps the order in Receiving.</p>
+                <p class="mt-1 mb-0 text-xs text-muted">@(Order.Lines.Count == 1 ? UiText.T("{0} line · post what arrived; a partial quantity keeps the order in Receiving.", Order.Lines.Count) : UiText.T("{0} lines · post what arrived; a partial quantity keeps the order in Receiving.", Order.Lines.Count))</p>
             </div>
-            <button type="button" class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="Close goods receipt" @onclick="CancelAsync">
+            <button type="button" class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="@UiText.T("Close goods receipt")" @onclick="CancelAsync">
                 <Blazicon Svg="@(Lucide.X.WithSize("16px"))" aria-hidden="true" focusable="false" />
             </button>
         </header>
@@ -17,13 +17,13 @@
 
         @if (_loading)
         {
-            <LoadingState Label="Loading warehouses…" />
+            <LoadingState Label="@UiText.T("Loading warehouses…")" />
         }
         else
         {
             <div class="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-3">
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="receive-warehouse">Warehouse</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="receive-warehouse">@UiText.T("Warehouse")</label>
                     <select id="receive-warehouse" @bind="_warehouseId" @bind:after="WarehouseChangedAsync">
                         @foreach (var warehouse in _warehouses)
                         {
@@ -32,36 +32,36 @@
                     </select>
                 </div>
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="receive-location">Storage location</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="receive-location">@UiText.T("Storage location")</label>
                     <select id="receive-location" @bind="_locationId">
                         @foreach (var location in _locations)
                         {
-                            <option value="@location.Id">@location.Code · @location.Name@(location.IsDefault ? " (default)" : "")</option>
+                            <option value="@location.Id">@location.Code · @location.Name@(location.IsDefault ? UiText.T(" (default)") : "")</option>
                         }
                     </select>
                 </div>
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="receive-date">Received on</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="receive-date">@UiText.T("Received on")</label>
                     <input id="receive-date" type="date" value="@_receivedDate" @onchange="e => _receivedDate = e.Value?.ToString() ?? string.Empty" />
                 </div>
             </div>
 
             @if (_lines.Count == 0)
             {
-                <p class="text-muted text-xs">Every line of this purchase order is already received.</p>
+                <p class="text-muted text-xs">@UiText.T("Every line of this purchase order is already received.")</p>
             }
             else
             {
                 <div class="w-full overflow-auto rounded-control border border-line">
                     <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
-                        <caption class="sr-only">Goods receipt lines</caption>
+                        <caption class="sr-only">@UiText.T("Goods receipt lines")</caption>
                         <thead>
                             <tr>
-                                <th scope="col">Item</th>
-                                <th scope="col" class="text-right tabular-nums">Remaining</th>
-                                <th scope="col" class="text-right tabular-nums">Receive now</th>
-                                <th scope="col">UoM</th>
-                                <th scope="col">Lot / serial codes</th>
+                                <th scope="col">@UiText.T("Item")</th>
+                                <th scope="col" class="text-right tabular-nums">@UiText.T("Remaining")</th>
+                                <th scope="col" class="text-right tabular-nums">@UiText.T("Receive now")</th>
+                                <th scope="col">@UiText.T("UoM")</th>
+                                <th scope="col">@UiText.T("Lot / serial codes")</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -72,29 +72,29 @@
                                         @line.Item
                                         @if (line.LotTracked || line.SerialTracked)
                                         {
-                                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line-strong bg-surface-2 text-muted before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1">@(line.SerialTracked ? "serial" : "lot")</span>
+                                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line-strong bg-surface-2 text-muted before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1">@(line.SerialTracked ? UiText.T("serial") : UiText.T("lot"))</span>
                                         }
                                     </td>
                                     <td class="text-right tabular-nums">@SheetInputs.Quantity(line.Remaining)</td>
                                     <td class="text-right">
-                                        <input class="w-[6.5rem] text-right" inputmode="decimal" aria-label="@($"Receive quantity for {line.Item}")"
+                                        <input class="w-[6.5rem] text-right" inputmode="decimal" aria-label="@UiText.T("Receive quantity for {0}", line.Item)"
                                                @bind="line.Quantity" @bind:event="oninput" />
                                     </td>
                                     <td>@line.Uom</td>
                                     <td>
                                         @if (line.SerialTracked)
                                         {
-                                            <input class="min-w-36" aria-label="@($"Serial codes for {line.Item}, comma separated")"
+                                            <input class="min-w-36" aria-label="@UiText.T("Serial codes for {0}, comma separated", line.Item)"
                                                    placeholder="SN-1, SN-2" @bind="line.SerialCodes" @bind:event="oninput" />
                                         }
                                         else if (line.LotTracked)
                                         {
-                                            <input class="min-w-36" aria-label="@($"Lot code for {line.Item}")"
-                                                   placeholder="Lot code" @bind="line.LotCode" @bind:event="oninput" />
+                                            <input class="min-w-36" aria-label="@UiText.T("Lot code for {0}", line.Item)"
+                                                   placeholder="@UiText.T("Lot code")" @bind="line.LotCode" @bind:event="oninput" />
                                         }
                                         else
                                         {
-                                            <span class="text-muted text-xs">Not tracked</span>
+                                            <span class="text-muted text-xs">@UiText.T("Not tracked")</span>
                                         }
                                     </td>
                                 </tr>
@@ -105,9 +105,9 @@
             }
 
             <footer class="flex flex-wrap justify-end gap-2">
-                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelAsync" disabled="@_busy">Cancel</button>
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelAsync" disabled="@_busy">@UiText.T("Cancel")</button>
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" @onclick="ReceiveAsync" disabled="@(_busy || _lines.Count == 0)">
-                    @(_busy ? "Posting…" : "Post goods receipt")
+                    @(_busy ? UiText.T("Posting…") : UiText.T("Post goods receipt"))
                 </button>
             </footer>
         }
@@ -215,7 +215,7 @@
                 return new ReceiveLine(
                     line.Id,
                     line.LineNumber,
-                    item?.Name ?? item?.Code ?? "Item",
+                    item?.Name ?? item?.Code ?? UiText.T("Item"),
                     line.Uom,
                     line.RemainingQuantity.Amount,
                     lotTracked,
@@ -252,13 +252,13 @@
 
         if (_warehouseId is not { } warehouseId || _locationId is not { } locationId)
         {
-            _problem = Problem("FLOW_RECEIVE_LOCATION_REQUIRED", "Choose the warehouse and storage location that receive the goods.", "storageLocationId");
+            _problem = Problem("FLOW_RECEIVE_LOCATION_REQUIRED", UiText.T("Choose the warehouse and storage location that receive the goods."), "storageLocationId");
             return;
         }
 
         if (!SheetInputs.TryDate(_receivedDate, out var receivedDate))
         {
-            _problem = Problem("FLOW_RECEIVE_DATE_INVALID", "Enter the received date as yyyy-MM-dd.", "receivedAt");
+            _problem = Problem("FLOW_RECEIVE_DATE_INVALID", UiText.T("Enter the received date as yyyy-MM-dd."), "receivedAt");
             return;
         }
 
@@ -270,7 +270,7 @@
             {
                 _problem = Problem(
                     "FLOW_RECEIVE_QUANTITY_INVALID",
-                    $"{line.Item}: enter a quantity between 0 and the remaining {SheetInputs.Quantity(line.Remaining)} {line.Uom}.",
+                    UiText.T("{0}: enter a quantity between 0 and the remaining {1} {2}.", line.Item, SheetInputs.Quantity(line.Remaining), line.Uom),
                     "lines.quantity");
                 return;
             }
@@ -289,14 +289,14 @@
                 {
                     _problem = Problem(
                         "FLOW_RECEIVE_SERIALS_INVALID",
-                        $"{line.Item}: enter one serial code per unit, separated by commas.",
+                        UiText.T("{0}: enter one serial code per unit, separated by commas.", line.Item),
                         "lines.serialCode");
                     return;
                 }
 
                 if (serials.Distinct(StringComparer.OrdinalIgnoreCase).Count() != serials.Length)
                 {
-                    _problem = Problem("FLOW_RECEIVE_SERIALS_INVALID", $"{line.Item}: serial codes must be unique.", "lines.serialCode");
+                    _problem = Problem("FLOW_RECEIVE_SERIALS_INVALID", UiText.T("{0}: serial codes must be unique.", line.Item), "lines.serialCode");
                     return;
                 }
 
@@ -316,7 +316,7 @@
 
             if (line.LotTracked && string.IsNullOrWhiteSpace(line.LotCode))
             {
-                _problem = Problem("FLOW_RECEIVE_LOT_REQUIRED", $"{line.Item} is lot-tracked; enter a lot code.", "lines.lotCode");
+                _problem = Problem("FLOW_RECEIVE_LOT_REQUIRED", UiText.T("{0} is lot-tracked; enter a lot code.", line.Item), "lines.lotCode");
                 return;
             }
 
@@ -331,7 +331,7 @@
 
         if (lines.Count == 0)
         {
-            _problem = Problem("FLOW_RECEIVE_LINES_REQUIRED", "There is nothing left to receive.", "lines");
+            _problem = Problem("FLOW_RECEIVE_LINES_REQUIRED", UiText.T("There is nothing left to receive."), "lines");
             return;
         }
 
@@ -356,7 +356,7 @@
             return;
         }
 
-        await OnCompleted.InvokeAsync($"Goods receipt {receipt.Value.Number} posted for {Order.DocumentNumber}.");
+        await OnCompleted.InvokeAsync(UiText.T("Goods receipt {0} posted for {1}.", receipt.Value.Number, Order.DocumentNumber));
     }
 
     private async Task CancelAsync()

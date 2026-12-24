@@ -105,7 +105,7 @@ public partial class ProcurementReturnsPanel
 
     private async Task ReturnCreatedAsync(PurchaseReturn purchaseReturn)
     {
-        _success = $"Purchase return {purchaseReturn.DocumentNumber} created.";
+        _success = UiText.T("Purchase return {0} created.", purchaseReturn.DocumentNumber);
         await LoadAsync();
     }
 
@@ -113,5 +113,5 @@ public partial class ProcurementReturnsPanel
         _orders.FirstOrDefault(x => x.Id == orderId)?.DocumentNumber ?? ShortId(orderId);
 
     private static string ShortId(Guid? id) =>
-        id is null ? "None" : id.Value.ToString()[..8];
+        id is null ? UiText.T("None") : id.Value.ToString()[..8];
 }

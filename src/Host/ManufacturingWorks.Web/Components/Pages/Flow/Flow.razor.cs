@@ -91,16 +91,16 @@ public partial class Flow : IDisposable
 
     private string BoardTitle => CurrentBoard switch
     {
-        WorkflowCatalog.ProcureToPayBoard => "Procure to pay",
-        WorkflowCatalog.PlanToProduceBoard => "Plan to produce",
-        _ => "Order to cash"
+        WorkflowCatalog.ProcureToPayBoard => UiText.T("Procure to pay"),
+        WorkflowCatalog.PlanToProduceBoard => UiText.T("Plan to produce"),
+        _ => UiText.T("Order to cash")
     };
 
     private string BoardSubtitle => CurrentBoard switch
     {
-        WorkflowCatalog.ProcureToPayBoard => "Move purchase orders from approval through goods receipt and closing.",
-        WorkflowCatalog.PlanToProduceBoard => "Release, execute, and close shop-floor production orders.",
-        _ => "Progress sales orders from confirmation and stock reservation through delivery."
+        WorkflowCatalog.ProcureToPayBoard => UiText.T("Move purchase orders from approval through goods receipt and closing."),
+        WorkflowCatalog.PlanToProduceBoard => UiText.T("Release, execute, and close shop-floor production orders."),
+        _ => UiText.T("Progress sales orders from confirmation and stock reservation through delivery.")
     };
 
     private string ModuleHref
@@ -120,9 +120,9 @@ public partial class Flow : IDisposable
 
     private string ModuleLabel => CurrentBoard switch
     {
-        WorkflowCatalog.ProcureToPayBoard => "Purchase orders",
-        WorkflowCatalog.PlanToProduceBoard => "Production orders",
-        _ => "Sales orders"
+        WorkflowCatalog.ProcureToPayBoard => UiText.T("Purchase orders"),
+        WorkflowCatalog.PlanToProduceBoard => UiText.T("Production orders"),
+        _ => UiText.T("Sales orders")
     };
 
     private string? ChainProblemHref => _chainResult?.Problem?.Code switch
@@ -180,7 +180,7 @@ public partial class Flow : IDisposable
         card.Tone is not ("done" or "ended") && card.SortDate < Today;
 
     private static bool ShouldShowStatusTag(FlowColumn column, FlowCard card) =>
-        !string.Equals(column.Label, Display.Label(card.Status), StringComparison.OrdinalIgnoreCase);
+        !string.Equals(UiText.T(column.Label), Display.Label(card.Status), StringComparison.OrdinalIgnoreCase);
 
     private void OpenCard(FlowCard card)
     {
@@ -518,7 +518,7 @@ public partial class Flow : IDisposable
 
         if (CanConfirmSales && WorkflowCatalog.SalesCanConfirm(order.Status))
         {
-            moves.Add(new FlowMove("confirmed", "Confirm order", FlowAction.Confirm));
+            moves.Add(new FlowMove("confirmed", UiText.T("Confirm order"), FlowAction.Confirm));
         }
 
         if (CanReserveSales
@@ -526,19 +526,19 @@ public partial class Flow : IDisposable
             && WorkflowCatalog.SalesCanReserve(order.Status))
         {
             var reserveTarget = WorkflowCatalog.SalesReserveTarget(order.Status, stage);
-            moves.Add(new FlowMove(reserveTarget, "Reserve stock", FlowAction.Reserve));
+            moves.Add(new FlowMove(reserveTarget, UiText.T("Reserve stock"), FlowAction.Reserve));
         }
 
         if (canDeliverSales
             && hasReserved
             && WorkflowCatalog.SalesCanShip(order.Status))
         {
-            moves.Add(new FlowMove("delivered", "Ship order", FlowAction.Ship));
+            moves.Add(new FlowMove("delivered", UiText.T("Ship order"), FlowAction.Ship));
         }
 
         if (canCancel)
         {
-            moves.Add(new FlowMove("ended", "Cancel order", FlowAction.Cancel));
+            moves.Add(new FlowMove("ended", UiText.T("Cancel order"), FlowAction.Cancel));
         }
 
         var totalLines = order.Lines.Count;
@@ -553,9 +553,9 @@ public partial class Flow : IDisposable
             && line.InvoicedQuantity.Amount + line.CancelledQuantity.Amount >= line.OrderedQuantity.Amount);
         var (progressLabel, progress) = stage switch
         {
-            "delivered" => ($"{deliveredLines}/{totalLines} lines delivered", Fraction(deliveredLines, totalLines)),
-            "invoiced" => ($"{invoicedLines}/{totalLines} lines invoiced", Fraction(invoicedLines, totalLines)),
-            _ => ($"{coveredLines}/{totalLines} lines covered", Fraction(coveredLines, totalLines))
+            "delivered" => (UiText.T("{0}/{1} lines delivered", deliveredLines, totalLines), Fraction(deliveredLines, totalLines)),
+            "invoiced" => (UiText.T("{0}/{1} lines invoiced", invoicedLines, totalLines), Fraction(invoicedLines, totalLines)),
+            _ => (UiText.T("{0}/{1} lines covered", coveredLines, totalLines), Fraction(coveredLines, totalLines))
         };
 
         return new FlowCard(
@@ -564,18 +564,18 @@ public partial class Flow : IDisposable
             order.Version,
             order.OrderNumber,
             PartnerName(order.CustomerId),
-            "Sales order",
+            UiText.T("Sales order"),
             order.Status,
             stage,
             WorkflowCatalog.ToneOf(stage),
             Display.Money(order.TotalAmount),
-            $"Due {Date(order.RequestedDeliveryDate)}",
+            UiText.T("Due {0}", Date(order.RequestedDeliveryDate)),
             order.RequestedDeliveryDate,
             totalLines == 0 ? "" : progressLabel,
             progress,
             $"/sales/orders?entity={order.LegalEntityId}&order={order.Id}",
             moves.Count > 0 ? null : NextHintFor(stage),
-            Chains.CanRunSalesChain(order) ? "Fulfil order" : null,
+            Chains.CanRunSalesChain(order) ? UiText.T("Fulfil order") : null,
             moves);
     }
 
@@ -592,36 +592,36 @@ public partial class Flow : IDisposable
 
         if (CanManageProcurement && WorkflowCatalog.ProcurementCanSubmit(order.Status))
         {
-            moves.Add(new FlowMove("approval", "Submit order", FlowAction.Submit));
+            moves.Add(new FlowMove("approval", UiText.T("Submit order"), FlowAction.Submit));
         }
 
         if (CanIssueProcurement && issued && !selfBlocked)
         {
-            moves.Add(new FlowMove("issued", "Issue order", FlowAction.Issue));
+            moves.Add(new FlowMove("issued", UiText.T("Issue order"), FlowAction.Issue));
         }
 
         if (CanRejectProcurement
             && !selfBlocked
             && WorkflowCatalog.ProcurementSubmittedOrPendingApproval(order.Status))
         {
-            moves.Add(new FlowMove("draft", "Reject order", FlowAction.Reject));
+            moves.Add(new FlowMove("draft", UiText.T("Reject order"), FlowAction.Reject));
         }
 
         if (CanReceiveProcurement
             && WorkflowCatalog.ProcurementCanReceive(order.Status)
             && order.Lines.Any(line => line.RemainingQuantity.Amount > 0))
         {
-            moves.Add(new FlowMove("received", "Receive goods", FlowAction.Receive));
+            moves.Add(new FlowMove("received", UiText.T("Receive goods"), FlowAction.Receive));
         }
 
         if (CanCloseProcurement && WorkflowCatalog.ProcurementCanClose(order.Status, hasOutstanding))
         {
-            moves.Add(new FlowMove("closed", "Close order", FlowAction.Close));
+            moves.Add(new FlowMove("closed", UiText.T("Close order"), FlowAction.Close));
         }
 
         if (canCancel)
         {
-            moves.Add(new FlowMove("ended", "Cancel order", FlowAction.Cancel));
+            moves.Add(new FlowMove("ended", UiText.T("Cancel order"), FlowAction.Cancel));
         }
 
         var totalLines = order.Lines.Count;
@@ -634,22 +634,22 @@ public partial class Flow : IDisposable
         var progressLabel = totalLines == 0
             ? ""
             : singleUom
-                ? $"{Number(receivedTotal)}/{Number(orderedTotal)} {uoms[0]} received"
-                : $"{receivedLines}/{totalLines} lines fully received";
+                ? UiText.T("{0}/{1} {2} received", Number(receivedTotal), Number(orderedTotal), uoms[0])
+                : UiText.T("{0}/{1} lines fully received", receivedLines, totalLines);
         var progress = singleUom
             ? (orderedTotal <= 0 ? 0 : Math.Clamp((double)(receivedTotal / orderedTotal), 0, 1))
             : Fraction(receivedLines, totalLines);
 
         var chainLabel = Chains.CanRunPurchaseChain(order)
             ? WorkflowCatalog.ProcurementInIssueStep(order.Status)
-                ? "Issue & receive"
-                : "Receive all"
+                ? UiText.T("Issue & receive")
+                : UiText.T("Receive all")
             : null;
 
         var hint = WorkflowCatalog.ProcurementCanSubmit(order.Status)
-            ? moves.Count > 0 ? null : "Submit the order in Procurement."
+            ? moves.Count > 0 ? null : UiText.T("Submit the order in Procurement.")
             : selfBlocked
-                ? "Awaiting another approver to issue."
+                ? UiText.T("Awaiting another approver to issue.")
                 : moves.Count > 0 ? null : NextHintFor(stage);
 
         return new FlowCard(
@@ -658,12 +658,12 @@ public partial class Flow : IDisposable
             order.Version,
             order.DocumentNumber,
             PartnerName(order.SupplierId),
-            "Purchase order",
+            UiText.T("Purchase order"),
             order.Status,
             stage,
             WorkflowCatalog.ToneOf(stage),
             Display.Money(order.OrderedTotal),
-            $"Promised {Date(order.PromisedDate)}",
+            UiText.T("Promised {0}", Date(order.PromisedDate)),
             order.PromisedDate,
             progressLabel,
             progress,
@@ -679,23 +679,23 @@ public partial class Flow : IDisposable
 
         if (CanReleaseProduction && WorkflowCatalog.ProductionCanRelease(order.Status))
         {
-            moves.Add(new FlowMove("released", "Release order", FlowAction.Release));
+            moves.Add(new FlowMove("released", UiText.T("Release order"), FlowAction.Release));
         }
 
         if (CanManageProduction
             && WorkflowCatalog.ProductionIsReleased(order.Status))
         {
-            moves.Add(new FlowMove("running", "Run production", FlowAction.Run));
+            moves.Add(new FlowMove("running", UiText.T("Run production"), FlowAction.Run));
         }
 
         if (CanCompleteProduction && WorkflowCatalog.ProductionIsInProgress(order.Status))
         {
-            moves.Add(new FlowMove("completed", "Complete order", FlowAction.Complete));
+            moves.Add(new FlowMove("completed", UiText.T("Complete order"), FlowAction.Complete));
         }
 
         if (CanCloseProduction && WorkflowCatalog.ProductionIsCompleted(order.Status))
         {
-            moves.Add(new FlowMove("closed", "Close order", FlowAction.Close));
+            moves.Add(new FlowMove("closed", UiText.T("Close order"), FlowAction.Close));
         }
 
         var executed = order.OutputQuantity.Amount > 0
@@ -703,17 +703,17 @@ public partial class Flow : IDisposable
 
         if (CanCancelProduction && !executed && WorkflowCatalog.ProductionCanCancel(order.Status))
         {
-            moves.Add(new FlowMove("ended", "Cancel order", FlowAction.Cancel));
+            moves.Add(new FlowMove("ended", UiText.T("Cancel order"), FlowAction.Cancel));
         }
 
         var planned = order.PlannedQuantity.Amount;
         var output = order.OutputQuantity.Amount;
         var stage = WorkflowCatalog.StageKeyFor(WorkflowCatalog.PlanToProduceBoard, order.Status);
         var hint = WorkflowCatalog.ProductionIsOnHold(order.Status)
-            ? "This order is on hold. Open Manufacturing to review it."
+            ? UiText.T("This order is on hold. Open Manufacturing to review it.")
             : moves.Count > 0 ? null : NextHintFor(stage);
         var chainLabel = Chains.CanRunProductionChain(order)
-            ? "Run order"
+            ? UiText.T("Run order")
             : null;
 
         return new FlowCard(
@@ -722,14 +722,14 @@ public partial class Flow : IDisposable
             order.Version,
             order.OrderNumber,
             ItemName(order.OutputItemId),
-            "Production order",
+            UiText.T("Production order"),
             order.Status,
             stage,
             WorkflowCatalog.ToneOf(stage),
             Display.Quantity(order.PlannedQuantity),
-            $"Finish {Date(order.PlannedFinish)}",
+            UiText.T("Finish {0}", Date(order.PlannedFinish)),
             order.PlannedFinish,
-            planned <= 0 ? "" : $"{Display.Quantity(order.OutputQuantity)} of {Display.Quantity(order.PlannedQuantity)}",
+            planned <= 0 ? "" : UiText.T("{0} of {1}", Display.Quantity(order.OutputQuantity), Display.Quantity(order.PlannedQuantity)),
             planned <= 0 ? 0 : Math.Clamp((double)(output / planned), 0, 1),
             $"/manufacturing/orders?entity={order.LegalEntityId}&order={order.Id}",
             hint,
@@ -741,37 +741,37 @@ public partial class Flow : IDisposable
     {
         WorkflowCatalog.ProcureToPayBoard => stageKey switch
         {
-            "approval" => "An approver must issue or reject this order.",
-            "issued" or "receiving" => "Post a goods receipt in Procurement.",
-            "received" => "Close the order in Procurement.",
+            "approval" => UiText.T("An approver must issue or reject this order."),
+            "issued" or "receiving" => UiText.T("Post a goods receipt in Procurement."),
+            "received" => UiText.T("Close the order in Procurement."),
             _ => null
         },
         WorkflowCatalog.PlanToProduceBoard => stageKey switch
         {
-            "planned" => "Release the order in Manufacturing.",
-            "released" => "Report progress in Manufacturing.",
-            "running" => "Complete the order in Manufacturing.",
-            "completed" => "Close the order in Manufacturing.",
+            "planned" => UiText.T("Release the order in Manufacturing."),
+            "released" => UiText.T("Report progress in Manufacturing."),
+            "running" => UiText.T("Complete the order in Manufacturing."),
+            "completed" => UiText.T("Close the order in Manufacturing."),
             _ => null
         },
         _ => stageKey switch
         {
-            "draft" => "Confirm the order in Sales.",
-            "confirmed" => "Reserve stock from Sales or the Flow board.",
-            "reserved" => "Deliver from Sales to move this order on.",
-            "partially_delivered" => "Reserve or ship the remaining quantity in Sales.",
-            "partially_invoiced" => "Finish deliveries and invoice requests in Sales.",
-            "delivered" => "Review or retry the invoice request in Sales.",
-            "invoiced" or "completed" => "Open Sales to review this order.",
+            "draft" => UiText.T("Confirm the order in Sales."),
+            "confirmed" => UiText.T("Reserve stock from Sales or the Flow board."),
+            "reserved" => UiText.T("Deliver from Sales to move this order on."),
+            "partially_delivered" => UiText.T("Reserve or ship the remaining quantity in Sales."),
+            "partially_invoiced" => UiText.T("Finish deliveries and invoice requests in Sales."),
+            "delivered" => UiText.T("Review or retry the invoice request in Sales."),
+            "invoiced" or "completed" => UiText.T("Open Sales to review this order."),
             _ => null
         }
     };
 
     private string PartnerName(Guid partnerId) =>
-        _partners.FirstOrDefault(partner => partner.Id == partnerId)?.Name ?? "Unknown partner";
+        _partners.FirstOrDefault(partner => partner.Id == partnerId)?.Name ?? UiText.T("Unknown partner");
 
     private string ItemName(Guid itemId) =>
-        _items.FirstOrDefault(item => item.Id == itemId)?.Name ?? "Unknown item";
+        _items.FirstOrDefault(item => item.Id == itemId)?.Name ?? UiText.T("Unknown item");
 
     private static string Date(DateOnly date) => date.ToString("yyyy-MM-dd");
 
@@ -858,7 +858,7 @@ public partial class Flow : IDisposable
     };
 
     private string? DropHint(FlowColumn column) =>
-        MoveTo(column) is { } move ? $"Drop to {move.Label.ToLowerInvariant()}" : null;
+        MoveTo(column) is { } move ? UiText.T("Drop to {0}", move.Label.ToLowerInvariant()) : null;
 
     private async Task DropOnColumnAsync(FlowColumn column)
     {
@@ -929,20 +929,20 @@ public partial class Flow : IDisposable
         var reasonRequired = card.Kind == FlowKind.Manufacturing;
         var showReason = card.Kind is FlowKind.Sales or FlowKind.Manufacturing;
         var prompt = reasonRequired
-            ? "Cancelling releases the remaining work. A reason is recorded in the audit trail and is required here."
+            ? UiText.T("Cancelling releases the remaining work. A reason is recorded in the audit trail and is required here.")
             : card.Kind == FlowKind.Sales
-                ? "Cancelling releases the remaining work. A reason is recorded in the audit trail when you give one."
-                : "Cancelling releases the remaining quantity and closes the order.";
+                ? UiText.T("Cancelling releases the remaining work. A reason is recorded in the audit trail when you give one.")
+                : UiText.T("Cancelling releases the remaining quantity and closes the order.");
 
         _dialog = new FlowDialog(
             card,
             move,
             false,
-            $"Cancel {card.Number}?",
+            UiText.T("Cancel {0}?", card.Number),
             prompt,
             reasonRequired,
             showReason,
-            "Cancel document");
+            UiText.T("Cancel document"));
     }
 
     private void OpenRejectDialog(FlowCard card, FlowMove move)
@@ -953,11 +953,11 @@ public partial class Flow : IDisposable
             card,
             move,
             false,
-            $"Reject {card.Number}?",
-            "Rejecting returns this purchase order to Draft with a reason recorded in the audit trail.",
+            UiText.T("Reject {0}?", card.Number),
+            UiText.T("Rejecting returns this purchase order to Draft with a reason recorded in the audit trail."),
             true,
             true,
-            "Reject order");
+            UiText.T("Reject order"));
     }
 
     private void OpenCreditDialog(FlowCard card, FlowMove move, ApiProblem problem)
@@ -968,11 +968,11 @@ public partial class Flow : IDisposable
             card,
             move,
             true,
-            $"Credit check blocked {card.Number}",
-            $"{problem.Detail} Record a credit override reason to continue; the override is audited against your account.",
+            UiText.T("Credit check blocked {0}", card.Number),
+            UiText.T("{0} Record a credit override reason to continue; the override is audited against your account.", problem.Detail),
             true,
             true,
-            "Override and confirm");
+            UiText.T("Override and confirm"));
     }
 
     private void CloseDialog()
@@ -991,7 +991,7 @@ public partial class Flow : IDisposable
 
         if (dialog.ReasonRequired && string.IsNullOrWhiteSpace(_dialogReason))
         {
-            _dialogError = "Enter a reason before continuing.";
+            _dialogError = UiText.T("Enter a reason before continuing.");
             return;
         }
 
@@ -1042,9 +1042,10 @@ public partial class Flow : IDisposable
         }
 
         var current = AllCards.FirstOrDefault(candidate => candidate.Kind == card.Kind && candidate.Id == card.Id);
-        var placement = current is null ? "the next stage" : Display.Label(current.Status);
-        var suffix = move.Action == FlowAction.Confirm && reason is not null ? " with a credit override reason" : "";
-        ShowToast($"{card.Number} moved to {placement}{suffix}.", current?.OpenHref);
+        var placement = current is null ? UiText.T("the next stage") : Display.Label(current.Status);
+        ShowToast(move.Action == FlowAction.Confirm && reason is not null
+            ? UiText.T("{0} moved to {1} with a credit override reason.", card.Number, placement)
+            : UiText.T("{0} moved to {1}.", card.Number, placement), current?.OpenHref);
         await CloseFlowMenusAsync();
     }
 
@@ -1102,7 +1103,7 @@ public partial class Flow : IDisposable
                 return null;
 
             default:
-                return new ApiProblem("FLOW_MOVE_UNSUPPORTED", "That action does not apply to a sales order.", 400, new Dictionary<string, string>());
+                return new ApiProblem("FLOW_MOVE_UNSUPPORTED", UiText.T("That action does not apply to a sales order."), 400, new Dictionary<string, string>());
         }
     }
 
@@ -1182,7 +1183,7 @@ public partial class Flow : IDisposable
                 return null;
 
             default:
-                return new ApiProblem("FLOW_MOVE_UNSUPPORTED", "That action does not apply to a purchase order.", 400, new Dictionary<string, string>());
+                return new ApiProblem("FLOW_MOVE_UNSUPPORTED", UiText.T("That action does not apply to a purchase order."), 400, new Dictionary<string, string>());
         }
     }
 
@@ -1248,7 +1249,7 @@ public partial class Flow : IDisposable
                 return null;
 
             default:
-                return new ApiProblem("FLOW_MOVE_UNSUPPORTED", "That action does not apply to a production order.", 400, new Dictionary<string, string>());
+                return new ApiProblem("FLOW_MOVE_UNSUPPORTED", UiText.T("That action does not apply to a production order."), 400, new Dictionary<string, string>());
         }
     }
 
@@ -1467,7 +1468,7 @@ public partial class Flow : IDisposable
             {
                 CloseChain();
                 var fresh = AllCards.FirstOrDefault(candidate => candidate.Kind == card.Kind && candidate.Id == card.Id) ?? card;
-                OpenCreditDialog(fresh, new FlowMove("confirmed", "Confirm order", FlowAction.Confirm), problem);
+                OpenCreditDialog(fresh, new FlowMove("confirmed", UiText.T("Confirm order"), FlowAction.Confirm), problem);
             }
         }
         finally

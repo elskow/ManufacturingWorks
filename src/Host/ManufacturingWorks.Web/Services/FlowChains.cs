@@ -80,8 +80,8 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
         {
             steps.Add(new ChainStep(
                 ConfirmKey,
-                "Confirm the order",
-                "Runs the credit check and fixes the prices.",
+                UiText.T("Confirm the order"),
+                UiText.T("Runs the credit check and fixes the prices."),
                 ["sales.order.manage"]));
         }
 
@@ -89,8 +89,8 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
         {
             steps.Add(new ChainStep(
                 ReserveKey,
-                "Reserve stock",
-                "Claims the remaining orderable quantity at each line's warehouse.",
+                UiText.T("Reserve stock"),
+                UiText.T("Claims the remaining orderable quantity at each line's warehouse."),
                 ["sales.order.manage"]));
         }
 
@@ -98,13 +98,13 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
         {
             steps.Add(new ChainStep(
                 DeliverKey,
-                "Deliver and invoice",
-                "Posts one delivery per warehouse; its invoice follows from the delivery.",
+                UiText.T("Deliver and invoice"),
+                UiText.T("Posts one delivery per warehouse; its invoice follows from the delivery."),
                 ["sales.delivery.manage"]));
             steps.Add(new ChainStep(
                 InvoiceKey,
-                "Read the invoice number",
-                "Takes the invoice the delivery raised.",
+                UiText.T("Read the invoice number"),
+                UiText.T("Takes the invoice the delivery raised."),
                 []));
         }
 
@@ -112,25 +112,25 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
         {
             steps.Add(new ChainStep(
                 InvoiceKey,
-                "Nothing left to post",
-                "This order is already past every step the chain runs.",
+                UiText.T("Nothing left to post"),
+                UiText.T("This order is already past every step the chain runs."),
                 []));
         }
 
         var target = order.Status switch
         {
-            "completed" => "Completed",
-            "invoiced" => "Invoiced",
-            "delivered" => "Delivered",
-            "cancelled" => "Cancelled",
-            "rejected" => "Rejected",
-            _ => CanDeliverSalesOrders ? "Invoiced" : "Reserved"
+            "completed" => UiText.T("Completed"),
+            "invoiced" => UiText.T("Invoiced"),
+            "delivered" => UiText.T("Delivered"),
+            "cancelled" => UiText.T("Cancelled"),
+            "rejected" => UiText.T("Rejected"),
+            _ => CanDeliverSalesOrders ? UiText.T("Invoiced") : UiText.T("Reserved")
         };
 
         return new ChainPlan(
-            $"Fulfil {order.OrderNumber}",
-            $"Takes the order from {Display.Label(order.Status)} to {target}, posting stock and the receivable as it goes.",
-            "Fulfil order",
+            UiText.T("Fulfil {0}", order.OrderNumber),
+            UiText.T("Takes the order from {0} to {1}, posting stock and the receivable as it goes.", Display.Label(order.Status), target),
+            UiText.T("Fulfil order"),
             steps,
             PermissionsOf(steps));
     }
@@ -144,8 +144,8 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
         {
             steps.Add(new ChainStep(
                 IssueKey,
-                "Submit, approve, and issue the order",
-                "Submits for approval, approves when required, and issues it to the supplier.",
+                UiText.T("Submit, approve, and issue the order"),
+                UiText.T("Submits for approval, approves when required, and issues it to the supplier."),
                 ["procurement.order.approve", "procurement.order.manage"]));
         }
 
@@ -153,28 +153,28 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
         {
             steps.Add(new ChainStep(
                 ReceiveKey,
-                "Receive every remaining line",
-                "Posts one goods receipt for the outstanding quantity.",
+                UiText.T("Receive every remaining line"),
+                UiText.T("Posts one goods receipt for the outstanding quantity."),
                 ["procurement.receipt.post"]));
         }
 
         steps.Add(new ChainStep(
             QualityKey,
-            "Check the received stock",
-            "Stops when an inspection holds the stock.",
+            UiText.T("Check the received stock"),
+            UiText.T("Stops when an inspection holds the stock."),
             []));
         steps.Add(new ChainStep(
             CloseKey,
-            "Close the order",
-            "Closes it once nothing is outstanding.",
+            UiText.T("Close the order"),
+            UiText.T("Closes it once nothing is outstanding."),
             ["procurement.order.approve"]));
 
         return new ChainPlan(
-            issues ? $"Issue and receive {order.DocumentNumber}" : $"Receive {order.DocumentNumber}",
+            issues ? UiText.T("Issue and receive {0}", order.DocumentNumber) : UiText.T("Receive {0}", order.DocumentNumber),
             issues
-                ? "Issues the order to the supplier, receives what it still owes, and closes it when nothing is outstanding. Quality is never passed for you."
-                : "Receives what the supplier still owes and closes the order when nothing is outstanding. Quality is never passed for you.",
-            issues ? "Issue & receive" : "Receive all",
+                ? UiText.T("Issues the order to the supplier, receives what it still owes, and closes it when nothing is outstanding. Quality is never passed for you.")
+                : UiText.T("Receives what the supplier still owes and closes the order when nothing is outstanding. Quality is never passed for you."),
+            issues ? UiText.T("Issue & receive") : UiText.T("Receive all"),
             steps,
             PermissionsOf(steps));
     }
@@ -199,8 +199,8 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
             steps.Add(new ChainStep(
                 ReleaseKey,
-                "Plan and release the order",
-                "Plans a draft order, then releases it with reservations and its revision fixed.",
+                UiText.T("Plan and release the order"),
+                UiText.T("Plans a draft order, then releases it with reservations and its revision fixed."),
                 releasePermissions));
         }
 
@@ -212,41 +212,41 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
         steps.Add(new ChainStep(
             MaterialKey,
-            "Issue the materials",
-            "Takes the remaining component quantity into the order.",
+            UiText.T("Issue the materials"),
+            UiText.T("Takes the remaining component quantity into the order."),
             materialPending ? ["manufacturing.material.request"] : []));
         steps.Add(new ChainStep(
             OperationKey,
-            "Report every operation",
-            "Reports each operation at its planned quantity.",
+            UiText.T("Report every operation"),
+            UiText.T("Reports each operation at its planned quantity."),
             operationsPending ? ["manufacturing.progress.record"] : []));
         steps.Add(new ChainStep(
             OutputKey,
-            "Report the output",
-            "Receives the finished quantity into stock.",
+            UiText.T("Report the output"),
+            UiText.T("Receives the finished quantity into stock."),
             outputPending ? ["manufacturing.consumption.record"] : []));
         steps.Add(new ChainStep(
             QualityKey,
-            "Check the output",
-            "Stops when an inspection holds the output.",
+            UiText.T("Check the output"),
+            UiText.T("Stops when an inspection holds the output."),
             []));
         steps.Add(new ChainStep(
             CompleteKey,
-            "Complete the order",
-            "Values the order and posts its variance.",
+            UiText.T("Complete the order"),
+            UiText.T("Values the order and posts its variance."),
             WorkflowCatalog.ProductionIsCompleted(order.Status) || WorkflowCatalog.ProductionIsClosed(order.Status)
                 ? []
                 : ["manufacturing.order.complete"]));
         steps.Add(new ChainStep(
             CloseKey,
-            "Close the order",
-            "Closes it so nothing else can post.",
+            UiText.T("Close the order"),
+            UiText.T("Closes it so nothing else can post."),
             WorkflowCatalog.ProductionIsClosed(order.Status) ? [] : ["manufacturing.order.close"]));
 
         return new ChainPlan(
-            $"Run {order.OrderNumber}",
-            $"Takes the order from {Display.Label(order.Status)} to closed: release, material, operations, output, then closing.",
-            "Run order",
+            UiText.T("Run {0}", order.OrderNumber),
+            UiText.T("Takes the order from {0} to closed: release, material, operations, output, then closing.", Display.Label(order.Status)),
+            UiText.T("Run order"),
             steps,
             PermissionsOf(steps));
     }
@@ -294,7 +294,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             {
                 return await StopAsync(log, ConfirmKey, Problem(
                     "FLOW_PERMISSION_DENIED",
-                    "The sales order must be confirmed by a user with sales.order.manage before stock can be reserved.",
+                    UiText.T("The sales order must be confirmed by a user with sales.order.manage before stock can be reserved."),
                     403));
             }
 
@@ -311,12 +311,12 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 return await StopAsync(log, ConfirmKey, confirmed.Problem);
             }
 
-            await log.DoneAsync(ConfirmKey, $"Confirmed at version {confirmed.Value.Version}.");
+            await log.DoneAsync(ConfirmKey, UiText.T("Confirmed at version {0}.", confirmed.Value.Version));
             current = confirmed.Value;
         }
         else
         {
-            await log.SkippedAsync(ConfirmKey, "The order is already past confirmation.");
+            await log.SkippedAsync(ConfirmKey, UiText.T("The order is already past confirmation."));
         }
 
         var needsStock = current.Lines.Any(line =>
@@ -333,7 +333,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             {
                 return await StopAsync(log, ReserveKey, Problem(
                     "FLOW_PERMISSION_DENIED",
-                    "Reserving stock requires a user with sales.order.manage.",
+                    UiText.T("Reserving stock requires a user with sales.order.manage."),
                     403));
             }
 
@@ -363,21 +363,21 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             {
                 return await StopAsync(log, ReserveKey, Problem(
                     "FLOW_STOCK_UNAVAILABLE",
-                    $"{current.OrderNumber} stays {Display.Label(current.Status)}: no stock is available to reserve for its lines.",
+                    UiText.T("{0} stays {1}: no stock is available to reserve for its lines.", current.OrderNumber, Display.Label(current.Status)),
                     409));
             }
 
             await log.DoneAsync(
                 ReserveKey,
-                $"{current.Lines.Count(line => line.ReservedQuantity.Amount > 0)} of {current.Lines.Count} lines now carry stock.");
+                UiText.T("{0} of {1} lines now carry stock.", current.Lines.Count(line => line.ReservedQuantity.Amount > 0), current.Lines.Count));
         }
         else
         {
             await log.SkippedAsync(
                 ReserveKey,
                 needsStock
-                    ? "This order cannot reserve stock in its current status."
-                    : "Stock is already reserved for every line.");
+                    ? UiText.T("This order cannot reserve stock in its current status.")
+                    : UiText.T("Stock is already reserved for every line."));
         }
 
         var deliveries = 0;
@@ -385,9 +385,9 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
         if (!CanDeliverSalesOrders)
         {
-            await log.SkippedAsync(DeliverKey, "You do not carry delivery access, so the order stops at reserved.");
-            await log.SkippedAsync(InvoiceKey, "No delivery was posted, so no invoice was raised.");
-            return log.Finished($"{current.OrderNumber} reserved · no delivery access");
+            await log.SkippedAsync(DeliverKey, UiText.T("You do not carry delivery access, so the order stops at reserved."));
+            await log.SkippedAsync(InvoiceKey, UiText.T("No delivery was posted, so no invoice was raised."));
+            return log.Finished(UiText.T("{0} reserved · no delivery access", current.OrderNumber));
         }
 
         var warehouses = current.Lines
@@ -398,9 +398,9 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
         if (warehouses.Length == 0)
         {
-            await log.SkippedAsync(DeliverKey, "Nothing is reserved to ship.");
-            await log.SkippedAsync(InvoiceKey, "No delivery was posted, so no invoice was raised.");
-            return log.Finished($"{current.OrderNumber} {Display.Label(current.Status).ToLowerInvariant()} · nothing left to ship");
+            await log.SkippedAsync(DeliverKey, UiText.T("Nothing is reserved to ship."));
+            await log.SkippedAsync(InvoiceKey, UiText.T("No delivery was posted, so no invoice was raised."));
+            return log.Finished(UiText.T("{0} {1} · nothing left to ship", current.OrderNumber, Display.Label(current.Status).ToLowerInvariant()));
         }
 
         await log.RunningAsync(DeliverKey);
@@ -509,19 +509,26 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             }
         }
 
-        await log.DoneAsync(DeliverKey, $"{deliveries} {(deliveries == 1 ? "delivery" : "deliveries")} posted.");
+        await log.DoneAsync(DeliverKey, deliveries == 1
+            ? UiText.T("{0} delivery posted.", deliveries)
+            : UiText.T("{0} deliveries posted.", deliveries));
 
         if (invoices.Count > 0)
         {
-            await log.DoneAsync(InvoiceKey, $"Invoices {string.Join(", ", invoices)}.");
+            await log.DoneAsync(InvoiceKey, UiText.T("Invoices {0}.", string.Join(", ", invoices)));
         }
         else
         {
-            await log.SkippedAsync(InvoiceKey, "The delivery posted without an invoice number; retry the invoice request from Sales.");
+            await log.SkippedAsync(InvoiceKey, UiText.T("The delivery posted without an invoice number; retry the invoice request from Sales."));
         }
 
-        var summary = $"{current.OrderNumber} fulfilled · {deliveries} {(deliveries == 1 ? "delivery" : "deliveries")}"
-            + (invoices.Count > 0 ? $" · invoices {string.Join(", ", invoices)}" : "");
+        var summary = invoices.Count > 0
+            ? deliveries == 1
+                ? UiText.T("{0} fulfilled · {1} delivery · invoices {2}", current.OrderNumber, deliveries, string.Join(", ", invoices))
+                : UiText.T("{0} fulfilled · {1} deliveries · invoices {2}", current.OrderNumber, deliveries, string.Join(", ", invoices))
+            : deliveries == 1
+                ? UiText.T("{0} fulfilled · {1} delivery", current.OrderNumber, deliveries)
+                : UiText.T("{0} fulfilled · {1} deliveries", current.OrderNumber, deliveries);
 
         return log.Finished(summary);
     }
@@ -547,7 +554,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 {
                     return await StopAsync(log, IssueKey, Problem(
                         "FLOW_PERMISSION_DENIED",
-                        "A buyer has to submit this order before it can be received.",
+                        UiText.T("A buyer has to submit this order before it can be received."),
                         403));
                 }
 
@@ -570,7 +577,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 {
                     return await StopAsync(log, IssueKey, Problem(
                         "WORKFLOW_SELF_APPROVAL_FORBIDDEN",
-                        "Another approver must approve this order before it can be issued and received.",
+                        UiText.T("Another approver must approve this order before it can be issued and received."),
                         403));
                 }
 
@@ -578,7 +585,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 {
                     return await StopAsync(log, IssueKey, Problem(
                         "FLOW_PERMISSION_DENIED",
-                        "An approver has to approve this order before it can be issued and received.",
+                        UiText.T("An approver has to approve this order before it can be issued and received."),
                         403));
                 }
 
@@ -601,7 +608,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 {
                     return await StopAsync(log, IssueKey, Problem(
                         "FLOW_PERMISSION_DENIED",
-                        "A buyer has to issue this order before it can be received.",
+                        UiText.T("A buyer has to issue this order before it can be received."),
                         403));
                 }
 
@@ -618,11 +625,11 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 po = issued.Value;
             }
 
-            await log.DoneAsync(IssueKey, $"Issued to {po.DocumentNumber}.");
+            await log.DoneAsync(IssueKey, UiText.T("Issued to {0}.", po.DocumentNumber));
         }
         else
         {
-            await log.SkippedAsync(IssueKey, "The order is already issued.");
+            await log.SkippedAsync(IssueKey, UiText.T("The order is already issued."));
         }
 
         var outstanding = po.Lines.Where(line => line.RemainingQuantity.Amount > 0).ToArray();
@@ -631,7 +638,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
         if (outstanding.Length == 0)
         {
-            await log.SkippedAsync(ReceiveKey, "Every line is already received.");
+            await log.SkippedAsync(ReceiveKey, UiText.T("Every line is already received."));
         }
         else
         {
@@ -639,7 +646,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             {
                 return await StopAsync(log, ReceiveKey, Problem(
                     "FLOW_PERMISSION_DENIED",
-                    "Posting a goods receipt requires a user with procurement.receipt.post.",
+                    UiText.T("Posting a goods receipt requires a user with procurement.receipt.post."),
                     403));
             }
 
@@ -651,7 +658,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             {
                 return await StopAsync(log, ReceiveKey, Problem(
                     "FLOW_WAREHOUSE_MISSING",
-                    "No active warehouse with a default location exists for this legal entity.",
+                    UiText.T("No active warehouse with a default location exists for this legal entity."),
                     422));
             }
 
@@ -665,7 +672,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 {
                     return await StopAsync(log, ReceiveKey, Problem(
                         "FLOW_ITEM_MISSING",
-                        $"Line {line.LineNumber} points at an item that can no longer be read.",
+                        UiText.T("Line {0} points at an item that can no longer be read.", line.LineNumber),
                         422));
                 }
 
@@ -673,7 +680,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 {
                     return await StopAsync(log, ReceiveKey, Problem(
                         "FLOW_SERIALS_REQUIRED",
-                        $"Open the receive sheet; serials for {item.Name} need one code per unit.",
+                        UiText.T("Open the receive sheet; serials for {0} need one code per unit.", item.Name),
                         422));
                 }
 
@@ -709,7 +716,9 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
             receiptNumber = receipt.Value.Number;
 
-            await log.DoneAsync(ReceiveKey, $"{receiptNumber} posted {lines.Count} {(lines.Count == 1 ? "line" : "lines")}.");
+            await log.DoneAsync(ReceiveKey, lines.Count == 1
+                ? UiText.T("{0} posted {1} line.", receiptNumber, lines.Count)
+                : UiText.T("{0} posted {1} lines.", receiptNumber, lines.Count));
         }
 
         await log.RunningAsync(QualityKey);
@@ -727,11 +736,11 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
             return await StopAsync(log, QualityKey, Problem(
                 "FLOW_QUALITY_HOLD",
-                $"Quality inspection required for {name}. Open Quality to record and release it.",
+                UiText.T("Quality inspection required for {0}. Open Quality to record and release it.", name),
                 409));
         }
 
-        await log.DoneAsync(QualityKey, "No received stock is held.");
+        await log.DoneAsync(QualityKey, UiText.T("No received stock is held."));
 
         var (after, afterProblem) = await ReadAsync<PurchaseOrder>($"purchase-orders/{po.Id}", cancellationToken);
 
@@ -746,8 +755,8 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
         {
             if (!CanApprovePurchaseOrders)
             {
-                await log.SkippedAsync(CloseKey, "Fully received; close it from Procurement with an approver account.");
-                return log.Finished(ReceivedSummary(po, receiptNumber, "fully received"));
+                await log.SkippedAsync(CloseKey, UiText.T("Fully received; close it from Procurement with an approver account."));
+                return log.Finished(ReceivedSummary(po, receiptNumber, UiText.T("fully received")));
             }
 
             await log.RunningAsync(CloseKey);
@@ -763,15 +772,15 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 return await StopAsync(log, CloseKey, closed.Problem);
             }
 
-            await log.DoneAsync(CloseKey, "The order is closed.");
-            return log.Finished(ReceivedSummary(closed.Value, receiptNumber, "closed"));
+            await log.DoneAsync(CloseKey, UiText.T("The order is closed."));
+            return log.Finished(ReceivedSummary(closed.Value, receiptNumber, UiText.T("closed")));
         }
 
         var state = WorkflowCatalog.ProcurementPartiallyReceived(po.Status)
-            ? "partially received; the order stays in Receiving"
-            : $"still {Display.Label(po.Status)}";
+            ? UiText.T("partially received; the order stays in Receiving")
+            : UiText.T("still {0}", Display.Label(po.Status));
 
-        await log.SkippedAsync(CloseKey, $"The order is {state}, so it was not closed.");
+        await log.SkippedAsync(CloseKey, UiText.T("The order is {0}, so it was not closed.", state));
 
         return log.Finished(ReceivedSummary(po, receiptNumber, state));
     }
@@ -793,7 +802,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
         if (receivables.Length == 0)
         {
-            return log.Finished($"Nothing left to invoice on {po.DocumentNumber}.");
+            return log.Finished(UiText.T("Nothing left to invoice on {0}.", po.DocumentNumber));
         }
 
         var receipts = await api.GetAllAsync<GoodsReceipt>($"goods-receipts?purchaseOrderId={po.Id}", cancellationToken);
@@ -813,7 +822,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
         {
             return await StopAsync(log, InvoiceKey, Problem(
                 "FLOW_RECEIPT_MISSING",
-                $"No goods receipt exists for {po.DocumentNumber}, so there is nothing to match an invoice against.",
+                UiText.T("No goods receipt exists for {0}, so there is nothing to match an invoice against.", po.DocumentNumber),
                 422));
         }
 
@@ -827,7 +836,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             {
                 return await StopAsync(log, InvoiceKey, Problem(
                     "FLOW_ITEM_MISSING",
-                    $"Line {line.LineNumber} points at an item that can no longer be read.",
+                    UiText.T("Line {0} points at an item that can no longer be read.", line.LineNumber),
                     422));
             }
 
@@ -837,7 +846,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             {
                 return await StopAsync(log, InvoiceKey, Problem(
                     "FLOW_TAX_CODE_MISSING",
-                    $"{item.Name} has no default tax code at this legal entity. Set one before invoicing it.",
+                    UiText.T("{0} has no default tax code at this legal entity. Set one before invoicing it.", item.Name),
                     422));
             }
 
@@ -891,9 +900,9 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             return await StopAsync(log, InvoiceKey, posted.Problem);
         }
 
-        await log.DoneAsync(InvoiceKey, $"{posted.Value.DocumentNumber} posted.");
+        await log.DoneAsync(InvoiceKey, UiText.T("{0} posted.", posted.Value.DocumentNumber));
 
-        return log.Finished($"{posted.Value.DocumentNumber} posted · {Display.Money(posted.Value.GrossAmount)}");
+        return log.Finished(UiText.T("{0} posted · {1}", posted.Value.DocumentNumber, Display.Money(posted.Value.GrossAmount)));
     }
 
     public async Task<ChainResult> PaySupplierInvoiceAsync(SupplierInvoice invoice, CancellationToken cancellationToken)
@@ -915,7 +924,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
         {
             return await StopAsync(log, PaymentKey, Problem(
                 "FLOW_INVOICE_MISSING",
-                $"{invoice.DocumentNumber} is no longer on the supplier ledger.",
+                UiText.T("{0} is no longer on the supplier ledger.", invoice.DocumentNumber),
                 404));
         }
 
@@ -923,7 +932,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
         if (outstanding <= 0)
         {
-            return log.Finished($"Already settled: {current.DocumentNumber} has nothing outstanding.");
+            return log.Finished(UiText.T("Already settled: {0} has nothing outstanding.", current.DocumentNumber));
         }
 
         var today = await TodayAsync(current.LegalEntityId, cancellationToken);
@@ -962,10 +971,10 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             return await StopAsync(log, PaymentKey, posted.Problem);
         }
 
-        await log.DoneAsync(PaymentKey, $"{posted.Value.DocumentNumber} posted.");
+        await log.DoneAsync(PaymentKey, UiText.T("{0} posted.", posted.Value.DocumentNumber));
 
         return log.Finished(
-            $"{posted.Value.DocumentNumber} posted · {Display.Money(outstanding, current.Currency)} · {current.DocumentNumber} settled");
+            UiText.T("{0} posted · {1} · {2} settled", posted.Value.DocumentNumber, Display.Money(outstanding, current.Currency), current.DocumentNumber));
     }
 
     public async Task<ChainResult> SettleCustomerInvoiceAsync(CustomerInvoice invoice, CancellationToken cancellationToken)
@@ -975,7 +984,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
         if (outstanding <= 0)
         {
-            return log.Finished($"Already settled: {invoice.DocumentNumber} has nothing outstanding.");
+            return log.Finished(UiText.T("Already settled: {0} has nothing outstanding.", invoice.DocumentNumber));
         }
 
         var today = await TodayAsync(invoice.LegalEntityId, cancellationToken);
@@ -1014,10 +1023,10 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             return await StopAsync(log, PaymentKey, posted.Problem);
         }
 
-        await log.DoneAsync(PaymentKey, $"{posted.Value.DocumentNumber} posted.");
+        await log.DoneAsync(PaymentKey, UiText.T("{0} posted.", posted.Value.DocumentNumber));
 
         return log.Finished(
-            $"{posted.Value.DocumentNumber} posted · {Display.Money(outstanding, invoice.Currency)} · {invoice.DocumentNumber} settled");
+            UiText.T("{0} posted · {1} · {2} settled", posted.Value.DocumentNumber, Display.Money(outstanding, invoice.Currency), invoice.DocumentNumber));
     }
 
     public async Task<ChainResult> RunProductionAsync(ProductionOrder order, Func<ChainStepResult, Task> progress, CancellationToken cancellationToken)
@@ -1041,7 +1050,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 {
                     return await StopAsync(log, ReleaseKey, Problem(
                         "FLOW_PERMISSION_DENIED",
-                        "A planner has to plan this order before it can be released.",
+                        UiText.T("A planner has to plan this order before it can be released."),
                         403));
                 }
 
@@ -1062,7 +1071,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             {
                 return await StopAsync(log, ReleaseKey, Problem(
                     "FLOW_PERMISSION_DENIED",
-                    "A release user has to release this order before it can run.",
+                    UiText.T("A release user has to release this order before it can run."),
                     403));
             }
 
@@ -1076,35 +1085,35 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 return await StopAsync(log, ReleaseKey, released.Problem);
             }
 
-            await log.DoneAsync(ReleaseKey, $"{released.Value.OrderNumber} released on revision {released.Value.RevisionCode}.");
+            await log.DoneAsync(ReleaseKey, UiText.T("{0} released on revision {1}.", released.Value.OrderNumber, released.Value.RevisionCode));
             po = released.Value;
         }
         else
         {
-            await log.SkippedAsync(ReleaseKey, "The order is already released.");
+            await log.SkippedAsync(ReleaseKey, UiText.T("The order is already released."));
         }
 
         if (WorkflowCatalog.ProductionIsCompleted(po.Status))
         {
-            await log.SkippedAsync(MaterialKey, "The order is already completed.");
-            await log.SkippedAsync(OperationKey, "The order is already completed.");
-            await log.SkippedAsync(OutputKey, "The order is already completed.");
-            await log.SkippedAsync(QualityKey, "Completion already read the output stock.");
-            await log.SkippedAsync(CompleteKey, "The order is already completed.");
+            await log.SkippedAsync(MaterialKey, UiText.T("The order is already completed."));
+            await log.SkippedAsync(OperationKey, UiText.T("The order is already completed."));
+            await log.SkippedAsync(OutputKey, UiText.T("The order is already completed."));
+            await log.SkippedAsync(QualityKey, UiText.T("Completion already read the output stock."));
+            await log.SkippedAsync(CompleteKey, UiText.T("The order is already completed."));
 
             return await CloseProductionAsync(log, po, cancellationToken);
         }
 
         if (WorkflowCatalog.ProductionIsClosed(po.Status))
         {
-            await log.SkippedAsync(MaterialKey, "The order is closed.");
-            await log.SkippedAsync(OperationKey, "The order is closed.");
-            await log.SkippedAsync(OutputKey, "The order is closed.");
-            await log.SkippedAsync(QualityKey, "The order is closed.");
-            await log.SkippedAsync(CompleteKey, "The order is closed.");
-            await log.SkippedAsync(CloseKey, "The order is already closed.");
+            await log.SkippedAsync(MaterialKey, UiText.T("The order is closed."));
+            await log.SkippedAsync(OperationKey, UiText.T("The order is closed."));
+            await log.SkippedAsync(OutputKey, UiText.T("The order is closed."));
+            await log.SkippedAsync(QualityKey, UiText.T("The order is closed."));
+            await log.SkippedAsync(CompleteKey, UiText.T("The order is closed."));
+            await log.SkippedAsync(CloseKey, UiText.T("The order is already closed."));
 
-            return log.Finished($"{po.OrderNumber} was already closed");
+            return log.Finished(UiText.T("{0} was already closed", po.OrderNumber));
         }
 
         var shortfall = po.MaterialRequirements
@@ -1113,7 +1122,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
         if (shortfall.Length == 0)
         {
-            await log.SkippedAsync(MaterialKey, "Every component is fully consumed.");
+            await log.SkippedAsync(MaterialKey, UiText.T("Every component is fully consumed."));
         }
         else
         {
@@ -1121,7 +1130,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             {
                 return await StopAsync(log, MaterialKey, Problem(
                     "FLOW_PERMISSION_DENIED",
-                    "Issuing materials requires a user with manufacturing.material.request.",
+                    UiText.T("Issuing materials requires a user with manufacturing.material.request."),
                     403));
             }
 
@@ -1139,7 +1148,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 {
                     return await StopAsync(log, MaterialKey, Problem(
                         "FLOW_ITEM_MISSING",
-                        $"Material line {material.LineNumber} points at an item that can no longer be read.",
+                        UiText.T("Material line {0} points at an item that can no longer be read.", material.LineNumber),
                         422));
                 }
 
@@ -1147,7 +1156,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 {
                     return await StopAsync(log, MaterialKey, Problem(
                         "FLOW_SERIALS_REQUIRED",
-                        $"Open the Manufacturing page; serials for {item.Name} need one code per unit.",
+                        UiText.T("Open the Manufacturing page; serials for {0} need one code per unit.", item.Name),
                         422));
                 }
 
@@ -1164,7 +1173,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 {
                     return await StopAsync(log, MaterialKey, Problem(
                         "FLOW_STOCK_MISSING",
-                        $"{item.Name}: no available stock carries {Display.Quantity(new QuantityValue(Quantity(quantity), material.RequiredQuantity.Uom))}.",
+                        UiText.T("{0}: no available stock carries {1}.", item.Name, Display.Quantity(new QuantityValue(Quantity(quantity), material.RequiredQuantity.Uom))),
                         422));
                 }
 
@@ -1226,7 +1235,9 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 return await StopAsync(log, MaterialKey, consumptionProblem);
             }
 
-            await log.DoneAsync(MaterialKey, $"{lines.Count} {(lines.Count == 1 ? "component" : "components")} issued.");
+            await log.DoneAsync(MaterialKey, lines.Count == 1
+                ? UiText.T("{0} component issued.", lines.Count)
+                : UiText.T("{0} components issued.", lines.Count));
             po = afterConsumption;
         }
 
@@ -1237,7 +1248,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
         if (operations.Length == 0)
         {
-            await log.SkippedAsync(OperationKey, "Every operation already carries a report.");
+            await log.SkippedAsync(OperationKey, UiText.T("Every operation already carries a report."));
         }
         else
         {
@@ -1245,7 +1256,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             {
                 return await StopAsync(log, OperationKey, Problem(
                     "FLOW_PERMISSION_DENIED",
-                    "Reporting operations requires a user with manufacturing.progress.record.",
+                    UiText.T("Reporting operations requires a user with manufacturing.progress.record."),
                     403));
             }
 
@@ -1281,14 +1292,16 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 po = afterReport;
             }
 
-            await log.DoneAsync(OperationKey, $"{operations.Length} {(operations.Length == 1 ? "operation" : "operations")} reported.");
+            await log.DoneAsync(OperationKey, operations.Length == 1
+                ? UiText.T("{0} operation reported.", operations.Length)
+                : UiText.T("{0} operations reported.", operations.Length));
         }
 
         var remainingOutput = po.PlannedQuantity.Amount - po.OutputQuantity.Amount;
 
         if (remainingOutput <= 0)
         {
-            await log.SkippedAsync(OutputKey, "The planned output is already booked.");
+            await log.SkippedAsync(OutputKey, UiText.T("The planned output is already booked."));
         }
         else
         {
@@ -1296,7 +1309,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             {
                 return await StopAsync(log, OutputKey, Problem(
                     "FLOW_PERMISSION_DENIED",
-                    "Reporting output requires a user with manufacturing.consumption.record.",
+                    UiText.T("Reporting output requires a user with manufacturing.consumption.record."),
                     403));
             }
 
@@ -1308,7 +1321,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             {
                 return await StopAsync(log, OutputKey, Problem(
                     "FLOW_WAREHOUSE_MISSING",
-                    "No active warehouse with a default location exists for this legal entity.",
+                    UiText.T("No active warehouse with a default location exists for this legal entity."),
                     422));
             }
 
@@ -1325,7 +1338,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                     {
                         return await StopAsync(log, OutputKey, Problem(
                             "FLOW_ITEM_MISSING",
-                            "An output item of this order can no longer be read.",
+                            UiText.T("An output item of this order can no longer be read."),
                             422));
                     }
 
@@ -1333,7 +1346,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                     {
                         return await StopAsync(log, OutputKey, Problem(
                             "FLOW_SERIALS_REQUIRED",
-                            $"Open the Manufacturing page; serial-tracked output for {outputItem.Name} needs one code per unit.",
+                            UiText.T("Open the Manufacturing page; serial-tracked output for {0} needs one code per unit.", outputItem.Name),
                             422));
                     }
 
@@ -1369,7 +1382,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 {
                     return await StopAsync(log, OutputKey, Problem(
                         "FLOW_ITEM_MISSING",
-                        "The output item of this order can no longer be read.",
+                        UiText.T("The output item of this order can no longer be read."),
                         422));
                 }
 
@@ -1377,7 +1390,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 {
                     return await StopAsync(log, OutputKey, Problem(
                         "FLOW_SERIALS_REQUIRED",
-                        "Open the Manufacturing page; serial-tracked output needs one code per unit.",
+                        UiText.T("Open the Manufacturing page; serial-tracked output needs one code per unit."),
                         422));
                 }
 
@@ -1390,7 +1403,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
             if (outputLines.Count == 0)
             {
-                await log.SkippedAsync(OutputKey, "No positive planned output lines remain.");
+                await log.SkippedAsync(OutputKey, UiText.T("No positive planned output lines remain."));
             }
             else
             {
@@ -1426,7 +1439,9 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
                 await log.DoneAsync(
                     OutputKey,
-                    $"{outputLines.Count} {(outputLines.Count == 1 ? "output line" : "output lines")} received.");
+                    outputLines.Count == 1
+                        ? UiText.T("{0} output line received.", outputLines.Count)
+                        : UiText.T("{0} output lines received.", outputLines.Count));
                 po = afterOutput;
             }
         }
@@ -1444,15 +1459,15 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
             return await StopAsync(log, QualityKey, Problem(
                 "FLOW_QUALITY_HOLD",
-                $"Quality inspection required for {name}. Open Quality to record and release it.",
+                UiText.T("Quality inspection required for {0}. Open Quality to record and release it.", name),
                 409));
         }
 
-        await log.DoneAsync(QualityKey, "The output is not held.");
+        await log.DoneAsync(QualityKey, UiText.T("The output is not held."));
 
         if (!WorkflowCatalog.ProductionCanComplete(po.Status))
         {
-            await log.SkippedAsync(CompleteKey, $"The order is {Display.Label(po.Status)}, so it was not completed.");
+            await log.SkippedAsync(CompleteKey, UiText.T("The order is {0}, so it was not completed.", Display.Label(po.Status)));
 
             return await CloseProductionAsync(log, po, cancellationToken);
         }
@@ -1461,7 +1476,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
         {
             return await StopAsync(log, CompleteKey, Problem(
                 "FLOW_PERMISSION_DENIED",
-                "Completing the order requires a user with manufacturing.order.complete.",
+                UiText.T("Completing the order requires a user with manufacturing.order.complete."),
                 403));
         }
 
@@ -1478,7 +1493,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             return await StopAsync(log, CompleteKey, completed.Problem);
         }
 
-        await log.DoneAsync(CompleteKey, "The order is completed.");
+        await log.DoneAsync(CompleteKey, UiText.T("The order is completed."));
         po = completed.Value;
 
         return await CloseProductionAsync(log, po, cancellationToken);
@@ -1489,7 +1504,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
         var (order, problem) = await ReadAsync<SalesOrder>($"sales-orders/{salesOrderId}", cancellationToken);
 
         return order is null
-            ? (null, problem ?? Problem("FLOW_ORDER_MISSING", "The order is no longer available.", 404))
+            ? (null, problem ?? Problem("FLOW_ORDER_MISSING", UiText.T("The order is no longer available."), 404))
             : await ReserveBodyAsync(order, cancellationToken);
     }
 
@@ -1541,21 +1556,21 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
     {
         if (WorkflowCatalog.ProductionIsClosed(order.Status))
         {
-            await log.SkippedAsync(CloseKey, "The order is already closed.");
-            return log.Finished($"{order.OrderNumber} was already closed");
+            await log.SkippedAsync(CloseKey, UiText.T("The order is already closed."));
+            return log.Finished(UiText.T("{0} was already closed", order.OrderNumber));
         }
 
         if (!WorkflowCatalog.ProductionIsCompleted(order.Status))
         {
-            await log.SkippedAsync(CloseKey, $"The order is {Display.Label(order.Status)}, so it was not closed.");
-            return log.Finished($"{order.OrderNumber} left {Display.Label(order.Status).ToLowerInvariant()}");
+            await log.SkippedAsync(CloseKey, UiText.T("The order is {0}, so it was not closed.", Display.Label(order.Status)));
+            return log.Finished(UiText.T("{0} left {1}", order.OrderNumber, Display.Label(order.Status).ToLowerInvariant()));
         }
 
         if (!CanCloseProductionOrders)
         {
             return await StopAsync(log, CloseKey, Problem(
                 "FLOW_PERMISSION_DENIED",
-                "Closing the order requires a user with manufacturing.order.close.",
+                UiText.T("Closing the order requires a user with manufacturing.order.close."),
                 403));
         }
 
@@ -1572,9 +1587,9 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             return await StopAsync(log, CloseKey, closed.Problem);
         }
 
-        await log.DoneAsync(CloseKey, "The order is closed.");
+        await log.DoneAsync(CloseKey, UiText.T("The order is closed."));
 
-        return log.Finished($"{closed.Value.OrderNumber} run · closed");
+        return log.Finished(UiText.T("{0} run · closed", closed.Value.OrderNumber));
     }
 
     private async Task<(object? Body, ApiProblem? Problem)> ReserveBodyAsync(SalesOrder order, CancellationToken cancellationToken)
@@ -1718,7 +1733,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
     }
 
     private async Task<string> ItemNameAsync(Guid itemId, CancellationToken cancellationToken) =>
-        await ItemAsync(itemId, cancellationToken) is { } item ? item.Name : "the received item";
+        await ItemAsync(itemId, cancellationToken) is { } item ? item.Name : UiText.T("the received item");
 
     private async Task<string?> TaxCodeAsync(Guid itemId, Guid legalEntityId, CancellationToken cancellationToken)
     {
@@ -1736,13 +1751,13 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
         return result.Ok && result.Value is not null
             ? (result.Value, null)
-            : (null, result.Problem ?? Problem("FLOW_READ_FAILED", $"Reading {path} returned nothing.", 0));
+            : (null, result.Problem ?? Problem("FLOW_READ_FAILED", UiText.T("Reading {0} returned nothing.", path), 0));
     }
 
     private static async Task<ChainResult> StopAsync(StepLog log, string key, ApiProblem? problem)
     {
         var resolved = problem
-            ?? Problem("FLOW_STEP_FAILED", "The step did not complete and the service returned no reason.", 0);
+            ?? Problem("FLOW_STEP_FAILED", UiText.T("The step did not complete and the service returned no reason."), 0);
 
         await log.FailedAsync(key, resolved.Detail);
         return log.Stopped(resolved);
@@ -1750,17 +1765,21 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
     private static ApiProblem MissingLocation(int lineNumber) => new(
         "FLOW_STORAGE_LOCATION_MISSING",
-        $"Line {lineNumber} has no storage location and its warehouse has no default. Set a location on the order first.",
+        UiText.T("Line {0} has no storage location and its warehouse has no default. Set a location on the order first.", lineNumber),
         422,
-        new Dictionary<string, string> { [StorageLocation] = "Required before stock can move." });
+        new Dictionary<string, string> { [StorageLocation] = UiText.T("Required before stock can move.") });
 
     private static ApiProblem Problem(string code, string detail, int status) =>
         new(code, detail, status, new Dictionary<string, string>());
 
-    private static string ReceivedSummary(PurchaseOrder order, string receiptNumber, string ending) =>
-        $"{order.DocumentNumber} received"
-        + (receiptNumber.Length > 0 ? $" · receipt {receiptNumber}" : "")
-        + $" · {order.Lines.Count((line) => line.ReceivedQuantity.Amount > 0)} lines · {ending}";
+    private static string ReceivedSummary(PurchaseOrder order, string receiptNumber, string ending)
+    {
+        var lines = order.Lines.Count((line) => line.ReceivedQuantity.Amount > 0);
+
+        return receiptNumber.Length > 0
+            ? UiText.T("{0} received · receipt {1} · {2} lines · {3}", order.DocumentNumber, receiptNumber, lines, ending)
+            : UiText.T("{0} received · {1} lines · {2}", order.DocumentNumber, lines, ending);
+    }
 
     private static string Money(decimal amount) => amount.ToString("0.0000", CultureInfo.InvariantCulture);
 

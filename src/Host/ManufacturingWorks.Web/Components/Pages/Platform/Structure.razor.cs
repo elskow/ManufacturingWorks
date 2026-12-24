@@ -33,12 +33,12 @@ public partial class Structure
 
     private string Subtitle => CurrentSection switch
     {
-        "entities" => "Companies that scope accounting, tax identity, and base currency.",
-        "facilities" => "Plants and operational sites belonging to a legal entity.",
-        "warehouses" => "Stocking points, their facilities, and default location policies.",
-        "locations" => "Bins, staging, and receiving areas across every warehouse.",
-        "departments" => "Departments and cost centers that scope requisitions, production, and reporting.",
-        _ => "Set up the legal entities, facilities, warehouses, storage locations, and departments that scope every operational document.",
+        "entities" => UiText.T("Companies that scope accounting, tax identity, and base currency."),
+        "facilities" => UiText.T("Plants and operational sites belonging to a legal entity."),
+        "warehouses" => UiText.T("Stocking points, their facilities, and default location policies."),
+        "locations" => UiText.T("Bins, staging, and receiving areas across every warehouse."),
+        "departments" => UiText.T("Departments and cost centers that scope requisitions, production, and reporting."),
+        _ => UiText.T("Set up the legal entities, facilities, warehouses, storage locations, and departments that scope every operational document."),
     };
 
     private bool _loading = true;
@@ -174,11 +174,11 @@ public partial class Structure
 
             return
             [
-                new("Legal entities", "/structure/entities", _entities.Count, _entities.Count(x => x.Status == "active"), _entities.Count(x => x.Status != "active"), "Companies, tax identity, and base currency"),
-                new("Facilities", "/structure/facilities", _facilities.Count, _facilities.Count(x => x.Status == "active"), _facilities.Count(x => x.Status != "active"), "Plants and operational sites"),
-                new("Warehouses", "/structure/warehouses", _warehouses.Count, _warehouses.Count(x => x.Status == "active"), _warehouses.Count(x => x.Status != "active"), "Stocking points and their policies"),
-                new("Storage locations", "/structure/locations", _locationTotal, activeLocations, _locationTotal - activeLocations, "Bins, staging, and receiving areas"),
-                new("Departments", "/structure/departments", _departments.Count, _departments.Count(x => x.Status == "active"), _departments.Count(x => x.Status != "active"), "Departments, cost centers, and ownership"),
+                new(UiText.T("Legal entities"), "/structure/entities", _entities.Count, _entities.Count(x => x.Status == "active"), _entities.Count(x => x.Status != "active"), UiText.T("Companies, tax identity, and base currency")),
+                new(UiText.T("Facilities"), "/structure/facilities", _facilities.Count, _facilities.Count(x => x.Status == "active"), _facilities.Count(x => x.Status != "active"), UiText.T("Plants and operational sites")),
+                new(UiText.T("Warehouses"), "/structure/warehouses", _warehouses.Count, _warehouses.Count(x => x.Status == "active"), _warehouses.Count(x => x.Status != "active"), UiText.T("Stocking points and their policies")),
+                new(UiText.T("Storage locations"), "/structure/locations", _locationTotal, activeLocations, _locationTotal - activeLocations, UiText.T("Bins, staging, and receiving areas")),
+                new(UiText.T("Departments"), "/structure/departments", _departments.Count, _departments.Count(x => x.Status == "active"), _departments.Count(x => x.Status != "active"), UiText.T("Departments, cost centers, and ownership")),
             ];
         }
     }
@@ -189,40 +189,40 @@ public partial class Structure
         {
             if (_entities.Count == 0)
             {
-                return new("Start with a legal entity; facilities and warehouses build on it.", "Open legal entities", "/structure/entities");
+                return new(UiText.T("Start with a legal entity; facilities and warehouses build on it."), UiText.T("Open legal entities"), "/structure/entities");
             }
 
             if (!HasActiveEntity)
             {
-                return new("All legal entities are inactive. Reactivate one before adding facilities or warehouses.", "Open legal entities", "/structure/entities");
+                return new(UiText.T("All legal entities are inactive. Reactivate one before adding facilities or warehouses."), UiText.T("Open legal entities"), "/structure/entities");
             }
 
             if (_facilities.Count == 0)
             {
-                return new("Add a facility under an active legal entity to site your operations.", "Open facilities", "/structure/facilities");
+                return new(UiText.T("Add a facility under an active legal entity to site your operations."), UiText.T("Open facilities"), "/structure/facilities");
             }
 
             if (!HasActiveFacility)
             {
-                return new("All facilities are inactive. Reactivate one before adding warehouses.", "Open facilities", "/structure/facilities");
+                return new(UiText.T("All facilities are inactive. Reactivate one before adding warehouses."), UiText.T("Open facilities"), "/structure/facilities");
             }
 
             if (_warehouses.Count == 0)
             {
-                return new("Create a warehouse under an active facility; it starts with a default storage location.", "Open warehouses", "/structure/warehouses");
+                return new(UiText.T("Create a warehouse under an active facility; it starts with a default storage location."), UiText.T("Open warehouses"), "/structure/warehouses");
             }
 
             if (!HasActiveWarehouse)
             {
-                return new("All warehouses are inactive. Reactivate one to restore its default storage location.", "Open warehouses", "/structure/warehouses");
+                return new(UiText.T("All warehouses are inactive. Reactivate one to restore its default storage location."), UiText.T("Open warehouses"), "/structure/warehouses");
             }
 
             if (_departments.Count == 0)
             {
-                return new("Add a department and cost center so requisitions and production orders can route to an owner.", "Open departments", "/structure/departments");
+                return new(UiText.T("Add a department and cost center so requisitions and production orders can route to an owner."), UiText.T("Open departments"), "/structure/departments");
             }
 
-            return new("Every area has at least one active record. Review storage locations or add departments for routing.", "Open departments", "/structure/departments");
+            return new(UiText.T("Every area has at least one active record. Review storage locations or add departments for routing."), UiText.T("Open departments"), "/structure/departments");
         }
     }
 
@@ -234,25 +234,25 @@ public partial class Structure
 
             if (Session.HasPermission("platform.user.manage"))
             {
-                links.Add(new AppLink("Access", "/access"));
+                links.Add(new AppLink(UiText.T("Access"), "/access"));
             }
 
             if (Session.HasPermission("platform.audit.read"))
             {
-                links.Add(new AppLink("Audit", "/audit"));
+                links.Add(new AppLink(UiText.T("Audit"), "/audit"));
             }
 
             if (Session.HasPermission("platform.integration.manage"))
             {
-                links.Add(new AppLink("Integrations", "/integrations"));
+                links.Add(new AppLink(UiText.T("Integrations"), "/integrations"));
             }
 
             if (Session.HasPermission("platform.settings.manage") && Session.TenantId is not null)
             {
-                links.Add(new AppLink("Tenant settings", "/platform/settings"));
+                links.Add(new AppLink(UiText.T("Tenant settings"), "/platform/settings"));
             }
 
-            links.Add(new AppLink("Security", "/platform/security"));
+            links.Add(new AppLink(UiText.T("Security"), "/platform/security"));
 
             return links;
         }
@@ -268,8 +268,8 @@ public partial class Structure
             {
                 var segments = new[]
                 {
-                    new DistributionBar.Segment("Facilities", _facilities.Count(facility => facility.LegalEntityId == entity.Id), "accent"),
-                    new DistributionBar.Segment("Warehouses", _warehouses.Count(warehouse => warehouse.LegalEntityId == entity.Id), "ok")
+                    new DistributionBar.Segment(UiText.T("Facilities"), _facilities.Count(facility => facility.LegalEntityId == entity.Id), "accent"),
+                    new DistributionBar.Segment(UiText.T("Warehouses"), _warehouses.Count(warehouse => warehouse.LegalEntityId == entity.Id), "ok")
                 };
                 var row = new FootprintRow($"{entity.Code} · {entity.Name}", segments);
 
@@ -550,7 +550,7 @@ public partial class Structure
             return;
         }
 
-        _success = $"Organization {result.Value.Code} created.";
+        _success = UiText.T("Organization {0} created.", result.Value.Code);
         _newOrganizationCode = "";
         _newOrganizationName = "";
         _newEntityOrganizationId = result.Value.Id;
@@ -567,7 +567,7 @@ public partial class Structure
 
         if (_newEntityOrganizationId is not { } organizationId)
         {
-            _entityFormProblem = Missing("organizationId", "Choose an organization.");
+            _entityFormProblem = Missing("organizationId", UiText.T("Choose an organization."));
             _busy = false;
             return;
         }
@@ -594,7 +594,7 @@ public partial class Structure
             return;
         }
 
-        _success = $"Legal entity {result.Value.Code} created.";
+        _success = UiText.T("Legal entity {0} created.", result.Value.Code);
         _newEntityCode = "";
         _newEntityName = "";
         _newEntityCountry = "";
@@ -617,7 +617,7 @@ public partial class Structure
 
         if (_newFacilityEntityId is not { } entityId)
         {
-            _facilityFormProblem = Missing("legalEntityId", "Choose a legal entity.");
+            _facilityFormProblem = Missing("legalEntityId", UiText.T("Choose a legal entity."));
             _busy = false;
             return;
         }
@@ -645,7 +645,7 @@ public partial class Structure
             return;
         }
 
-        _success = $"Facility {result.Value.Code} created.";
+        _success = UiText.T("Facility {0} created.", result.Value.Code);
         _newFacilityCode = "";
         _newFacilityName = "";
         _newFacilityLine1 = "";
@@ -666,7 +666,7 @@ public partial class Structure
 
         if (_newWarehouseFacilityId is not { } facilityId)
         {
-            _warehouseFormProblem = Missing("facilityId", "Choose an active facility.");
+            _warehouseFormProblem = Missing("facilityId", UiText.T("Choose an active facility."));
             _busy = false;
             return;
         }
@@ -675,7 +675,7 @@ public partial class Structure
 
         if (facility is null)
         {
-            _warehouseFormProblem = Missing("facilityId", "The facility is no longer in this list.");
+            _warehouseFormProblem = Missing("facilityId", UiText.T("The facility is no longer in this list."));
             _busy = false;
             return;
         }
@@ -696,7 +696,7 @@ public partial class Structure
             return;
         }
 
-        _success = $"Warehouse {result.Value.Code} created with its default storage location.";
+        _success = UiText.T("Warehouse {0} created with its default storage location.", result.Value.Code);
         _newWarehouseCode = "";
         _newWarehouseName = "";
         _selectedWarehouseId = result.Value.Id;
@@ -713,7 +713,7 @@ public partial class Structure
 
         if (_newLocationWarehouseId is not { } warehouseId)
         {
-            _locationFormProblem = Missing("warehouseId", "Choose an active warehouse.");
+            _locationFormProblem = Missing("warehouseId", UiText.T("Choose an active warehouse."));
             _busy = false;
             return;
         }
@@ -732,7 +732,7 @@ public partial class Structure
             return;
         }
 
-        _success = $"Storage location {result.Value.Code} created.";
+        _success = UiText.T("Storage location {0} created.", result.Value.Code);
         _newLocationCode = "";
         _newLocationName = "";
         _selectedWarehouseId = result.Value.WarehouseId;
@@ -829,9 +829,9 @@ public partial class Structure
 
     private static string TaxIdentity(LegalEntity entity)
     {
-        var taxRegistration = string.IsNullOrWhiteSpace(entity.TaxRegistrationNumber) ? "None" : entity.TaxRegistrationNumber;
+        var taxRegistration = string.IsNullOrWhiteSpace(entity.TaxRegistrationNumber) ? UiText.T("None") : entity.TaxRegistrationNumber;
 
-        return entity.IsVatRegistered ? $"{taxRegistration} · VAT registered" : taxRegistration;
+        return entity.IsVatRegistered ? UiText.T("{0} · VAT registered", taxRegistration) : taxRegistration;
     }
 
     private async Task SaveEntityAsync()
@@ -869,7 +869,7 @@ public partial class Structure
         }
 
         ClearEdit();
-        _success = $"Legal entity {result.Value.Code} updated.";
+        _success = UiText.T("Legal entity {0} updated.", result.Value.Code);
         await LoadEntitiesAsync();
     }
 
@@ -910,7 +910,7 @@ public partial class Structure
         }
 
         ClearEdit();
-        _success = $"Facility {result.Value.Code} updated.";
+        _success = UiText.T("Facility {0} updated.", result.Value.Code);
         await LoadFacilitiesAsync();
     }
 
@@ -944,7 +944,7 @@ public partial class Structure
         }
 
         ClearEdit();
-        _success = $"Warehouse {result.Value.Code} updated.";
+        _success = UiText.T("Warehouse {0} updated.", result.Value.Code);
         await LoadWarehousesAsync();
     }
 
@@ -979,7 +979,7 @@ public partial class Structure
         }
 
         ClearEdit();
-        _success = $"Department {result.Value.Code} updated.";
+        _success = UiText.T("Department {0} updated.", result.Value.Code);
         await LoadDepartmentsAsync();
     }
 
@@ -1015,7 +1015,7 @@ public partial class Structure
         }
 
         ClearEdit();
-        _success = $"Storage location {result.Value.Code} updated.";
+        _success = UiText.T("Storage location {0} updated.", result.Value.Code);
         await LoadLocationsAsync();
     }
 
@@ -1033,7 +1033,7 @@ public partial class Structure
             return;
         }
 
-        _success = $"Legal entity {entity.Code} deactivated.";
+        _success = UiText.T("Legal entity {0} deactivated.", entity.Code);
         await LoadAllAsync();
     }
 
@@ -1051,7 +1051,7 @@ public partial class Structure
             return;
         }
 
-        _success = $"Facility {facility.Code} deactivated.";
+        _success = UiText.T("Facility {0} deactivated.", facility.Code);
         await LoadAllAsync();
     }
 
@@ -1069,7 +1069,7 @@ public partial class Structure
             return;
         }
 
-        _success = $"Warehouse {warehouse.Code} deactivated.";
+        _success = UiText.T("Warehouse {0} deactivated.", warehouse.Code);
         await LoadAllAsync();
     }
 
@@ -1082,7 +1082,7 @@ public partial class Structure
 
         if (_newDepartmentEntityId is not { } entityId)
         {
-            _departmentFormProblem = Missing("legalEntityId", "Choose a legal entity.");
+            _departmentFormProblem = Missing("legalEntityId", UiText.T("Choose a legal entity."));
             _busy = false;
             return;
         }
@@ -1104,7 +1104,7 @@ public partial class Structure
             return;
         }
 
-        _success = $"Department {result.Value.Code} created.";
+        _success = UiText.T("Department {0} created.", result.Value.Code);
         _newDepartmentCode = "";
         _newDepartmentName = "";
         _newDepartmentCostCenter = "";
@@ -1126,7 +1126,7 @@ public partial class Structure
             return;
         }
 
-        _success = $"Storage location {location.Code} deactivated.";
+        _success = UiText.T("Storage location {0} deactivated.", location.Code);
         await LoadLocationsAsync();
     }
 
@@ -1144,7 +1144,7 @@ public partial class Structure
             return;
         }
 
-        _success = $"Department {department.Code} deactivated.";
+        _success = UiText.T("Department {0} deactivated.", department.Code);
         await LoadDepartmentsAsync();
     }
 
@@ -1165,7 +1165,7 @@ public partial class Structure
             return;
         }
 
-        _success = $"Legal entity {entity.Code} reactivated.";
+        _success = UiText.T("Legal entity {0} reactivated.", entity.Code);
         await LoadAllAsync();
     }
 
@@ -1186,7 +1186,7 @@ public partial class Structure
             return;
         }
 
-        _success = $"Facility {facility.Code} reactivated.";
+        _success = UiText.T("Facility {0} reactivated.", facility.Code);
         await LoadAllAsync();
     }
 
@@ -1207,7 +1207,7 @@ public partial class Structure
             return;
         }
 
-        _success = $"Department {department.Code} reactivated.";
+        _success = UiText.T("Department {0} reactivated.", department.Code);
         await LoadAllAsync();
     }
 
@@ -1228,7 +1228,7 @@ public partial class Structure
             return;
         }
 
-        _success = $"Storage location {location.Code} reactivated.";
+        _success = UiText.T("Storage location {0} reactivated.", location.Code);
         await LoadAllAsync();
     }
 
@@ -1249,23 +1249,23 @@ public partial class Structure
             return;
         }
 
-        _success = $"Warehouse {warehouse.Code} reactivated with its default storage location.";
+        _success = UiText.T("Warehouse {0} reactivated with its default storage location.", warehouse.Code);
         await LoadAllAsync();
     }
 
     private string EntityLabel(Guid id) =>
-        _entities.FirstOrDefault(x => x.Id == id) is { } entity ? $"{entity.Code} · {entity.Name}" : "Unassigned";
+        _entities.FirstOrDefault(x => x.Id == id) is { } entity ? $"{entity.Code} · {entity.Name}" : UiText.T("Unassigned");
 
     private string FacilityLabel(Guid? id) =>
         id is { } facilityId && _facilities.FirstOrDefault(x => x.Id == facilityId) is { } facility
             ? $"{facility.Code} · {facility.Name}"
-            : "Unassigned";
+            : UiText.T("Unassigned");
 
     private string WarehouseLabel(Guid id) =>
-        _warehouses.FirstOrDefault(x => x.Id == id) is { } warehouse ? $"{warehouse.Code} · {warehouse.Name}" : "Unassigned";
+        _warehouses.FirstOrDefault(x => x.Id == id) is { } warehouse ? $"{warehouse.Code} · {warehouse.Name}" : UiText.T("Unassigned");
 
     private string DepartmentFacilityLabel(Guid? id) =>
-        id is { } facilityId ? FacilityLabel(facilityId) : "Legal entity-wide";
+        id is { } facilityId ? FacilityLabel(facilityId) : UiText.T("Legal entity-wide");
 
     private void DepartmentEntityFilterChanged()
     {
@@ -1291,36 +1291,36 @@ public partial class Structure
     private string LocationCountLabel(Guid warehouseId)
     {
         var count = LocationCount(warehouseId);
-        return $"{count} {(count == 1 ? "location" : "locations")}";
+        return UiText.T(count == 1 ? "{0} location" : "{0} locations", count);
     }
 
     private static string DeactivateEntityPrompt(LegalEntity entity) =>
-        $"Deactivate legal entity {entity.Code} · {entity.Name}? It must have no active facilities or warehouses, and it can be reactivated later.";
+        UiText.T("Deactivate legal entity {0} · {1}? It must have no active facilities or warehouses, and it can be reactivated later.", entity.Code, entity.Name);
 
     private static string DeactivateFacilityPrompt(Facility facility) =>
-        $"Deactivate facility {facility.Code} · {facility.Name}? It must have no active warehouses, and it can be reactivated later.";
+        UiText.T("Deactivate facility {0} · {1}? It must have no active warehouses, and it can be reactivated later.", facility.Code, facility.Name);
 
     private static string DeactivateWarehousePrompt(Warehouse warehouse) =>
-        $"Deactivate warehouse {warehouse.Code} · {warehouse.Name}? It must have no active storage locations other than its default; the default location deactivates with the warehouse and is restored on reactivation.";
+        UiText.T("Deactivate warehouse {0} · {1}? It must have no active storage locations other than its default; the default location deactivates with the warehouse and is restored on reactivation.", warehouse.Code, warehouse.Name);
 
     private string DeactivateLocationPrompt(StorageLocation location) =>
-        $"Deactivate storage location {location.Code} · {location.Name} in warehouse {WarehouseLabel(location.WarehouseId)}? It will no longer be available for stock movements; the default location of an active warehouse cannot be deactivated.";
+        UiText.T("Deactivate storage location {0} · {1} in warehouse {2}? It will no longer be available for stock movements; the default location of an active warehouse cannot be deactivated.", location.Code, location.Name, WarehouseLabel(location.WarehouseId));
 
     private static string DeactivateDepartmentPrompt(Department department) =>
-        $"Deactivate department {department.Code} · {department.Name}? It stays in history and inactive departments cannot be selected on new documents.";
+        UiText.T("Deactivate department {0} · {1}? It stays in history and inactive departments cannot be selected on new documents.", department.Code, department.Name);
 
     private static string AddressText(Address? address)
     {
         if (address is null)
         {
-            return "Not recorded";
+            return UiText.T("Not recorded");
         }
 
         var parts = new[] { address.Line1, address.Line2, address.City, address.PostalCode, address.CountryCode }
             .Where(part => !string.IsNullOrWhiteSpace(part))
             .ToArray();
 
-        return parts.Length == 0 ? "Not recorded" : string.Join(", ", parts);
+        return parts.Length == 0 ? UiText.T("Not recorded") : string.Join(", ", parts);
     }
 
     private static bool Contains(string token, params string?[] values) =>
@@ -1341,7 +1341,7 @@ public partial class Structure
             return value;
         }
 
-        return string.IsNullOrWhiteSpace(problem.Detail) ? "Check this field." : problem.Detail;
+        return string.IsNullOrWhiteSpace(problem.Detail) ? UiText.T("Check this field.") : problem.Detail;
     }
 
     private static string? Invalid(ApiProblem? problem, string field) =>
@@ -1355,5 +1355,5 @@ public partial class Structure
                 : $"{hintId} {errorId}";
 
     private static ApiProblem Missing(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 }

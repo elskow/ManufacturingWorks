@@ -23,7 +23,7 @@
         @if (_entities.Any(x => x.Status == "active"))
         {
             <div class="flex items-center gap-2 max-sm:w-full">
-                <label class="text-xs font-semibold text-muted whitespace-nowrap" for="accounting-entity">Legal entity</label>
+                <label class="text-xs font-semibold text-muted whitespace-nowrap" for="accounting-entity">@UiText.T("Legal entity")</label>
                 <select id="accounting-entity" class="min-w-[17rem] max-sm:min-w-0 max-sm:flex-1" @bind="_entityId" @bind:after="EntityChanged" disabled="@_loading">
                     @foreach (var entity in _entities.Where(x => x.Status == "active"))
                     {
@@ -38,7 +38,7 @@
 
 @if (_loading)
 {
-    <LoadingState Label="Loading accounting…" />
+    <LoadingState Label="@UiText.T("Loading accounting…")" />
 }
 else
 {
@@ -52,7 +52,7 @@ else
     @if (_entityId is null)
     {
         <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
-            <EmptyState Icon="Lucide.Building" Title="No active legal entity" Description="Activate a legal entity in Administration before using accounting." Href="/structure/entities" LinkLabel="Open legal entities" />
+            <EmptyState Icon="Lucide.Building" Title="@UiText.T("No active legal entity")" Description="@UiText.T("Activate a legal entity in Administration before using accounting.")" Href="/structure/entities" LinkLabel="@UiText.T("Open legal entities")" />
         </section>
     }
     else if (CurrentSection is null)

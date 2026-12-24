@@ -104,7 +104,9 @@ public partial class QuotationDetail
     }
 
     private string RevisionLabel(QuotationRevision revision) =>
-        $"Revision {revision.RevisionNumber} · {Display.Label(revision.Status)}{(revision.IsCurrent ? " · current" : "")}";
+        revision.IsCurrent
+            ? UiText.T("Revision {0} · {1} · current", revision.RevisionNumber, Display.Label(revision.Status))
+            : UiText.T("Revision {0} · {1}", revision.RevisionNumber, Display.Label(revision.Status));
 
     private void SelectRevision(ChangeEventArgs args) =>
         _selectedRevisionId = Guid.TryParse(args.Value?.ToString(), out var revisionId) ? revisionId : null;

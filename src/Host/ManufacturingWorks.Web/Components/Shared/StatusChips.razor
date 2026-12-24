@@ -6,7 +6,7 @@
                 class="inline-flex items-center gap-1.5 min-h-8 px-2.5 border rounded-lg font-[inherit] text-xs font-semibold cursor-pointer pointer-coarse:min-h-11 @(Value is null ? "border-accent bg-accent-soft text-accent-hover" : "border-line-strong bg-surface text-muted hover:border-accent hover:text-accent-hover")"
                 aria-pressed="@(Value is null ? "true" : "false")"
                 @onclick="() => ValueChanged.InvokeAsync(null)">
-            <span>All</span>
+            <span>@UiText.T("All")</span>
             <span class="tabular-nums">@Total</span>
         </button>
         @foreach (var group in ordered)
@@ -29,5 +29,5 @@
     [Parameter] public int Total { get; set; }
     [Parameter] public string? Value { get; set; }
     [Parameter] public EventCallback<string?> ValueChanged { get; set; }
-    [Parameter] public string AriaLabel { get; set; } = "Filter by status";
+    [Parameter] public string AriaLabel { get; set; } = UiText.T("Filter by status");
 }

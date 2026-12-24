@@ -3,7 +3,7 @@
 
 @if (_loading)
 {
-    <LoadingState Label="Loading accounting overview…" />
+    <LoadingState Label="@UiText.T("Loading accounting overview…")" />
 }
 else if (_problem is not null)
 {
@@ -15,7 +15,7 @@ else
         <section class="grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-3">
             <article class="rounded-panel border border-line bg-surface p-4 min-w-0">
                 <div class="flex items-start justify-between gap-2">
-                    <p class="m-0 text-xs font-semibold text-muted">Open fiscal period</p>
+                    <p class="m-0 text-xs font-semibold text-muted">@UiText.T("Open fiscal period")</p>
                     <Blazicon Svg="@(Lucide.Calendar.WithSize("15px"))" class="text-muted" aria-hidden="true" focusable="false" />
                 </div>
                 @if (OpenPeriod is { } period)
@@ -24,54 +24,54 @@ else
                     <p class="m-0 mt-1 text-xs text-muted">
                         <span class="inline-flex items-center gap-1 font-semibold @(period.Status == "open" ? "text-success" : "text-muted")">
                             <span class="size-1.5 rounded-full @(period.Status == "open" ? "bg-success" : "bg-muted")" aria-hidden="true"></span>
-                            @Display.Label(period.Status)
+                            @AccountingInputs.StatusLabel(period.Status)
                         </span>
                         @if (period.Status == "closed" && period.ClosedAt is { } closedAt)
                         {
-                            <span> · closed @Display.Timestamp(closedAt)</span>
+                            <span> · @UiText.T("closed {0}", Display.Timestamp(closedAt))</span>
                         }
                     </p>
                 }
                 else
                 {
-                    <p class="m-0 mt-2 text-sm font-semibold text-ink">No fiscal period</p>
-                    <p class="m-0 mt-1 text-xs text-muted">Open a period before posting entries.</p>
+                    <p class="m-0 mt-2 text-sm font-semibold text-ink">@UiText.T("No fiscal period")</p>
+                    <p class="m-0 mt-1 text-xs text-muted">@UiText.T("Open a period before posting entries.")</p>
                 }
-                <a class="mt-3 inline-flex text-xs font-semibold text-accent no-underline hover:underline" href="@SectionHref("periods")">Manage periods</a>
+                <a class="mt-3 inline-flex text-xs font-semibold text-accent no-underline hover:underline" href="@SectionHref("periods")">@UiText.T("Manage periods")</a>
             </article>
 
             <article class="rounded-panel border border-line bg-surface p-4 min-w-0">
                 <div class="flex items-start justify-between gap-2">
-                    <p class="m-0 text-xs font-semibold text-muted">Draft journals</p>
+                    <p class="m-0 text-xs font-semibold text-muted">@UiText.T("Draft journals")</p>
                     <Blazicon Svg="@(Lucide.Book.WithSize("15px"))" class="text-muted" aria-hidden="true" focusable="false" />
                 </div>
                 <p class="m-0 mt-2 text-xl font-semibold text-ink tabular-nums">@DraftJournals.Count</p>
                 <p class="m-0 mt-1 text-xs text-muted">
-                    @(DraftJournals.Count == 0 ? "Nothing waiting to post." : $"Awaiting posting · {Display.Money(DraftJournals.Sum(x => x.TotalDebit.AmountValue), Currency)}")
+                    @(DraftJournals.Count == 0 ? UiText.T("Nothing waiting to post.") : UiText.T("Awaiting posting · {0}", Display.Money(DraftJournals.Sum(x => x.TotalDebit.AmountValue), Currency)))
                 </p>
-                <a class="mt-3 inline-flex text-xs font-semibold text-accent no-underline hover:underline" href="@SectionHref("journals")">Review journals</a>
+                <a class="mt-3 inline-flex text-xs font-semibold text-accent no-underline hover:underline" href="@SectionHref("journals")">@UiText.T("Review journals")</a>
             </article>
 
             <article class="rounded-panel border border-line bg-surface p-4 min-w-0">
                 <div class="flex items-start justify-between gap-2">
-                    <p class="m-0 text-xs font-semibold text-muted">Active accounts</p>
+                    <p class="m-0 text-xs font-semibold text-muted">@UiText.T("Active accounts")</p>
                     <Blazicon Svg="@(Lucide.List.WithSize("15px"))" class="text-muted" aria-hidden="true" focusable="false" />
                 </div>
                 <p class="m-0 mt-2 text-xl font-semibold text-ink tabular-nums">@_accounts.Count(x => x.Active)</p>
-                <p class="m-0 mt-1 text-xs text-muted">@_accounts.Count total chart accounts</p>
-                <a class="mt-3 inline-flex text-xs font-semibold text-accent no-underline hover:underline" href="@SectionHref("accounts")">Open chart of accounts</a>
+                <p class="m-0 mt-1 text-xs text-muted">@UiText.T("{0} total chart accounts", _accounts.Count)</p>
+                <a class="mt-3 inline-flex text-xs font-semibold text-accent no-underline hover:underline" href="@SectionHref("accounts")">@UiText.T("Open chart of accounts")</a>
             </article>
 
             <article class="rounded-panel border border-line bg-surface p-4 min-w-0">
                 <div class="flex items-start justify-between gap-2">
-                    <p class="m-0 text-xs font-semibold text-muted">Bank reconciliation</p>
+                    <p class="m-0 text-xs font-semibold text-muted">@UiText.T("Bank reconciliation")</p>
                     <Blazicon Svg="@(Lucide.Landmark.WithSize("15px"))" class="text-muted" aria-hidden="true" focusable="false" />
                 </div>
                 <p class="m-0 mt-2 text-xl font-semibold text-ink tabular-nums">@OpenStatementsCount</p>
                 <p class="m-0 mt-1 text-xs text-muted">
-                    @(OpenStatementsCount == 0 ? "No open statements." : $"Open statements · {UnmatchedStatementLines} unmatched lines")
+                    @(OpenStatementsCount == 0 ? UiText.T("No open statements.") : UiText.T("Open statements · {0} unmatched lines", UnmatchedStatementLines))
                 </p>
-                <a class="mt-3 inline-flex text-xs font-semibold text-accent no-underline hover:underline" href="@SectionHref("bank-statements")">Open bank statements</a>
+                <a class="mt-3 inline-flex text-xs font-semibold text-accent no-underline hover:underline" href="@SectionHref("bank-statements")">@UiText.T("Open bank statements")</a>
             </article>
         </section>
 
@@ -79,18 +79,18 @@ else
             <article class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3">
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2.5 border-b border-line">
                     <div>
-                        <h2 class="m-0 text-base font-semibold text-ink">Receivables aging</h2>
-                        <p class="m-0 mt-0.5 text-xs text-muted">Outstanding customer invoices by due date</p>
+                        <h2 class="m-0 text-base font-semibold text-ink">@UiText.T("Receivables aging")</h2>
+                        <p class="m-0 mt-0.5 text-xs text-muted">@UiText.T("Outstanding customer invoices by due date")</p>
                     </div>
-                    <a class="text-xs font-semibold text-accent no-underline hover:underline" href="@SectionHref("customer-invoices")">View invoices</a>
+                    <a class="text-xs font-semibold text-accent no-underline hover:underline" href="@SectionHref("customer-invoices")">@UiText.T("View invoices")</a>
                 </div>
-                <p class="m-0 mb-3 text-sm font-semibold text-ink tabular-nums">Total outstanding @Display.Money(ReceivableTotal, Currency)</p>
+                <p class="m-0 mb-3 text-sm font-semibold text-ink tabular-nums">@UiText.T("Total outstanding {0}", Display.Money(ReceivableTotal, Currency))</p>
                 <div class="grid gap-1.5">
                     @foreach (var bucket in ReceivableAging)
                     {
                         <div class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-baseline gap-3 text-xs">
                             <span class="text-ink">@bucket.Label</span>
-                            <span class="text-muted tabular-nums">@bucket.Count @(bucket.Count == 1 ? "invoice" : "invoices")</span>
+                            <span class="text-muted tabular-nums">@(bucket.Count == 1 ? UiText.T("{0} invoice", bucket.Count) : UiText.T("{0} invoices", bucket.Count))</span>
                             <span class="min-w-24 text-right font-semibold text-ink tabular-nums">@Display.Money(bucket.Amount, Currency)</span>
                         </div>
                     }
@@ -100,18 +100,18 @@ else
             <article class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3">
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2.5 border-b border-line">
                     <div>
-                        <h2 class="m-0 text-base font-semibold text-ink">Payables aging</h2>
-                        <p class="m-0 mt-0.5 text-xs text-muted">Outstanding supplier invoices by due date</p>
+                        <h2 class="m-0 text-base font-semibold text-ink">@UiText.T("Payables aging")</h2>
+                        <p class="m-0 mt-0.5 text-xs text-muted">@UiText.T("Outstanding supplier invoices by due date")</p>
                     </div>
-                    <a class="text-xs font-semibold text-accent no-underline hover:underline" href="@SectionHref("supplier-invoices")">View invoices</a>
+                    <a class="text-xs font-semibold text-accent no-underline hover:underline" href="@SectionHref("supplier-invoices")">@UiText.T("View invoices")</a>
                 </div>
-                <p class="m-0 mb-3 text-sm font-semibold text-ink tabular-nums">Total outstanding @Display.Money(PayableTotal, Currency)</p>
+                <p class="m-0 mb-3 text-sm font-semibold text-ink tabular-nums">@UiText.T("Total outstanding {0}", Display.Money(PayableTotal, Currency))</p>
                 <div class="grid gap-1.5">
                     @foreach (var bucket in PayableAging)
                     {
                         <div class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-baseline gap-3 text-xs">
                             <span class="text-ink">@bucket.Label</span>
-                            <span class="text-muted tabular-nums">@bucket.Count @(bucket.Count == 1 ? "invoice" : "invoices")</span>
+                            <span class="text-muted tabular-nums">@(bucket.Count == 1 ? UiText.T("{0} invoice", bucket.Count) : UiText.T("{0} invoices", bucket.Count))</span>
                             <span class="min-w-24 text-right font-semibold text-ink tabular-nums">@Display.Money(bucket.Amount, Currency)</span>
                         </div>
                     }
@@ -122,14 +122,14 @@ else
         <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2.5 border-b border-line">
                 <div>
-                    <h2 class="m-0 text-base font-semibold text-ink">Recent journal entries</h2>
-                    <p class="m-0 mt-0.5 text-xs text-muted">Latest activity across the ledger</p>
+                    <h2 class="m-0 text-base font-semibold text-ink">@UiText.T("Recent journal entries")</h2>
+                    <p class="m-0 mt-0.5 text-xs text-muted">@UiText.T("Latest activity across the ledger")</p>
                 </div>
-                <a class="text-xs font-semibold text-accent no-underline hover:underline" href="@SectionHref("journals")">Open journal entries</a>
+                <a class="text-xs font-semibold text-accent no-underline hover:underline" href="@SectionHref("journals")">@UiText.T("Open journal entries")</a>
             </div>
             @if (_recentJournals.Count == 0)
             {
-                <p class="m-0 text-sm text-muted">No journal entries yet. Post an operational transaction or create a manual draft journal.</p>
+                <p class="m-0 text-sm text-muted">@UiText.T("No journal entries yet. Post an operational transaction or create a manual draft journal.")</p>
             }
             else
             {
@@ -140,10 +140,10 @@ else
                             <span class="flex min-w-0 flex-wrap items-center gap-2">
                                 <span class="font-mono text-xs font-semibold">@entry.DocumentNumber</span>
                                 <span class="text-xs text-muted">@entry.EntryDate.ToString("yyyy-MM-dd")</span>
-                                <span class="text-xs text-muted">@Display.Label(entry.Source.DocumentType)@(entry.Source.DocumentNumber is { Length: > 0 } number ? $" · {number}" : "")</span>
+                                <span class="text-xs text-muted">@(entry.Source.DocumentNumber is { Length: > 0 } number ? UiText.T("{0} · {1}", AccountingInputs.DocumentTypeLabel(entry.Source.DocumentType), number) : AccountingInputs.DocumentTypeLabel(entry.Source.DocumentType))</span>
                             </span>
                             <span class="flex items-center gap-3">
-                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(entry.Status)">@Display.Label(entry.Status)</span>
+                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(entry.Status)">@AccountingInputs.StatusLabel(entry.Status)</span>
                                 <span class="text-xs font-semibold tabular-nums">@Display.Money(entry.TotalDebit)</span>
                             </span>
                         </a>
@@ -287,7 +287,14 @@ else
             counts[index]++;
         }
 
-        string[] labels = ["Current", "1–30 days", "31–60 days", "61–90 days", "90+ days"];
+        string[] labels =
+        [
+            UiText.T("Current"),
+            UiText.T("1–30 days"),
+            UiText.T("31–60 days"),
+            UiText.T("61–90 days"),
+            UiText.T("90+ days"),
+        ];
         return labels.Select((label, index) => new AgingBucket(label, counts[index], buckets[index])).ToList();
     }
 

@@ -138,11 +138,11 @@ public partial class DeliveryShipmentPanel
 
         if (string.IsNullOrWhiteSpace(_newCarrier))
         {
-            _formProblem = Missing("carrier", "Enter a carrier.");
+            _formProblem = Missing("carrier", UiText.T("Enter a carrier."));
             return;
         }
 
-        if (!TryOptionalTimestamp(_newEstimated, "estimatedDeliveryAt", "Enter a valid estimated delivery time.", out var estimated))
+        if (!TryOptionalTimestamp(_newEstimated, "estimatedDeliveryAt", UiText.T("Enter a valid estimated delivery time."), out var estimated))
         {
             return;
         }
@@ -168,7 +168,7 @@ public partial class DeliveryShipmentPanel
 
         _createIdempotencyKey = Guid.NewGuid().ToString("N");
         ApplyShipment(result.Value);
-        _success = $"Shipment {result.Value.ShipmentNumber} created.";
+        _success = UiText.T("Shipment {0} created.", result.Value.ShipmentNumber);
         await OnChanged.InvokeAsync();
     }
 
@@ -200,11 +200,11 @@ public partial class DeliveryShipmentPanel
 
         if (string.IsNullOrWhiteSpace(_editCarrier))
         {
-            _formProblem = Missing("carrier", "Enter a carrier.");
+            _formProblem = Missing("carrier", UiText.T("Enter a carrier."));
             return;
         }
 
-        if (!TryOptionalTimestamp(_editEstimated, "estimatedDeliveryAt", "Enter a valid estimated delivery time.", out var estimated))
+        if (!TryOptionalTimestamp(_editEstimated, "estimatedDeliveryAt", UiText.T("Enter a valid estimated delivery time."), out var estimated))
         {
             return;
         }
@@ -229,7 +229,7 @@ public partial class DeliveryShipmentPanel
 
         ApplyShipment(result.Value);
         _showEditForm = false;
-        _success = $"Shipment {result.Value.ShipmentNumber} updated.";
+        _success = UiText.T("Shipment {0} updated.", result.Value.ShipmentNumber);
         await OnChanged.InvokeAsync();
     }
 
@@ -259,7 +259,7 @@ public partial class DeliveryShipmentPanel
 
         ApplyShipment(result.Value);
         _showEditForm = false;
-        _success = $"Shipment {result.Value.ShipmentNumber} dispatched.";
+        _success = UiText.T("Shipment {0} dispatched.", result.Value.ShipmentNumber);
         await OnChanged.InvokeAsync();
     }
 
@@ -289,7 +289,7 @@ public partial class DeliveryShipmentPanel
 
         ApplyShipment(result.Value);
         _cancelReason = "";
-        _success = $"Shipment {result.Value.ShipmentNumber} cancelled.";
+        _success = UiText.T("Shipment {0} cancelled.", result.Value.ShipmentNumber);
         await OnChanged.InvokeAsync();
     }
 
@@ -306,11 +306,11 @@ public partial class DeliveryShipmentPanel
 
         if (string.IsNullOrWhiteSpace(_eventStatus))
         {
-            _formProblem = Missing("status", "Enter a tracking status.");
+            _formProblem = Missing("status", UiText.T("Enter a tracking status."));
             return;
         }
 
-        if (!TryOptionalTimestamp(_eventOccurredAt, "occurredAt", "Enter a valid event time.", out var occurredAt))
+        if (!TryOptionalTimestamp(_eventOccurredAt, "occurredAt", UiText.T("Enter a valid event time."), out var occurredAt))
         {
             return;
         }
@@ -339,7 +339,7 @@ public partial class DeliveryShipmentPanel
         _eventStatus = "";
         _eventLocation = "";
         _eventDescription = "";
-        _success = "Tracking event recorded.";
+        _success = UiText.T("Tracking event recorded.");
         await OnChanged.InvokeAsync();
     }
 
@@ -378,11 +378,11 @@ public partial class DeliveryShipmentPanel
 
         if (string.IsNullOrWhiteSpace(_proofRecipient))
         {
-            _formProblem = Missing("recipientName", "Enter the recipient name.");
+            _formProblem = Missing("recipientName", UiText.T("Enter the recipient name."));
             return;
         }
 
-        if (!TryRequiredTimestamp(_proofReceivedAt, "receivedAt", "Enter the received time.", out var receivedAt))
+        if (!TryRequiredTimestamp(_proofReceivedAt, "receivedAt", UiText.T("Enter the received time."), out var receivedAt))
         {
             return;
         }
@@ -410,7 +410,7 @@ public partial class DeliveryShipmentPanel
 
         ApplyShipment(result.Value);
         _showProofForm = false;
-        _success = $"Proof of delivery recorded for {result.Value.ShipmentNumber}.";
+        _success = UiText.T("Proof of delivery recorded for {0}.", result.Value.ShipmentNumber);
         await OnChanged.InvokeAsync();
     }
 
@@ -453,11 +453,11 @@ public partial class DeliveryShipmentPanel
 
         if (string.IsNullOrWhiteSpace(_proofRecipient))
         {
-            _formProblem = Missing("recipientName", "Enter the recipient name.");
+            _formProblem = Missing("recipientName", UiText.T("Enter the recipient name."));
             return;
         }
 
-        if (!TryRequiredTimestamp(_proofReceivedAt, "receivedAt", "Enter the received time.", out var receivedAt))
+        if (!TryRequiredTimestamp(_proofReceivedAt, "receivedAt", UiText.T("Enter the received time."), out var receivedAt))
         {
             return;
         }
@@ -485,7 +485,7 @@ public partial class DeliveryShipmentPanel
 
         ApplyShipment(result.Value);
         _showProofEditForm = false;
-        _success = "Proof of delivery updated.";
+        _success = UiText.T("Proof of delivery updated.");
         await OnChanged.InvokeAsync();
     }
 

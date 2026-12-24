@@ -42,7 +42,7 @@ public partial class DeliveryDetail
 
     [Parameter] public EventCallback OnClose { get; set; }
 
-    private static readonly string[] DeliveryProgressSteps = ["Open", "Picked", "Packed", "Shipped"];
+    private static IReadOnlyList<string> DeliveryProgressSteps => [UiText.T("Open"), UiText.T("Picked"), UiText.T("Packed"), UiText.T("Shipped")];
 
     private bool _canDelivery => Session.HasPermission("sales.delivery.manage");
 
@@ -83,7 +83,7 @@ public partial class DeliveryDetail
         {
             _localProblem = new ApiProblem(
                 "WEB_SCAN_NOT_ON_PICK_TASK",
-                $"{match.Item.Code} {match.Item.Name} is not on this pick task.",
+                UiText.T("{0} {1} is not on this pick task.", match.Item.Code, match.Item.Name),
                 409,
                 new Dictionary<string, string> { ["itemId"] = match.Item.Code });
             return Task.CompletedTask;
@@ -95,14 +95,14 @@ public partial class DeliveryDetail
         {
             _localProblem = new ApiProblem(
                 "WEB_SCAN_PICK_COMPLETE",
-                $"{match.Item.Code} {match.Item.Name} is already fully picked.",
+                UiText.T("{0} {1} is already fully picked.", match.Item.Code, match.Item.Name),
                 409,
                 new Dictionary<string, string> { ["itemId"] = match.Item.Code });
             return Task.CompletedTask;
         }
 
         _pickInputs[line.Id] = remaining.ToString("0.######", CultureInfo.InvariantCulture);
-        _success = $"Scanned {match.Item.Code} · pick quantity set to {remaining.ToString("0.######", CultureInfo.InvariantCulture)}.";
+        _success = UiText.T("Scanned {0} · pick quantity set to {1}.", match.Item.Code, remaining.ToString("0.######", CultureInfo.InvariantCulture));
         return Task.CompletedTask;
     }
 
@@ -117,7 +117,7 @@ public partial class DeliveryDetail
         {
             _localProblem = new ApiProblem(
                 "WEB_SCAN_NOT_ON_PACKING_LIST",
-                $"{match.Item.Code} {match.Item.Name} is not on this delivery's packing list.",
+                UiText.T("{0} {1} is not on this delivery's packing list.", match.Item.Code, match.Item.Name),
                 409,
                 new Dictionary<string, string> { ["itemId"] = match.Item.Code });
             return Task.CompletedTask;
@@ -129,14 +129,14 @@ public partial class DeliveryDetail
         {
             _localProblem = new ApiProblem(
                 "WEB_SCAN_PACKING_COMPLETE",
-                $"{match.Item.Code} {match.Item.Name} is already fully packed.",
+                UiText.T("{0} {1} is already fully packed.", match.Item.Code, match.Item.Name),
                 409,
                 new Dictionary<string, string> { ["itemId"] = match.Item.Code });
             return Task.CompletedTask;
         }
 
         _packContentInputs[line.DeliveryRequestLineId] = remaining.ToString("0.######", CultureInfo.InvariantCulture);
-        _success = $"Scanned {match.Item.Code} · pack quantity set to {remaining.ToString("0.######", CultureInfo.InvariantCulture)}.";
+        _success = UiText.T("Scanned {0} · pack quantity set to {1}.", match.Item.Code, remaining.ToString("0.######", CultureInfo.InvariantCulture));
         return Task.CompletedTask;
     }
 
@@ -169,14 +169,14 @@ public partial class DeliveryDetail
 
         if (order is null)
         {
-            steps.Add(new("Sales order", OrderNumber(delivery.SalesOrderId), Lucide.ShoppingCart, Muted: true));
+            steps.Add(new(UiText.T("Sales order"), OrderNumber(delivery.SalesOrderId), Lucide.ShoppingCart, Muted: true));
         }
         else
         {
-            steps.Add(new("Sales order", order.OrderNumber, Lucide.ShoppingCart, order.Status, SalesPanelHelpers.OrderHref(order)));
+            steps.Add(new(UiText.T("Sales order"), order.OrderNumber, Lucide.ShoppingCart, order.Status, SalesPanelHelpers.OrderHref(order)));
         }
 
-        steps.Add(new("Delivery", delivery.DeliveryRequestNumber, Lucide.Truck, delivery.Status, SalesPanelHelpers.DeliveryHref(delivery), Current: true));
+        steps.Add(new(UiText.T("Delivery"), delivery.DeliveryRequestNumber, Lucide.Truck, delivery.Status, SalesPanelHelpers.DeliveryHref(delivery), Current: true));
         SalesPanelHelpers.AddInvoiceStep(steps, delivery.LegalEntityId, delivery, InvoiceRequests);
         return steps;
     }
@@ -195,29 +195,29 @@ public partial class DeliveryDetail
     {
         if (_pickTask is null)
         {
-            return "No pick task";
+            return UiText.T("No pick task");
         }
 
         var picked = _pickTask.Lines.Sum(line => ParseDecimal(line.PickedQuantity.Value));
         var required = _pickTask.Lines.Sum(line => ParseDecimal(line.Quantity.Value));
-        return $"{_pickTask.Number} · {Display.Label(_pickTask.Status)} · {picked.ToString("0.######", CultureInfo.InvariantCulture)} of {required.ToString("0.######", CultureInfo.InvariantCulture)}";
+        return UiText.T("{0} · {1} · {2} of {3}", _pickTask.Number, Display.Label(_pickTask.Status), picked.ToString("0.######", CultureInfo.InvariantCulture), required.ToString("0.######", CultureInfo.InvariantCulture));
     }
 
     private string PackProgressText()
     {
         if (_packing is null)
         {
-            return "Not loaded";
+            return UiText.T("Not loaded");
         }
 
         if (_packing.PackingComplete)
         {
-            return $"Complete · {_packing.Packages.Count} package(s)";
+            return UiText.T("Complete · {0} package(s)", _packing.Packages.Count);
         }
 
         return _packing.Packages.Count == 0
-            ? "Not packed"
-            : $"Incomplete · {_packing.Packages.Count} package(s)";
+            ? UiText.T("Not packed")
+            : UiText.T("Incomplete · {0} package(s)", _packing.Packages.Count);
     }
 
     private string PackContentsSummary(PackRecord pack) =>
@@ -232,12 +232,12 @@ public partial class DeliveryDetail
 
         if (lotId is { } lot)
         {
-            parts.Add($"Lot {SalesPanelHelpers.ShortId(lot)}");
+            parts.Add(UiText.T("Lot {0}", SalesPanelHelpers.ShortId(lot)));
         }
 
         if (serialId is { } serial)
         {
-            parts.Add($"Serial {SalesPanelHelpers.ShortId(serial)}");
+            parts.Add(UiText.T("Serial {0}", SalesPanelHelpers.ShortId(serial)));
         }
 
         return parts.Count == 0 ? "—" : string.Join(" · ", parts);
@@ -354,7 +354,7 @@ public partial class DeliveryDetail
             return;
         }
 
-        _success = $"Pick task {result.Value.Number} generated.";
+        _success = UiText.T("Pick task {0} generated.", result.Value.Number);
         await RefreshAsync();
     }
 
@@ -384,9 +384,9 @@ public partial class DeliveryDetail
             {
                 _localProblem = new ApiProblem(
                     "SALES_PICK_QUANTITY_INVALID",
-                    "Enter a positive picked quantity for each line you record.",
+                    UiText.T("Enter a positive picked quantity for each line you record."),
                     422,
-                    new Dictionary<string, string> { ["lines"] = "Positive decimal quantities only." });
+                    new Dictionary<string, string> { ["lines"] = UiText.T("Positive decimal quantities only.") });
                 return;
             }
 
@@ -401,9 +401,9 @@ public partial class DeliveryDetail
         {
             _localProblem = new ApiProblem(
                 "SALES_PICK_QUANTITY_INVALID",
-                "Enter at least one picked quantity to record.",
+                UiText.T("Enter at least one picked quantity to record."),
                 422,
-                new Dictionary<string, string> { ["lines"] = "At least one picked quantity." });
+                new Dictionary<string, string> { ["lines"] = UiText.T("At least one picked quantity.") });
             return;
         }
 
@@ -422,7 +422,7 @@ public partial class DeliveryDetail
             return;
         }
 
-        _success = $"Picked quantities recorded for {result.Value.Number}.";
+        _success = UiText.T("Picked quantities recorded for {0}.", result.Value.Number);
         await RefreshAsync();
     }
 
@@ -451,7 +451,7 @@ public partial class DeliveryDetail
             return;
         }
 
-        _success = $"Pick task {result.Value.Number} completed. Delivery is packed-ready.";
+        _success = UiText.T("Pick task {0} completed. Delivery is packed-ready.", result.Value.Number);
         await RefreshAsync();
     }
 
@@ -469,7 +469,7 @@ public partial class DeliveryDetail
 
         var result = await Api.PostAsync<SalesPickTask>(
             $"sales/pick-tasks/{_pickTask.Id}/cancel",
-            new { reason = "Cancelled from the web console." },
+            new { reason = UiText.T("Cancelled from the web console.") },
             ifMatch: _pickTask.Version);
 
         _localBusy = false;
@@ -480,7 +480,7 @@ public partial class DeliveryDetail
             return;
         }
 
-        _success = $"Pick task {result.Value.Number} cancelled.";
+        _success = UiText.T("Pick task {0} cancelled.", result.Value.Number);
         await RefreshAsync();
     }
 
@@ -498,7 +498,7 @@ public partial class DeliveryDetail
         try
         {
             _localProblem = await DocumentPrinter.PrintAsync(Api, JS, $"deliveries/{Delivery.Id}/document");
-            _success = _localProblem is null ? "Opened printable delivery note." : null;
+            _success = _localProblem is null ? UiText.T("Opened printable delivery note.") : null;
         }
         finally
         {
@@ -523,7 +523,7 @@ public partial class DeliveryDetail
         {
             _localProblem = new ApiProblem(
                 "PLATFORM_SETTING_VALUE_INVALID",
-                "The browser blocked the print window. Allow pop-ups for this site and try again.",
+                UiText.T("The browser blocked the print window. Allow pop-ups for this site and try again."),
                 400,
                 new Dictionary<string, string>());
         }
@@ -533,12 +533,24 @@ public partial class DeliveryDetail
     {
         var builder = new StringBuilder();
         builder.Append("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>");
-        builder.Append(WebUtility.HtmlEncode($"Pick list {task.Number}"));
+        builder.Append(WebUtility.HtmlEncode(UiText.T("Pick list {0}", task.Number)));
         builder.Append("</title><style>body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;margin:24px;color:#111}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #bbb;padding:6px 8px;text-align:left;font-size:13px}th{background:#f2f2f2}td.num{text-align:right;font-variant-numeric:tabular-nums}h1{font-size:20px;margin:0 0 8px}p{margin:2px 0;font-size:13px}</style></head><body>");
-        builder.Append("<h1>").Append(WebUtility.HtmlEncode($"Pick list {task.Number}")).Append("</h1>");
-        builder.Append("<p>").Append(WebUtility.HtmlEncode($"Delivery request {Delivery.DeliveryRequestNumber} · Sales order {OrderNumber(Delivery.SalesOrderId)}")).Append("</p>");
-        builder.Append("<p>").Append(WebUtility.HtmlEncode($"Warehouse {WarehouseLabel(Delivery.WarehouseId)} · Ship date {Delivery.ShipDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}")).Append("</p>");
-        builder.Append("<table><thead><tr><th>Line</th><th>Item</th><th>Location</th><th>Lot / serial</th><th>Required</th><th>Picked</th></tr></thead><tbody>");
+        builder.Append("<h1>").Append(WebUtility.HtmlEncode(UiText.T("Pick list {0}", task.Number))).Append("</h1>");
+        builder.Append("<p>").Append(WebUtility.HtmlEncode(UiText.T("Delivery request {0} · Sales order {1}", Delivery.DeliveryRequestNumber, OrderNumber(Delivery.SalesOrderId)))).Append("</p>");
+        builder.Append("<p>").Append(WebUtility.HtmlEncode(UiText.T("Warehouse {0} · Ship date {1}", WarehouseLabel(Delivery.WarehouseId), Delivery.ShipDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))).Append("</p>");
+        builder.Append("<table><thead><tr><th>")
+            .Append(WebUtility.HtmlEncode(UiText.T("Line")))
+            .Append("</th><th>")
+            .Append(WebUtility.HtmlEncode(UiText.T("Item")))
+            .Append("</th><th>")
+            .Append(WebUtility.HtmlEncode(UiText.T("Location")))
+            .Append("</th><th>")
+            .Append(WebUtility.HtmlEncode(UiText.T("Lot / serial")))
+            .Append("</th><th>")
+            .Append(WebUtility.HtmlEncode(UiText.T("Required")))
+            .Append("</th><th>")
+            .Append(WebUtility.HtmlEncode(UiText.T("Picked")))
+            .Append("</th></tr></thead><tbody>");
 
         foreach (var line in task.Lines.OrderBy(x => x.LineNumber))
         {
@@ -553,8 +565,8 @@ public partial class DeliveryDetail
         }
 
         builder.Append("</tbody></table>");
-        builder.Append("<p style=\"margin-top:24px\">Picked by: ____________________</p>");
-        builder.Append("<p>Checked by: ____________________</p>");
+        builder.Append("<p style=\"margin-top:24px\">").Append(WebUtility.HtmlEncode(UiText.T("Picked by:"))).Append(" ____________________</p>");
+        builder.Append("<p>").Append(WebUtility.HtmlEncode(UiText.T("Checked by:"))).Append(" ____________________</p>");
         builder.Append("</body></html>");
         return builder.ToString();
     }
@@ -588,7 +600,7 @@ public partial class DeliveryDetail
         _carrier = result.Value.Carrier ?? "";
         _trackingNumber = result.Value.TrackingNumber ?? "";
         _specialHandling = result.Value.SpecialHandling ?? "";
-        _success = "Delivery instructions saved.";
+        _success = UiText.T("Delivery instructions saved.");
         await RefreshAsync();
     }
 
@@ -671,9 +683,9 @@ public partial class DeliveryDetail
             {
                 _localProblem = new ApiProblem(
                     "SALES_PACKING_INVALID",
-                    "Enter positive packed quantities for the content lines.",
+                    UiText.T("Enter positive packed quantities for the content lines."),
                     422,
-                    new Dictionary<string, string> { ["packages.contents.quantity"] = "Greater than zero." });
+                    new Dictionary<string, string> { ["packages.contents.quantity"] = UiText.T("Greater than zero.") });
                 return;
             }
 
@@ -688,9 +700,9 @@ public partial class DeliveryDetail
         {
             _localProblem = new ApiProblem(
                 "SALES_PACKING_INVALID",
-                "A package requires at least one content line quantity.",
+                UiText.T("A package requires at least one content line quantity."),
                 422,
-                new Dictionary<string, string> { ["packages.contents"] = "At least one content line." });
+                new Dictionary<string, string> { ["packages.contents"] = UiText.T("At least one content line.") });
             return;
         }
 
@@ -732,8 +744,8 @@ public partial class DeliveryDetail
         _packing = result.Value;
         _showPackForm = false;
         _success = result.Value.PackingComplete
-            ? "Packing recorded; the delivery is fully packed."
-            : "Packing recorded.";
+            ? UiText.T("Packing recorded; the delivery is fully packed.")
+            : UiText.T("Packing recorded.");
         await RefreshAsync();
     }
 
@@ -758,8 +770,8 @@ public partial class DeliveryDetail
         }
 
         _success = string.IsNullOrWhiteSpace(result.Value.InvoiceNumber)
-            ? $"Delivery {result.Value.DeliveryRequestNumber} shipped."
-            : $"Delivery {result.Value.DeliveryRequestNumber} shipped; invoice {result.Value.InvoiceNumber} created.";
+            ? UiText.T("Delivery {0} shipped.", result.Value.DeliveryRequestNumber)
+            : UiText.T("Delivery {0} shipped; invoice {1} created.", result.Value.DeliveryRequestNumber, result.Value.InvoiceNumber);
         await RefreshAsync();
     }
 }

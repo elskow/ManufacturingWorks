@@ -4,14 +4,14 @@
 
 <PageTitle>@(AppCatalog.TitleFor("inventory", "moves")) · ManufacturingWorks</PageTitle>
 
-<AppPageHeader Title="Stock moves"
-               Subtitle="Move available stock between storage locations to issue a transfer, or drag a card onto a status gate to change its stock status. Every action posts a real inventory movement.">
+<AppPageHeader Title="@UiText.T("Stock moves")"
+               Subtitle="@UiText.T("Move available stock between storage locations to issue a transfer, or drag a card onto a status gate to change its stock status. Every action posts a real inventory movement.")">
     <Tabs><ProcessFlow AppKey="inventory" /></Tabs>
 </AppPageHeader>
 
 @if (_loading)
 {
-    <LoadingState Label="Loading stock by location…" />
+    <LoadingState Label="@UiText.T("Loading stock by location…")" />
 }
 else
 {
@@ -23,14 +23,14 @@ else
     @if (_accessDenied)
     {
         <EmptyState Icon="Lucide.Shield"
-                    Title="Stock transfers are not available to you"
-                    Description="Your account does not include the stock transfer permission. Ask a tenant administrator for the warehouse operator role." />
+                    Title="@UiText.T("Stock transfers are not available to you")"
+                    Description="@UiText.T("Your account does not include the stock transfer permission. Ask a tenant administrator for the warehouse operator role.")" />
     }
     else if (_pageProblem is null)
     {
         <section class="rounded-panel border border-line bg-surface [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold flex flex-wrap items-end gap-x-4 gap-y-3 px-4 py-3">
             <div class="min-w-0 max-w-md m-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="transfer-entity">Legal entity</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="transfer-entity">@UiText.T("Legal entity")</label>
                 <select id="transfer-entity" @bind="_entityId" @bind:after="EntityChangedAsync" disabled="@_refreshing">
                     @foreach (var entity in _entities)
                     {
@@ -41,14 +41,14 @@ else
             @if (CanUseConsignment)
             {
                 <div class="min-w-0 m-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="transfer-ownership">Ownership</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="transfer-ownership">@UiText.T("Ownership")</label>
                     <select id="transfer-ownership" @bind="_ownershipFilter" @bind:after="OwnershipChangedAsync" disabled="@_refreshing">
-                        <option value="owned">Owned</option>
-                        <option value="consignment">Consignment</option>
+                        <option value="owned">@UiText.T("Owned")</option>
+                        <option value="consignment">@UiText.T("Consignment")</option>
                     </select>
                 </div>
                 <div class="min-w-0 m-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="transfer-owner">Owner party</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="transfer-owner">@UiText.T("Owner party")</label>
                     <select id="transfer-owner" @bind="_ownerPartyFilterId" @bind:after="OwnershipChangedAsync" disabled="@(_refreshing || _ownershipFilter != "consignment")">
                         @foreach (var partner in ConsignmentPartners)
                         {
@@ -58,24 +58,24 @@ else
                 </div>
             }
             <div class="min-w-0 m-0 grow basis-64 min-w-48">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="transfer-search">Find stock</label>
-                <input id="transfer-search" type="search" placeholder="Item or lot" autocomplete="off"
+                <label class="block mb-1 text-xs font-semibold text-ink" for="transfer-search">@UiText.T("Find stock")</label>
+                <input id="transfer-search" type="search" placeholder="@UiText.T("Item or lot")" autocomplete="off"
                        @bind="_search" @bind:event="oninput" disabled="@_refreshing" />
             </div>
             <div class="ml-auto flex flex-wrap items-center gap-2">
-                <span class="inline-flex items-baseline gap-1.5 rounded-full border border-line bg-surface px-2 py-1 text-xs text-muted">Available <strong class="text-[0.8125rem] tabular-nums text-ink">@AvailableCount</strong></span>
+                <span class="inline-flex items-baseline gap-1.5 rounded-full border border-line bg-surface px-2 py-1 text-xs text-muted">@UiText.T("Available") <strong class="text-[0.8125rem] tabular-nums text-ink">@AvailableCount</strong></span>
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="RefreshAsync" disabled="@_refreshing">
                     <Blazicon Svg="@(Lucide.RefreshCw.WithSize("14px"))" aria-hidden="true" focusable="false" />
-                    <span>@(_refreshing ? "Refreshing…" : "Refresh")</span>
+                    <span>@(_refreshing ? UiText.T("Refreshing…") : UiText.T("Refresh"))</span>
                 </button>
                 <a class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" href="/stock/transfers">
                     <Blazicon Svg="@(Lucide.ArrowUpRight.WithSize("14px"))" aria-hidden="true" focusable="false" />
-                    <span>Transfers</span>
+                    <span>@UiText.T("Transfers")</span>
                 </a>
             </div>
             @if (_refreshing)
             {
-                <p class="m-0 basis-full text-xs text-muted" role="status" aria-live="polite">Refreshing stock for this legal entity…</p>
+                <p class="m-0 basis-full text-xs text-muted" role="status" aria-live="polite">@UiText.T("Refreshing stock for this legal entity…")</p>
             }
         </section>
 
@@ -83,31 +83,31 @@ else
             <Blazicon Svg="@(Lucide.GripVertical.WithSize("13px"))" aria-hidden="true" focusable="false" />
             @if (_dragChip is { } dragging)
             {
-                <span>Dragging @dragging.ItemLabel. Drop it on a highlighted location or status gate.</span>
+                <span>@UiText.T("Dragging {0}. Drop it on a highlighted location or status gate.", dragging.ItemLabel)</span>
             }
             else
             {
-                <span>Drag a card to another location to issue a transfer, or use the Move button on the card. A transfer stays in transit until received on the Transfers page. Drag a card onto a status gate, or use the Move button, to change its status.</span>
+                <span>@UiText.T("Drag a card to another location to issue a transfer, or use the Move button on the card. A transfer stays in transit until received on the Transfers page. Drag a card onto a status gate, or use the Move button, to change its status.")</span>
             }
         </p>
 
         @if (Chips.Any(HasStatusMoves))
         {
-            <div class="flex flex-wrap items-center gap-2 rounded-panel border border-line bg-surface px-3 py-2" role="group" aria-label="Status gates">
-                <h2 class="m-0 text-xs font-semibold uppercase tracking-[0.04em] text-muted">Status gates</h2>
+            <div class="flex flex-wrap items-center gap-2 rounded-panel border border-line bg-surface px-3 py-2" role="group" aria-label="@UiText.T("Status gates")">
+                <h2 class="m-0 text-xs font-semibold uppercase tracking-[0.04em] text-muted">@UiText.T("Status gates")</h2>
                 <div class="flex flex-wrap items-center gap-1.5">
                     @foreach (var lane in StatusLanes)
                     {
                         <section @key="lane.Key"
                                  class="inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 [transition:border-color_120ms_ease,background_120ms_ease] @StatusLaneClass(lane)"
-                                 aria-label="@($"{lane.Label}: {StatusCount(lane)} stock cards")"
+                                 aria-label="@UiText.T("{0}: {1} stock cards", UiText.T(lane.Label), StatusCount(lane))"
                                  title="@StatusDropHint(lane)"
                                  @ondragenter="() => EnterStatus(lane)"
                                  @ondragleave="() => LeaveStatus(lane)"
                                  @ondrop:preventDefault
                                  @ondrop="() => DropOnStatus(lane)">
                             <span class="size-2 flex-none rounded-full @DotTone(lane.Tone)" aria-hidden="true"></span>
-                            <span class="text-xs font-semibold text-ink">@lane.Label</span>
+                            <span class="text-xs font-semibold text-ink">@UiText.T(lane.Label)</span>
                             <span class="inline-grid h-5 min-w-5 place-items-center rounded-full border border-line bg-surface px-1 text-xs font-semibold tabular-nums text-muted">@StatusCount(lane)</span>
                         </section>
                     }
@@ -118,31 +118,31 @@ else
         @if (Columns.Count == 0)
         {
             <EmptyState Icon="Lucide.Warehouse"
-                        Title="No storage locations yet"
-                        Description="Create warehouses and storage locations in Administration before stock can move." />
+                        Title="@UiText.T("No storage locations yet")"
+                        Description="@UiText.T("Create warehouses and storage locations in Administration before stock can move.")" />
         }
         else if (Chips.Count == 0)
         {
             @if (!string.IsNullOrWhiteSpace(_search))
             {
                 <EmptyState Icon="Lucide.Search"
-                            Title="No stock matches this search"
-                            Description="Try another item or lot code, or clear the search to see all stock in this legal entity.">
+                            Title="@UiText.T("No stock matches this search")"
+                            Description="@UiText.T("Try another item or lot code, or clear the search to see all stock in this legal entity.")">
                     <Actions>
-                        <button type="button" class="inline-flex items-center justify-center min-h-11 rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold text-accent-hover hover:bg-surface-2 cursor-pointer" @onclick="ClearSearch">Clear search</button>
+                        <button type="button" class="inline-flex items-center justify-center min-h-11 rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold text-accent-hover hover:bg-surface-2 cursor-pointer" @onclick="ClearSearch">@UiText.T("Clear search")</button>
                     </Actions>
                 </EmptyState>
             }
             else
             {
                 <EmptyState Icon="Lucide.Boxes"
-                            Title="Nothing in stock"
-                            Description="Stock appears here as soon as a goods receipt or production output posts into this legal entity." />
+                            Title="@UiText.T("Nothing in stock")"
+                            Description="@UiText.T("Stock appears here as soon as a goods receipt or production output posts into this legal entity.")" />
             }
         }
         else
         {
-            <div class="grid grid-flow-col auto-cols-[minmax(15rem,1fr)] items-stretch gap-3 overflow-x-auto pb-2 [scrollbar-width:thin] [scrollbar-color:var(--color-line-strong)_transparent] [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-line-strong max-[720px]:grid-flow-row max-[720px]:auto-cols-auto max-[720px]:grid-cols-1" aria-label="Stock by storage location">
+            <div class="grid grid-flow-col auto-cols-[minmax(15rem,1fr)] items-stretch gap-3 overflow-x-auto pb-2 [scrollbar-width:thin] [scrollbar-color:var(--color-line-strong)_transparent] [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-line-strong max-[720px]:grid-flow-row max-[720px]:auto-cols-auto max-[720px]:grid-cols-1" aria-label="@UiText.T("Stock by storage location")">
                 @foreach (var column in DisplayedColumns)
                 {
                     var chips = ChipsFor(column);
@@ -165,7 +165,7 @@ else
                         <div class="flex min-h-40 flex-auto flex-col gap-2 overflow-y-auto px-2 pb-2 max-h-[calc(100vh-22rem)] [scrollbar-width:thin] [scrollbar-color:var(--color-line-strong)_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-line-strong max-[720px]:max-h-none">
                             @if (chips.Count == 0)
                             {
-                                <p class="m-0 rounded-lg border border-dashed border-line-strong px-2.5 py-4 text-center text-xs leading-[1.4] text-muted">Drop available stock here to issue a transfer.</p>
+                                <p class="m-0 rounded-lg border border-dashed border-line-strong px-2.5 py-4 text-center text-xs leading-[1.4] text-muted">@UiText.T("Drop available stock here to issue a transfer.")</p>
                             }
                             @foreach (var chip in chips)
                             {
@@ -183,15 +183,15 @@ else
                                         @chip.ItemCode
                                         @if (!string.IsNullOrWhiteSpace(chip.LotCode))
                                         {
-                                            <span> · lot @chip.LotCode</span>
+                                            <span> · @UiText.T("lot {0}", chip.LotCode)</span>
                                         }
                                         @if (chip.LotExpiresAt is { } lotExpiresAt)
                                         {
-                                            <span> · @(lotExpiresAt < DateTimeOffset.UtcNow ? "expired" : $"expires {lotExpiresAt:yyyy-MM-dd}")</span>
+                                            <span> · @(lotExpiresAt < DateTimeOffset.UtcNow ? UiText.T("expired") : UiText.T("expires {0}", $"{lotExpiresAt:yyyy-MM-dd}"))</span>
                                         }
                                         @if (chip.SerialId is not null)
                                         {
-                                            <span> · serial tracked</span>
+                                            <span> · @UiText.T("serial tracked")</span>
                                         }
                                     </p>
                                     <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-xs tabular-nums text-ink">
@@ -201,9 +201,9 @@ else
                                         @if (chip.CanMove || HasStatusMoves(chip))
                                         {
                                             <details class="flow-card-menu relative ml-auto">
-                                                <summary class="inline-flex min-h-11 sm:min-h-7 cursor-pointer list-none items-center gap-1 rounded-md border border-line bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:border-accent [&::-webkit-details-marker]:hidden" aria-label="@($"Move {chip.ItemLabel}")">
+                                                <summary class="inline-flex min-h-11 sm:min-h-7 cursor-pointer list-none items-center gap-1 rounded-md border border-line bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:border-accent [&::-webkit-details-marker]:hidden" aria-label="@UiText.T("Move {0}", chip.ItemLabel)">
                                                     <Blazicon Svg="@(Lucide.Ellipsis.WithSize("15px"))" aria-hidden="true" focusable="false" />
-                                                    <span>Move</span>
+                                                    <span>@UiText.T("Move")</span>
                                                 </summary>
                                                 <div class="absolute right-0 bottom-[calc(100%_+_0.25rem)] z-40 grid min-w-52 rounded-lg border border-line bg-surface p-1 shadow-popover">
                                                     @if (chip.CanMove)
@@ -211,14 +211,14 @@ else
                                                         @foreach (var target in OtherColumns(chip))
                                                         {
                                                             <button type="button" class="inline-flex min-h-11 sm:min-h-8 cursor-pointer items-center rounded-md border-0 bg-transparent px-2 py-1.5 text-left text-xs font-semibold text-ink hover:bg-accent-soft" @onclick="() => MoveFromMenu(chip, target)">
-                                                                Move to @target.WarehouseCode · @target.LocationCode
+                                                                @UiText.T("Move to {0} · {1}", target.WarehouseCode, target.LocationCode)
                                                             </button>
                                                         }
                                                     }
                                                     @foreach (var lane in StatusTargets(chip))
                                                     {
                                                         <button type="button" class="inline-flex min-h-11 sm:min-h-8 cursor-pointer items-center rounded-md border-0 bg-transparent px-2 py-1.5 text-left text-xs font-semibold text-ink hover:bg-accent-soft" @onclick="() => ChangeStatusFromMenu(chip, lane)">
-                                                            Set @lane.Label.ToLowerInvariant()
+                                                            @UiText.T("Set {0}", UiText.T(lane.Label).ToLowerInvariant())
                                                         </button>
                                                     }
                                                 </div>
@@ -226,7 +226,7 @@ else
                                         }
                                         else
                                         {
-                                            <span class="text-muted text-xs">Not movable here</span>
+                                            <span class="text-muted text-xs">@UiText.T("Not movable here")</span>
                                         }
                                     </div>
                                 </article>
@@ -245,35 +245,35 @@ else
         <section class="grid w-[min(26rem,100%)] gap-3 rounded-panel bg-surface p-5 shadow-dialog" role="dialog" aria-modal="true" aria-labelledby="status-dialog-title" @onclick:stopPropagation>
             <form class="grid gap-3" @onsubmit="ConfirmStatusChangeAsync" @onsubmit:preventDefault>
                 <div class="flex items-start justify-between gap-3">
-                    <h2 id="status-dialog-title" class="m-0 text-base">Set @statusDialog.Chip.ItemLabel to @statusDialog.Target.Label.ToLowerInvariant()</h2>
-                    <button type="button" class="inline-grid size-11 sm:size-8 shrink-0 cursor-pointer place-items-center rounded-control border border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink" aria-label="Close status change" title="Close (Esc)" data-modal-dismiss @onclick="CloseStatusDialog" disabled="@_busy">
+                    <h2 id="status-dialog-title" class="m-0 text-base">@UiText.T("Set {0} to {1}", statusDialog.Chip.ItemLabel, UiText.T(statusDialog.Target.Label).ToLowerInvariant())</h2>
+                    <button type="button" class="inline-grid size-11 sm:size-8 shrink-0 cursor-pointer place-items-center rounded-control border border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink" aria-label="@UiText.T("Close status change")" title="@UiText.T("Close (Esc)")" data-modal-dismiss @onclick="CloseStatusDialog" disabled="@_busy">
                         <Blazicon Svg="@(Lucide.X.WithSize("15px"))" aria-hidden="true" focusable="false" />
                     </button>
                 </div>
-                <p class="m-0 text-[0.8125rem] leading-[1.45] text-muted">@ColumnLabel(statusDialog.Chip.ColumnKey) · a stock disposition moves the quantity from @statusDialog.Chip.Status.Replace('_', ' ') to @statusDialog.Target.Label.ToLowerInvariant() and keeps the movement trail.</p>
+                <p class="m-0 text-[0.8125rem] leading-[1.45] text-muted">@UiText.T("{0} · a stock disposition moves the quantity from {1} to {2} and keeps the movement trail.", ColumnLabel(statusDialog.Chip.ColumnKey), statusDialog.Chip.Status.Replace('_', ' '), UiText.T(statusDialog.Target.Label).ToLowerInvariant())</p>
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="status-quantity">Quantity</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="status-quantity">@UiText.T("Quantity")</label>
                     <input id="status-quantity" inputmode="decimal"
                            aria-invalid="@(_statusError is not null ? "true" : null)"
                            aria-describedby="@(_statusError is not null ? "status-error" : null)"
                            @bind="_statusQuantity" @bind:event="oninput" />
-                    <p class="text-muted text-xs">@Display.Number(statusDialog.Chip.Quantity) @statusDialog.Chip.Uom available at the source.</p>
+                    <p class="text-muted text-xs">@UiText.T("{0} {1} available at the source.", Display.Number(statusDialog.Chip.Quantity), statusDialog.Chip.Uom)</p>
                 </div>
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="status-reason">Reference</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="status-reason">@UiText.T("Reference")</label>
                     <input id="status-reason" @bind="_statusReason" @bind:event="oninput" maxlength="64"
                            aria-invalid="@(_statusError is not null ? "true" : null)"
                            aria-describedby="@(_statusError is not null ? "status-error" : null)" />
-                    <p class="text-muted text-xs">Shown on the stock ledger to trace this status change.</p>
+                    <p class="text-muted text-xs">@UiText.T("Shown on the stock ledger to trace this status change.")</p>
                 </div>
                 @if (_statusError is not null)
                 {
                     <p id="status-error" class="text-xs text-danger" role="alert">@_statusError</p>
                 }
                 <div class="flex justify-end gap-2">
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-surface border-line-strong text-accent-hover hover:bg-surface-2" data-modal-dismiss @onclick="CloseStatusDialog" disabled="@_busy">Cancel</button>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-surface border-line-strong text-accent-hover hover:bg-surface-2" data-modal-dismiss @onclick="CloseStatusDialog" disabled="@_busy">@UiText.T("Cancel")</button>
                     <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_busy">
-                        @(_busy ? "Working…" : $"Set {statusDialog.Target.Label.ToLowerInvariant()}")
+                        @(_busy ? UiText.T("Working…") : UiText.T("Set {0}", UiText.T(statusDialog.Target.Label).ToLowerInvariant()))
                     </button>
                 </div>
             </form>
@@ -286,7 +286,7 @@ else
     <div class="fixed right-5 bottom-5 z-[150] flex max-w-[min(26rem,calc(100vw_-_2.5rem))] items-center gap-3 rounded-lg border border-success-line border-l-[3px] border-l-success bg-surface px-3.5 py-3 shadow-popover [transition:opacity_180ms_ease-out,translate_180ms_ease-out] starting:opacity-0 starting:translate-y-2 motion-reduce:transition-none" role="status" aria-live="polite">
         <Blazicon Svg="@(Lucide.CircleCheck.WithSize("16px"))" aria-hidden="true" focusable="false" />
         <p class="m-0 text-[0.8125rem] text-ink">@_toast</p>
-        <button type="button" class="inline-grid place-items-center size-11 sm:size-8 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed" aria-label="Dismiss message" @onclick="DismissToast">
+        <button type="button" class="inline-grid place-items-center size-11 sm:size-8 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed" aria-label="@UiText.T("Dismiss message")" @onclick="DismissToast">
             <Blazicon Svg="@(Lucide.X.WithSize("14px"))" aria-hidden="true" focusable="false" />
         </button>
     </div>
@@ -298,31 +298,30 @@ else
         <section class="grid w-[min(26rem,100%)] gap-3 rounded-panel bg-surface p-5 shadow-dialog" role="dialog" aria-modal="true" aria-labelledby="transfer-dialog-title" @onclick:stopPropagation>
             <form class="grid gap-3" @onsubmit="ConfirmTransferAsync" @onsubmit:preventDefault>
                 <div class="flex items-start justify-between gap-3">
-                    <h2 id="transfer-dialog-title" class="m-0 text-base">Move @dialog.Chip.ItemLabel</h2>
-                    <button type="button" class="inline-grid size-11 sm:size-8 shrink-0 cursor-pointer place-items-center rounded-control border border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink" aria-label="Close transfer" title="Close (Esc)" data-modal-dismiss @onclick="CloseDialog" disabled="@_busy">
+                    <h2 id="transfer-dialog-title" class="m-0 text-base">@UiText.T("Move {0}", dialog.Chip.ItemLabel)</h2>
+                    <button type="button" class="inline-grid size-11 sm:size-8 shrink-0 cursor-pointer place-items-center rounded-control border border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink" aria-label="@UiText.T("Close transfer")" title="@UiText.T("Close (Esc)")" data-modal-dismiss @onclick="CloseDialog" disabled="@_busy">
                         <Blazicon Svg="@(Lucide.X.WithSize("15px"))" aria-hidden="true" focusable="false" />
                     </button>
                 </div>
                 <p class="m-0 text-[0.8125rem] leading-[1.45] text-muted">
-                    @ColumnLabel(dialog.Chip.ColumnKey) → @dialog.Target.WarehouseCode · @dialog.Target.LocationCode.
-                    This issues a stock transfer; stock stays in transit until it is received on the Transfers page.
+                    @UiText.T("{0} → {1} · {2}. This issues a stock transfer; stock stays in transit until it is received on the Transfers page.", ColumnLabel(dialog.Chip.ColumnKey), dialog.Target.WarehouseCode, dialog.Target.LocationCode)
                 </p>
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="transfer-quantity">Quantity</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="transfer-quantity">@UiText.T("Quantity")</label>
                     <input id="transfer-quantity" inputmode="decimal"
                            aria-invalid="@(_dialogError is not null ? "true" : null)"
                            aria-describedby="@(_dialogError is not null ? "transfer-quantity-error" : null)"
                            @bind="_dialogQuantity" @bind:event="oninput" />
-                    <p class="text-muted text-xs">@Display.Number(dialog.Chip.Quantity) @dialog.Chip.Uom available at the source.</p>
+                    <p class="text-muted text-xs">@UiText.T("{0} {1} available at the source.", Display.Number(dialog.Chip.Quantity), dialog.Chip.Uom)</p>
                 </div>
                 @if (_dialogError is not null)
                 {
                     <p id="transfer-quantity-error" class="text-xs text-danger" role="alert">@_dialogError</p>
                 }
                 <div class="flex justify-end gap-2">
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-surface border-line-strong text-accent-hover hover:bg-surface-2" data-modal-dismiss @onclick="CloseDialog" disabled="@_busy">Cancel</button>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-surface border-line-strong text-accent-hover hover:bg-surface-2" data-modal-dismiss @onclick="CloseDialog" disabled="@_busy">@UiText.T("Cancel")</button>
                     <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_busy">
-                        @(_busy ? "Working…" : "Issue transfer")
+                        @(_busy ? UiText.T("Working…") : UiText.T("Issue transfer"))
                     </button>
                 </div>
             </form>

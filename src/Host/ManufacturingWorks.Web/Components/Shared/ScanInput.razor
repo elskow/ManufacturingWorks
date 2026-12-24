@@ -21,7 +21,7 @@
                 class="inline-flex items-center justify-center min-h-control rounded-control border px-3 text-xs font-semibold leading-[1.2] border-line-strong bg-surface text-accent-hover hover:bg-surface-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
                 @onclick="ResolveAsync"
                 disabled="@(Disabled || _busy || string.IsNullOrWhiteSpace(_code))">
-            <span>@(_busy ? "Scanning…" : ScanLabel)</span>
+            <span>@(_busy ? UiText.T("Scanning…") : ScanLabel)</span>
         </button>
     </div>
     @if (_problem is not null)
@@ -38,11 +38,11 @@
 
     [Inject] private ApiClient Api { get; set; } = default!;
 
-    [Parameter] public string Label { get; set; } = "Scan barcode";
+    [Parameter] public string Label { get; set; } = UiText.T("Scan barcode");
 
-    [Parameter] public string Placeholder { get; set; } = "Scan or type item barcode / code";
+    [Parameter] public string Placeholder { get; set; } = UiText.T("Scan or type item barcode / code");
 
-    [Parameter] public string ScanLabel { get; set; } = "Find";
+    [Parameter] public string ScanLabel { get; set; } = UiText.T("Find");
 
     [Parameter] public string? Class { get; set; }
 
@@ -76,7 +76,7 @@
 
         if (!result.Ok || result.Value is null)
         {
-            _problem = result.Problem?.Detail ?? "No active item matches that barcode or code.";
+            _problem = result.Problem?.Detail ?? UiText.T("No active item matches that barcode or code.");
             return;
         }
 

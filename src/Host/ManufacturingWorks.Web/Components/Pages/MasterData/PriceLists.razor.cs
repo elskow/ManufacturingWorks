@@ -139,7 +139,7 @@ public partial class PriceLists
 
         if (_entityId is not { } entityId || SelectedEntity is not { } entity)
         {
-            _actionProblem = FieldProblem("legalEntityId", "Choose a legal entity.");
+            _actionProblem = FieldProblem("legalEntityId", UiText.T("Choose a legal entity."));
             return;
         }
 
@@ -148,13 +148,13 @@ public partial class PriceLists
 
         if (code.Length == 0)
         {
-            _actionProblem = FieldProblem("code", "Enter a price list code.");
+            _actionProblem = FieldProblem("code", UiText.T("Enter a price list code."));
             return;
         }
 
         if (name.Length == 0)
         {
-            _actionProblem = FieldProblem("name", "Enter a price list name.");
+            _actionProblem = FieldProblem("name", UiText.T("Enter a price list name."));
             return;
         }
 
@@ -178,7 +178,7 @@ public partial class PriceLists
             return;
         }
 
-        _success = $"Price list {result.Value.Code} created in {result.Value.CurrencyCode}.";
+        _success = UiText.T("Price list {0} created in {1}.", result.Value.Code, result.Value.CurrencyCode);
         _newCode = "";
         _newName = "";
         await LoadEntityDataAsync();
@@ -200,7 +200,7 @@ public partial class PriceLists
             return;
         }
 
-        _success = $"Price list {result.Value.Code} deactivated.";
+        _success = UiText.T("Price list {0} deactivated.", result.Value.Code);
 
         if (_selectedList?.Id == list.Id)
         {
@@ -300,26 +300,26 @@ public partial class PriceLists
 
         if (_selectedList is not { } list)
         {
-            _actionProblem = FieldProblem("priceListId", "Choose a price list first.");
+            _actionProblem = FieldProblem("priceListId", UiText.T("Choose a price list first."));
             return;
         }
 
         if (_entryItemId is not { } itemId)
         {
-            _actionProblem = FieldProblem("itemId", "Choose an item.");
+            _actionProblem = FieldProblem("itemId", UiText.T("Choose an item."));
             return;
         }
 
         if (!decimal.TryParse(_entryUnitPrice.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var unitPrice)
             || unitPrice <= 0m)
         {
-            _actionProblem = FieldProblem("unitPrice", "Enter a unit price greater than zero.");
+            _actionProblem = FieldProblem("unitPrice", UiText.T("Enter a unit price greater than zero."));
             return;
         }
 
         if (!DateOnly.TryParseExact(_entryEffectiveFrom, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var effectiveFrom))
         {
-            _actionProblem = FieldProblem("effectiveFrom", "Choose an effective-from date.");
+            _actionProblem = FieldProblem("effectiveFrom", UiText.T("Choose an effective-from date."));
             return;
         }
 
@@ -329,7 +329,7 @@ public partial class PriceLists
         {
             if (!DateOnly.TryParseExact(_entryEffectiveTo.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedTo))
             {
-                _actionProblem = FieldProblem("effectiveTo", "Choose a valid effective-to date, or leave it blank.");
+                _actionProblem = FieldProblem("effectiveTo", UiText.T("Choose a valid effective-to date, or leave it blank."));
                 return;
             }
 
@@ -341,7 +341,7 @@ public partial class PriceLists
 
         if (_entryBreaks.Count > 100)
         {
-            _actionProblem = BreakProblem("breaks", "At most 100 price breaks are allowed.");
+            _actionProblem = BreakProblem("breaks", UiText.T("At most 100 price breaks are allowed."));
             return;
         }
 
@@ -355,8 +355,8 @@ public partial class PriceLists
                 _actionProblem = BreakProblem(
                     $"breaks[{index}].minimumQuantity",
                     index == 0
-                        ? "Enter a minimum quantity greater than zero."
-                        : "Each break minimum quantity must be greater than the previous break.");
+                        ? UiText.T("Enter a minimum quantity greater than zero.")
+                        : UiText.T("Each break minimum quantity must be greater than the previous break."));
                 return;
             }
 
@@ -364,7 +364,7 @@ public partial class PriceLists
             {
                 _actionProblem = BreakProblem(
                     $"breaks[{index}].unitPrice",
-                    "Enter a price zero or greater.");
+                    UiText.T("Enter a price zero or greater."));
                 return;
             }
 
@@ -385,7 +385,7 @@ public partial class PriceLists
             if (existing is null)
             {
                 _busy = false;
-                _actionProblem = FieldProblem("entryId", "The price-list entry no longer exists.");
+                _actionProblem = FieldProblem("entryId", UiText.T("The price-list entry no longer exists."));
                 return;
             }
 
@@ -426,8 +426,8 @@ public partial class PriceLists
         }
 
         _success = _editingEntryId is null
-            ? $"Entry created for {ItemLabel(result.Value.ItemId)} at {result.Value.UnitPrice.ToString("0.####", CultureInfo.InvariantCulture)} {SelectedEntity?.BaseCurrency ?? ""} per {result.Value.UomCode}."
-            : $"Entry updated for {ItemLabel(result.Value.ItemId)} at {result.Value.UnitPrice.ToString("0.####", CultureInfo.InvariantCulture)} {SelectedEntity?.BaseCurrency ?? ""} per {result.Value.UomCode}.";
+            ? UiText.T("Entry created for {0} at {1} {2} per {3}.", ItemLabel(result.Value.ItemId), result.Value.UnitPrice.ToString("0.####", CultureInfo.InvariantCulture), SelectedEntity?.BaseCurrency ?? "", result.Value.UomCode)
+            : UiText.T("Entry updated for {0} at {1} {2} per {3}.", ItemLabel(result.Value.ItemId), result.Value.UnitPrice.ToString("0.####", CultureInfo.InvariantCulture), SelectedEntity?.BaseCurrency ?? "", result.Value.UomCode);
         _editingEntryId = null;
         _entryItemId = null;
         _entryUnitPrice = "";
@@ -460,7 +460,7 @@ public partial class PriceLists
             return;
         }
 
-        _success = $"Entry for {ItemLabel(result.Value.ItemId)} reactivated.";
+        _success = UiText.T("Entry for {0} reactivated.", ItemLabel(result.Value.ItemId));
         await LoadEntriesAsync();
     }
 
@@ -488,7 +488,7 @@ public partial class PriceLists
             return;
         }
 
-        _success = $"Entry for {ItemLabel(result.Value.ItemId)} deactivated.";
+        _success = UiText.T("Entry for {0} deactivated.", ItemLabel(result.Value.ItemId));
         await LoadEntriesAsync();
     }
 
@@ -517,7 +517,7 @@ public partial class PriceLists
     private static ApiProblem BreakProblem(string field, string detail) =>
         new("MASTERDATA_PRICE_BREAK_INVALID", detail, 422, new Dictionary<string, string> { [field] = detail });
 
-    private static string StatusLabel(bool active) => active ? "Active" : "Inactive";
+    private static string StatusLabel(bool active) => active ? UiText.T("Active") : UiText.T("Inactive");
 
     private static string StatusClass(bool active) =>
         active
@@ -525,7 +525,7 @@ public partial class PriceLists
             : "inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted";
 
     private static ApiProblem FieldProblem(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 
     private sealed class PriceBreakDraft
     {

@@ -74,7 +74,7 @@ public partial class TenantSettings
         if (result.Ok && result.Value is not null)
         {
             Apply(result.Value);
-            _success = "Tenant settings saved. New limits apply to the next authenticated request.";
+            _success = UiText.T("Tenant settings saved. New limits apply to the next authenticated request.");
         }
         else
         {
@@ -96,7 +96,7 @@ public partial class TenantSettings
         {
             var fileName = $"tenant-export-{DateTime.UtcNow:yyyyMMdd-HHmmss}.zip";
             await JS.InvokeVoidAsync("mwShell.downloadBase64", fileName, Convert.ToBase64String(result.Value), "application/zip");
-            _success = "Tenant archive downloaded.";
+            _success = UiText.T("Tenant archive downloaded.");
         }
         else
         {

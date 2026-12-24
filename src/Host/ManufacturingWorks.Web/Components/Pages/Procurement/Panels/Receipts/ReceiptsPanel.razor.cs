@@ -174,8 +174,8 @@ public partial class ReceiptsPanel
     private async Task ReceiptPostedAsync(GoodsReceipt receipt)
     {
         _success = receipt.Status == "posted"
-            ? $"Goods receipt {receipt.Number} posted."
-            : $"Goods receipt {receipt.Number} saved as open and awaits inventory posting.";
+            ? UiText.T("Goods receipt {0} posted.", receipt.Number)
+            : UiText.T("Goods receipt {0} saved as open and awaits inventory posting.", receipt.Number);
         await LoadAsync();
         _selectedReceipt = _goodsReceipts.FirstOrDefault(x => x.Id == receipt.Id);
     }
@@ -203,7 +203,7 @@ public partial class ReceiptsPanel
             return;
         }
 
-        _success = $"Goods receipt {result.Value.Number} posted.";
+        _success = UiText.T("Goods receipt {0} posted.", result.Value.Number);
         await LoadAsync();
         _selectedReceipt = _goodsReceipts.FirstOrDefault(x => x.Id == receipt.Id);
     }
@@ -215,7 +215,7 @@ public partial class ReceiptsPanel
         _warehouses.FirstOrDefault(x => x.Id == warehouseId)?.Code ?? ShortId(warehouseId);
 
     private string LocationCode(Guid? locationId) =>
-        locationId is { } id ? _receiptLocations.FirstOrDefault(x => x.Id == id)?.Code ?? ShortId(id) : "Warehouse default";
+        locationId is { } id ? _receiptLocations.FirstOrDefault(x => x.Id == id)?.Code ?? ShortId(id) : UiText.T("Warehouse default");
 
     private IReadOnlyList<DocumentFlow.Step> ReceiptFlow(GoodsReceipt receipt)
     {
@@ -224,16 +224,16 @@ public partial class ReceiptsPanel
 
         if (order is null)
         {
-            steps.Add(new("Purchase order", OrderNumber(receipt.PurchaseOrderId), Lucide.ShoppingCart, Muted: true));
+            steps.Add(new(UiText.T("Purchase order"), OrderNumber(receipt.PurchaseOrderId), Lucide.ShoppingCart, Muted: true));
         }
         else
         {
             AddPurchaseOrderSourceStep(steps, order);
-            steps.Add(new("Purchase order", order.DocumentNumber, Lucide.ShoppingCart, order.Status, PurchaseOrderHref(order)));
+            steps.Add(new(UiText.T("Purchase order"), order.DocumentNumber, Lucide.ShoppingCart, order.Status, PurchaseOrderHref(order)));
         }
 
-        steps.Add(new("Goods receipt", receipt.Number, Lucide.Inbox, receipt.Status, Current: true));
-        steps.Add(new("Supplier invoice", "Payables", Lucide.Receipt, Href: "/accounting/supplier-invoices"));
+        steps.Add(new(UiText.T("Goods receipt"), receipt.Number, Lucide.Inbox, receipt.Status, Current: true));
+        steps.Add(new(UiText.T("Supplier invoice"), UiText.T("Payables"), Lucide.Receipt, Href: "/accounting/supplier-invoices"));
         return steps;
     }
 
@@ -242,15 +242,15 @@ public partial class ReceiptsPanel
         if (order.Source is { Type: "purchase_requisition", DocumentId: var documentId } source)
         {
             var requisition = _requisitions.FirstOrDefault(x => x.Id == documentId);
-            steps.Add(new("Requisition", requisition?.DocumentNumber ?? Display.Text(source.DocumentNumber), Lucide.Clipboard, requisition?.Status, RequisitionHref(order.LegalEntityId, documentId)));
+            steps.Add(new(UiText.T("Requisition"), requisition?.DocumentNumber ?? Display.Text(source.DocumentNumber), Lucide.Clipboard, requisition?.Status, RequisitionHref(order.LegalEntityId, documentId)));
         }
         else if (order.Source is { } otherSource)
         {
-            steps.Add(new("Source", Display.Text(otherSource.DocumentNumber), Lucide.FileText, Muted: true));
+            steps.Add(new(UiText.T("Source"), Display.Text(otherSource.DocumentNumber), Lucide.FileText, Muted: true));
         }
         else
         {
-            steps.Add(new("Source", "Direct order", Lucide.FileText, Muted: true));
+            steps.Add(new(UiText.T("Source"), UiText.T("Direct order"), Lucide.FileText, Muted: true));
         }
     }
 
@@ -261,7 +261,7 @@ public partial class ReceiptsPanel
         $"/procurement/orders?entity={order.LegalEntityId}&order={order.Id}";
 
     private static string ShortId(Guid? id) =>
-        id is null ? "None" : id.Value.ToString()[..8];
+        id is null ? UiText.T("None") : id.Value.ToString()[..8];
 
     private static string NewKey(string kind) =>
         $"web:{kind}:{Guid.NewGuid():N}:1";

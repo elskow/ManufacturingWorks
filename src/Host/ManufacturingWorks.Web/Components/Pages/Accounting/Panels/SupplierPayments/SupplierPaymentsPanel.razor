@@ -14,19 +14,19 @@
     </div>
 
     <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
-        <h2 id="supplier-payments">Supplier payment list</h2>
+        <h2 id="supplier-payments">@UiText.T("Supplier payment list")</h2>
         <div class="flex flex-wrap items-center gap-2">
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@FilteredPayments.Count</span>
             @if (_supplierPayments.Count > 0)
             {
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ExportPaymentsAsync" disabled="@_exporting">
                     <Blazicon Svg="@(Lucide.Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                    <span>@(_exporting ? "Exporting…" : "Export CSV")</span>
+                    <span>@(_exporting ? UiText.T("Exporting…") : UiText.T("Export CSV"))</span>
                 </button>
             }
             @if (_canSubledgerManage)
             {
-                <CreatePanelLink PanelId="create-supplier-payment" Label="New payment" />
+                <CreatePanelLink PanelId="create-supplier-payment" Label="@UiText.T("New payment")" />
             }
         </div>
     </div>
@@ -34,44 +34,44 @@
     @if (_supplierPayments.Count > 0)
     {
         <div class="mb-3 flex flex-wrap items-center gap-2">
-            <label class="sr-only" for="supplier-payment-search">Filter supplier payments</label>
-            <input id="supplier-payment-search" type="search" placeholder="Filter by number, supplier, or bank" @bind="_filter" @bind:event="oninput" class="min-w-[16rem] max-sm:min-w-0 max-sm:flex-1" />
-            <StatusChips Groups="PaymentStatusGroups" Value="@_statusFilter" ValueChanged="StatusFilterChanged" Total="_supplierPayments.Count" AriaLabel="Filter supplier payments by status" />
+            <label class="sr-only" for="supplier-payment-search">@UiText.T("Filter supplier payments")</label>
+            <input id="supplier-payment-search" type="search" placeholder="@UiText.T("Filter by number, supplier, or bank")" @bind="_filter" @bind:event="oninput" class="min-w-[16rem] max-sm:min-w-0 max-sm:flex-1" />
+            <StatusChips Groups="PaymentStatusGroups" Value="@_statusFilter" ValueChanged="StatusFilterChanged" Total="_supplierPayments.Count" AriaLabel="@UiText.T("Filter supplier payments by status")" />
         </div>
     }
 
     @if (_supplierPayments.Count == 0)
     {
         <EmptyState Icon="Lucide.CreditCard"
-                    Title="No supplier payments"
-                    Description="Record a payment when a supplier invoice is ready to settle. Payments allocate cash to open invoices.">
+                    Title="@UiText.T("No supplier payments")"
+                    Description="@UiText.T("Record a payment when a supplier invoice is ready to settle. Payments allocate cash to open invoices.")">
             <Actions>
                 @if (_canSubledgerManage)
                 {
-                    <CreatePanelLink PanelId="create-supplier-payment" Label="New payment" />
+                    <CreatePanelLink PanelId="create-supplier-payment" Label="@UiText.T("New payment")" />
                 }
             </Actions>
         </EmptyState>
     }
     else if (FilteredPayments.Count == 0)
     {
-        <p class="m-0 py-4 text-sm text-muted">No supplier payment matches the current filter.</p>
+        <p class="m-0 py-4 text-sm text-muted">@UiText.T("No supplier payment matches the current filter.")</p>
     }
     else
     {
         <div class="hidden md:block w-full overflow-auto rounded-control border border-line">
             <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
-                <caption class="sr-only">Supplier payments</caption>
+                <caption class="sr-only">@UiText.T("Supplier payments")</caption>
                 <thead>
                     <tr>
-                        <th scope="col">Number</th>
-                        <th scope="col">Supplier</th>
-                        <th scope="col">Payment date</th>
-                        <th scope="col" class="text-right tabular-nums">Amount</th>
-                        <th scope="col" class="text-right tabular-nums">Withholding</th>
-                        <th scope="col" class="text-right tabular-nums">Net cash</th>
-                        <th scope="col">Status</th>
-                        <th scope="col">Actions</th>
+                        <th scope="col">@UiText.T("Number")</th>
+                        <th scope="col">@UiText.T("Supplier")</th>
+                        <th scope="col">@UiText.T("Payment date")</th>
+                        <th scope="col" class="text-right tabular-nums">@UiText.T("Amount")</th>
+                        <th scope="col" class="text-right tabular-nums">@UiText.T("Withholding")</th>
+                        <th scope="col" class="text-right tabular-nums">@UiText.T("Net cash")</th>
+                        <th scope="col">@UiText.T("Status")</th>
+                        <th scope="col">@UiText.T("Actions")</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -87,12 +87,12 @@
                             <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(payment.Status)">@Display.Label(payment.Status)</span></td>
                             <td @onclick:stopPropagation>
                                 <div class="flex flex-wrap gap-1.5">
-                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OpenPayment(payment)">Details</button>
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OpenPayment(payment)">@UiText.T("Details")</button>
                                     @if (payment.Status == "draft" && _canLedgerPost)
                                     {
-                                        <ConfirmAction Label="Post" Variant="primary"
+                                        <ConfirmAction Label="@UiText.T("Post")" Variant="primary"
                                                        Prompt="@PostPrompt(payment)"
-                                                       ConfirmLabel="Post payment"
+                                                       ConfirmLabel="@UiText.T("Post payment")"
                                                        Disabled="@_busy"
                                                        OnConfirm="@(() => PostSupplierPaymentAsync(payment))" />
                                     }
@@ -115,21 +115,21 @@
                         <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(payment.Status)">@Display.Label(payment.Status)</span>
                     </div>
                     <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-                        <div><dt class="m-0 text-muted">Payment date</dt><dd class="m-0 mt-0.5 text-ink">@payment.PaymentDate.ToString("yyyy-MM-dd")</dd></div>
-                        <div><dt class="m-0 text-muted">Amount</dt><dd class="m-0 mt-0.5 font-semibold tabular-nums text-ink">@Display.Money(payment.PaidAmount)</dd></div>
+                        <div><dt class="m-0 text-muted">@UiText.T("Payment date")</dt><dd class="m-0 mt-0.5 text-ink">@payment.PaymentDate.ToString("yyyy-MM-dd")</dd></div>
+                        <div><dt class="m-0 text-muted">@UiText.T("Amount")</dt><dd class="m-0 mt-0.5 font-semibold tabular-nums text-ink">@Display.Money(payment.PaidAmount)</dd></div>
                         @if (payment.WithholdingTaxAmount is { } withholdingAmount)
                         {
-                            <div><dt class="m-0 text-muted">Withholding tax</dt><dd class="m-0 mt-0.5 tabular-nums text-ink">@Display.Money(withholdingAmount)</dd></div>
+                            <div><dt class="m-0 text-muted">@UiText.T("Withholding tax")</dt><dd class="m-0 mt-0.5 tabular-nums text-ink">@Display.Money(withholdingAmount)</dd></div>
                         }
-                        <div><dt class="m-0 text-muted">Net cash</dt><dd class="m-0 mt-0.5 tabular-nums text-ink">@Display.Money(payment.NetCashAmount)</dd></div>
+                        <div><dt class="m-0 text-muted">@UiText.T("Net cash")</dt><dd class="m-0 mt-0.5 tabular-nums text-ink">@Display.Money(payment.NetCashAmount)</dd></div>
                     </dl>
                     <div class="mt-3 flex flex-wrap gap-2">
-                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs" @onclick="() => OpenPayment(payment)">Details</button>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs" @onclick="() => OpenPayment(payment)">@UiText.T("Details")</button>
                         @if (payment.Status == "draft" && _canLedgerPost)
                         {
-                            <ConfirmAction Label="Post" Variant="primary"
+                            <ConfirmAction Label="@UiText.T("Post")" Variant="primary"
                                            Prompt="@PostPrompt(payment)"
-                                           ConfirmLabel="Post payment"
+                                           ConfirmLabel="@UiText.T("Post payment")"
                                            Disabled="@_busy"
                                            OnConfirm="@(() => PostSupplierPaymentAsync(payment))" />
                         }
@@ -141,46 +141,46 @@
 
     @if (_selectedPayment is { } selectedPayment)
     {
-        <DetailPanel Eyebrow="Supplier payment" Title="@selectedPayment.DocumentNumber" Status="@selectedPayment.Status" OnClose="ClosePayment">
+        <DetailPanel Eyebrow="@UiText.T("Supplier payment")" Title="@selectedPayment.DocumentNumber" Status="@selectedPayment.Status" OnClose="ClosePayment">
             <Facts>
-                <div><dt>Supplier</dt><dd>@PartnerLabel(selectedPayment.SupplierId)</dd></div>
-                <div><dt>Payment date</dt><dd>@selectedPayment.PaymentDate.ToString("yyyy-MM-dd")</dd></div>
-                <div><dt>Bank account</dt><dd class="text-xs">@AccountingInputs.AccountLabel(_accounts, selectedPayment.BankAccountCode)</dd></div>
-                <div><dt>Paid amount (gross)</dt><dd class="tabular-nums">@Display.Money(selectedPayment.PaidAmount)</dd></div>
+                <div><dt>@UiText.T("Supplier")</dt><dd>@PartnerLabel(selectedPayment.SupplierId)</dd></div>
+                <div><dt>@UiText.T("Payment date")</dt><dd>@selectedPayment.PaymentDate.ToString("yyyy-MM-dd")</dd></div>
+                <div><dt>@UiText.T("Bank account")</dt><dd class="text-xs">@AccountingInputs.AccountLabel(_accounts, selectedPayment.BankAccountCode)</dd></div>
+                <div><dt>@UiText.T("Paid amount (gross)")</dt><dd class="tabular-nums">@Display.Money(selectedPayment.PaidAmount)</dd></div>
                 @if (selectedPayment.WithholdingTaxAmount is { } withholdingAmount)
                 {
-                    <div><dt>Withholding tax code</dt><dd>@Display.Text(selectedPayment.WithholdingTaxCode)</dd></div>
+                    <div><dt>@UiText.T("Withholding tax code")</dt><dd>@Display.Text(selectedPayment.WithholdingTaxCode)</dd></div>
                     @if (selectedPayment.WithholdingTaxBase is { } withholdingBase)
                     {
-                        <div><dt>Withholding tax base</dt><dd class="tabular-nums">@Display.Money(withholdingBase)</dd></div>
+                        <div><dt>@UiText.T("Withholding tax base")</dt><dd class="tabular-nums">@Display.Money(withholdingBase)</dd></div>
                     }
-                    <div><dt>Withholding tax</dt><dd class="tabular-nums">@Display.Money(withholdingAmount)</dd></div>
-                    <div><dt>Withholding account</dt><dd class="text-xs">@WithholdingAccountLabel(selectedPayment.WithholdingAccountId)</dd></div>
+                    <div><dt>@UiText.T("Withholding tax")</dt><dd class="tabular-nums">@Display.Money(withholdingAmount)</dd></div>
+                    <div><dt>@UiText.T("Withholding account")</dt><dd class="text-xs">@WithholdingAccountLabel(selectedPayment.WithholdingAccountId)</dd></div>
                 }
-                <div><dt>Net cash</dt><dd class="tabular-nums">@Display.Money(selectedPayment.NetCashAmount)</dd></div>
+                <div><dt>@UiText.T("Net cash")</dt><dd class="tabular-nums">@Display.Money(selectedPayment.NetCashAmount)</dd></div>
                 @if (selectedPayment.PostedAt is { } postedAt)
                 {
-                    <div><dt>Posted at</dt><dd>@Display.Timestamp(postedAt)</dd></div>
+                    <div><dt>@UiText.T("Posted at")</dt><dd>@Display.Timestamp(postedAt)</dd></div>
                 }
                 <div>
-                    <dt>Journal entry</dt>
+                    <dt>@UiText.T("Journal entry")</dt>
                     <dd>
                         @if (selectedPayment.JournalEntryId is { } journalId)
                         {
-                            <a class="font-mono text-xs font-semibold text-accent underline" href="@($"/accounting/journals?entity={selectedPayment.LegalEntityId}&journal={journalId}")">Open journal</a>
+                            <a class="font-mono text-xs font-semibold text-accent underline" href="@($"/accounting/journals?entity={selectedPayment.LegalEntityId}&journal={journalId}")">@UiText.T("Open journal")</a>
                         }
                         else
                         {
-                            <span class="text-muted">Not posted</span>
+                            <span class="text-muted">@UiText.T("Not posted")</span>
                         }
                     </dd>
                 </div>
             </Facts>
             <ChildContent>
-                <p class="m-0 mb-2 text-[0.6875rem] font-semibold uppercase tracking-[0.04em] text-muted">Invoice allocations</p>
+                <p class="m-0 mb-2 text-[0.6875rem] font-semibold uppercase tracking-[0.04em] text-muted">@UiText.T("Invoice allocations")</p>
                 @if (selectedPayment.Allocations.Count == 0)
                 {
-                    <p class="m-0 text-xs text-muted">No invoice allocations were recorded for this payment.</p>
+                    <p class="m-0 text-xs text-muted">@UiText.T("No invoice allocations were recorded for this payment.")</p>
                 }
                 else
                 {
@@ -190,7 +190,7 @@
                             <div class="flex flex-wrap items-start justify-between gap-3 px-3 py-2.5">
                                 <div class="min-w-0">
                                     <a class="font-mono text-xs font-semibold text-accent underline" href="@($"/accounting/supplier-invoices?entity={selectedPayment.LegalEntityId}&document={allocation.SupplierInvoiceId}")">@InvoiceNumber(allocation.SupplierInvoiceId)</a>
-                                    <p class="m-0 mt-0.5 text-xs text-muted">Invoice outstanding now · @InvoiceOutstanding(allocation.SupplierInvoiceId)</p>
+                                    <p class="m-0 mt-0.5 text-xs text-muted">@UiText.T("Invoice outstanding now · {0}", InvoiceOutstanding(allocation.SupplierInvoiceId))</p>
                                 </div>
                                 <p class="m-0 shrink-0 text-xs font-semibold tabular-nums text-ink">@Display.Money(allocation.Amount)</p>
                             </div>
@@ -415,7 +415,7 @@
         _exporting = true;
         try
         {
-            var headers = new[] { "Number", "Supplier", "Payment date", "Bank account", "Currency", "Status", "Paid amount", "Withholding tax code", "Withholding tax", "Net cash" };
+            var headers = new[] { UiText.T("Number"), UiText.T("Supplier"), UiText.T("Payment date"), UiText.T("Bank account"), UiText.T("Currency"), UiText.T("Status"), UiText.T("Paid amount"), UiText.T("Withholding tax code"), UiText.T("Withholding tax"), UiText.T("Net cash") };
             var rows = FilteredPayments
                 .Select(payment => (IReadOnlyList<string>)new[]
                 {
@@ -468,8 +468,8 @@
 
     private static string PostPrompt(SupplierPayment payment) =>
         payment.WithholdingTaxAmount is { } withholdingAmount
-            ? $"Post supplier payment {payment.DocumentNumber} · {Display.Money(payment.PaidAmount)} gross, {Display.Money(withholdingAmount)} withholding, {Display.Money(payment.NetCashAmount)} net cash? This posts the payment and applies its invoice allocations."
-            : $"Post supplier payment {payment.DocumentNumber} · {Display.Money(payment.PaidAmount)}? This posts the payment and applies its invoice allocations.";
+            ? UiText.T("Post supplier payment {0} · {1} gross, {2} withholding, {3} net cash? This posts the payment and applies its invoice allocations.", payment.DocumentNumber, Display.Money(payment.PaidAmount), Display.Money(withholdingAmount), Display.Money(payment.NetCashAmount))
+            : UiText.T("Post supplier payment {0} · {1}? This posts the payment and applies its invoice allocations.", payment.DocumentNumber, Display.Money(payment.PaidAmount));
 
     private void OpenPayment(SupplierPayment payment) => _selectedPayment = payment;
 
@@ -494,13 +494,13 @@
             return;
         }
 
-        _success = $"Supplier payment {result.Value.DocumentNumber} posted.";
+        _success = UiText.T("Supplier payment {0} posted.", result.Value.DocumentNumber);
         await LoadAsync(payment.LegalEntityId);
     }
 
     private async Task SupplierPaymentCreatedAsync(SupplierPayment payment)
     {
-        _success = $"Supplier payment {payment.DocumentNumber} recorded as a draft.";
+        _success = UiText.T("Supplier payment {0} recorded as a draft.", payment.DocumentNumber);
         await LoadAsync(payment.LegalEntityId);
         _selectedPayment = _supplierPayments.FirstOrDefault(x => x.Id == payment.Id);
     }

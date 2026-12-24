@@ -52,8 +52,8 @@ jobs:
       - name: UI strings stay externalized (ratchet)
         run: |
           count=$(grep -rhoE '>[A-Za-z][^<{]*<' src/Host/ManufacturingWorks.Web/Components --include='*.razor' | wc -l)
-          echo "UI literal text nodes: $count (baseline 3410, must not grow)"
-          test "$count" -le 3410
+          echo "UI literal text nodes: $count (baseline 38, must not grow)"
+          test "$count" -le 38
 
   build:
     runs-on: ubuntu-latest

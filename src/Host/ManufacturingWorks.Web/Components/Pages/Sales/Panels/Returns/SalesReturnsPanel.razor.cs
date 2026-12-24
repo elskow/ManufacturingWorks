@@ -218,7 +218,7 @@ public partial class SalesReturnsPanel
 
         var result = await Api.PostAsync<SalesReturn>(
             $"sales-returns/{salesReturn.Id}/cancel",
-            new { reason = "Cancelled from the web console." },
+            new { reason = UiText.T("Cancelled from the web console.") },
             idempotencyKey: $"web-return-cancel:{salesReturn.Id}:{salesReturn.Version}",
             ifMatch: salesReturn.Version);
 
@@ -230,7 +230,7 @@ public partial class SalesReturnsPanel
             return;
         }
 
-        _success = $"Sales return {result.Value.ReturnNumber} cancelled.";
+        _success = UiText.T("Sales return {0} cancelled.", result.Value.ReturnNumber);
         await LoadAsync();
         _selectedReturn = _returns.FirstOrDefault(x => x.Id == salesReturn.Id);
     }
@@ -281,7 +281,7 @@ public partial class SalesReturnsPanel
             return;
         }
 
-        _success = $"Sales return {result.Value.ReturnNumber} authorized.";
+        _success = UiText.T("Sales return {0} authorized.", result.Value.ReturnNumber);
         await LoadAsync();
         _selectedReturn = _returns.FirstOrDefault(x => x.Id == salesReturn.Id);
     }
@@ -289,7 +289,7 @@ public partial class SalesReturnsPanel
     private async Task OnReturnCreatedAsync(SalesReturn salesReturn)
     {
         _actionProblem = null;
-        _success = $"Sales return {salesReturn.ReturnNumber} created.";
+        _success = UiText.T("Sales return {0} created.", salesReturn.ReturnNumber);
         await LoadAsync();
         _selectedReturn = _returns.FirstOrDefault(x => x.Id == salesReturn.Id);
     }

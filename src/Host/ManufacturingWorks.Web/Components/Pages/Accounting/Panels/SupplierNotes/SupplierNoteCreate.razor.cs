@@ -103,37 +103,37 @@ public partial class SupplierNoteCreate
 
         if (EntityId is not { } entityId)
         {
-            _problem = AccountingInputs.Missing("legalEntityId", "Choose a legal entity.");
+            _problem = AccountingInputs.Missing("legalEntityId", UiText.T("Choose a legal entity."));
             return;
         }
 
         if (Currency.Length != 3)
         {
-            _problem = AccountingInputs.Missing("currency", "The legal entity has no three-letter base currency.");
+            _problem = AccountingInputs.Missing("currency", UiText.T("The legal entity has no three-letter base currency."));
             return;
         }
 
         if (_supplierId is not { } supplierId)
         {
-            _problem = AccountingInputs.Missing("supplierId", "Choose a supplier.");
+            _problem = AccountingInputs.Missing("supplierId", UiText.T("Choose a supplier."));
             return;
         }
 
         if (_invoiceId is not { } invoiceId)
         {
-            _problem = AccountingInputs.Missing("correctsInvoiceId", "Choose the posted invoice this note corrects.");
+            _problem = AccountingInputs.Missing("correctsInvoiceId", UiText.T("Choose the posted invoice this note corrects."));
             return;
         }
 
         if (_kind is not "credit" and not "debit")
         {
-            _problem = AccountingInputs.Missing("kind", "Choose credit or debit.");
+            _problem = AccountingInputs.Missing("kind", UiText.T("Choose credit or debit."));
             return;
         }
 
         if (!DateOnly.TryParseExact(_noteDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var noteDate))
         {
-            _problem = AccountingInputs.Missing("noteDate", "Choose a note date.");
+            _problem = AccountingInputs.Missing("noteDate", UiText.T("Choose a note date."));
             return;
         }
 
@@ -141,13 +141,13 @@ public partial class SupplierNoteCreate
 
         if (reason.Length == 0 || reason.Length > 512)
         {
-            _problem = AccountingInputs.Missing("reason", "Enter a reason of at most 512 characters.");
+            _problem = AccountingInputs.Missing("reason", UiText.T("Enter a reason of at most 512 characters."));
             return;
         }
 
         if (_lines.Count == 0)
         {
-            _problem = AccountingInputs.Missing("lines", "Add at least one line.");
+            _problem = AccountingInputs.Missing("lines", UiText.T("Add at least one line."));
             return;
         }
 
@@ -160,20 +160,20 @@ public partial class SupplierNoteCreate
 
             if (description.Length == 0 || description.Length > 256)
             {
-                _problem = AccountingInputs.Missing($"lines[{index}].description", "Enter a line description of at most 256 characters.");
+                _problem = AccountingInputs.Missing($"lines[{index}].description", UiText.T("Enter a line description of at most 256 characters."));
                 return;
             }
 
             if (!decimal.TryParse(line.Quantity.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var quantity)
                 || quantity <= 0m)
             {
-                _problem = AccountingInputs.Missing($"lines[{index}].quantity", "Enter a quantity greater than zero.");
+                _problem = AccountingInputs.Missing($"lines[{index}].quantity", UiText.T("Enter a quantity greater than zero."));
                 return;
             }
 
             if (!AccountingInputs.TryPositiveMoney(line.UnitPrice, Currency, out var unitPrice))
             {
-                _problem = AccountingInputs.Missing($"lines[{index}].unitPrice", "Enter a unit price greater than zero.");
+                _problem = AccountingInputs.Missing($"lines[{index}].unitPrice", UiText.T("Enter a unit price greater than zero."));
                 return;
             }
 
@@ -181,7 +181,7 @@ public partial class SupplierNoteCreate
 
             if (taxCode.Length == 0)
             {
-                _problem = AccountingInputs.Missing($"lines[{index}].taxCode", "Choose an input tax code.");
+                _problem = AccountingInputs.Missing($"lines[{index}].taxCode", UiText.T("Choose an input tax code."));
                 return;
             }
 

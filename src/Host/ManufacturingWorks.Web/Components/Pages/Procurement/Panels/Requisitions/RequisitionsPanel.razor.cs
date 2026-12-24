@@ -226,13 +226,13 @@ public partial class RequisitionsPanel
 
         if (!DateOnly.TryParse(_reviseRequiredDate, CultureInfo.InvariantCulture, out _))
         {
-            _reviseProblem = Missing("requiredDate", "Enter a required date.");
+            _reviseProblem = Missing("requiredDate", UiText.T("Enter a required date."));
             return;
         }
 
         if (_reviseLines.Count == 0)
         {
-            _reviseProblem = Missing("lines", "Add at least one line.");
+            _reviseProblem = Missing("lines", UiText.T("Add at least one line."));
             return;
         }
 
@@ -242,13 +242,13 @@ public partial class RequisitionsPanel
         {
             if (draft.ItemId is not { } itemId)
             {
-                _reviseProblem = Missing("lines.itemId", "Choose an item on every line.");
+                _reviseProblem = Missing("lines.itemId", UiText.T("Choose an item on every line."));
                 return;
             }
 
             if (!TryQuantity(draft.Quantity, out var quantity))
             {
-                _reviseProblem = Missing("lines.quantity", "Enter a quantity greater than zero on every line.");
+                _reviseProblem = Missing("lines.quantity", UiText.T("Enter a quantity greater than zero on every line."));
                 return;
             }
 
@@ -256,13 +256,13 @@ public partial class RequisitionsPanel
 
             if (item is null)
             {
-                _reviseProblem = Missing("lines.itemId", "An item is no longer in this list.");
+                _reviseProblem = Missing("lines.itemId", UiText.T("An item is no longer in this list."));
                 return;
             }
 
             if (!DateOnly.TryParse(draft.NeedDate, CultureInfo.InvariantCulture, out _))
             {
-                _reviseProblem = Missing("lines.needDate", "Enter a need date on every line.");
+                _reviseProblem = Missing("lines.needDate", UiText.T("Enter a need date on every line."));
                 return;
             }
 
@@ -274,7 +274,7 @@ public partial class RequisitionsPanel
                     || !decimal.TryParse(draft.EstimatedUnitPrice.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var price)
                     || price < 0)
                 {
-                    _reviseProblem = Missing("lines.estimatedUnitPrice", "Enter an estimated unit price of zero or more.");
+                    _reviseProblem = Missing("lines.estimatedUnitPrice", UiText.T("Enter an estimated unit price of zero or more."));
                     return;
                 }
 
@@ -324,7 +324,7 @@ public partial class RequisitionsPanel
         }
 
         _revising = null;
-        _success = $"Requisition {result.Value.DocumentNumber} revised to draft.";
+        _success = UiText.T("Requisition {0} revised to draft.", result.Value.DocumentNumber);
         await LoadAsync();
         _selectedRequisition = _requisitions.FirstOrDefault(x => x.Id == requisition.Id);
     }
@@ -347,7 +347,7 @@ public partial class RequisitionsPanel
             return;
         }
 
-        _success = $"Requisition {result.Value.DocumentNumber} cancelled.";
+        _success = UiText.T("Requisition {0} cancelled.", result.Value.DocumentNumber);
         await LoadAsync();
     }
 
@@ -371,7 +371,7 @@ public partial class RequisitionsPanel
             return;
         }
 
-        _success = $"Requisition {result.Value.DocumentNumber} approved.";
+        _success = UiText.T("Requisition {0} approved.", result.Value.DocumentNumber);
         await LoadAsync();
         _selectedRequisition = _requisitions.FirstOrDefault(x => x.Id == requisition.Id);
     }
@@ -414,14 +414,14 @@ public partial class RequisitionsPanel
             return;
         }
 
-        _success = $"Requisition {result.Value.DocumentNumber} rejected.";
+        _success = UiText.T("Requisition {0} rejected.", result.Value.DocumentNumber);
         CancelReject();
         await LoadAsync();
     }
 
     private async Task RequisitionCreatedAsync(PurchaseRequisition requisition)
     {
-        _success = $"Requisition {requisition.DocumentNumber} created.";
+        _success = UiText.T("Requisition {0} created.", requisition.DocumentNumber);
         await LoadAsync();
         _selectedRequisition = _requisitions.FirstOrDefault(x => x.Id == requisition.Id);
     }
@@ -444,7 +444,7 @@ public partial class RequisitionsPanel
             return;
         }
 
-        _success = $"Requisition {result.Value.DocumentNumber} resubmitted for approval.";
+        _success = UiText.T("Requisition {0} resubmitted for approval.", result.Value.DocumentNumber);
         await LoadAsync();
         _selectedRequisition = _requisitions.FirstOrDefault(x => x.Id == requisition.Id);
     }
@@ -523,14 +523,14 @@ public partial class RequisitionsPanel
         departmentId is { } id
             ? _departments.FirstOrDefault(department => department.Id == id)?.Name
                 ?? _departments.FirstOrDefault(department => department.Id == id)?.Code
-                ?? "No department"
-            : "No department";
+                ?? UiText.T("No department")
+            : UiText.T("No department");
 
     private string RequestedByLabel(Guid userId) =>
         userId == Session.UserId
-            ? "You"
+            ? UiText.T("You")
             : _memberships.FirstOrDefault(membership => membership.UserId == userId)?.Email
-            ?? "Another user";
+            ?? UiText.T("Another user");
 
     private bool CanApproveRequisition(PurchaseRequisition requisition) =>
         _canRequisitionApprove
@@ -555,7 +555,7 @@ public partial class RequisitionsPanel
     {
         var steps = new List<DocumentFlow.Step>
         {
-            new("Requisition", requisition.DocumentNumber, Lucide.Clipboard, requisition.Status, RequisitionHref(requisition), Current: true)
+            new(UiText.T("Requisition"), requisition.DocumentNumber, Lucide.Clipboard, requisition.Status, RequisitionHref(requisition), Current: true)
         };
 
         var order = LinkedPurchaseOrderFor(requisition);
@@ -566,7 +566,7 @@ public partial class RequisitionsPanel
             return steps;
         }
 
-        steps.Add(new("Purchase order", order.DocumentNumber, Lucide.ShoppingCart, order.Status, PurchaseOrderHref(order)));
+        steps.Add(new(UiText.T("Purchase order"), order.DocumentNumber, Lucide.ShoppingCart, order.Status, PurchaseOrderHref(order)));
         AddReceiptAndInvoice(steps, order);
         return steps;
     }
@@ -580,21 +580,21 @@ public partial class RequisitionsPanel
 
         if (receipt is null)
         {
-            steps.Add(new("Receipt", "Not received", Lucide.Inbox, Muted: true));
+            steps.Add(new(UiText.T("Receipt"), UiText.T("Not received"), Lucide.Inbox, Muted: true));
         }
         else
         {
-            steps.Add(new("Receipt", receipt.Number, Lucide.Inbox, "received", Href: ReceiptHref(receipt)));
+            steps.Add(new(UiText.T("Receipt"), receipt.Number, Lucide.Inbox, "received", Href: ReceiptHref(receipt)));
         }
 
-        steps.Add(new("Supplier invoice", "Payables", Lucide.Receipt, Href: "/accounting/supplier-invoices"));
+        steps.Add(new(UiText.T("Supplier invoice"), UiText.T("Payables"), Lucide.Receipt, Href: "/accounting/supplier-invoices"));
     }
 
     private static void AddEmptyProcurementTail(List<DocumentFlow.Step> steps)
     {
-        steps.Add(new("Purchase order", "Not created", Lucide.ShoppingCart, Muted: true));
-        steps.Add(new("Receipt", "Not received", Lucide.Inbox, Muted: true));
-        steps.Add(new("Supplier invoice", "Not recorded", Lucide.Receipt, Muted: true));
+        steps.Add(new(UiText.T("Purchase order"), UiText.T("Not created"), Lucide.ShoppingCart, Muted: true));
+        steps.Add(new(UiText.T("Receipt"), UiText.T("Not received"), Lucide.Inbox, Muted: true));
+        steps.Add(new(UiText.T("Supplier invoice"), UiText.T("Not recorded"), Lucide.Receipt, Muted: true));
     }
 
     private string RequisitionHref(PurchaseRequisition requisition) => RequisitionHref(requisition.LegalEntityId, requisition.Id);
@@ -625,7 +625,7 @@ public partial class RequisitionsPanel
     }
 
     private static ApiProblem Missing(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 
     private sealed class ReviseLineDraft
     {

@@ -1,47 +1,47 @@
-<DetailPanel Eyebrow="Quality inspection" Title="@Inspection.InspectionNumber" Status="@Inspection.Status" OnClose="OnClose">
+<DetailPanel Eyebrow="@UiText.T("Quality inspection")" Title="@Inspection.InspectionNumber" Status="@Inspection.Status" OnClose="OnClose">
     <Actions>
         @if ((Inspection.Status is "pending" or "in_progress") && _canRecord)
         {
-            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-7 px-2.5 text-xs" @onclick="() => OnRecordResult.InvokeAsync(Inspection)" disabled="@Busy">Record results</button>
+            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-7 px-2.5 text-xs" @onclick="() => OnRecordResult.InvokeAsync(Inspection)" disabled="@Busy">@UiText.T("Record results")</button>
         }
         @if (Inspection.Status == "passed" && _canDecide && Inspection.ReleaseDispositionId is not null)
         {
-            <ConfirmAction Label="Reverse latest release" Variant="danger" Prompt="@ReverseReleasePrompt" ConfirmLabel="Return to quality hold" Disabled="@Busy" OnConfirm="() => OnReverseRelease.InvokeAsync(Inspection)" />
+            <ConfirmAction Label="@UiText.T("Reverse latest release")" Variant="danger" Prompt="@ReverseReleasePrompt" ConfirmLabel="@UiText.T("Return to quality hold")" Disabled="@Busy" OnConfirm="() => OnReverseRelease.InvokeAsync(Inspection)" />
         }
         @if (Inspection.Status is "passed" or "failed" && _canRecord)
         {
-            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ReinspectAsync" disabled="@Busy">Re-inspect</button>
+            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ReinspectAsync" disabled="@Busy">@UiText.T("Re-inspect")</button>
         }
     </Actions>
     <Facts>
         <div>
-            <dt class="text-xs font-semibold text-muted">Item</dt>
+            <dt class="text-xs font-semibold text-muted">@UiText.T("Item")</dt>
             <dd class="m-0 mt-0.5">@QualitySupport.ItemLabel(Items, Inspection.ItemId)</dd>
         </div>
         <div>
-            <dt class="text-xs font-semibold text-muted">Lot</dt>
+            <dt class="text-xs font-semibold text-muted">@UiText.T("Lot")</dt>
             <dd class="m-0 mt-0.5 font-mono">@QualitySupport.LotLabel(Lots, Inspection.LotId)</dd>
         </div>
         <div>
-            <dt class="text-xs font-semibold text-muted">Source</dt>
+            <dt class="text-xs font-semibold text-muted">@UiText.T("Source")</dt>
             <dd class="m-0 mt-0.5">@Display.Label(Inspection.SourceType)</dd>
         </div>
         <div>
-            <dt class="text-xs font-semibold text-muted">Plan revision</dt>
+            <dt class="text-xs font-semibold text-muted">@UiText.T("Plan revision")</dt>
             <dd class="m-0 mt-0.5 font-mono">@RevisionLabel</dd>
         </div>
         <div>
-            <dt class="text-xs font-semibold text-muted">Samples</dt>
+            <dt class="text-xs font-semibold text-muted">@UiText.T("Samples")</dt>
             <dd class="m-0 mt-0.5 tabular-nums">@Inspection.SampleCount</dd>
         </div>
         <div>
-            <dt class="text-xs font-semibold text-muted">Stock release</dt>
+            <dt class="text-xs font-semibold text-muted">@UiText.T("Stock release")</dt>
             <dd class="m-0 mt-0.5">@ReleaseStateLabel</dd>
         </div>
         @if (Inspection.ReinspectionOfInspectionId is not null)
         {
             <div>
-                <dt class="text-xs font-semibold text-muted">Re-inspection of</dt>
+                <dt class="text-xs font-semibold text-muted">@UiText.T("Re-inspection of")</dt>
                 <dd class="m-0 mt-0.5">
                     <a class="font-mono text-xs font-semibold text-accent-hover" href="@($"/quality/inspections?entity={Inspection.LegalEntityId}&inspection={Inspection.ReinspectionOfInspectionId}")">@OriginalInspectionLabel</a>
                 </dd>
@@ -52,42 +52,45 @@
     @if (Inspection.Status == "passed" && _canDecide && Inspection.ReleasedAt is null)
     {
         <div class="mb-3 rounded-control border border-line bg-surface-2 p-3">
-            <p class="m-0 mb-2 text-xs font-semibold text-ink">Release remaining stock</p>
+            <p class="m-0 mb-2 text-xs font-semibold text-ink">@UiText.T("Release remaining stock")</p>
             <p class="m-0 mb-2 text-xs text-muted">
-                Released @Display.Quantity(Inspection.ReleasedQuantity)
                 @if (Inspection.Quantity is { } inspected)
                 {
-                    <span>of @Display.Quantity(inspected) @inspected.Uom</span>
+                    <span>@UiText.T("Released {0} of {1} {2}", Display.Quantity(Inspection.ReleasedQuantity), Display.Quantity(inspected), inspected.Uom)</span>
+                }
+                else
+                {
+                    @UiText.T("Released {0}", Display.Quantity(Inspection.ReleasedQuantity))
                 }
             </p>
             <div class="flex flex-wrap items-end gap-2">
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="inspection-release-quantity">Release quantity</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="inspection-release-quantity">@UiText.T("Release quantity")</label>
                     <input id="inspection-release-quantity" type="number" min="0" step="any" inputmode="decimal"
-                           placeholder="Remaining" @bind="_releaseQuantity" disabled="@Busy" />
+                           placeholder="@UiText.T("Remaining")" @bind="_releaseQuantity" disabled="@Busy" />
                 </div>
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
-                        @onclick="ReleaseAsync" disabled="@Busy">Release to available</button>
+                        @onclick="ReleaseAsync" disabled="@Busy">@UiText.T("Release to available")</button>
             </div>
             @if (!string.IsNullOrWhiteSpace(_releaseError))
             {
                 <p class="m-0 mt-2 text-xs text-danger-text" role="alert">@_releaseError</p>
             }
-            <p class="m-0 mt-2 text-xs text-muted">Leave the quantity blank to release everything that remains.</p>
+            <p class="m-0 mt-2 text-xs text-muted">@UiText.T("Leave the quantity blank to release everything that remains.")</p>
         </div>
     }
-    <StatusTrack Steps="InspectionProgressSteps" CurrentIndex="InspectionProgressIndex(Inspection.Status)" AriaLabel="Inspection progress" />
-    <DocumentFlow Steps="InspectionFlow(Inspection)" AriaLabel="Quality inspection document flow" />
+    <StatusTrack Steps="InspectionProgressSteps" CurrentIndex="InspectionProgressIndex(Inspection.Status)" AriaLabel="@UiText.T("Inspection progress")" />
+    <DocumentFlow Steps="InspectionFlow(Inspection)" AriaLabel="@UiText.T("Quality inspection document flow")" />
     <p class="text-muted text-xs mt-2">
-        Source reference <span class="font-mono" title="@Inspection.SourceEventId">@QualitySupport.SourceReference(Inspection.SourceEventId)</span> ·
-        completed @QualitySupport.Timestamp(Inspection.CompletedAt, Timezone)
+        @UiText.T("Source reference") <span class="font-mono" title="@Inspection.SourceEventId">@QualitySupport.SourceReference(Inspection.SourceEventId)</span> ·
+        @UiText.T("completed {0}", QualitySupport.Timestamp(Inspection.CompletedAt, Timezone))
     </p>
     @if (Inspection.ReinspectionOfInspectionId is not null || Reinspections.Count > 0)
     {
         <p class="text-muted text-xs mt-1">
             @if (Inspection.ReinspectionOfInspectionId is not null)
             {
-                <span>Re-inspection of <a class="font-mono text-accent-hover" href="@($"/quality/inspections?entity={Inspection.LegalEntityId}&inspection={Inspection.ReinspectionOfInspectionId}")">@OriginalInspectionLabel</a></span>
+                <span>@UiText.T("Re-inspection of") <a class="font-mono text-accent-hover" href="@($"/quality/inspections?entity={Inspection.LegalEntityId}&inspection={Inspection.ReinspectionOfInspectionId}")">@OriginalInspectionLabel</a></span>
             }
             @if (Reinspections.Count > 0)
             {
@@ -96,7 +99,7 @@
                     <span> · </span>
                 }
                 <span>
-                    Re-inspected by
+                    @UiText.T("Re-inspected by")
                     @foreach (var reinspection in Reinspections)
                     {
                         <a class="font-mono text-accent-hover" href="@($"/quality/inspections?entity={Inspection.LegalEntityId}&inspection={reinspection.Id}")">@reinspection.InspectionNumber</a>
@@ -107,45 +110,45 @@
         </p>
     }
     <div class="mt-2 flex flex-wrap items-center gap-1.5">
-        <span class="text-xs text-muted">Certificates of analysis</span>
+        <span class="text-xs text-muted">@UiText.T("Certificates of analysis")</span>
         @if (InspectionCertificates.Count == 0)
         {
-            <span class="text-xs text-muted">None</span>
+            <span class="text-xs text-muted">@UiText.T("None")</span>
         }
         else
         {
             @foreach (var certificate in InspectionCertificates)
             {
                 <a class="inline-flex items-center gap-1 min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-accent-hover no-underline hover:border-line-strong" href="@($"/quality/certificates?entity={Inspection.LegalEntityId}&certificate={certificate.Id}")">
-                    <span class="font-mono">@(string.IsNullOrWhiteSpace(certificate.Number) ? "Draft" : certificate.Number)</span>
+                    <span class="font-mono">@(string.IsNullOrWhiteSpace(certificate.Number) ? UiText.T("Draft") : certificate.Number)</span>
                     <span class="inline-flex items-center min-h-4 px-1 rounded border text-[0.6875rem] @Display.BadgeClass(certificate.Status)">@Display.Label(certificate.Status)</span>
                 </a>
             }
         }
         @if (Inspection.Status == "passed")
         {
-            <a class="text-xs font-semibold text-accent-hover" href="@($"/quality/certificates?entity={Inspection.LegalEntityId}&inspection={Inspection.Id}")">View certificates</a>
+            <a class="text-xs font-semibold text-accent-hover" href="@($"/quality/certificates?entity={Inspection.LegalEntityId}&inspection={Inspection.Id}")">@UiText.T("View certificates")</a>
         }
     </div>
     @if (Inspection.ReleaseMovements.Count > 0)
     {
         <div class="mt-2 flex flex-wrap items-center gap-1.5">
-            <span class="text-xs text-muted">Inventory movement</span>
+            <span class="text-xs text-muted">@UiText.T("Inventory movement")</span>
             @foreach (var movement in Inspection.ReleaseMovements)
             {
                 <a class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted no-underline hover:border-line-strong" href="@($"/stock/ledger?entity={Inspection.LegalEntityId}&item={Inspection.ItemId}&lot={Inspection.LotId}")" title="@($"{Display.Label(movement.DocumentType)} · {movement.DocumentId}")">
                     <span class="font-mono">@QualitySupport.ShortId(movement.DocumentId)</span>
                 </a>
             }
-            <a class="text-xs font-semibold text-accent-hover" href="@($"/stock/availability?entity={Inspection.LegalEntityId}&item={Inspection.ItemId}&lot={Inspection.LotId}")">View stock</a>
-            <a class="text-xs font-semibold text-accent-hover" href="@($"/stock/ledger?entity={Inspection.LegalEntityId}&item={Inspection.ItemId}")">View ledger</a>
+            <a class="text-xs font-semibold text-accent-hover" href="@($"/stock/availability?entity={Inspection.LegalEntityId}&item={Inspection.ItemId}&lot={Inspection.LotId}")">@UiText.T("View stock")</a>
+            <a class="text-xs font-semibold text-accent-hover" href="@($"/stock/ledger?entity={Inspection.LegalEntityId}&item={Inspection.ItemId}")">@UiText.T("View ledger")</a>
         </div>
     }
     else
     {
         <div class="mt-2 flex flex-wrap items-center gap-2">
-            <a class="text-xs font-semibold text-accent-hover" href="@($"/stock/availability?entity={Inspection.LegalEntityId}&item={Inspection.ItemId}&lot={Inspection.LotId}")">View stock</a>
-            <a class="text-xs font-semibold text-accent-hover" href="@($"/stock/ledger?entity={Inspection.LegalEntityId}&item={Inspection.ItemId}")">View ledger</a>
+            <a class="text-xs font-semibold text-accent-hover" href="@($"/stock/availability?entity={Inspection.LegalEntityId}&item={Inspection.ItemId}&lot={Inspection.LotId}")">@UiText.T("View stock")</a>
+            <a class="text-xs font-semibold text-accent-hover" href="@($"/stock/ledger?entity={Inspection.LegalEntityId}&item={Inspection.ItemId}")">@UiText.T("View ledger")</a>
         </div>
     }
 @if (Inspection.SampleCount > 1)
@@ -154,25 +157,25 @@
         @foreach (var sample in Inspection.Samples)
         {
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @SampleStateClass(sample)">
-                Sample @sample.SampleNumber · @SampleState(sample) · @sample.Results.Count/@sample.ExpectedCount
+                @UiText.T("Sample {0} · {1} · {2}/{3}", sample.SampleNumber, SampleState(sample), sample.Results.Count, sample.ExpectedCount)
             </span>
         }
     </div>
     @if (PinnedCharacteristics.Count == 0)
     {
-        <p class="text-muted mt-2">The pinned plan revision characteristics are unavailable for the sample matrix.</p>
+        <p class="text-muted mt-2">@UiText.T("The pinned plan revision characteristics are unavailable for the sample matrix.")</p>
     }
     else
     {
         <div class="w-full overflow-auto rounded-control border border-line mt-3">
             <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected">
-                <caption class="sr-only">Inspection sample matrix</caption>
+                <caption class="sr-only">@UiText.T("Inspection sample matrix")</caption>
                 <thead>
                     <tr>
-                        <th scope="col">Characteristic</th>
+                        <th scope="col">@UiText.T("Characteristic")</th>
                         @for (var sampleNumber = 1; sampleNumber <= Inspection.SampleCount; sampleNumber++)
                         {
-                            <th scope="col">Sample @sampleNumber</th>
+                            <th scope="col">@UiText.T("Sample {0}", sampleNumber)</th>
                         }
                     </tr>
                 </thead>
@@ -190,15 +193,15 @@
                                 <td>
                                     @if (result is null)
                                     {
-                                        <span class="text-xs text-muted">Not recorded</span>
+                                        <span class="text-xs text-muted">@UiText.T("Not recorded")</span>
                                     }
                                             else
                                             {
                                                 <div class="text-xs">@(string.IsNullOrWhiteSpace(result.MeasuredValue) ? result.Observation : $"{result.MeasuredValue} {result.Uom}")</div>
-                                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(result.Passed ? "border-success-line bg-success-bg text-success" : "border-danger-line bg-danger-bg text-danger-text")">@(result.Passed ? "Pass" : "Fail")</span>
+                                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(result.Passed ? "border-success-line bg-success-bg text-success" : "border-danger-line bg-danger-bg text-danger-text")">@(result.Passed ? UiText.T("Pass") : UiText.T("Fail"))</span>
                                                 @if (_canAmend)
                                                 {
-                                                    <button type="button" class="mt-1 inline-flex items-center min-h-6 rounded-control border border-line-strong bg-surface px-1.5 text-[0.6875rem] font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => BeginAmend(result)" disabled="@Busy">Amend</button>
+                                                    <button type="button" class="mt-1 inline-flex items-center min-h-6 rounded-control border border-line-strong bg-surface px-1.5 text-[0.6875rem] font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => BeginAmend(result)" disabled="@Busy">@UiText.T("Amend")</button>
                                                 }
                                             }
                                 </td>
@@ -212,22 +215,22 @@
 }
 else if (Inspection.Results.Count == 0)
 {
-    <p class="text-muted">No result has been recorded.</p>
+    <p class="text-muted">@UiText.T("No result has been recorded.")</p>
 }
 else
 {
     <div class="w-full overflow-auto rounded-control border border-line mt-3">
         <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36">
-            <caption class="sr-only">Inspection results</caption>
+            <caption class="sr-only">@UiText.T("Inspection results")</caption>
             <thead>
                 <tr>
-                    <th scope="col">Characteristic</th>
-                    <th scope="col">Measured</th>
-                    <th scope="col">Observation</th>
-                    <th scope="col">Equipment</th>
-                    <th scope="col">Outcome</th>
-                    <th scope="col">Recorded</th>
-                    <th scope="col">Actions</th>
+                    <th scope="col">@UiText.T("Characteristic")</th>
+                    <th scope="col">@UiText.T("Measured")</th>
+                    <th scope="col">@UiText.T("Observation")</th>
+                    <th scope="col">@UiText.T("Equipment")</th>
+                    <th scope="col">@UiText.T("Outcome")</th>
+                    <th scope="col">@UiText.T("Recorded")</th>
+                    <th scope="col">@UiText.T("Actions")</th>
                 </tr>
             </thead>
             <tbody>
@@ -238,12 +241,12 @@ else
                         <td>@QualitySupport.Text(result.MeasuredValue) @(string.IsNullOrWhiteSpace(result.MeasuredValue) ? "" : result.Uom)</td>
                         <td>@QualitySupport.Text(result.Observation)</td>
                         <td class="font-mono">@QualitySupport.Text(result.EquipmentCode)</td>
-                        <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(result.Passed ? "border-success-line bg-success-bg text-success before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1" : "border-danger-line bg-danger-bg text-danger-text before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1")">@(result.Passed ? "Pass" : "Fail")</span></td>
+                        <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(result.Passed ? "border-success-line bg-success-bg text-success before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1" : "border-danger-line bg-danger-bg text-danger-text before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1")">@(result.Passed ? UiText.T("Pass") : UiText.T("Fail"))</span></td>
                         <td>@QualitySupport.Timestamp(result.RecordedAt, Timezone)</td>
                         <td>
                             @if (_canAmend)
                             {
-                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-line-strong bg-surface text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => BeginAmend(result)" disabled="@Busy">Amend</button>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-line-strong bg-surface text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => BeginAmend(result)" disabled="@Busy">@UiText.T("Amend")</button>
                             }
                         </td>
                     </tr>
@@ -255,18 +258,18 @@ else
 @if (Inspection.Amendments.Count > 0)
 {
     <div class="mt-4">
-        <h3 class="m-0 mb-1.5 text-sm font-semibold">Result amendments</h3>
+        <h3 class="m-0 mb-1.5 text-sm font-semibold">@UiText.T("Result amendments")</h3>
         <div class="w-full overflow-auto rounded-control border border-line">
             <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0">
-                <caption class="sr-only">Inspection result amendment trail</caption>
+                <caption class="sr-only">@UiText.T("Inspection result amendment trail")</caption>
                 <thead>
                     <tr>
-                        <th scope="col">Result</th>
-                        <th scope="col">Previous</th>
-                        <th scope="col">Amended</th>
-                        <th scope="col">Reason</th>
-                        <th scope="col">Amended by</th>
-                        <th scope="col">When</th>
+                        <th scope="col">@UiText.T("Result")</th>
+                        <th scope="col">@UiText.T("Previous")</th>
+                        <th scope="col">@UiText.T("Amended")</th>
+                        <th scope="col">@UiText.T("Reason")</th>
+                        <th scope="col">@UiText.T("Amended by")</th>
+                        <th scope="col">@UiText.T("When")</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -293,39 +296,39 @@ else
         <section class="grid max-h-[calc(100vh-2rem)] w-[min(34rem,100%)] gap-3 overflow-y-auto rounded-panel bg-surface p-5 shadow-dialog" role="dialog" aria-modal="true" aria-labelledby="amend-result-title" @onclick:stopPropagation>
             <header class="flex items-start justify-between gap-4">
                 <div>
-                    <p class="m-0 mb-1 text-xs font-bold tracking-[0.06em] uppercase text-muted">Amend inspection result</p>
-                    <h2 id="amend-result-title" class="m-0 text-base">@Inspection.InspectionNumber · @amendResult.CharacteristicCode · sample @amendResult.SampleNumber</h2>
-                    <p class="mt-1 mb-0 text-xs text-muted">The original result stays in the amendment trail. Pass is recomputed from the pinned plan characteristic limits.</p>
+                    <p class="m-0 mb-1 text-xs font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Amend inspection result")</p>
+                    <h2 id="amend-result-title" class="m-0 text-base">@Inspection.InspectionNumber · @amendResult.CharacteristicCode · @UiText.T("sample {0}", amendResult.SampleNumber)</h2>
+                    <p class="mt-1 mb-0 text-xs text-muted">@UiText.T("The original result stays in the amendment trail. Pass is recomputed from the pinned plan characteristic limits.")</p>
                 </div>
-                <button type="button" class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40" aria-label="Close amendment" @onclick="CancelAmend" disabled="@_amendBusy">
+                <button type="button" class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40" aria-label="@UiText.T("Close amendment")" @onclick="CancelAmend" disabled="@_amendBusy">
                     <Blazicon Svg="@(Lucide.X.WithSize("16px"))" aria-hidden="true" focusable="false" />
                 </button>
             </header>
             <ProblemAlert Problem="@_amendProblem" />
             <form class="grid gap-3" @onsubmit="SubmitAmendAsync" @onsubmit:preventDefault>
                 <div>
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="amend-reason">Reason</label>
-                    <textarea id="amend-reason" rows="2" maxlength="500" required @bind="_amendReason" placeholder="Why is this result being amended?"></textarea>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="amend-reason">@UiText.T("Reason")</label>
+                    <textarea id="amend-reason" rows="2" maxlength="500" required @bind="_amendReason" placeholder="@UiText.T("Why is this result being amended?")"></textarea>
                 </div>
                 <div class="grid gap-3 sm:grid-cols-2">
                     <div>
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="amend-measured">Measured value</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="amend-measured">@UiText.T("Measured value")</label>
                         <input id="amend-measured" @bind="_amendMeasuredValue" inputmode="decimal" maxlength="64" />
-                        <p class="m-0 mt-1 text-xs text-muted">Current: @QualitySupport.Text(amendResult.MeasuredValue) @(string.IsNullOrWhiteSpace(amendResult.MeasuredValue) ? "" : amendResult.Uom)</p>
+                        <p class="m-0 mt-1 text-xs text-muted">@UiText.T("Current: {0}", string.IsNullOrWhiteSpace(amendResult.MeasuredValue) ? QualitySupport.Text(amendResult.MeasuredValue) : $"{QualitySupport.Text(amendResult.MeasuredValue)} {amendResult.Uom}")</p>
                     </div>
                     <div>
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="amend-inspected">Inspected at (UTC)</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="amend-inspected">@UiText.T("Inspected at (UTC)")</label>
                         <input id="amend-inspected" type="datetime-local" step="1" value="@_amendInspectedAt" @onchange="e => _amendInspectedAt = e.Value?.ToString() ?? string.Empty" />
-                        <p class="m-0 mt-1 text-xs text-muted">Leave blank to keep the recorded timestamp.</p>
+                        <p class="m-0 mt-1 text-xs text-muted">@UiText.T("Leave blank to keep the recorded timestamp.")</p>
                     </div>
                 </div>
                 <div>
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="amend-observation">Observation</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="amend-observation">@UiText.T("Observation")</label>
                     <textarea id="amend-observation" rows="2" maxlength="512" @bind="_amendObservation"></textarea>
                 </div>
                 <footer class="flex flex-wrap justify-end gap-2 border-t border-line pt-3">
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold bg-surface border-line-strong text-accent-hover hover:bg-surface-2 cursor-pointer disabled:opacity-50" @onclick="CancelAmend" disabled="@_amendBusy">Cancel</button>
-                    <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold border-transparent bg-accent text-accent-ink hover:bg-accent-hover cursor-pointer disabled:opacity-50" disabled="@_amendBusy">@(_amendBusy ? "Amending…" : "Amend result")</button>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold bg-surface border-line-strong text-accent-hover hover:bg-surface-2 cursor-pointer disabled:opacity-50" @onclick="CancelAmend" disabled="@_amendBusy">@UiText.T("Cancel")</button>
+                    <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold border-transparent bg-accent text-accent-ink hover:bg-accent-hover cursor-pointer disabled:opacity-50" disabled="@_amendBusy">@(_amendBusy ? UiText.T("Amending…") : UiText.T("Amend result"))</button>
                 </footer>
             </form>
         </section>

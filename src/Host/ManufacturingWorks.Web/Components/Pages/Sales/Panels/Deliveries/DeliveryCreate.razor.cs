@@ -172,7 +172,7 @@ public partial class DeliveryCreate
             {
                 if (EntityId is not { } entityId || locationId is null)
                 {
-                    draft.Problem = "Choose a warehouse with a storage location to load eligible stock.";
+                    draft.Problem = UiText.T("Choose a warehouse with a storage location to load eligible stock.");
                 }
                 else
                 {
@@ -231,19 +231,19 @@ public partial class DeliveryCreate
 
         if (order is null || _deliveryWarehouseId is not { } warehouseId)
         {
-            _problem = SalesPanelHelpers.Missing("salesOrderId", "Choose a deliverable sales order and a warehouse.");
+            _problem = SalesPanelHelpers.Missing("salesOrderId", UiText.T("Choose a deliverable sales order and a warehouse."));
             return;
         }
 
         if (!SalesPanelHelpers.TryDate(_deliveryShipDate, out var shipDate))
         {
-            _problem = SalesPanelHelpers.Missing("shipDate", "Enter the ship date as yyyy-MM-dd.");
+            _problem = SalesPanelHelpers.Missing("shipDate", UiText.T("Enter the ship date as yyyy-MM-dd."));
             return;
         }
 
         if (_deliveryLines.Count == 0)
         {
-            _problem = SalesPanelHelpers.Missing("lines", "The order has no reserved quantity in this warehouse.");
+            _problem = SalesPanelHelpers.Missing("lines", UiText.T("The order has no reserved quantity in this warehouse."));
             return;
         }
 
@@ -261,7 +261,7 @@ public partial class DeliveryCreate
             if (!decimal.TryParse(quantityText, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var quantity)
                 || quantity < 0m)
             {
-                _problem = SalesPanelHelpers.Missing("lines.quantity", "Enter a positive quantity or leave a line blank to omit it.");
+                _problem = SalesPanelHelpers.Missing("lines.quantity", UiText.T("Enter a positive quantity or leave a line blank to omit it."));
                 return;
             }
 
@@ -274,7 +274,7 @@ public partial class DeliveryCreate
 
             if (orderLine is null)
             {
-                _problem = SalesPanelHelpers.Missing("lines.salesOrderLineId", "A delivery line no longer matches the sales order.");
+                _problem = SalesPanelHelpers.Missing("lines.salesOrderLineId", UiText.T("A delivery line no longer matches the sales order."));
                 return;
             }
 
@@ -282,19 +282,19 @@ public partial class DeliveryCreate
 
             if (locationId is null)
             {
-                _problem = SalesPanelHelpers.Missing("storageLocationId", "The warehouse has no default storage location.");
+                _problem = SalesPanelHelpers.Missing("storageLocationId", UiText.T("The warehouse has no default storage location."));
                 return;
             }
 
             if (draft.LotTracked && draft.LotId is null)
             {
-                _problem = SalesPanelHelpers.Missing("lines.lotId", "Choose a lot for every included lot-tracked line.");
+                _problem = SalesPanelHelpers.Missing("lines.lotId", UiText.T("Choose a lot for every included lot-tracked line."));
                 return;
             }
 
             if (draft.SerialTracked && draft.SerialId is null)
             {
-                _problem = SalesPanelHelpers.Missing("lines.serialId", "Choose a serial number for every included serial-tracked line.");
+                _problem = SalesPanelHelpers.Missing("lines.serialId", UiText.T("Choose a serial number for every included serial-tracked line."));
                 return;
             }
 
@@ -320,7 +320,7 @@ public partial class DeliveryCreate
 
         if (lines.Count == 0)
         {
-            _problem = SalesPanelHelpers.Missing("lines", "Enter a positive quantity on at least one delivery line.");
+            _problem = SalesPanelHelpers.Missing("lines", UiText.T("Enter a positive quantity on at least one delivery line."));
             return;
         }
 

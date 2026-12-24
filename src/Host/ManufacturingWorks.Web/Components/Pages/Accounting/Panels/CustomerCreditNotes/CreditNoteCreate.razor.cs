@@ -145,19 +145,19 @@ public partial class CreditNoteCreate
 
         if (_creditCustomerId is not { } customerId)
         {
-            problem = AccountingInputs.Missing("customerId", "Choose a customer.");
+            problem = AccountingInputs.Missing("customerId", UiText.T("Choose a customer."));
             return false;
         }
 
         if (_creditInvoiceId is not { } invoiceId || SelectedInvoice is not { } invoice)
         {
-            problem = AccountingInputs.Missing("correctsInvoiceId", "Choose the invoice being corrected.");
+            problem = AccountingInputs.Missing("correctsInvoiceId", UiText.T("Choose the invoice being corrected."));
             return false;
         }
 
         if (!DateOnly.TryParse(_creditDate, CultureInfo.InvariantCulture, out var creditDate))
         {
-            problem = AccountingInputs.Missing("creditDate", "Enter the credit date as yyyy-MM-dd.");
+            problem = AccountingInputs.Missing("creditDate", UiText.T("Enter the credit date as yyyy-MM-dd."));
             return false;
         }
 
@@ -165,7 +165,7 @@ public partial class CreditNoteCreate
 
         if (reason.Length == 0)
         {
-            problem = AccountingInputs.Missing("reason", "Enter a reason.");
+            problem = AccountingInputs.Missing("reason", UiText.T("Enter a reason."));
             return false;
         }
 
@@ -173,19 +173,19 @@ public partial class CreditNoteCreate
 
         if (description.Length == 0)
         {
-            problem = AccountingInputs.Missing("lines.description", "Enter a description.");
+            problem = AccountingInputs.Missing("lines.description", UiText.T("Enter a description."));
             return false;
         }
 
         if (!decimal.TryParse(_creditQuantity.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var quantity) || quantity <= 0)
         {
-            problem = AccountingInputs.Missing("lines.quantity", "Enter a quantity greater than zero.");
+            problem = AccountingInputs.Missing("lines.quantity", UiText.T("Enter a quantity greater than zero."));
             return false;
         }
 
         if (!decimal.TryParse(_creditUnitPrice.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var unitPrice) || unitPrice <= 0)
         {
-            problem = AccountingInputs.Missing("lines.unitPrice", "Enter a unit price greater than zero.");
+            problem = AccountingInputs.Missing("lines.unitPrice", UiText.T("Enter a unit price greater than zero."));
             return false;
         }
 
@@ -193,7 +193,7 @@ public partial class CreditNoteCreate
 
         if (taxCode.Length == 0)
         {
-            problem = AccountingInputs.Missing("lines.taxCode", "Choose a tax code.");
+            problem = AccountingInputs.Missing("lines.taxCode", UiText.T("Choose a tax code."));
             return false;
         }
 
@@ -201,7 +201,7 @@ public partial class CreditNoteCreate
 
         if (currency.Length != 3)
         {
-            problem = AccountingInputs.Missing("currency", "The legal entity has no three-letter base currency.");
+            problem = AccountingInputs.Missing("currency", UiText.T("The legal entity has no three-letter base currency."));
             return false;
         }
 

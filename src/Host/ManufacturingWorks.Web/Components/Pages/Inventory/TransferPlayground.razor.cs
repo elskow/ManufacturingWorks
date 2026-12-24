@@ -344,7 +344,7 @@ public partial class TransferPlayground : IDisposable
             balance.LotId,
             balance.SerialId,
             balance.StockStatus,
-            item?.Name ?? item?.Code ?? "Item",
+            item?.Name ?? item?.Code ?? UiText.T("Item"),
             item?.Code ?? "",
             lotCode,
             balance.LotExpiresAt,
@@ -359,7 +359,7 @@ public partial class TransferPlayground : IDisposable
     {
         if (!string.Equals(chip.Ownership, "consignment", StringComparison.OrdinalIgnoreCase))
         {
-            return "Owned";
+            return UiText.T("Owned");
         }
 
         var partner = chip.OwnerPartyId is { } ownerId
@@ -367,8 +367,8 @@ public partial class TransferPlayground : IDisposable
             : null;
 
         return partner is null
-            ? "Consignment"
-            : $"Consignment · {partner.Code}";
+            ? UiText.T("Consignment")
+            : UiText.T("Consignment · {0}", partner.Code);
     }
 
     private static string OwnershipBadgeClass(string ownership) =>
@@ -430,7 +430,7 @@ public partial class TransferPlayground : IDisposable
     }
 
     private string? DropHint(LocationColumn column) =>
-        _dragChip is not null && CanDropOn(column) ? $"Move {_dragChip.ItemLabel} here" : null;
+        _dragChip is not null && CanDropOn(column) ? UiText.T("Move {0} here", _dragChip.ItemLabel) : null;
 
     private void DropOnColumn(LocationColumn column)
     {
@@ -450,7 +450,7 @@ public partial class TransferPlayground : IDisposable
     private string ColumnLabel(string key) =>
         Columns.FirstOrDefault(column => string.Equals(column.Key, key, StringComparison.Ordinal)) is { } column
             ? $"{column.WarehouseCode} · {column.LocationCode}"
-            : "the source location";
+            : UiText.T("the source location");
 
     private IReadOnlyList<StatusLane> StatusTargets(TransferChip chip) =>
         StatusLanes.Where(lane => CanChangeStatus(chip, lane)).ToArray();
@@ -480,7 +480,7 @@ public partial class TransferPlayground : IDisposable
     }
 
     private string? StatusDropHint(StatusLane lane) =>
-        _dragChip is not null && CanChangeStatus(_dragChip, lane) ? $"Drop to set {lane.Label.ToLowerInvariant()}" : null;
+        _dragChip is not null && CanChangeStatus(_dragChip, lane) ? UiText.T("Drop to set {0}", UiText.T(lane.Label).ToLowerInvariant()) : null;
 
     private void EnterStatus(StatusLane lane)
     {
@@ -555,7 +555,7 @@ public partial class TransferPlayground : IDisposable
 
         if (!TryQuantity(_statusQuantity, out var quantity) || quantity > dialog.Chip.Quantity)
         {
-            _statusError = $"Enter a quantity between 0 and the available {Display.Number(dialog.Chip.Quantity)} {dialog.Chip.Uom}.";
+            _statusError = UiText.T("Enter a quantity between 0 and the available {0} {1}.", Display.Number(dialog.Chip.Quantity), dialog.Chip.Uom);
             return;
         }
 
@@ -563,7 +563,7 @@ public partial class TransferPlayground : IDisposable
 
         if (string.IsNullOrWhiteSpace(reference) || reference.Length > 64)
         {
-            _statusError = "Enter a reference of at most 64 characters so the ledger can trace this status change.";
+            _statusError = UiText.T("Enter a reference of at most 64 characters so the ledger can trace this status change.");
             return;
         }
 
@@ -597,7 +597,7 @@ public partial class TransferPlayground : IDisposable
         var label = dialog.Target.Label;
         CloseStatusDialog();
         await LoadEntityAsync();
-        ShowToast($"Set {Display.Number(quantity)} {dialog.Chip.Uom} of {dialog.Chip.ItemLabel} to {label.ToLowerInvariant()}.");
+        ShowToast(UiText.T("Set {0} {1} of {2} to {3}.", Display.Number(quantity), dialog.Chip.Uom, dialog.Chip.ItemLabel, UiText.T(label).ToLowerInvariant()));
     }
 
     private IReadOnlyList<LocationColumn> OtherColumns(TransferChip chip) =>
@@ -635,7 +635,7 @@ public partial class TransferPlayground : IDisposable
 
         if (!TryQuantity(_dialogQuantity, out var quantity) || quantity > dialog.Chip.Quantity)
         {
-            _dialogError = $"Enter a quantity between 0 and the available {Display.Number(dialog.Chip.Quantity)} {dialog.Chip.Uom}.";
+            _dialogError = UiText.T("Enter a quantity between 0 and the available {0} {1}.", Display.Number(dialog.Chip.Quantity), dialog.Chip.Uom);
             return;
         }
 
@@ -674,7 +674,7 @@ public partial class TransferPlayground : IDisposable
         var label = $"{target.WarehouseCode} · {target.LocationCode}";
         CloseDialog();
         await LoadEntityAsync();
-        ShowToast($"Transfer {created.Value.Reference} issued. Stock stays in transit until it is received on Transfers for {label}.");
+        ShowToast(UiText.T("Transfer {0} issued. Stock stays in transit until it is received on Transfers for {1}.", created.Value.Reference, label));
     }
 
     private async Task EntityChangedAsync()

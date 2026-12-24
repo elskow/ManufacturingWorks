@@ -1,9 +1,9 @@
         <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
             <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
-                <h2 id="material-planning">Material planning</h2>
+                <h2 id="material-planning">@UiText.T("Material planning")</h2>
                 @if (_lastPlan is { } plan)
                 {
-                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@plan.PurchaseSuggestionCount purchase suggestions</span>
+                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@UiText.T("{0} purchase suggestions", plan.PurchaseSuggestionCount)</span>
                 }
             </div>
 
@@ -18,7 +18,7 @@
 
             @if (_loading)
             {
-                <LoadingState Inline="true" Label="Loading manufacturing…" />
+                <LoadingState Inline="true" Label="@UiText.T("Loading manufacturing…")" />
             }
             else
             {
@@ -26,11 +26,11 @@
             {
                 <div class="mb-3 rounded-panel border border-line bg-surface-2 p-3">
                     <div class="min-w-64">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="plan-history">Planning runs</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="plan-history">@UiText.T("Planning runs")</label>
                         <select id="plan-history" @bind="_selectedPlanId" @bind:after="LoadSelectedPlanAsync">
                             @foreach (var run in _plans)
                             {
-                                <option value="@run.Id">@run.RunKey · @run.HorizonStart.ToString("yyyy-MM-dd") → @run.HorizonEnd.ToString("yyyy-MM-dd") · @run.CompletedAt.ToString("yyyy-MM-dd HH:mm") · @run.PlannedOrderCount planned · @run.PurchaseSuggestionCount purchase</option>
+                                <option value="@run.Id">@UiText.T("{0} · {1} → {2} · {3} · {4} planned · {5} purchase", run.RunKey, run.HorizonStart.ToString("yyyy-MM-dd"), run.HorizonEnd.ToString("yyyy-MM-dd"), run.CompletedAt.ToString("yyyy-MM-dd HH:mm"), run.PlannedOrderCount, run.PurchaseSuggestionCount)</option>
                             }
                         </select>
                     </div>
@@ -42,27 +42,27 @@
                 <form @onsubmit="RunPlanningAsync" @onsubmit:preventDefault>
                     <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="planning-start">Horizon start <span class="font-normal text-muted">optional</span></label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="planning-start">@UiText.T("Horizon start") <span class="font-normal text-muted">@UiText.T("optional")</span></label>
                             <input id="planning-start" type="date" value="@_planningStart" @onchange="e => _planningStart = e.Value?.ToString() ?? string.Empty" />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="planning-end">Horizon end <span class="font-normal text-muted">optional</span></label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="planning-end">@UiText.T("Horizon end") <span class="font-normal text-muted">@UiText.T("optional")</span></label>
                             <input id="planning-end" type="date" value="@_planningEnd" @onchange="e => _planningEnd = e.Value?.ToString() ?? string.Empty" />
-                            <span class="mt-1 block text-[0.6875rem] text-muted">Leave both blank to plan the default 90 days from today.</span>
+                            <span class="mt-1 block text-[0.6875rem] text-muted">@UiText.T("Leave both blank to plan the default 90 days from today.")</span>
                         </div>
                     </div>
 
-                    <h3>Demand</h3>
+                    <h3>@UiText.T("Demand")</h3>
                     <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
                         <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
-                            <caption class="sr-only">Demand lines</caption>
+                            <caption class="sr-only">@UiText.T("Demand lines")</caption>
                             <thead>
                                 <tr>
-                                    <th scope="col">Item</th>
-                                    <th scope="col" class="text-right tabular-nums">Quantity</th>
-                                    <th scope="col">Need date</th>
-                                    <th scope="col">Source reference</th>
-                                    <th scope="col">Actions</th>
+                                    <th scope="col">@UiText.T("Item")</th>
+                                    <th scope="col" class="text-right tabular-nums">@UiText.T("Quantity")</th>
+                                    <th scope="col">@UiText.T("Need date")</th>
+                                    <th scope="col">@UiText.T("Source reference")</th>
+                                    <th scope="col">@UiText.T("Actions")</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -71,19 +71,19 @@
                                     var line = _demandLines[index];
                                     <tr @key="line">
                                         <td>
-                                            <select @bind="line.ItemId" aria-label="@($"Demand line {index + 1} item")">
-                                                <option value="">Choose an item</option>
+                                            <select @bind="line.ItemId" aria-label="@UiText.T("Demand line {0} item", index + 1)">
+                                                <option value="">@UiText.T("Choose an item")</option>
                                                 @foreach (var item in _items.Where(x => x.IsActive).OrderBy(x => x.Code))
                                                 {
                                                     <option value="@item.Id">@item.Code · @item.Name</option>
                                                 }
                                             </select>
                                         </td>
-                                        <td><input @bind="line.Quantity" inputmode="decimal" placeholder="1.000000" aria-label="@($"Demand line {index + 1} quantity")" /></td>
-                                        <td><input type="date" value="@line.NeedDate" @onchange="e => line.NeedDate = e.Value?.ToString() ?? string.Empty" aria-label="@($"Demand line {index + 1} need date")" /></td>
-                                        <td><input @bind="line.SourceReference" maxlength="128" aria-label="@($"Demand line {index + 1} source reference")" /></td>
+                                        <td><input @bind="line.Quantity" inputmode="decimal" placeholder="1.000000" aria-label="@UiText.T("Demand line {0} quantity", index + 1)" /></td>
+                                        <td><input type="date" value="@line.NeedDate" @onchange="e => line.NeedDate = e.Value?.ToString() ?? string.Empty" aria-label="@UiText.T("Demand line {0} need date", index + 1)" /></td>
+                                        <td><input @bind="line.SourceReference" maxlength="128" aria-label="@UiText.T("Demand line {0} source reference", index + 1)" /></td>
                                         <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation>
-                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => RemoveDemandLine(line)" disabled="@(_demandLines.Count == 1)">Remove</button>
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => RemoveDemandLine(line)" disabled="@(_demandLines.Count == 1)">@UiText.T("Remove")</button>
                                         </td>
                                     </tr>
                                 }
@@ -97,13 +97,13 @@
                             var line = _demandLines[index];
                             <li @key="line" class="grid gap-2 rounded-panel border border-line bg-surface p-3">
                                 <div class="flex items-center justify-between gap-2">
-                                    <span class="text-xs font-semibold text-muted">Demand line @(index + 1)</span>
-                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => RemoveDemandLine(line)" disabled="@(_demandLines.Count == 1)">Remove</button>
+                                    <span class="text-xs font-semibold text-muted">@UiText.T("Demand line {0}", index + 1)</span>
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => RemoveDemandLine(line)" disabled="@(_demandLines.Count == 1)">@UiText.T("Remove")</button>
                                 </div>
                                 <label class="grid gap-1 text-xs font-semibold text-ink">
-                                    Item
-                                    <select @bind="line.ItemId" aria-label="@($"Demand line {index + 1} item")">
-                                        <option value="">Choose an item</option>
+                                    @UiText.T("Item")
+                                    <select @bind="line.ItemId" aria-label="@UiText.T("Demand line {0} item", index + 1)">
+                                        <option value="">@UiText.T("Choose an item")</option>
                                         @foreach (var item in _items.Where(x => x.IsActive).OrderBy(x => x.Code))
                                         {
                                             <option value="@item.Id">@item.Code · @item.Name</option>
@@ -112,35 +112,35 @@
                                 </label>
                                 <div class="grid grid-cols-2 gap-2">
                                     <label class="grid gap-1 text-xs font-semibold text-ink">
-                                        Quantity
-                                        <input @bind="line.Quantity" inputmode="decimal" placeholder="1.000000" aria-label="@($"Demand line {index + 1} quantity")" />
+                                        @UiText.T("Quantity")
+                                        <input @bind="line.Quantity" inputmode="decimal" placeholder="1.000000" aria-label="@UiText.T("Demand line {0} quantity", index + 1)" />
                                     </label>
                                     <label class="grid gap-1 text-xs font-semibold text-ink">
-                                        Need date
-                                        <input type="date" value="@line.NeedDate" @onchange="e => line.NeedDate = e.Value?.ToString() ?? string.Empty" aria-label="@($"Demand line {index + 1} need date")" />
+                                        @UiText.T("Need date")
+                                        <input type="date" value="@line.NeedDate" @onchange="e => line.NeedDate = e.Value?.ToString() ?? string.Empty" aria-label="@UiText.T("Demand line {0} need date", index + 1)" />
                                     </label>
                                 </div>
                                 <label class="grid gap-1 text-xs font-semibold text-ink">
-                                    Source reference
-                                    <input @bind="line.SourceReference" maxlength="128" aria-label="@($"Demand line {index + 1} source reference")" />
+                                    @UiText.T("Source reference")
+                                    <input @bind="line.SourceReference" maxlength="128" aria-label="@UiText.T("Demand line {0} source reference", index + 1)" />
                                 </label>
                             </li>
                         }
                     </ul>
 
-                    <h3>Supply <span class="font-normal text-muted">(optional manual supply lines)</span></h3>
+                    <h3>@UiText.T("Supply") <span class="font-normal text-muted">@UiText.T("(optional manual supply lines)")</span></h3>
                     @if (_supplyLines.Count > 0)
                     {
                         <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden mb-3">
                             <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_th:first-child]:min-w-36 [&_td:first-child]:font-medium">
-                                <caption class="sr-only">Supply lines</caption>
+                                <caption class="sr-only">@UiText.T("Supply lines")</caption>
                                 <thead>
                                     <tr>
-                                        <th scope="col">Item</th>
-                                        <th scope="col" class="text-right tabular-nums">Quantity</th>
-                                        <th scope="col">Due date</th>
-                                        <th scope="col">Source reference</th>
-                                        <th scope="col">Actions</th>
+                                        <th scope="col">@UiText.T("Item")</th>
+                                        <th scope="col" class="text-right tabular-nums">@UiText.T("Quantity")</th>
+                                        <th scope="col">@UiText.T("Due date")</th>
+                                        <th scope="col">@UiText.T("Source reference")</th>
+                                        <th scope="col">@UiText.T("Actions")</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -149,19 +149,19 @@
                                         var line = _supplyLines[index];
                                         <tr @key="line">
                                             <td>
-                                                <select @bind="line.ItemId" aria-label="@($"Supply line {index + 1} item")">
-                                                    <option value="">Choose an item</option>
+                                                <select @bind="line.ItemId" aria-label="@UiText.T("Supply line {0} item", index + 1)">
+                                                    <option value="">@UiText.T("Choose an item")</option>
                                                     @foreach (var item in _items.Where(x => x.IsActive).OrderBy(x => x.Code))
                                                     {
                                                         <option value="@item.Id">@item.Code · @item.Name</option>
                                                     }
                                                 </select>
                                             </td>
-                                            <td><input @bind="line.Quantity" inputmode="decimal" placeholder="1.000000" aria-label="@($"Supply line {index + 1} quantity")" /></td>
-                                            <td><input type="date" value="@line.DueDate" @onchange="e => line.DueDate = e.Value?.ToString() ?? string.Empty" aria-label="@($"Supply line {index + 1} due date")" /></td>
-                                            <td><input @bind="line.SourceReference" maxlength="128" aria-label="@($"Supply line {index + 1} source reference")" /></td>
+                                            <td><input @bind="line.Quantity" inputmode="decimal" placeholder="1.000000" aria-label="@UiText.T("Supply line {0} quantity", index + 1)" /></td>
+                                            <td><input type="date" value="@line.DueDate" @onchange="e => line.DueDate = e.Value?.ToString() ?? string.Empty" aria-label="@UiText.T("Supply line {0} due date", index + 1)" /></td>
+                                            <td><input @bind="line.SourceReference" maxlength="128" aria-label="@UiText.T("Supply line {0} source reference", index + 1)" /></td>
                                             <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation>
-                                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => RemoveSupplyLine(line)">Remove</button>
+                                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => RemoveSupplyLine(line)">@UiText.T("Remove")</button>
                                             </td>
                                         </tr>
                                     }
@@ -175,13 +175,13 @@
                                 var line = _supplyLines[index];
                                 <li @key="line" class="grid gap-2 rounded-panel border border-line bg-surface p-3">
                                     <div class="flex items-center justify-between gap-2">
-                                        <span class="text-xs font-semibold text-muted">Supply line @(index + 1)</span>
-                                        <button type="button" class="inline-flex items-center justify-between gap-1.5 rounded-control border font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => RemoveSupplyLine(line)">Remove</button>
+                                        <span class="text-xs font-semibold text-muted">@UiText.T("Supply line {0}", index + 1)</span>
+                                        <button type="button" class="inline-flex items-center justify-between gap-1.5 rounded-control border font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => RemoveSupplyLine(line)">@UiText.T("Remove")</button>
                                     </div>
                                     <label class="grid gap-1 text-xs font-semibold text-ink">
-                                        Item
-                                        <select @bind="line.ItemId" aria-label="@($"Supply line {index + 1} item")">
-                                            <option value="">Choose an item</option>
+                                        @UiText.T("Item")
+                                        <select @bind="line.ItemId" aria-label="@UiText.T("Supply line {0} item", index + 1)">
+                                            <option value="">@UiText.T("Choose an item")</option>
                                             @foreach (var item in _items.Where(x => x.IsActive).OrderBy(x => x.Code))
                                             {
                                                 <option value="@item.Id">@item.Code · @item.Name</option>
@@ -190,17 +190,17 @@
                                     </label>
                                     <div class="grid grid-cols-2 gap-2">
                                         <label class="grid gap-1 text-xs font-semibold text-ink">
-                                            Quantity
-                                            <input @bind="line.Quantity" inputmode="decimal" placeholder="1.000000" aria-label="@($"Supply line {index + 1} quantity")" />
+                                            @UiText.T("Quantity")
+                                            <input @bind="line.Quantity" inputmode="decimal" placeholder="1.000000" aria-label="@UiText.T("Supply line {0} quantity", index + 1)" />
                                         </label>
                                         <label class="grid gap-1 text-xs font-semibold text-ink">
-                                            Due date
-                                            <input type="date" value="@line.DueDate" @onchange="e => line.DueDate = e.Value?.ToString() ?? string.Empty" aria-label="@($"Supply line {index + 1} due date")" />
+                                            @UiText.T("Due date")
+                                            <input type="date" value="@line.DueDate" @onchange="e => line.DueDate = e.Value?.ToString() ?? string.Empty" aria-label="@UiText.T("Supply line {0} due date", index + 1)" />
                                         </label>
                                     </div>
                                     <label class="grid gap-1 text-xs font-semibold text-ink">
-                                        Source reference
-                                        <input @bind="line.SourceReference" maxlength="128" aria-label="@($"Supply line {index + 1} source reference")" />
+                                        @UiText.T("Source reference")
+                                        <input @bind="line.SourceReference" maxlength="128" aria-label="@UiText.T("Supply line {0} source reference", index + 1)" />
                                     </label>
                                 </li>
                             }
@@ -208,10 +208,10 @@
                     }
 
                     <div class="flex flex-wrap items-end gap-2">
-                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="AddDemandLine">Add demand line</button>
-                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="AddSupplyLine">Add supply line</button>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="AddDemandLine">@UiText.T("Add demand line")</button>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="AddSupplyLine">@UiText.T("Add supply line")</button>
                         <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
-                            @(_busy ? "Working…" : "Run material planning")
+                            @(_busy ? UiText.T("Working…") : UiText.T("Run material planning"))
                         </button>
                     </div>
                 </form>
@@ -220,55 +220,54 @@
             @if (_lastPlan is { } lastPlan)
             {
                 <p class="text-muted">
-                    Run <span class="font-mono text-xs">@lastPlan.RunKey</span> @lastPlan.Status.ToLowerInvariant() at @Display.Timestamp(lastPlan.CompletedAt) with
-                    <span class="tabular-nums">@lastPlan.PlannedOrderCount</span> planned @(lastPlan.PlannedOrderCount == 1 ? "order" : "orders") and
-                    <span class="tabular-nums">@lastPlan.PurchaseSuggestionCount</span> purchase @(lastPlan.PurchaseSuggestionCount == 1 ? "suggestion" : "suggestions") ·
-                    horizon @lastPlan.HorizonStart.ToString("yyyy-MM-dd") to @lastPlan.HorizonEnd.ToString("yyyy-MM-dd").
+                    @UiText.T("Run {0} {1} at {2} with {3} planned orders and {4} purchase suggestions · horizon {5} to {6}.",
+                        lastPlan.RunKey, lastPlan.Status.ToLowerInvariant(), Display.Timestamp(lastPlan.CompletedAt),
+                        lastPlan.PlannedOrderCount, lastPlan.PurchaseSuggestionCount,
+                        lastPlan.HorizonStart.ToString("yyyy-MM-dd"), lastPlan.HorizonEnd.ToString("yyyy-MM-dd"))
                 </p>
                 <p class="m-0 mb-3 text-xs text-muted">
-                    Demand is the open requirement in each weekly bucket; supply is stock on hand plus open supply. Net requirement is the shortfall after netting.
-                    A run records planned orders only. Confirm a planned production order to create one draft production order; ignore it to dismiss it. Buy-item shortages are sent to Procurement as draft requisitions.
+                    @UiText.T("Demand is the open requirement in each weekly bucket; supply is stock on hand plus open supply. Net requirement is the shortfall after netting. A run records planned orders only. Confirm a planned production order to create one draft production order; ignore it to dismiss it. Buy-item shortages are sent to Procurement as draft requisitions.")
                 </p>
 
                 @if (lastPlan.WarningCodes.Count > 0)
                 {
-                    <p class="text-muted text-xs">Planning warnings: @string.Join(" · ", lastPlan.WarningCodes.Select(Display.Label))</p>
+                    <p class="text-muted text-xs">@UiText.T("Planning warnings: {0}", string.Join(" · ", lastPlan.WarningCodes.Select(Display.Label)))</p>
                 }
 
                 <div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-control border border-line bg-surface-2/40 px-3 py-2 text-xs">
                     <span class="text-muted">
-                        Purchase suggestions: <strong class="text-ink">@Display.Label(lastPlan.PurchaseSuggestionStatus)</strong>
+                        @UiText.T("Purchase suggestions:") <strong class="text-ink">@Display.Label(lastPlan.PurchaseSuggestionStatus)</strong>
                         @if (!string.IsNullOrWhiteSpace(lastPlan.PurchaseSuggestionFailureCode))
                         {
-                            <span> · failure <code>@lastPlan.PurchaseSuggestionFailureCode</code>@(string.IsNullOrWhiteSpace(lastPlan.PurchaseSuggestionFailureMessage) ? "" : $" — {lastPlan.PurchaseSuggestionFailureMessage}")</span>
+                            <span> · @UiText.T("failure") <code>@lastPlan.PurchaseSuggestionFailureCode</code>@(string.IsNullOrWhiteSpace(lastPlan.PurchaseSuggestionFailureMessage) ? "" : UiText.T(": {0}", lastPlan.PurchaseSuggestionFailureMessage))</span>
                         }
                     </span>
                     @if (_canPlanningRun && lastPlan.PurchaseSuggestionStatus != "completed" && lastPlan.PlannedOrders.Any(order => order.Action == "purchase" && order.Status == "planned"))
                     {
-                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="RetrySuggestionsAsync" disabled="@_suggestionBusy">@(_suggestionBusy ? "Retrying…" : "Retry purchase suggestions")</button>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="RetrySuggestionsAsync" disabled="@_suggestionBusy">@(_suggestionBusy ? UiText.T("Retrying…") : UiText.T("Retry purchase suggestions"))</button>
                     }
                 </div>
 
-                <h3>Planned orders</h3>
+                <h3>@UiText.T("Planned orders")</h3>
                 @if (lastPlan.PlannedOrders.Count == 0)
                 {
-                    <p class="text-muted">This run produced no planned orders.</p>
+                    <p class="text-muted">@UiText.T("This run produced no planned orders.")</p>
                 }
                 else
                 {
                     <div class="mb-4 w-full overflow-auto rounded-control border border-line">
                         <table class="w-full border-collapse text-[0.8125rem] tabular-nums">
-                            <caption class="sr-only">Planned orders</caption>
+                            <caption class="sr-only">@UiText.T("Planned orders")</caption>
                             <thead>
                                 <tr>
-                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-3 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Item</th>
-                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-3 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Action</th>
-                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-3 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Status</th>
-                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-3 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Quantity</th>
-                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-3 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Need date</th>
-                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-3 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Pegged demand</th>
-                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-3 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Output</th>
-                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-3 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Actions</th>
+                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-3 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Item")</th>
+                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-3 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Action")</th>
+                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-3 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Status")</th>
+                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-3 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Quantity")</th>
+                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-3 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Need date")</th>
+                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-3 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Pegged demand")</th>
+                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-3 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Output")</th>
+                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-3 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Actions")</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -288,7 +287,7 @@
                                             }
                                             else if (order.FacilityId is not { } facilityId)
                                             {
-                                                <span class="text-muted">No active revision or facility</span>
+                                                <span class="text-muted">@UiText.T("No active revision or facility")</span>
                                             }
                                             else
                                             {
@@ -301,9 +300,9 @@
                                                 <div class="flex flex-wrap gap-1.5">
                                                     @if (order.Action == "produce")
                                                     {
-                                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover min-h-7 px-2.5 text-xs" @onclick="() => ConfirmPlannedOrderAsync(order)" disabled="@(_plannedOrderBusyId is not null)">@(_plannedOrderBusyId == order.Id ? "Confirming…" : "Confirm")</button>
+                                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover min-h-7 px-2.5 text-xs" @onclick="() => ConfirmPlannedOrderAsync(order)" disabled="@(_plannedOrderBusyId is not null)">@(_plannedOrderBusyId == order.Id ? UiText.T("Confirming…") : UiText.T("Confirm"))</button>
                                                     }
-                                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => IgnorePlannedOrderAsync(order)" disabled="@(_plannedOrderBusyId is not null)">Ignore</button>
+                                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => IgnorePlannedOrderAsync(order)" disabled="@(_plannedOrderBusyId is not null)">@UiText.T("Ignore")</button>
                                                 </div>
                                             }
                                             else
@@ -323,13 +322,15 @@
                     <form class="mb-4 grid gap-2 rounded-panel border border-line-strong bg-surface-2 p-3" @onsubmit="CreateRequisitionAsync" @onsubmit:preventDefault>
                         <ProblemAlert Problem="@_requisitionProblem" />
                         <p class="m-0 text-sm">
-                            Raise a purchase requisition for <strong>@ItemLabel(requisitionLine.ItemId)</strong> · @Display.Quantity(requisitionLine.NetRequirement) · need @requisitionLine.NeedDate.ToString("yyyy-MM-dd")@(string.IsNullOrWhiteSpace(requisitionLine.SourceReference) ? "" : $" · pegged to {requisitionLine.SourceReference}").
+                            @UiText.T(string.IsNullOrWhiteSpace(requisitionLine.SourceReference) ? "Raise a purchase requisition for {0} · {1} · need {2}." : "Raise a purchase requisition for {0} · {1} · need {2} · pegged to {3}.",
+                                ItemLabel(requisitionLine.ItemId), Display.Quantity(requisitionLine.NetRequirement),
+                                requisitionLine.NeedDate.ToString("yyyy-MM-dd"), requisitionLine.SourceReference)
                         </p>
                         <div class="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] items-end gap-3">
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="requisition-department">Requesting department</label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="requisition-department">@UiText.T("Requesting department")</label>
                                 <select id="requisition-department" @bind="_requisitionDepartmentId">
-                                    <option value="">Choose a department</option>
+                                    <option value="">@UiText.T("Choose a department")</option>
                                     @foreach (var department in DepartmentsForEntity)
                                     {
                                         <option value="@department.Id">@department.Code · @department.Name</option>
@@ -337,40 +338,40 @@
                                 </select>
                             </div>
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="requisition-required-date">Required date</label>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="requisition-required-date">@UiText.T("Required date")</label>
                                 <input id="requisition-required-date" type="date" value="@_requisitionRequiredDate" @onchange="e => _requisitionRequiredDate = e.Value?.ToString() ?? string.Empty" required />
                             </div>
                         </div>
                         @if (!DepartmentsForEntity.Any())
                         {
-                            <p class="m-0 text-xs text-danger-text">No active department is available for this legal entity.</p>
+                            <p class="m-0 text-xs text-danger-text">@UiText.T("No active department is available for this legal entity.")</p>
                         }
                         <div class="flex flex-wrap gap-2">
                             <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@(_requisitionBusy || _requisitionDepartmentId is null)">
-                                <span>@(_requisitionBusy ? "Saving…" : "Create requisition")</span>
+                                <span>@(_requisitionBusy ? UiText.T("Saving…") : UiText.T("Create requisition"))</span>
                             </button>
-                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelRequisition" disabled="@_requisitionBusy">Cancel</button>
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelRequisition" disabled="@_requisitionBusy">@UiText.T("Cancel")</button>
                         </div>
                     </form>
                 }
 
-                <h3>Planned production</h3>
+                <h3>@UiText.T("Planned production")</h3>
                 @if (PlanLines("produce").Count == 0)
                 {
-                    <p class="text-muted">The run produced no planned production.</p>
+                    <p class="text-muted">@UiText.T("The run produced no planned production.")</p>
                 }
                 else
                 {
                     <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
                         <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
-                            <caption class="sr-only">Planned production</caption>
+                            <caption class="sr-only">@UiText.T("Planned production")</caption>
                             <thead>
                                 <tr>
-                                    <th scope="col">Item</th>
-                                    <th scope="col">Net requirement</th>
-                                    <th scope="col">Need date</th>
-                                    <th scope="col">Demand source</th>
-                                    <th scope="col">Production order</th>
+                                    <th scope="col">@UiText.T("Item")</th>
+                                    <th scope="col">@UiText.T("Net requirement")</th>
+                                    <th scope="col">@UiText.T("Need date")</th>
+                                    <th scope="col">@UiText.T("Demand source")</th>
+                                    <th scope="col">@UiText.T("Production order")</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -405,7 +406,7 @@
                                     <span class="text-sm font-semibold">@ItemLabel(line.ItemId)</span>
                                     <span class="tabular-nums text-sm">@Display.Quantity(line.NetRequirement)</span>
                                 </div>
-                                <div class="text-xs text-muted">Need @line.NeedDate.ToString("yyyy-MM-dd") · @Display.Text(line.SourceReference)</div>
+                                <div class="text-xs text-muted">@UiText.T("Need {0} · {1}", line.NeedDate.ToString("yyyy-MM-dd"), Display.Text(line.SourceReference))</div>
                                 @if (line.ProductionOrderId is { } productionOrderId)
                                 {
                                     <a class="text-xs font-semibold" href="@($"/manufacturing/orders?entity={EntityId}&order={productionOrderId}")">@OrderNumber(productionOrderId)</a>
@@ -415,23 +416,23 @@
                     </ul>
                 }
 
-                <h3>Purchase suggestions</h3>
+                <h3>@UiText.T("Purchase suggestions")</h3>
                 @if (PlanLines("purchase").Count == 0)
                 {
-                    <p class="text-muted">The run produced no purchase suggestion.</p>
+                    <p class="text-muted">@UiText.T("The run produced no purchase suggestion.")</p>
                 }
                 else
                 {
                     <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
                         <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
-                            <caption class="sr-only">Purchase suggestions</caption>
+                            <caption class="sr-only">@UiText.T("Purchase suggestions")</caption>
                             <thead>
                                 <tr>
-                                    <th scope="col">Item</th>
-                                    <th scope="col">Net requirement</th>
-                                    <th scope="col">Need date</th>
-                                    <th scope="col">Demand source</th>
-                                    <th scope="col">Actions</th>
+                                    <th scope="col">@UiText.T("Item")</th>
+                                    <th scope="col">@UiText.T("Net requirement")</th>
+                                    <th scope="col">@UiText.T("Need date")</th>
+                                    <th scope="col">@UiText.T("Demand source")</th>
+                                    <th scope="col">@UiText.T("Actions")</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -450,7 +451,7 @@
                                             }
                                             else if (_canRequisitionManage)
                                             {
-                                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => BeginRequisition(line)" disabled="@_requisitionBusy">Create requisition</button>
+                                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => BeginRequisition(line)" disabled="@_requisitionBusy">@UiText.T("Create requisition")</button>
                                             }
                                             else
                                             {
@@ -472,15 +473,15 @@
                                     <span class="text-sm font-semibold">@ItemLabel(line.ItemId)</span>
                                     <span class="tabular-nums text-sm">@Display.Quantity(line.NetRequirement)</span>
                                 </div>
-                                <div class="text-xs text-muted">Need @line.NeedDate.ToString("yyyy-MM-dd") · @Display.Text(line.SourceReference)</div>
+                                <div class="text-xs text-muted">@UiText.T("Need {0} · {1}", line.NeedDate.ToString("yyyy-MM-dd"), Display.Text(line.SourceReference))</div>
                                 @if (existing is not null)
                                 {
-                                    <a class="text-xs font-semibold text-accent-hover underline" href="@($"/procurement/requisitions?entity={EntityId}&requisition={existing.Id}")">Requisition @existing.DocumentNumber</a>
+                                    <a class="text-xs font-semibold text-accent-hover underline" href="@($"/procurement/requisitions?entity={EntityId}&requisition={existing.Id}")">@UiText.T("Requisition {0}", existing.DocumentNumber)</a>
                                 }
                                 else if (_canRequisitionManage)
                                 {
                                     <div>
-                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => BeginRequisition(line)" disabled="@_requisitionBusy">Create requisition</button>
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => BeginRequisition(line)" disabled="@_requisitionBusy">@UiText.T("Create requisition")</button>
                                     </div>
                                 }
                             </li>

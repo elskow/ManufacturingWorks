@@ -2,14 +2,14 @@
 @inject ApiClient Api
 @inject IJSRuntime JS
 
-<CreatePanel Id="create-supplier-payment" Label="Record a supplier payment" Description="Allocate cash to an open supplier invoice." Icon="Lucide.CreditCard" Compact="true">
+<CreatePanel Id="create-supplier-payment" Label="@UiText.T("Record a supplier payment")" Description="@UiText.T("Allocate cash to an open supplier invoice.")" Icon="Lucide.CreditCard" Compact="true">
     <ProblemAlert Problem="@_problem" />
     <form @onsubmit="CreateSupplierPaymentAsync" @onsubmit:preventDefault novalidate>
         <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-payment-supplier">Supplier <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-payment-supplier">@UiText.T("Supplier") <span class="text-danger-text">*</span></label>
                 <select id="supplier-payment-supplier" class="w-full" @bind="_supplierPaymentSupplierId" @bind:after="SupplierPaymentSupplierChanged" aria-invalid="@AccountingInputs.Invalid(_problem, "supplierId")">
-                    <option value="">Choose a supplier</option>
+                    <option value="">@UiText.T("Choose a supplier")</option>
                     @foreach (var supplier in Suppliers)
                     {
                         <option value="@supplier.Id">@supplier.Code · @supplier.Name</option>
@@ -17,32 +17,32 @@
                 </select>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-payment-invoice">Open invoice <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-payment-invoice">@UiText.T("Open invoice") <span class="text-danger-text">*</span></label>
                 <select id="supplier-payment-invoice" class="w-full" @bind="_supplierPaymentInvoiceId" @bind:after="SupplierPaymentInvoiceChanged" disabled="@(_supplierPaymentSupplierId is null || !OpenSupplierInvoices.Any())" aria-invalid="@AccountingInputs.Invalid(_problem, "supplierInvoiceId")">
-                    <option value="">Choose an invoice</option>
+                    <option value="">@UiText.T("Choose an invoice")</option>
                     @foreach (var invoice in OpenSupplierInvoices)
                     {
-                        <option value="@invoice.Id">@invoice.DocumentNumber · @Display.Money(invoice.OutstandingAmount) outstanding</option>
+                        <option value="@invoice.Id">@invoice.DocumentNumber · @UiText.T("{0} outstanding", Display.Money(invoice.OutstandingAmount))</option>
                     }
                 </select>
                 @if (_supplierPaymentSupplierId is { } selectedSupplierId && !OpenSupplierInvoices.Any())
                 {
-                    <p class="m-0 mt-1 text-xs text-muted">@SupplierLabel(selectedSupplierId) has no open posted invoices in @Currency.</p>
+                    <p class="m-0 mt-1 text-xs text-muted">@UiText.T("{0} has no open posted invoices in {1}.", SupplierLabel(selectedSupplierId), Currency)</p>
                 }
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-payment-amount">Allocation amount (@Currency) <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-payment-amount">@UiText.T("Allocation amount ({0})", Currency) <span class="text-danger-text">*</span></label>
                 <input id="supplier-payment-amount" class="w-full" inputmode="decimal" placeholder="0.0000" @bind="_supplierPaymentAmount" aria-describedby="supplier-payment-amount-hint" aria-invalid="@AccountingInputs.Invalid(_problem, "amount") ?? AccountingInputs.Invalid(_problem, "allocations.amount")" />
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-payment-date">Payment date <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-payment-date">@UiText.T("Payment date") <span class="text-danger-text">*</span></label>
                 <input id="supplier-payment-date" class="w-full" type="date" value="@_supplierPaymentDate" @onchange="e => _supplierPaymentDate = e.Value?.ToString() ?? string.Empty" aria-describedby="supplier-payment-date-hint" aria-invalid="@AccountingInputs.Invalid(_problem, "paymentDate")" />
-                <p id="supplier-payment-date-hint" class="m-0 mt-1 text-xs text-muted">Stored as YYYY-MM-DD.</p>
+                <p id="supplier-payment-date-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Stored as YYYY-MM-DD.")</p>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-payment-withholding">Withholding tax <span class="font-normal text-muted">(optional)</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-payment-withholding">@UiText.T("Withholding tax") <span class="font-normal text-muted">(@UiText.T("(optional)"))</span></label>
                 <select id="supplier-payment-withholding" class="w-full" @bind="_withholdingTaxCode" aria-invalid="@AccountingInputs.Invalid(_problem, "withholdingTaxCode")">
-                    <option value="">No withholding</option>
+                    <option value="">@UiText.T("No withholding")</option>
                     @foreach (var taxCode in SelectableWithholdingTaxCodes)
                     {
                         <option value="@taxCode.Code">@taxCode.Code · @FormatRate(taxCode.Rate)</option>
@@ -50,11 +50,11 @@
                 </select>
             </div>
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-payment-bank">Bank account <span class="text-danger-text">*</span></label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-payment-bank">@UiText.T("Bank account") <span class="text-danger-text">*</span></label>
                 <select id="supplier-payment-bank" class="w-full" @bind="_supplierPaymentBankAccount" disabled="@(!BankAccounts.Any())" aria-describedby="supplier-payment-bank-hint" aria-invalid="@AccountingInputs.Invalid(_problem, "bankAccountCode")">
                     @if (!BankAccounts.Any())
                     {
-                        <option value="">No bank account available</option>
+                        <option value="">@UiText.T("No bank account available")</option>
                     }
                     @foreach (var account in BankAccounts)
                     {
@@ -62,7 +62,7 @@
                     }
                 </select>
                 <p id="supplier-payment-bank-hint" class="m-0 mt-1 text-xs text-muted">
-                    @(BankAccounts.Any() ? "Active accounts with the bank control role." : "Add a chart account with the bank control role before recording payments.")
+                    @(BankAccounts.Any() ? UiText.T("Active accounts with the bank control role.") : UiText.T("Add a chart account with the bank control role before recording payments."))
                 </p>
             </div>
         </div>
@@ -72,28 +72,28 @@
             var remainingAfter = Math.Max(0m, selectedInvoice.OutstandingAmount.AmountValue - entered);
             <div id="supplier-payment-amount-hint" class="mb-3 rounded-control border border-line bg-field px-3 py-2.5 text-xs">
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-                    <span>Invoice outstanding <strong class="tabular-nums text-ink">@Display.Money(selectedInvoice.OutstandingAmount)</strong></span>
-                    <span>Allocating <strong class="tabular-nums text-ink">@Display.Money(entered, Currency)</strong></span>
-                    <span>Remaining after payment <strong class="tabular-nums text-ink">@Display.Money(remainingAfter, Currency)</strong></span>
+                    <span>@UiText.T("Invoice outstanding") <strong class="tabular-nums text-ink">@Display.Money(selectedInvoice.OutstandingAmount)</strong></span>
+                    <span>@UiText.T("Allocating") <strong class="tabular-nums text-ink">@Display.Money(entered, Currency)</strong></span>
+                    <span>@UiText.T("Remaining after payment") <strong class="tabular-nums text-ink">@Display.Money(remainingAfter, Currency)</strong></span>
                 </div>
                 @if (SelectedWithholdingCode is { } withholdingCode && entered > 0m)
                 {
                     var withholding = PreviewWithholding(entered, withholdingCode);
                     var netCash = entered - withholding;
                     <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line pt-2">
-                        <span>Withholding base <strong class="tabular-nums text-ink">@Display.Money(entered, Currency)</strong></span>
-                        <span>Withholding tax (@FormatRate(withholdingCode.Rate)) <strong class="tabular-nums text-ink">@Display.Money(withholding, Currency)</strong></span>
-                        <span>Net cash <strong class="tabular-nums text-ink">@Display.Money(netCash, Currency)</strong></span>
+                        <span>@UiText.T("Withholding base") <strong class="tabular-nums text-ink">@Display.Money(entered, Currency)</strong></span>
+                        <span>@UiText.T("Withholding tax ({0})", FormatRate(withholdingCode.Rate)) <strong class="tabular-nums text-ink">@Display.Money(withholding, Currency)</strong></span>
+                        <span>@UiText.T("Net cash") <strong class="tabular-nums text-ink">@Display.Money(netCash, Currency)</strong></span>
                     </div>
-                    <p class="m-0 mt-1 text-xs text-muted">Preview only; the server recalculates the withholding base, tax, and net cash when the payment is recorded.</p>
+                    <p class="m-0 mt-1 text-xs text-muted">@UiText.T("Preview only; the server recalculates the withholding base, tax, and net cash when the payment is recorded.")</p>
                 }
             </div>
         }
-        <p class="m-0 mb-3 text-xs text-muted">Recording creates a draft payment. An authorised user posts it before it affects the ledger and allocations.</p>
+        <p class="m-0 mb-3 text-xs text-muted">@UiText.T("Recording creates a draft payment. An authorised user posts it before it affects the ledger and allocations.")</p>
         <div class="flex flex-wrap items-center gap-2">
             <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@(_busy || !BankAccounts.Any())">
                 <Blazicon Svg="@(Lucide.CreditCard.WithSize("14px"))" aria-hidden="true" focusable="false" />
-                <span>@(_busy ? "Working…" : "Record supplier payment")</span>
+                <span>@(_busy ? UiText.T("Working…") : UiText.T("Record supplier payment"))</span>
             </button>
         </div>
     </form>
@@ -222,37 +222,37 @@
 
         if (_supplierPaymentSupplierId is not { } supplierId)
         {
-            _problem = AccountingInputs.Missing("supplierId", "Choose a supplier.");
+            _problem = AccountingInputs.Missing("supplierId", UiText.T("Choose a supplier."));
             return;
         }
 
         if (_supplierPaymentInvoiceId is not { } invoiceId)
         {
-            _problem = AccountingInputs.Missing("supplierInvoiceId", "Choose an open invoice.");
+            _problem = AccountingInputs.Missing("supplierInvoiceId", UiText.T("Choose an open invoice."));
             return;
         }
 
         if (SupplierInvoices.FirstOrDefault(x => x.Id == invoiceId) is not { } invoice)
         {
-            _problem = AccountingInputs.Missing("supplierInvoiceId", "Choose an open invoice of the selected supplier.");
+            _problem = AccountingInputs.Missing("supplierInvoiceId", UiText.T("Choose an open invoice of the selected supplier."));
             return;
         }
 
         if (!AccountingInputs.TryPositiveMoney(_supplierPaymentAmount, Currency, out var amount))
         {
-            _problem = AccountingInputs.Missing("amount", "Enter a payment amount greater than zero.");
+            _problem = AccountingInputs.Missing("amount", UiText.T("Enter a payment amount greater than zero."));
             return;
         }
 
         if (amount > invoice.OutstandingAmount.AmountValue)
         {
-            _problem = AccountingInputs.Missing("allocations.amount", "The allocation exceeds the invoice outstanding amount.");
+            _problem = AccountingInputs.Missing("allocations.amount", UiText.T("The allocation exceeds the invoice outstanding amount."));
             return;
         }
 
         if (!DateOnly.TryParse(_supplierPaymentDate, CultureInfo.InvariantCulture, out var paymentDate))
         {
-            _problem = AccountingInputs.Missing("paymentDate", "Enter the payment date as yyyy-MM-dd.");
+            _problem = AccountingInputs.Missing("paymentDate", UiText.T("Enter the payment date as yyyy-MM-dd."));
             return;
         }
 
@@ -260,7 +260,7 @@
 
         if (bankAccountCode.Length == 0)
         {
-            _problem = AccountingInputs.Missing("bankAccountCode", "Choose a bank account.");
+            _problem = AccountingInputs.Missing("bankAccountCode", UiText.T("Choose a bank account."));
             return;
         }
 
@@ -268,7 +268,7 @@
 
         if (currency.Length != 3)
         {
-            _problem = AccountingInputs.Missing("currency", "The legal entity has no three-letter base currency.");
+            _problem = AccountingInputs.Missing("currency", UiText.T("The legal entity has no three-letter base currency."));
             return;
         }
 
@@ -277,7 +277,7 @@
         if (withholdingTaxCode.Length > 0
             && !SelectableWithholdingTaxCodes.Any(x => x.Code == withholdingTaxCode))
         {
-            _problem = AccountingInputs.Missing("withholdingTaxCode", "Choose an active withholding tax code.");
+            _problem = AccountingInputs.Missing("withholdingTaxCode", UiText.T("Choose an active withholding tax code."));
             return;
         }
 

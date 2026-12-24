@@ -51,9 +51,9 @@ public partial class DevDrawer : IDisposable
 
     private static IReadOnlyList<(string Label, string Href)> Links =>
     [
-        ("Flow board", "/flow"),
-        ("Accounting", "/accounting"),
-        ("Inspections", "/quality/inspections"),
+        (UiText.T("Flow board"), "/flow"),
+        (UiText.T("Accounting"), "/accounting"),
+        (UiText.T("Inspections"), "/quality/inspections"),
     ];
 
     private string Copied { get; set; } = "";
@@ -67,22 +67,22 @@ public partial class DevDrawer : IDisposable
         }
     }
 
-    private string HealthLabel => _health is null ? (_probeFailed ? "unreachable" : "probing…") : $"{_health.Milliseconds} ms";
+    private string HealthLabel => _health is null ? (_probeFailed ? UiText.T("unreachable") : UiText.T("probing…")) : $"{_health.Milliseconds} ms";
 
     private string HealthTitle => _health switch
     {
-        null => "Probing the API",
-        { Live: "ok", Ready: "ready" } => "API ready",
-        { Live: "ok" } => "API degraded",
-        _ => "API unreachable",
+        null => UiText.T("Probing the API"),
+        { Live: "ok", Ready: "ready" } => UiText.T("API ready"),
+        { Live: "ok" } => UiText.T("API degraded"),
+        _ => UiText.T("API unreachable"),
     };
 
     private string HealthDetail => _health switch
     {
-        null => "Waiting for the first probe.",
-        { Live: "ok", Ready: "ready" } health => $"Live and ready in {health.Milliseconds} ms.",
-        { Live: "ok" } health => $"Live, but the readiness probe answered “{health.Ready}”.",
-        _ => "The readiness endpoint did not answer. Check the API container.",
+        null => UiText.T("Waiting for the first probe."),
+        { Live: "ok", Ready: "ready" } health => UiText.T("Live and ready in {0} ms.", health.Milliseconds),
+        { Live: "ok" } health => UiText.T("Live, but the readiness probe answered “{0}”.", health.Ready),
+        _ => UiText.T("The readiness endpoint did not answer. Check the API container."),
     };
 
     private string StatusTone => _health switch
@@ -120,7 +120,7 @@ public partial class DevDrawer : IDisposable
 
         var accounts = new List<DevAccount>
         {
-            new("Demo operator", operatorEmail, operatorPassword, "Sign in as demo operator"),
+            new(UiText.T("Demo operator"), operatorEmail, operatorPassword, UiText.T("Sign in as demo operator")),
         };
 
         var approverEmail = Configuration["Demo:ApproverEmail"];
@@ -128,7 +128,7 @@ public partial class DevDrawer : IDisposable
 
         if (!string.IsNullOrWhiteSpace(approverEmail) && !string.IsNullOrWhiteSpace(approverPassword))
         {
-            accounts.Add(new DevAccount("Approver", approverEmail, approverPassword, "Sign in as approver"));
+            accounts.Add(new DevAccount(UiText.T("Approver"), approverEmail, approverPassword, UiText.T("Sign in as approver")));
         }
 
         _accounts = accounts;
@@ -180,9 +180,9 @@ public partial class DevDrawer : IDisposable
 
     private static string TabLabel(DevTab tab) => tab switch
     {
-        DevTab.Accounts => "Accounts",
-        DevTab.Workspace => "Workspace",
-        _ => "Health",
+        DevTab.Accounts => UiText.T("Accounts"),
+        DevTab.Workspace => UiText.T("Workspace"),
+        _ => UiText.T("Health"),
     };
 
     private static string TabId(DevTab tab) => $"dev-tab-{tab.ToString().ToLowerInvariant()}";

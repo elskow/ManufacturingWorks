@@ -14,8 +14,8 @@
 
     <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
         <div>
-            <h2 id="accounts">Account list</h2>
-            <p class="m-0 mt-1 text-xs text-muted">@EntityLabel@(string.IsNullOrWhiteSpace(Currency) ? "" : $" · Base currency {Currency}")</p>
+            <h2 id="accounts">@UiText.T("Account list")</h2>
+            <p class="m-0 mt-1 text-xs text-muted">@(string.IsNullOrWhiteSpace(Currency) ? EntityLabel : UiText.T("{0} · Base currency {1}", EntityLabel, Currency))</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_accounts.Count</span>
@@ -23,12 +23,12 @@
             {
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ExportAsync" disabled="@_exporting">
                     <Blazicon Svg="@(Lucide.Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                    <span>@(_exporting ? "Exporting…" : "Export CSV")</span>
+                    <span>@(_exporting ? UiText.T("Exporting…") : UiText.T("Export CSV"))</span>
                 </button>
             }
             @if (_canAccountManage)
             {
-                <CreatePanelLink PanelId="create-account" Label="New account" />
+                <CreatePanelLink PanelId="create-account" Label="@UiText.T("New account")" />
             }
         </div>
     </div>
@@ -38,36 +38,36 @@
         <div class="mb-3 flex flex-wrap items-center gap-2">
             <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
                 <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
-                <input class="pl-8" type="search" placeholder="Filter by code, name, or role" @bind="_filter" @bind:event="oninput" aria-label="Filter chart of accounts" />
+                <input class="pl-8" type="search" placeholder="@UiText.T("Filter by code, name, or role")" @bind="_filter" @bind:event="oninput" aria-label="@UiText.T("Filter chart of accounts")" />
             </div>
-            <span class="text-muted text-xs">@FilteredAccounts.Count of @_accounts.Count</span>
+            <span class="text-muted text-xs">@UiText.T("{0} of {1}", FilteredAccounts.Count, _accounts.Count)</span>
         </div>
     }
 
     @if (_accounts.Count == 0)
     {
         <EmptyState Icon="Lucide.List"
-                    Title="No chart of accounts"
-                    Description="Create accounts and control roles before posting any financial transaction." />
+                    Title="@UiText.T("No chart of accounts")"
+                    Description="@UiText.T("Create accounts and control roles before posting any financial transaction.")" />
     }
     else if (FilteredAccounts.Count == 0)
     {
-        <p class="m-0 py-4 text-sm text-muted">No account matches the current filter.</p>
+        <p class="m-0 py-4 text-sm text-muted">@UiText.T("No account matches the current filter.")</p>
     }
     else
     {
         <div class="hidden md:block w-full overflow-auto rounded-control border border-line">
             <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
-                <caption class="sr-only">Chart of accounts</caption>
+                <caption class="sr-only">@UiText.T("Chart of accounts")</caption>
                 <thead>
                     <tr>
-                        <th scope="col">Code</th>
-                        <th scope="col">Name</th>
-                        <th scope="col">Type</th>
-                        <th scope="col">Normal balance</th>
-                        <th scope="col">Control role</th>
-                        <th scope="col">Active</th>
-                        <th scope="col">Actions</th>
+                        <th scope="col">@UiText.T("Code")</th>
+                        <th scope="col">@UiText.T("Name")</th>
+                        <th scope="col">@UiText.T("Type")</th>
+                        <th scope="col">@UiText.T("Normal balance")</th>
+                        <th scope="col">@UiText.T("Control role")</th>
+                        <th scope="col">@UiText.T("Active")</th>
+                        <th scope="col">@UiText.T("Actions")</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -76,25 +76,25 @@
                         <tr @key="account.Id">
                             <td class="font-mono text-xs">@account.Code</td>
                             <td>@account.Name</td>
-                            <td>@Display.Label(account.Type)</td>
-                            <td>@Display.Label(account.NormalBalance)</td>
+                            <td>@AccountingInputs.AccountTypeLabel(account.Type)</td>
+                            <td>@AccountingInputs.NormalBalanceLabel(account.NormalBalance)</td>
                             <td>@AccountingInputs.RoleLabel(account.ControlRole)</td>
-                            <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(account.Active ? "active" : "inactive")">@(account.Active ? "Active" : "Inactive")</span></td>
+                            <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(account.Active ? "active" : "inactive")">@(account.Active ? UiText.T("Active") : UiText.T("Inactive"))</span></td>
                             <td @onclick:stopPropagation>
                                 <div class="flex flex-wrap gap-1.5">
                                     @if (_canAccountManage)
                                     {
                                         @if (account.Active)
                                         {
-                                            <ConfirmAction Label="Deactivate"
-                                                           Prompt="@($"Deactivate account {account.Code} · {account.Name}? Existing journal lines stay; new postings cannot use it.")"
-                                                           ConfirmLabel="Deactivate account"
+                                            <ConfirmAction Label="@UiText.T("Deactivate")"
+                                                           Prompt="@UiText.T("Deactivate account {0} · {1}? Existing journal lines stay; new postings cannot use it.", account.Code, account.Name)"
+                                                           ConfirmLabel="@UiText.T("Deactivate account")"
                                                            Disabled="@_busy"
                                                            OnConfirm="@(() => ToggleAccountAsync(account))" />
                                         }
                                         else
                                         {
-                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => ToggleAccountAsync(account)" disabled="@_busy">Activate</button>
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => ToggleAccountAsync(account)" disabled="@_busy">@UiText.T("Activate")</button>
                                         }
                                     }
                                 </div>
@@ -113,27 +113,27 @@
                             <p class="m-0 font-mono text-xs font-semibold text-ink">@account.Code</p>
                             <p class="m-0 mt-0.5 text-sm font-semibold text-ink">@account.Name</p>
                         </div>
-                        <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(account.Active ? "active" : "inactive")">@(account.Active ? "Active" : "Inactive")</span>
+                        <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(account.Active ? "active" : "inactive")">@(account.Active ? UiText.T("Active") : UiText.T("Inactive"))</span>
                     </div>
                     <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-                        <div><dt class="m-0 text-muted">Type</dt><dd class="m-0 mt-0.5 text-ink">@Display.Label(account.Type)</dd></div>
-                        <div><dt class="m-0 text-muted">Normal balance</dt><dd class="m-0 mt-0.5 text-ink">@Display.Label(account.NormalBalance)</dd></div>
-                        <div class="col-span-2"><dt class="m-0 text-muted">Control role</dt><dd class="m-0 mt-0.5 text-ink">@AccountingInputs.RoleLabel(account.ControlRole)</dd></div>
+                        <div><dt class="m-0 text-muted">@UiText.T("Type")</dt><dd class="m-0 mt-0.5 text-ink">@AccountingInputs.AccountTypeLabel(account.Type)</dd></div>
+                        <div><dt class="m-0 text-muted">@UiText.T("Normal balance")</dt><dd class="m-0 mt-0.5 text-ink">@AccountingInputs.NormalBalanceLabel(account.NormalBalance)</dd></div>
+                        <div class="col-span-2"><dt class="m-0 text-muted">@UiText.T("Control role")</dt><dd class="m-0 mt-0.5 text-ink">@AccountingInputs.RoleLabel(account.ControlRole)</dd></div>
                     </dl>
                     @if (_canAccountManage)
                     {
                         <div class="mt-3 flex flex-wrap gap-2">
                             @if (account.Active)
                             {
-                                <ConfirmAction Label="Deactivate"
-                                               Prompt="@($"Deactivate account {account.Code} · {account.Name}? Existing journal lines stay; new postings cannot use it.")"
-                                               ConfirmLabel="Deactivate account"
+                                <ConfirmAction Label="@UiText.T("Deactivate")"
+                                               Prompt="@UiText.T("Deactivate account {0} · {1}? Existing journal lines stay; new postings cannot use it.", account.Code, account.Name)"
+                                               ConfirmLabel="@UiText.T("Deactivate account")"
                                                Disabled="@_busy"
                                                OnConfirm="@(() => ToggleAccountAsync(account))" />
                             }
                             else
                             {
-                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs" @onclick="() => ToggleAccountAsync(account)" disabled="@_busy">Activate</button>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs" @onclick="() => ToggleAccountAsync(account)" disabled="@_busy">@UiText.T("Activate")</button>
                             }
                         </div>
                     }
@@ -144,53 +144,53 @@
 
     @if (_canAccountManage)
     {
-        <CreatePanel Id="create-account" Label="Create an account" Description="Add a chart-of-accounts account with its type and control role." Icon="Lucide.Plus" Compact="true">
+        <CreatePanel Id="create-account" Label="@UiText.T("Create an account")" Description="@UiText.T("Add a chart-of-accounts account with its type and control role.")" Icon="Lucide.Plus" Compact="true">
             <ProblemAlert Problem="@_formProblem" />
             <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="CreateAccountAsync" @onsubmit:preventDefault novalidate>
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="account-code">Code <span class="text-danger-text">*</span></label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="account-code">@UiText.T("Code") <span class="text-danger-text">*</span></label>
                     <input id="account-code" @bind="_newAccountCode" maxlength="32" required aria-invalid="@AccountingInputs.Invalid(_formProblem, "code")" />
                 </div>
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="account-name">Name <span class="text-danger-text">*</span></label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="account-name">@UiText.T("Name") <span class="text-danger-text">*</span></label>
                     <input id="account-name" @bind="_newAccountName" maxlength="128" required aria-invalid="@AccountingInputs.Invalid(_formProblem, "name")" />
                 </div>
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="account-type">Type <span class="text-danger-text">*</span></label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="account-type">@UiText.T("Type") <span class="text-danger-text">*</span></label>
                     <select id="account-type" @bind="_newAccountType" required aria-invalid="@AccountingInputs.Invalid(_formProblem, "type")">
-                        <option value="asset">Asset</option>
-                        <option value="liability">Liability</option>
-                        <option value="equity">Equity</option>
-                        <option value="revenue">Revenue</option>
-                        <option value="expense">Expense</option>
+                        <option value="asset">@UiText.T("Asset")</option>
+                        <option value="liability">@UiText.T("Liability")</option>
+                        <option value="equity">@UiText.T("Equity")</option>
+                        <option value="revenue">@UiText.T("Revenue")</option>
+                        <option value="expense">@UiText.T("Expense")</option>
                     </select>
                 </div>
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="account-balance">Normal balance</label>
-                    <input id="account-balance" value="@NormalBalance" readonly aria-describedby="account-balance-hint" />
-                    <p id="account-balance-hint" class="m-0 mt-1 text-xs text-muted">Asset and expense accounts are debit; liability, equity, and revenue accounts are credit.</p>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="account-balance">@UiText.T("Normal balance")</label>
+                    <input id="account-balance" value="@AccountingInputs.NormalBalanceLabel(NormalBalance)" readonly aria-describedby="account-balance-hint" />
+                    <p id="account-balance-hint" class="m-0 mt-1 text-xs text-muted">@UiText.T("Asset and expense accounts are debit; liability, equity, and revenue accounts are credit.")</p>
                 </div>
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="account-control">Control role</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="account-control">@UiText.T("Control role")</label>
                     <select id="account-control" @bind="_newAccountControlRole" aria-invalid="@AccountingInputs.Invalid(_formProblem, "controlRole")">
-                        <option value="">No control role</option>
-                        <option value="inventory">Inventory</option>
-                        <option value="wip">Work in progress</option>
-                        <option value="production_variance">Production variance</option>
-                        <option value="ap">Accounts payable</option>
-                        <option value="ar">Accounts receivable</option>
-                        <option value="tax">Tax</option>
-                        <option value="tax_input">Tax input</option>
-                        <option value="tax_output">Tax output</option>
-                        <option value="revenue">Revenue</option>
-                        <option value="expense">Expense</option>
-                        <option value="gr_ir">Goods received / invoice received</option>
-                        <option value="bank">Bank</option>
+                        <option value="">@UiText.T("No control role")</option>
+                        <option value="inventory">@UiText.T("Inventory")</option>
+                        <option value="wip">@UiText.T("Work in progress")</option>
+                        <option value="production_variance">@UiText.T("Production variance")</option>
+                        <option value="ap">@UiText.T("Accounts payable")</option>
+                        <option value="ar">@UiText.T("Accounts receivable")</option>
+                        <option value="tax">@UiText.T("Tax")</option>
+                        <option value="tax_input">@UiText.T("Tax input")</option>
+                        <option value="tax_output">@UiText.T("Tax output")</option>
+                        <option value="revenue">@UiText.T("Revenue")</option>
+                        <option value="expense">@UiText.T("Expense")</option>
+                        <option value="gr_ir">@UiText.T("Goods received / invoice received")</option>
+                        <option value="bank">@UiText.T("Bank")</option>
                     </select>
                 </div>
                 <div class="min-w-0 col-span-full flex flex-wrap items-center gap-2">
                     <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
-                        @(_busy ? "Working…" : "Create account")
+                        @(_busy ? UiText.T("Working…") : UiText.T("Create account"))
                     </button>
                 </div>
             </form>
@@ -242,8 +242,8 @@
             return _accounts
                 .Where(account => account.Code.Contains(token, StringComparison.OrdinalIgnoreCase)
                     || account.Name.Contains(token, StringComparison.OrdinalIgnoreCase)
-                    || Display.Label(account.Type).Contains(token, StringComparison.OrdinalIgnoreCase)
-                    || Display.Label(account.NormalBalance).Contains(token, StringComparison.OrdinalIgnoreCase)
+                    || AccountingInputs.AccountTypeLabel(account.Type).Contains(token, StringComparison.OrdinalIgnoreCase)
+                    || AccountingInputs.NormalBalanceLabel(account.NormalBalance).Contains(token, StringComparison.OrdinalIgnoreCase)
                     || AccountingInputs.RoleLabel(account.ControlRole).Contains(token, StringComparison.OrdinalIgnoreCase))
                 .ToList();
         }
@@ -319,7 +319,7 @@
             return;
         }
 
-        _success = $"Account {result.Value.Code} created.";
+        _success = UiText.T("Account {0} created.", result.Value.Code);
         _newAccountCode = "";
         _newAccountName = "";
         _newAccountType = "asset";
@@ -338,16 +338,24 @@
         _exporting = true;
         try
         {
-            var headers = new[] { "Code", "Name", "Type", "Normal balance", "Control role", "Status" };
+            var headers = new[]
+            {
+                UiText.T("Code"),
+                UiText.T("Name"),
+                UiText.T("Type"),
+                UiText.T("Normal balance"),
+                UiText.T("Control role"),
+                UiText.T("Status"),
+            };
             var rows = FilteredAccounts
                 .Select(account => (IReadOnlyList<string>)new[]
                 {
                     account.Code,
                     account.Name,
-                    Display.Label(account.Type),
-                    Display.Label(account.NormalBalance),
+                    AccountingInputs.AccountTypeLabel(account.Type),
+                    AccountingInputs.NormalBalanceLabel(account.NormalBalance),
                     account.ControlRole is { Length: > 0 } role ? AccountingInputs.RoleLabel(role) : "",
-                    account.Active ? "Active" : "Inactive",
+                    account.Active ? UiText.T("Active") : UiText.T("Inactive"),
                 })
                 .ToList();
             await CsvExport.DownloadAsync(JS, "chart-of-accounts", headers, rows);
@@ -377,7 +385,9 @@
             return;
         }
 
-        _success = $"Account {result.Value.Code} {(result.Value.Active ? "activated" : "deactivated")}.";
+        _success = result.Value.Active
+            ? UiText.T("Account {0} activated.", result.Value.Code)
+            : UiText.T("Account {0} deactivated.", result.Value.Code);
         await LoadAsync(account.LegalEntityId);
     }
 }

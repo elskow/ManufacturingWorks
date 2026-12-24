@@ -3,23 +3,38 @@ using static Blazicons.Lucide;
 
 namespace ManufacturingWorks.Web.Services;
 
-public sealed record AppLink(string Label, string Href, string? Permission = null, bool Exact = false);
+public sealed record AppLink(string LabelKey, string Href, string? Permission = null, bool Exact = false)
+{
+    public string Label => AppCatalog.LabelText(LabelKey);
+}
 
-public sealed record AppSection(string Label, IReadOnlyList<AppLink> Links);
+public sealed record AppSection(string LabelKey, IReadOnlyList<AppLink> Links)
+{
+    public string Label => AppCatalog.LabelText(LabelKey);
+}
 
-public sealed record AppSpace(string Label, IReadOnlyList<WorkspaceApp> Apps);
+public sealed record AppSpace(string LabelKey, IReadOnlyList<WorkspaceApp> Apps)
+{
+    public string Label => AppCatalog.LabelText(LabelKey);
+}
 
 public sealed record WorkspaceApp(
     string Key,
-    string Name,
-    string Description,
+    string NameKey,
+    string DescriptionKey,
     string Href,
     SvgIcon Icon,
     string? Permission,
-    IReadOnlyList<AppSection> Sections);
+    IReadOnlyList<AppSection> Sections)
+{
+    public string Name => AppCatalog.LabelText(NameKey);
+    public string Description => AppCatalog.LabelText(DescriptionKey);
+}
 
 public static class AppCatalog
 {
+    internal static string LabelText(string key) =>
+        UiText.Resolve(key) ?? key;
     public static IReadOnlyList<WorkspaceApp> All { get; } =
     [
         new(
@@ -322,7 +337,7 @@ public static class AppCatalog
         _ => "Operations"
     };
 
-    public static SvgIcon IconForSpace(string space) => space switch
+    public static SvgIcon IconForSpace(string spaceKey) => spaceKey switch
     {
         "My work" => Lucide.House,
         "Operations" => Lucide.Factory,
@@ -333,7 +348,7 @@ public static class AppCatalog
         _ => Lucide.Grid2x2
     };
 
-    public static SvgIcon IconForSection(string appKey, string section) => (appKey, section) switch
+    public static SvgIcon IconForSection(string appKey, string sectionKey) => (appKey, sectionKey) switch
     {
         ("flow", "Processes") => Lucide.Kanban,
         ("masterdata", "Catalog") => Lucide.Database,

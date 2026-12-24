@@ -3,22 +3,22 @@
 @inject SessionStore Session
 @inject IJSRuntime JS
 
-<PageTitle>Tenant settings · ManufacturingWorks</PageTitle>
+<PageTitle>@UiText.T("Tenant settings") · ManufacturingWorks</PageTitle>
 
-<AppPageHeader Title="Tenant settings" Subtitle="Authentication policy, session limits, timezone, and attachment rules for this tenant.">
+<AppPageHeader Title="@UiText.T("Tenant settings")" Subtitle="@UiText.T("Authentication policy, session limits, timezone, and attachment rules for this tenant.")">
     <Tabs><ProcessFlow AppKey="administration" /></Tabs>
 </AppPageHeader>
 
 @if (!_canManage)
 {
     <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
-        <h2>Not available</h2>
-        <p class="text-muted">This account cannot change tenant settings. Ask a tenant administrator with <span class="font-mono text-xs">platform.settings.manage</span> if you need to update the policy.</p>
+        <h2>@UiText.T("Not available")</h2>
+        <p class="text-muted">@UiText.T("This account cannot change tenant settings. Ask a tenant administrator with {0} if you need to update the policy.", "platform.settings.manage")</p>
     </section>
 }
 else if (_loading)
 {
-    <LoadingState Label="Loading tenant settings…" />
+    <LoadingState Label="@UiText.T("Loading tenant settings…")" />
 }
 else
 {
@@ -33,60 +33,60 @@ else
     <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
         <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
             <div>
-                <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Policy</p>
-                <h2>Security and session policy</h2>
+                <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T("Policy")</p>
+                <h2>@UiText.T("Security and session policy")</h2>
             </div>
             @if (_version is { } version)
             {
-                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">Version @version</span>
+                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@UiText.T("Version {0}", version)</span>
             }
         </div>
 
         @if (_version is null)
         {
-            <p class="text-muted">No tenant settings record is available.</p>
+            <p class="text-muted">@UiText.T("No tenant settings record is available.")</p>
         }
         else
         {
             <form class="grid gap-4" @onsubmit="SaveAsync" @onsubmit:preventDefault>
                 <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4">
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="settings-mfa">MFA policy</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="settings-mfa">@UiText.T("MFA policy")</label>
                         <select id="settings-mfa" @bind="_mfaPolicy">
-                            <option value="optional">Optional</option>
-                            <option value="required">Required</option>
+                            <option value="optional">@UiText.T("Optional")</option>
+                            <option value="required">@UiText.T("Config.Required")</option>
                         </select>
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="settings-timezone">Default time zone <span class="font-normal text-muted">IANA identifier</span></label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="settings-timezone">@UiText.T("Default time zone") <span class="font-normal text-muted">@UiText.T("IANA identifier")</span></label>
                         <input id="settings-timezone" @bind="_defaultTimeZone" placeholder="Asia/Jakarta" required />
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="settings-access">Access token minutes</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="settings-access">@UiText.T("Access token minutes")</label>
                         <input id="settings-access" type="number" min="1" max="1440" @bind="_accessTokenMinutes" required />
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="settings-refresh">Refresh token hours</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="settings-refresh">@UiText.T("Refresh token hours")</label>
                         <input id="settings-refresh" type="number" min="1" max="720" @bind="_refreshTokenHours" required />
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="settings-idle">Idle timeout minutes</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="settings-idle">@UiText.T("Idle timeout minutes")</label>
                         <input id="settings-idle" type="number" min="1" max="10080" @bind="_idleTimeoutMinutes" required />
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="settings-retention">Audit retention years</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="settings-retention">@UiText.T("Audit retention years")</label>
                         <input id="settings-retention" type="number" min="1" max="30" @bind="_auditRetentionYears" required />
-                        <p class="m-0 mt-1 text-xs text-muted">Defaults to 10 years. Legal-hold entities are never purged.</p>
+                        <p class="m-0 mt-1 text-xs text-muted">@UiText.T("Defaults to 10 years. Legal-hold entities are never purged.")</p>
                     </div>
                 </div>
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="settings-allowlist">Attachment MIME allowlist</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="settings-allowlist">@UiText.T("Attachment MIME allowlist")</label>
                     <textarea id="settings-allowlist" rows="3" @bind="_allowlist" placeholder="application/pdf, image/png"></textarea>
-                    <p class="m-0 mt-1 text-xs text-muted">Comma or line separated lower-case MIME types, for example <span class="font-mono">application/pdf</span>. At most 20 entries.</p>
+                    <p class="m-0 mt-1 text-xs text-muted">@UiText.T("Comma or line separated lower-case MIME types, for example {0}. At most 20 entries.", "application/pdf")</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" type="submit" disabled="@_saving">
-                        @(_saving ? "Saving…" : "Save settings")
+                        @UiText.T(_saving ? "Saving…" : "Save settings")
                     </button>
                 </div>
             </form>
@@ -96,10 +96,10 @@ else
     @if (_canExport)
     {
         <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
-            <h2>Tenant data export</h2>
-            <p class="m-0 mb-3 text-sm text-muted">Download a ZIP archive containing tenant configuration, master data, documents, ledger entries, audit records, and stored attachments. Credentials, password hashes, session tokens, and webhook secrets are omitted.</p>
+            <h2>@UiText.T("Tenant data export")</h2>
+            <p class="m-0 mb-3 text-sm text-muted">@UiText.T("Download a ZIP archive containing tenant configuration, master data, documents, ledger entries, audit records, and stored attachments. Credentials, password hashes, session tokens, and webhook secrets are omitted.")</p>
             <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" type="button" disabled="@_exporting" @onclick="ExportArchiveAsync">
-                @(_exporting ? "Preparing archive…" : "Download tenant archive")
+                @UiText.T(_exporting ? "Preparing archive…" : "Download tenant archive")
             </button>
         </section>
     }

@@ -7,13 +7,13 @@
         {
             <section id="dev-drawer-panel"
                      class="pointer-events-auto mb-2 flex max-h-[min(32rem,72dvh)] w-[min(26.5rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-panel border border-line bg-surface shadow-popover max-sm:w-full"
-                     aria-label="Development console">
+                     aria-label="@UiText.T("Development console")">
 
                 
                 <header class="flex items-center justify-between gap-3 border-b border-line bg-page px-3.5 py-2.5">
                     <div class="flex min-w-0 items-center gap-2">
                         <span class="size-2 shrink-0 rounded-full @StatusDot" aria-hidden="true"></span>
-                        <span class="text-[0.6875rem] font-semibold tracking-[0.08em] text-ink uppercase">Dev Console</span>
+                        <span class="text-[0.6875rem] font-semibold tracking-[0.08em] text-ink uppercase">@UiText.T("Dev Console")</span>
                         <span
                         class="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[0.625rem] text-muted">@HealthLabel</span>
                     </div>
@@ -21,13 +21,13 @@
                     <div class="flex items-center gap-1">
                         <button type="button"
                                 class="inline-grid size-6 cursor-pointer place-items-center rounded-md text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
-                                @onclick="RefreshAsync" disabled="@_busy" title="Refresh the API probe"
-                                aria-label="Refresh the API probe">
+                                @onclick="RefreshAsync" disabled="@_busy" title="@UiText.T("Refresh the API probe")"
+                                aria-label="@UiText.T("Refresh the API probe")">
                             <Blazicon Svg="@(Lucide.RefreshCw.WithSize("12px"))" aria-hidden="true" focusable="false" />
                         </button>
                         <button type="button"
                                 class="inline-grid size-6 cursor-pointer place-items-center rounded-md text-muted transition-colors hover:bg-surface-2 hover:text-ink"
-                                @onclick="CloseAsync" title="Close (Esc)" aria-label="Close the development console">
+                                @onclick="CloseAsync" title="@UiText.T("Close (Esc)")" aria-label="@UiText.T("Close the development console")">
                             <Blazicon Svg="@(Lucide.X.WithSize("13px"))" aria-hidden="true" focusable="false" />
                         </button>
                     </div>
@@ -36,7 +36,7 @@
                 
                 <div class="border-b border-line bg-surface px-3 py-2">
                     <div class="grid grid-cols-3 gap-1 rounded-control border border-line bg-field p-0.5" role="tablist"
-                         aria-label="Development sections" @onkeydown="HandleTabKeyDown">
+                         aria-label="@UiText.T("Development sections")" @onkeydown="HandleTabKeyDown">
                         @foreach (var tab in Tabs)
                         {
                             var isActive = _tab == tab;
@@ -61,14 +61,14 @@
                                 <div
                                     class="flex items-center justify-between gap-3 rounded-control border border-accent/35 bg-accent-soft px-3 py-2">
                                     <div class="min-w-0">
-                                        <p class="m-0 text-[0.6875rem] font-semibold text-accent">Signed in</p>
+                                        <p class="m-0 text-[0.6875rem] font-semibold text-accent">@UiText.T("Signed in")</p>
                                         <p class="mt-0.5 truncate font-mono text-xs text-ink">@Session.Email</p>
                                     </div>
                                     <form method="post" action="/auth/sign-out" class="m-0 shrink-0">
                                         <AntiforgeryToken />
                                         <button type="submit"
                                                 class="inline-flex h-7 cursor-pointer items-center rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-ink transition-colors hover:bg-surface-2">
-                                            Sign out
+                                            @UiText.T("Sign out")
                                         </button>
                                     </form>
                                 </div>
@@ -76,11 +76,10 @@
 
                             <div>
                                 <div class="mb-1.5 flex items-center justify-between px-0.5">
-                                    <span class="text-[0.625rem] font-semibold tracking-[0.08em] text-muted uppercase">Seeded
-                                        Accounts</span>
+                                    <span class="text-[0.625rem] font-semibold tracking-[0.08em] text-muted uppercase">@UiText.T("Seeded Accounts")</span>
                                         @if (!Session.IsAuthenticated)
                                         {
-                                            <span class="text-[0.625rem] text-muted">Not signed in</span>
+                                            <span class="text-[0.625rem] text-muted">@UiText.T("Not signed in")</span>
                                         }
                                     </div>
 
@@ -110,7 +109,7 @@
                                 </div>
 
                                 <p class="m-0 px-0.5 text-[0.6875rem] text-muted">
-                                    These accounts exist only while the API runs in Development.
+                                    @UiText.T("These accounts exist only while the API runs in Development.")
                                 </p>
                             </div>
                         }
@@ -121,22 +120,21 @@
                                 @if (!Session.IsAuthenticated)
                                 {
                                     <div class="rounded-control border border-dashed border-line bg-field px-3 py-5 text-center">
-                                        <p class="m-0 text-xs text-muted">Sign in to inspect the workspace, its tenant, and its legal
-                                            entities.</p>
+                                        <p class="m-0 text-xs text-muted">@UiText.T("Sign in to inspect the workspace, its tenant, and its legal entities.")</p>
                                         </div>
                                     }
                             else
                                     {
                                         <dl class="m-0 divide-y divide-line overflow-hidden rounded-control border border-line bg-field">
                                             <div class="grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-2 px-3 py-2">
-                                                <dt class="text-[0.6875rem] text-muted">Tenant</dt>
+                                                <dt class="text-[0.6875rem] text-muted">@UiText.T("Tenant")</dt>
                                                 <dd class="m-0 flex min-w-0 items-center justify-between gap-1.5 text-xs">
                                                     <span class="truncate font-mono text-[0.6875rem] text-ink">@(Session.TenantId is { } tenantId ? tenantId.ToString() : "—")</span>
                                                     @if (Session.TenantId is not null)
                                                     {
                                                         <button type="button"
                                                                 class="inline-grid size-5 shrink-0 cursor-pointer place-items-center rounded text-muted transition-colors hover:bg-surface-2 hover:text-ink"
-                                                                @onclick="CopyTenantAsync" aria-label="Copy the tenant identifier">
+                                                                @onclick="CopyTenantAsync" aria-label="@UiText.T("Copy the tenant identifier")">
                                                             <Blazicon
                                                             Svg="@(Copied == "tenant" ? Lucide.Check.WithSize("11px") : Lucide.Copy.WithSize("11px"))"
                                                             aria-hidden="true" focusable="false" />
@@ -145,20 +143,20 @@
                                                 </dd>
                                             </div>
                                             <div class="grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-2 px-3 py-2">
-                                                <dt class="text-[0.6875rem] text-muted">Email</dt>
+                                                <dt class="text-[0.6875rem] text-muted">@UiText.T("Email")</dt>
                                                 <dd class="m-0 truncate font-mono text-[0.6875rem] text-ink">@Session.Email</dd>
                                             </div>
                                             <div class="grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-2 px-3 py-2">
-                                                <dt class="text-[0.6875rem] text-muted">Scope</dt>
+                                                <dt class="text-[0.6875rem] text-muted">@UiText.T("Scope")</dt>
                                                 <dd class="m-0 text-xs">
                                                     <span
                                                         class="inline-flex items-center rounded bg-accent-soft px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold text-accent">
-                                                        @(Session.TenantId is null ? "Platform" : "Tenant")
+                                                        @(Session.TenantId is null ? UiText.T("Platform") : UiText.T("Tenant"))
                                                     </span>
                                                 </dd>
                                             </div>
                                             <div class="grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-2 px-3 py-2">
-                                                <dt class="text-[0.6875rem] text-muted">Page</dt>
+                                                <dt class="text-[0.6875rem] text-muted">@UiText.T("Page")</dt>
                                                 <dd class="m-0 truncate font-mono text-[0.6875rem] text-muted">@PagePath</dd>
                                             </div>
                                         </dl>
@@ -172,15 +170,15 @@
                                         }
                                         else if (_entities.Count == 0)
                                         {
-                                            <p class="m-0 text-xs text-muted">Loading legal entities…</p>
+                                            <p class="m-0 text-xs text-muted">@UiText.T("Loading legal entities…")</p>
                                         }
                                         else
                                         {
                                             <div>
                                                 <p class="m-0 mb-1.5 px-0.5 text-[0.625rem] font-semibold tracking-[0.08em] text-muted uppercase">
-                                                    Legal Entities</p>
+                                                    @UiText.T("Legal Entities")</p>
                                                     <div class="divide-y divide-line overflow-hidden rounded-control border border-line bg-field"
-                                                         role="table" aria-label="Legal entities">
+                                                         role="table" aria-label="@UiText.T("Legal entities")">
                                                         @foreach (var entity in _entities)
                                                         {
                                                             <div class="grid grid-cols-[3.5rem_minmax(0,1fr)_auto_auto] items-center gap-2 px-3 py-2 text-xs transition-colors hover:bg-row-hover"
@@ -193,7 +191,7 @@
                                                                 <button type="button"
                                                                         class="inline-grid size-5 shrink-0 cursor-pointer place-items-center rounded text-muted transition-colors hover:bg-surface-2 hover:text-ink"
                                                                         @onclick="() => CopyEntityAsync(entity)"
-                                                                        aria-label="Copy the identifier of @entity.Code">
+                                                                         aria-label="@UiText.T("Copy the identifier of {0}", entity.Code)">
                                                                     <Blazicon
                                                                     Svg="@(Copied == entity.Code ? Lucide.Check.WithSize("11px") : Lucide.Copy.WithSize("11px"))"
                                                                     aria-hidden="true" focusable="false" />
@@ -229,7 +227,7 @@
                                         @if (_health is { Dependencies.Count: > 0 })
                                         {
                                             <div class="divide-y divide-line overflow-hidden rounded-control border border-line bg-field"
-                                                 role="table" aria-label="API dependencies">
+                                                 role="table" aria-label="@UiText.T("API dependencies")">
                                                 @foreach (var dependency in _health.Dependencies)
                                                 {
                                                     <div class="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-2 px-3 py-2 text-xs transition-colors hover:bg-row-hover"
@@ -247,13 +245,13 @@
                                             <button type="button"
                                                     class="cursor-pointer border-0 bg-transparent p-0 text-xs font-semibold text-accent no-underline hover:text-accent-hover hover:underline disabled:cursor-not-allowed disabled:opacity-50 disabled:no-underline"
                                                     @onclick="RefreshAsync" disabled="@_busy">
-                                                Probe again
+                                                @UiText.T("Probe again")
                                             </button>
                                             @if (_health?.ApiPublicUrl is { } apiUrl)
                                             {
                                                 <a class="text-xs font-semibold text-accent no-underline hover:text-accent-hover hover:underline"
                                                    href="@($"{apiUrl}/health/ready")" target="_blank" rel="noreferrer">
-                                                    Open API health
+                                                    @UiText.T("Open API health")
                                                 </a>
                                             }
                                         </div>
@@ -267,9 +265,9 @@
                     <button type="button"
                             class="pointer-events-auto inline-flex cursor-pointer items-center gap-2 rounded-full border border-line bg-page px-3 py-1.5 text-[0.6875rem] font-semibold text-ink shadow-popover transition-colors hover:border-line-strong hover:bg-surface"
                             @onclick="ToggleAsync" aria-expanded="@(_open ? "true" : "false")" aria-controls="dev-drawer-panel"
-                            title="Development console (Ctrl+Shift+D)">
+                            title="@UiText.T("Development console (Ctrl+Shift+D)")">
                         <span class="size-2 shrink-0 rounded-full @StatusDot" aria-hidden="true"></span>
-                        <span class="tracking-[0.06em] uppercase">Dev</span>
+                        <span class="tracking-[0.06em] uppercase">@UiText.T("Dev")</span>
                         <kbd
                             class="rounded border border-line bg-surface-2 px-1.5 py-0.5 text-[0.625rem] font-normal text-muted max-sm:hidden">Ctrl
                             + ⇧ + D</kbd>

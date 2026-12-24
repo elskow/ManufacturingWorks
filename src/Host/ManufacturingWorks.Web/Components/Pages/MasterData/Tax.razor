@@ -4,15 +4,15 @@
 @inject SessionStore Session
 @inject WorkspaceScope Scope
 
-<PageTitle>Tax · ManufacturingWorks</PageTitle>
+<PageTitle>@UiText.T("Tax") · ManufacturingWorks</PageTitle>
 
-<AppPageHeader Title="Tax" Subtitle="Tax codes and the tax report for one legal entity.">
+<AppPageHeader Title="@UiText.T("Tax")" Subtitle="@UiText.T("Tax codes and the tax report for one legal entity.")">
     <Tabs><ProcessFlow AppKey="accounting" /></Tabs>
 </AppPageHeader>
 
 @if (_loading)
 {
-    <LoadingState Label="Loading tax…" />
+    <LoadingState Label="@UiText.T("Loading tax…")" />
 }
 else
 {
@@ -27,12 +27,12 @@ else
     </div>
 
     <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold [&>h2:first-child]:tracking-normal [&>h2:first-child]:normal-case [&>h2:first-child]:text-ink">
-        <h2>Scope</h2>
+        <h2>@UiText.T("Scope")</h2>
         <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
             <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="tax-entity">Legal entity</label>
+                <label class="block mb-1 text-xs font-semibold text-ink" for="tax-entity">@UiText.T("Legal entity")</label>
                 <select id="tax-entity" @bind="_entityId" @bind:after="EntityChangedAsync">
-                    <option value="">Choose a legal entity</option>
+                    <option value="">@UiText.T("Choose a legal entity")</option>
                     @foreach (var entity in _entities.Where(x => x.Status == "active"))
                     {
                         <option value="@entity.Id">@entity.Code · @entity.Name</option>
@@ -43,7 +43,7 @@ else
 
         @if (_entityId is null)
         {
-            <p class="text-muted">Choose a legal entity to load tax data.</p>
+            <p class="text-muted">@UiText.T("Choose a legal entity to load tax data.")</p>
         }
     </section>
 
@@ -51,14 +51,14 @@ else
     {
         <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
             <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
-                <h2>Tax codes</h2>
+                <h2>@UiText.T("Tax codes")</h2>
                 <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_taxCodes.Count</span>
             </div>
 
             @if (TaxCodeMix.Count > 0)
             {
                 <div class="mb-3">
-                    <p class="m-0 mb-2 text-[0.6875rem] font-bold uppercase tracking-[0.06em] text-muted">Tax codes by direction and rate</p>
+                    <p class="m-0 mb-2 text-[0.6875rem] font-bold uppercase tracking-[0.06em] text-muted">@UiText.T("Tax codes by direction and rate")</p>
                     <div class="mb-3 flex flex-wrap gap-x-[0.875rem] gap-y-1.5 text-[0.75rem] text-muted">
                         @for (var index = 0; index < TaxCodeRates.Count; index++)
                         {
@@ -73,9 +73,9 @@ else
                             <div class="grid gap-1">
                                 <div class="flex items-baseline justify-between gap-3 text-[0.8125rem]">
                                     <span class="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-ink">@row.Label</span>
-                                    <span class="shrink-0 text-[0.75rem] font-semibold tabular-nums text-muted">@row.Total @(row.Total == 1 ? "code" : "codes")</span>
+                                    <span class="shrink-0 text-[0.75rem] font-semibold tabular-nums text-muted">@UiText.T(row.Total == 1 ? "{0} code" : "{0} codes", row.Total)</span>
                                 </div>
-                                <DistributionBar Segments="row.Segments" ShowLegend="false" AriaLabel="@($"{row.Label} tax codes by rate")" />
+                                <DistributionBar Segments="row.Segments" ShowLegend="false" AriaLabel="@UiText.T("{0} tax codes by rate", row.Label)" />
                             </div>
                         }
                     </div>
@@ -84,23 +84,23 @@ else
 
             @if (_taxCodes.Count == 0)
             {
-                <p class="text-muted">No tax code exists for this legal entity.</p>
+                <p class="text-muted">@UiText.T("No tax code exists for this legal entity.")</p>
             }
             else
             {
                 <div class="w-full overflow-auto rounded-control border border-line">
                     <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
-                        <caption class="sr-only">Tax codes</caption>
+                        <caption class="sr-only">@UiText.T("Tax codes")</caption>
                         <thead>
                             <tr>
-                                <th scope="col">Code</th>
-                                <th scope="col">Rate</th>
-                                <th scope="col">Kind</th>
-                                <th scope="col">Recoverable</th>
-                                <th scope="col">Tax basis</th>
-                                <th scope="col">Account</th>
-                                <th scope="col">Active</th>
-                                <th scope="col" class="text-right">Actions</th>
+                                <th scope="col">@UiText.T("Code")</th>
+                                <th scope="col">@UiText.T("Rate")</th>
+                                <th scope="col">@UiText.T("Kind")</th>
+                                <th scope="col">@UiText.T("Recoverable")</th>
+                                <th scope="col">@UiText.T("Tax basis")</th>
+                                <th scope="col">@UiText.T("Account")</th>
+                                <th scope="col">@UiText.T("Active")</th>
+                                <th scope="col" class="text-right">@UiText.T("Actions")</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -110,23 +110,23 @@ else
                                     <td class="font-mono text-[0.82em]">@taxCode.Code</td>
                                     <td>@FormatPercent(taxCode.Rate)</td>
                                     <td>@Display.Label(taxCode.Kind)</td>
-                                    <td>@(taxCode.Recoverable ? "Yes" : "No")</td>
-                                    <td>@(taxCode.IsInclusive ? "Inclusive" : "Exclusive")</td>
+                                    <td>@(taxCode.Recoverable ? UiText.T("Yes") : UiText.T("No"))</td>
+                                    <td>@(taxCode.IsInclusive ? UiText.T("Inclusive") : UiText.T("Exclusive"))</td>
                                     <td class="font-mono text-[0.82em]">@AccountCode(taxCode.AccountId)</td>
-                                    <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1 @(taxCode.Active ? "border-success-line bg-success-bg text-success" : "border-line-strong bg-surface-2 text-muted")">@(taxCode.Active ? "active" : "inactive")</span></td>
+                                    <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1 @(taxCode.Active ? "border-success-line bg-success-bg text-success" : "border-line-strong bg-surface-2 text-muted")">@(taxCode.Active ? UiText.T("active") : UiText.T("inactive"))</span></td>
                                     <td>
                                         <div class="flex flex-wrap items-center justify-end gap-1.5">
-                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OpenTaxCode(taxCode)">Details</button>
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OpenTaxCode(taxCode)">@UiText.T("Details")</button>
                                             @if (_canManage)
                                             {
-                                                <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => StartEditTaxCode(taxCode)" disabled="@_busy">Edit</button>
+                                                <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => StartEditTaxCode(taxCode)" disabled="@_busy">@UiText.T("Edit")</button>
                                                 @if (taxCode.Active)
                                                 {
-                                                    <ConfirmAction Label="Deactivate" Prompt="@($"Deactivate tax code {taxCode.Code}?")" ConfirmLabel="Deactivate" Disabled="@_busy" OnConfirm="() => ToggleTaxCodeActiveAsync(taxCode)" />
+                                                    <ConfirmAction Label="@UiText.T("Deactivate")" Prompt="@(UiText.T("Deactivate tax code {0}?", taxCode.Code))" ConfirmLabel="@UiText.T("Deactivate")" Disabled="@_busy" OnConfirm="() => ToggleTaxCodeActiveAsync(taxCode)" />
                                                 }
                                                 else
                                                 {
-                                                    <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => ToggleTaxCodeActiveAsync(taxCode)" disabled="@_busy">Reactivate</button>
+                                                    <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => ToggleTaxCodeActiveAsync(taxCode)" disabled="@_busy">@UiText.T("Reactivate")</button>
                                                 }
                                             }
                                         </div>
@@ -140,36 +140,36 @@ else
 
             @if (_canManage)
             {
-                <h3>Create a tax code</h3>
+                <h3>@UiText.T("Create a tax code")</h3>
                 <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="CreateTaxCodeAsync" @onsubmit:preventDefault>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="tax-code">Code</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="tax-code">@UiText.T("Code")</label>
                         <input id="tax-code" class="font-mono text-[0.82em]" @bind="_newCode" @bind:after="UppercaseCode" maxlength="32" required />
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="tax-rate">Rate (%)</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="tax-rate">@UiText.T("Rate (%)")</label>
                         <input id="tax-rate" type="number" step="0.0001" min="0" max="100" @bind="_newRate" required />
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="tax-jurisdiction">Jurisdiction <span class="font-normal text-muted">(blank = legal entity country)</span></label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="tax-jurisdiction">@UiText.T("Jurisdiction") <span class="font-normal text-muted">@UiText.T("(blank = legal entity country)")</span></label>
                         <input id="tax-jurisdiction" @bind="_newJurisdiction" maxlength="2" placeholder="ID" />
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="tax-report-code">Report code <span class="font-normal text-muted">(blank = code)</span></label>
-                        <input id="tax-report-code" @bind="_newReportCode" maxlength="32" placeholder="e.g. VAT-OUT-11" />
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="tax-report-code">@UiText.T("Report code") <span class="font-normal text-muted">@UiText.T("(blank = code)")</span></label>
+                        <input id="tax-report-code" @bind="_newReportCode" maxlength="32" placeholder="@UiText.T("e.g. VAT-OUT-11")" />
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="tax-kind">Kind</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="tax-kind">@UiText.T("Kind")</label>
                         <select id="tax-kind" @bind="_newKind" @bind:after="KindChanged">
-                            <option value="input">Input</option>
-                            <option value="output">Output</option>
-                            <option value="withholding">Withholding</option>
+                            <option value="input">@UiText.T("Input")</option>
+                            <option value="output">@UiText.T("Output")</option>
+                            <option value="withholding">@UiText.T("Withholding")</option>
                         </select>
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="tax-account">Account</label>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="tax-account">@UiText.T("Account")</label>
                         <select id="tax-account" @bind="_newAccountId" required>
-                            <option value="">Choose an account</option>
+                            <option value="">@UiText.T("Choose an account")</option>
                             @foreach (var account in SelectableAccounts)
                             {
                                 <option value="@account.Id">@account.Code · @account.Name</option>
@@ -179,18 +179,18 @@ else
                     <div class="min-w-0">
                         <label class="block mb-1 text-xs font-semibold text-ink" for="tax-recoverable">
                             <input id="tax-recoverable" type="checkbox" @bind="_newRecoverable" disabled="@(_newKind == "withholding")" />
-                            Recoverable
+                            @UiText.T("Recoverable")
                         </label>
                     </div>
                     <div class="min-w-0">
                         <label class="flex items-center gap-2 min-h-control text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="tax-inclusive">
                             <input id="tax-inclusive" type="checkbox" @bind="_newInclusive" disabled="@(_newKind == "withholding")" />
-                            <span>Inclusive of tax <span class="font-normal text-muted">tax is extracted from the gross unit price; otherwise it is added</span></span>
+                            <span>@UiText.T("Inclusive of tax") <span class="font-normal text-muted">@UiText.T("tax is extracted from the gross unit price; otherwise it is added")</span></span>
                         </label>
                     </div>
                     <div class="min-w-0 flex flex-wrap items-end gap-2">
                         <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
-                            @(_busy ? "Working…" : "Create tax code")
+                            @(_busy ? UiText.T("Working…") : UiText.T("Create tax code"))
                         </button>
                     </div>
                 </form>
@@ -199,21 +199,21 @@ else
 
         <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
             <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
-                <h2>Tax report</h2>
+                <h2>@UiText.T("Tax report")</h2>
             </div>
 
             <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="RunReportAsync" @onsubmit:preventDefault>
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="tax-period-from">Period from</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="tax-period-from">@UiText.T("Period from")</label>
                     <input id="tax-period-from" type="date" @bind="_reportFrom" required />
                 </div>
                 <div class="min-w-0">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="tax-period-to">Period to</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="tax-period-to">@UiText.T("Period to")</label>
                     <input id="tax-period-to" type="date" @bind="_reportTo" required />
                 </div>
                 <div class="min-w-0 flex flex-wrap items-end gap-2">
                     <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_reportBusy">
-                        @(_reportBusy ? "Running…" : "Run report")
+                        @(_reportBusy ? UiText.T("Running…") : UiText.T("Run report"))
                     </button>
                 </div>
             </form>
@@ -221,40 +221,42 @@ else
             @if (_report is { } report)
             {
                 <p class="text-muted">
-                    Period @report.PeriodFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-                    to @report.PeriodTo.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-                    · @report.Scope.Currency · @Display.Text(report.Scope.Source)
-                    · Jurisdiction @report.Jurisdiction
+                    @UiText.T("Period {0} to {1} · {2} · {3} · Jurisdiction {4}",
+                        report.PeriodFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                        report.PeriodTo.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                        report.Scope.Currency,
+                        Display.Text(report.Scope.Source),
+                        report.Jurisdiction)
                 </p>
 
                 <div class="w-full overflow-auto rounded-control border border-line">
                     <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
-                        <caption class="sr-only">Tax report totals</caption>
+                        <caption class="sr-only">@UiText.T("Tax report totals")</caption>
                         <thead>
                             <tr>
-                                <th scope="col" class="text-right tabular-nums">Total</th>
-                                <th scope="col" class="text-right tabular-nums">Amount</th>
+                                <th scope="col" class="text-right tabular-nums">@UiText.T("Total")</th>
+                                <th scope="col" class="text-right tabular-nums">@UiText.T("Amount")</th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr>
-                                <td>Net</td>
+                                <td>@UiText.T("Net")</td>
                                 <td class="font-mono text-[0.82em]">@Display.Money(report.TotalNet)</td>
                             </tr>
                             <tr>
-                                <td>Tax (including withholding)</td>
+                                <td>@UiText.T("Tax (including withholding)")</td>
                                 <td class="font-mono text-[0.82em]">@Display.Money(report.TotalTax)</td>
                             </tr>
                             <tr>
-                                <td>Withholding tax (reported separately)</td>
+                                <td>@UiText.T("Withholding tax (reported separately)")</td>
                                 <td class="font-mono text-[0.82em]">@Display.Money(report.WithholdingTax)</td>
                             </tr>
                             <tr>
-                                <td>Gross</td>
+                                <td>@UiText.T("Gross")</td>
                                 <td class="font-mono text-[0.82em]">@Display.Money(report.TotalGross)</td>
                             </tr>
                             <tr>
-                                <td>Net payable (output − recoverable input)</td>
+                                <td>@UiText.T("Net payable (output − recoverable input)")</td>
                                 <td class="font-mono text-[0.82em]">@Display.Money(report.NetPayable)</td>
                             </tr>
                         </tbody>
@@ -263,25 +265,25 @@ else
 
                 @if (report.Lines.Count == 0)
                 {
-                    <p class="text-muted">No tax line falls in this period.</p>
+                    <p class="text-muted">@UiText.T("No tax line falls in this period.")</p>
                 }
                 else
                 {
                     <div class="w-full overflow-auto rounded-control border border-line">
                         <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
-                            <caption class="sr-only">Tax report lines</caption>
+                            <caption class="sr-only">@UiText.T("Tax report lines")</caption>
                             <thead>
                                 <tr>
-                                    <th scope="col">Tax code</th>
-                                    <th scope="col">Report code</th>
-                                    <th scope="col">Jurisdiction</th>
-                                    <th scope="col">Rate</th>
-                                    <th scope="col">Direction</th>
-                                    <th scope="col" class="text-right tabular-nums">Net</th>
-                                    <th scope="col" class="text-right tabular-nums">Tax</th>
-                                    <th scope="col" class="text-right tabular-nums">Gross</th>
-                                    <th scope="col">Recoverable</th>
-                                    <th scope="col">Lines</th>
+                                    <th scope="col">@UiText.T("Tax code")</th>
+                                    <th scope="col">@UiText.T("Report code")</th>
+                                    <th scope="col">@UiText.T("Jurisdiction")</th>
+                                    <th scope="col">@UiText.T("Rate")</th>
+                                    <th scope="col">@UiText.T("Direction")</th>
+                                    <th scope="col" class="text-right tabular-nums">@UiText.T("Net")</th>
+                                    <th scope="col" class="text-right tabular-nums">@UiText.T("Tax")</th>
+                                    <th scope="col" class="text-right tabular-nums">@UiText.T("Gross")</th>
+                                    <th scope="col">@UiText.T("Recoverable")</th>
+                                    <th scope="col">@UiText.T("Lines")</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -296,7 +298,7 @@ else
                                         <td class="font-mono text-[0.82em]">@Display.Money(line.NetAmount)</td>
                                         <td class="font-mono text-[0.82em]">@Display.Money(line.TaxAmount)</td>
                                         <td class="font-mono text-[0.82em]">@Display.Money(line.GrossAmount)</td>
-                                        <td>@(line.Recoverable ? "Yes" : "No")</td>
+                                        <td>@(line.Recoverable ? UiText.T("Yes") : UiText.T("No"))</td>
                                         <td>@line.LineCount</td>
                                     </tr>
                                 }
@@ -309,17 +311,17 @@ else
 
         @if (_selectedTaxCode is { } selectedTaxCode)
         {
-            <DetailPanel Eyebrow="Tax code" Title="@selectedTaxCode.Code" Status="@(selectedTaxCode.Active ? "active" : "inactive")" OnClose="CloseTaxCode">
+            <DetailPanel Eyebrow="@UiText.T("Tax code")" Title="@selectedTaxCode.Code" Status="@(selectedTaxCode.Active ? UiText.T("active") : UiText.T("inactive"))" OnClose="CloseTaxCode">
                 <Facts>
-                    <div><dt>Code</dt><dd class="font-mono text-[0.82em]">@selectedTaxCode.Code</dd></div>
-                    <div><dt>Rate</dt><dd>@FormatPercent(selectedTaxCode.Rate)</dd></div>
-                    <div><dt>Kind</dt><dd>@Display.Label(selectedTaxCode.Kind)</dd></div>
-                    <div><dt>Jurisdiction</dt><dd>@selectedTaxCode.Jurisdiction</dd></div>
-                    <div><dt>Report code</dt><dd class="font-mono text-[0.82em]">@selectedTaxCode.ReportCode</dd></div>
-                    <div><dt>Tax basis</dt><dd>@(selectedTaxCode.IsInclusive ? "Inclusive" : "Exclusive")</dd></div>
-                    <div><dt>Recoverable</dt><dd>@(selectedTaxCode.Recoverable ? "Yes" : "No")</dd></div>
-                    <div><dt>Account</dt><dd class="font-mono text-[0.82em]">@AccountCode(selectedTaxCode.AccountId)</dd></div>
-                    <div><dt>Status</dt><dd>@(selectedTaxCode.Active ? "Active" : "Inactive")</dd></div>
+                    <div><dt>@UiText.T("Code")</dt><dd class="font-mono text-[0.82em]">@selectedTaxCode.Code</dd></div>
+                    <div><dt>@UiText.T("Rate")</dt><dd>@FormatPercent(selectedTaxCode.Rate)</dd></div>
+                    <div><dt>@UiText.T("Kind")</dt><dd>@Display.Label(selectedTaxCode.Kind)</dd></div>
+                    <div><dt>@UiText.T("Jurisdiction")</dt><dd>@selectedTaxCode.Jurisdiction</dd></div>
+                    <div><dt>@UiText.T("Report code")</dt><dd class="font-mono text-[0.82em]">@selectedTaxCode.ReportCode</dd></div>
+                    <div><dt>@UiText.T("Tax basis")</dt><dd>@(selectedTaxCode.IsInclusive ? UiText.T("Inclusive") : UiText.T("Exclusive"))</dd></div>
+                    <div><dt>@UiText.T("Recoverable")</dt><dd>@(selectedTaxCode.Recoverable ? UiText.T("Yes") : UiText.T("No"))</dd></div>
+                    <div><dt>@UiText.T("Account")</dt><dd class="font-mono text-[0.82em]">@AccountCode(selectedTaxCode.AccountId)</dd></div>
+                    <div><dt>@UiText.T("Status")</dt><dd>@(selectedTaxCode.Active ? UiText.T("Active") : UiText.T("Inactive"))</dd></div>
                 </Facts>
                 <ChildContent>
                     @if (_canManage && _editingTaxId == selectedTaxCode.Id)
@@ -327,21 +329,21 @@ else
                         <form class="grid gap-3" @onsubmit="() => SaveTaxCodeAsync(selectedTaxCode)" @onsubmit:preventDefault>
                             <div class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3">
                                 <div class="min-w-0">
-                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-tax-rate">Rate (%)</label>
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-tax-rate">@UiText.T("Rate (%)")</label>
                                     <input id="edit-tax-rate" type="number" step="0.0001" min="0" max="100" @bind="_editTaxRate" required />
                                 </div>
                                 <div class="min-w-0">
-                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-tax-kind">Kind</label>
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-tax-kind">@UiText.T("Kind")</label>
                                     <select id="edit-tax-kind" @bind="_editTaxKind" @bind:after="EditKindChanged">
-                                        <option value="input">Input</option>
-                                        <option value="output">Output</option>
-                                        <option value="withholding">Withholding</option>
+                                        <option value="input">@UiText.T("Input")</option>
+                                        <option value="output">@UiText.T("Output")</option>
+                                        <option value="withholding">@UiText.T("Withholding")</option>
                                     </select>
                                 </div>
                                 <div class="min-w-0">
-                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-tax-account">Account</label>
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-tax-account">@UiText.T("Account")</label>
                                     <select id="edit-tax-account" @bind="_editTaxAccountId" required>
-                                        <option value="">Choose an account</option>
+                                        <option value="">@UiText.T("Choose an account")</option>
                                         @foreach (var account in EditSelectableAccounts)
                                         {
                                             <option value="@account.Id">@account.Code · @account.Name</option>
@@ -351,27 +353,27 @@ else
                             </div>
                             <div class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3">
                                 <div class="min-w-0">
-                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-tax-jurisdiction">Jurisdiction</label>
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-tax-jurisdiction">@UiText.T("Jurisdiction")</label>
                                     <input id="edit-tax-jurisdiction" @bind="_editTaxJurisdiction" maxlength="2" />
                                 </div>
                                 <div class="min-w-0">
-                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-tax-report-code">Report code</label>
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-tax-report-code">@UiText.T("Report code")</label>
                                     <input id="edit-tax-report-code" @bind="_editTaxReportCode" maxlength="32" />
                                 </div>
                             </div>
                             <div class="flex flex-wrap gap-4">
                                 <label class="flex items-center gap-2 text-xs cursor-pointer" for="edit-tax-recoverable">
                                     <input id="edit-tax-recoverable" type="checkbox" @bind="_editTaxRecoverable" disabled="@(_editTaxKind == "withholding")" />
-                                    <span>Recoverable</span>
+                                    <span>@UiText.T("Recoverable")</span>
                                 </label>
                                 <label class="flex items-center gap-2 text-xs cursor-pointer" for="edit-tax-inclusive">
                                     <input id="edit-tax-inclusive" type="checkbox" @bind="_editTaxInclusive" disabled="@(_editTaxKind == "withholding")" />
-                                    <span>Inclusive of tax</span>
+                                    <span>@UiText.T("Inclusive of tax")</span>
                                 </label>
                             </div>
                             <div class="flex justify-end gap-2">
-                                <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover" @onclick="CancelEditTaxCode">Cancel</button>
-                                <button type="submit" class="inline-flex items-center justify-center min-h-7 rounded-control border border-transparent bg-accent px-3 text-xs font-semibold text-accent-ink disabled:opacity-50" disabled="@_busy">Save tax code</button>
+                                <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover" @onclick="CancelEditTaxCode">@UiText.T("Cancel")</button>
+                                <button type="submit" class="inline-flex items-center justify-center min-h-7 rounded-control border border-transparent bg-accent px-3 text-xs font-semibold text-accent-ink disabled:opacity-50" disabled="@_busy">@UiText.T("Save tax code")</button>
                             </div>
                         </form>
                     }
@@ -379,8 +381,8 @@ else
                     {
                         <p class="m-0 text-xs text-muted">
                             @(selectedTaxCode.IsInclusive
-                                ? "Inclusive of tax: the tax is extracted from the gross unit price as gross / (1 + rate)."
-                                : "Exclusive of tax: tax is added to the net amount as net × rate.")
+                                ? UiText.T("Inclusive of tax: the tax is extracted from the gross unit price as gross / (1 + rate).")
+                                : UiText.T("Exclusive of tax: tax is added to the net amount as net × rate."))
                         </p>
                     }
                 </ChildContent>

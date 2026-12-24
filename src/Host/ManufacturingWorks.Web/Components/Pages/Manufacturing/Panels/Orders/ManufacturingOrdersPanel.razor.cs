@@ -101,10 +101,10 @@ public partial class ManufacturingOrdersPanel
 
             return
             [
-                new("Material", material, "accent"),
-                new("Labor", labor, "ok"),
-                new("Machine", machine, "warn"),
-                new("Overhead", overhead, "muted")
+                new(UiText.T("Material"), material, "accent"),
+                new(UiText.T("Labor"), labor, "ok"),
+                new(UiText.T("Machine"), machine, "warn"),
+                new(UiText.T("Overhead"), overhead, "muted")
             ];
         }
     }
@@ -311,7 +311,7 @@ public partial class ManufacturingOrdersPanel
             return;
         }
 
-        _success = $"Production order {result.Value.OrderNumber} planned.";
+        _success = UiText.T("Production order {0} planned.", result.Value.OrderNumber);
         await LoadAsync(false);
         _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
     }
@@ -335,7 +335,7 @@ public partial class ManufacturingOrdersPanel
             return;
         }
 
-        _success = $"Production order {result.Value.OrderNumber} released with material reservations.";
+        _success = UiText.T("Production order {0} released with material reservations.", result.Value.OrderNumber);
         await LoadAsync(false);
         _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
     }
@@ -357,7 +357,7 @@ public partial class ManufacturingOrdersPanel
     private async Task OrderCreatedAsync(ProductionOrder order)
     {
         _actionProblem = null;
-        _success = $"Production order {order.OrderNumber} created.";
+        _success = UiText.T("Production order {0} created.", order.OrderNumber);
         await LoadAsync(false);
         _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
     }
@@ -427,7 +427,7 @@ public partial class ManufacturingOrdersPanel
     }
 
     private static string ShortId(Guid? id) =>
-        id is null ? "None" : id.Value.ToString()[..8];
+        id is null ? UiText.T("None") : id.Value.ToString()[..8];
 
     private static string NewKey(string kind) =>
         $"web:{kind}:{Guid.NewGuid():N}:1";

@@ -61,25 +61,25 @@ public partial class DefinitionCreate
 
         if (_itemId is not { } itemId)
         {
-            _problem = Missing("itemId", "Choose the item this definition produces.");
+            _problem = Missing("itemId", UiText.T("Choose the item this definition produces."));
             return;
         }
 
         if (string.IsNullOrWhiteSpace(_code))
         {
-            _problem = Missing("code", "Give the definition a code.");
+            _problem = Missing("code", UiText.T("Give the definition a code."));
             return;
         }
 
         if (string.IsNullOrWhiteSpace(_revisionCode))
         {
-            _problem = Missing("revisionCode", "Give the first revision a code.");
+            _problem = Missing("revisionCode", UiText.T("Give the first revision a code."));
             return;
         }
 
         if (!DateOnly.TryParseExact(_effectiveFrom, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
         {
-            _problem = Missing("effectiveFrom", "Choose the date this revision takes effect.");
+            _problem = Missing("effectiveFrom", UiText.T("Choose the date this revision takes effect."));
             return;
         }
 
@@ -89,13 +89,13 @@ public partial class DefinitionCreate
         {
             if (line.ItemId is not { } componentId)
             {
-                _problem = Missing("lines", "Choose a component on every line.");
+                _problem = Missing("lines", UiText.T("Choose a component on every line."));
                 return;
             }
 
             if (!TryQuantity(line.Quantity, out var quantity))
             {
-                _problem = Missing("lines.quantity", "Enter a positive quantity on every component line.");
+                _problem = Missing("lines.quantity", UiText.T("Enter a positive quantity on every component line."));
                 return;
             }
 
@@ -125,7 +125,7 @@ public partial class DefinitionCreate
         }
         else if (linePayloads.Count == 0)
         {
-            _problem = Missing("lines", "A discrete definition needs at least one component line.");
+            _problem = Missing("lines", UiText.T("A discrete definition needs at least one component line."));
             return;
         }
 
@@ -137,19 +137,19 @@ public partial class DefinitionCreate
 
             if (operation.WorkCenterId is not { } workCenterId)
             {
-                _problem = Missing("operations.workCenterId", "Choose a work center on every operation.");
+                _problem = Missing("operations.workCenterId", UiText.T("Choose a work center on every operation."));
                 return;
             }
 
             if (!int.TryParse(operation.SetupMinutes.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var setup) || setup < 0)
             {
-                _problem = Missing("operations.setupMinutes", "Enter setup minutes as a whole number.");
+                _problem = Missing("operations.setupMinutes", UiText.T("Enter setup minutes as a whole number."));
                 return;
             }
 
             if (!TryRunTime(operation.RunMinutes, out var runTime))
             {
-                _problem = Missing("operations.runTimeMinutesPerUnit", "Enter minutes per unit as a positive number.");
+                _problem = Missing("operations.runTimeMinutesPerUnit", UiText.T("Enter minutes per unit as a positive number."));
                 return;
             }
 
@@ -240,5 +240,5 @@ public partial class DefinitionCreate
     }
 
     private static ApiProblem Missing(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 }

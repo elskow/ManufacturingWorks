@@ -125,13 +125,13 @@ public partial class ProductionRunSheet
 
                 if (serialTracked)
                 {
-                    tracked.Add(item?.Name ?? item?.Code ?? "a material");
+                    tracked.Add(item?.Name ?? item?.Code ?? UiText.T("a material"));
                 }
 
                 return new RunMaterial(
                     material.Id,
                     material.ItemId,
-                    item?.Name ?? item?.Code ?? "Material",
+                    item?.Name ?? item?.Code ?? UiText.T("Material"),
                     material.RequiredQuantity.Amount,
                     material.ConsumedQuantity.Amount,
                     material.RequiredQuantity.Uom,
@@ -171,7 +171,7 @@ public partial class ProductionRunSheet
 
                     if (serialTracked)
                     {
-                        tracked.Add(outputItem?.Name ?? outputItem?.Code ?? "an output item");
+                        tracked.Add(outputItem?.Name ?? outputItem?.Code ?? UiText.T("an output item"));
                     }
 
                     var yieldPercentage = decimal.TryParse(line.PlannedYieldPercentage, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsedYield)
@@ -187,7 +187,7 @@ public partial class ProductionRunSheet
                     _outputs.Add(new RunOutput(
                         index + 1,
                         line.ItemId,
-                        outputItem?.Name ?? outputItem?.Code ?? "Output",
+                        outputItem?.Name ?? outputItem?.Code ?? UiText.T("Output"),
                         line.Uom,
                         expected,
                         lotTracked)
@@ -206,13 +206,13 @@ public partial class ProductionRunSheet
 
             if (serialTracked)
             {
-                tracked.Add(outputItem?.Name ?? outputItem?.Code ?? "the output item");
+                tracked.Add(outputItem?.Name ?? outputItem?.Code ?? UiText.T("the output item"));
             }
 
             _outputs.Add(new RunOutput(
                 1,
                 Order.OutputItemId,
-                outputItem?.Name ?? outputItem?.Code ?? "Output",
+                outputItem?.Name ?? outputItem?.Code ?? UiText.T("Output"),
                 orderUom,
                 remainingOutput,
                 lotTracked)
@@ -224,7 +224,7 @@ public partial class ProductionRunSheet
 
         _blocked = tracked.Count == 0
             ? null
-            : $"{string.Join(", ", tracked.Distinct(StringComparer.Ordinal))} is serial-tracked. Serial production output is posted from the Manufacturing page; this sheet covers non-serial runs.";
+            : UiText.T("{0} is serial-tracked. Serial production output is posted from the Manufacturing page; this sheet covers non-serial runs.", string.Join(", ", tracked.Distinct(StringComparer.Ordinal)));
     }
 
     private async Task WarehouseChangedAsync()
@@ -250,7 +250,7 @@ public partial class ProductionRunSheet
 
         if (_warehouseId is not { } warehouseId || _locationId is not { } locationId)
         {
-            _problem = Problem("FLOW_RUN_LOCATION_REQUIRED", "Choose the warehouse and storage location used by this run.", "storageLocationId");
+            _problem = Problem("FLOW_RUN_LOCATION_REQUIRED", UiText.T("Choose the warehouse and storage location used by this run."), "storageLocationId");
             return;
         }
 
@@ -263,14 +263,14 @@ public partial class ProductionRunSheet
             {
                 _problem = Problem(
                     "FLOW_RUN_MATERIAL_QUANTITY_INVALID",
-                    $"{material.Item}: enter a quantity between 0 and the remaining {SheetInputs.Quantity(material.Required - material.Consumed)} {material.Uom}.",
+                    UiText.T("{0}: enter a quantity between 0 and the remaining {1} {2}.", material.Item, SheetInputs.Quantity(material.Required - material.Consumed), material.Uom),
                     "lines.quantity");
                 return;
             }
 
             if (quantity > 0 && material.LotTracked && string.IsNullOrWhiteSpace(material.LotCode))
             {
-                _problem = Problem("FLOW_RUN_LOT_REQUIRED", $"{material.Item} is lot-tracked; enter the lot code issued to the order.", "lines.lotCode");
+                _problem = Problem("FLOW_RUN_LOT_REQUIRED", UiText.T("{0} is lot-tracked; enter the lot code issued to the order.", material.Item), "lines.lotCode");
                 return;
             }
 
@@ -289,14 +289,14 @@ public partial class ProductionRunSheet
             {
                 _problem = Problem(
                     "FLOW_RUN_OUTPUT_QUANTITY_INVALID",
-                    $"{output.Item}: enter an output quantity between 0 and {SheetInputs.Quantity(output.MaxQuantity)} {output.Uom}.",
+                    UiText.T("{0}: enter an output quantity between 0 and {1} {2}.", output.Item, SheetInputs.Quantity(output.MaxQuantity), output.Uom),
                     "outputs.quantity");
                 return;
             }
 
             if (quantity > 0 && output.LotTracked && string.IsNullOrWhiteSpace(output.LotCode))
             {
-                _problem = Problem("FLOW_RUN_OUTPUT_LOT_REQUIRED", $"{output.Item} is lot-tracked; enter the output lot code.", "outputs.lotCode");
+                _problem = Problem("FLOW_RUN_OUTPUT_LOT_REQUIRED", UiText.T("{0} is lot-tracked; enter the output lot code.", output.Item), "outputs.lotCode");
                 return;
             }
 
@@ -312,7 +312,7 @@ public partial class ProductionRunSheet
             && !OutputsPosted
             && outputLines.Count == 0)
         {
-            _problem = Problem("FLOW_RUN_NOTHING_TO_POST", "Enter a quantity for at least one material or output.", "lines.quantity");
+            _problem = Problem("FLOW_RUN_NOTHING_TO_POST", UiText.T("Enter a quantity for at least one material or output."), "lines.quantity");
             return;
         }
 
@@ -438,20 +438,24 @@ public partial class ProductionRunSheet
 
         if (_materialsPostedCount > 0)
         {
-            parts.Add($"{_materialsPostedCount} material {(_materialsPostedCount == 1 ? "line" : "lines")} issued");
+            parts.Add(_materialsPostedCount == 1
+                ? UiText.T("{0} material line issued", _materialsPostedCount)
+                : UiText.T("{0} material lines issued", _materialsPostedCount));
         }
 
         if (postedOperations > 0)
         {
-            parts.Add($"{postedOperations} {(postedOperations == 1 ? "operation" : "operations")} reported");
+            parts.Add(postedOperations == 1
+                ? UiText.T("{0} operation reported", postedOperations)
+                : UiText.T("{0} operations reported", postedOperations));
         }
 
         if (OutputsPosted)
         {
-            parts.Add("output reported");
+            parts.Add(UiText.T("output reported"));
         }
 
-        await OnCompleted.InvokeAsync($"{Order.OrderNumber} run posted: {string.Join(", ", parts)}.");
+        await OnCompleted.InvokeAsync(UiText.T("{0} run posted: {1}.", Order.OrderNumber, string.Join(", ", parts)));
     }
 
     private async Task CancelAsync()

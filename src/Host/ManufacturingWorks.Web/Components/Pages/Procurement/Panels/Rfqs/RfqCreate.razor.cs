@@ -44,7 +44,7 @@ public partial class RfqCreate
 
         if (RfqRequisition is not { } requisition || requisition.Lines.Count == 0)
         {
-            _actionProblem = Missing("purchaseRequisitionId", "Choose an approved requisition.");
+            _actionProblem = Missing("purchaseRequisitionId", UiText.T("Choose an approved requisition."));
             return;
         }
 
@@ -55,13 +55,13 @@ public partial class RfqCreate
                 out var deadline)
             || deadline <= DateTimeOffset.UtcNow)
         {
-            _actionProblem = Missing("responseDeadline", "Enter a future response deadline.");
+            _actionProblem = Missing("responseDeadline", UiText.T("Enter a future response deadline."));
             return;
         }
 
         if (_rfqSupplierIds.Count == 0)
         {
-            _actionProblem = Missing("invitedSupplierIds", "Invite at least one supplier.");
+            _actionProblem = Missing("invitedSupplierIds", UiText.T("Invite at least one supplier."));
             return;
         }
 
@@ -94,5 +94,5 @@ public partial class RfqCreate
     }
 
     private static ApiProblem Missing(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 }

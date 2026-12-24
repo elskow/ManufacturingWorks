@@ -1,11 +1,11 @@
-<CreatePanel @ref="_panel" Id="create-nonconformance" Label="Record a nonconformance" Description="Item, inspection or lot, affected quantity, reason, severity, source, owner, due date, and containment." Icon="Lucide.TriangleExclamationPoint" Compact="@Compact">
+<CreatePanel @ref="_panel" Id="create-nonconformance" Label="@UiText.T("Record a nonconformance")" Description="@UiText.T("Item, inspection or lot, affected quantity, reason, severity, source, owner, due date, and containment.")" Icon="Lucide.TriangleExclamationPoint" Compact="@Compact">
 <ProblemAlert Problem="@_problem" />
 <form @onsubmit="CreateNonconformanceAsync" @onsubmit:preventDefault>
     <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
         <div class="min-w-0">
-            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-item">Item</label>
+            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-item">@UiText.T("Item")</label>
             <select id="nonconformance-item" @bind="_nonconformanceItemId" @bind:after="NonconformanceItemChanged" required>
-                <option value="">Choose an item</option>
+                <option value="">@UiText.T("Choose an item")</option>
                 @foreach (var item in ActiveItems)
                 {
                     <option value="@item.Id">@item.Code · @item.Name (@item.BaseUom)</option>
@@ -13,9 +13,9 @@
             </select>
         </div>
         <div class="min-w-0">
-            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-inspection">Inspection</label>
+            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-inspection">@UiText.T("Inspection")</label>
             <select id="nonconformance-inspection" @bind="_nonconformanceInspectionId" @bind:after="NonconformanceInspectionChanged">
-                <option value="">No inspection</option>
+                <option value="">@UiText.T("No inspection")</option>
                 @foreach (var inspection in MatchingInspections)
                 {
                     <option value="@inspection.Id">@inspection.InspectionNumber · @Display.Label(inspection.Status) · @QualitySupport.ItemLabel(Items, inspection.ItemId)</option>
@@ -24,9 +24,9 @@
             <span class="text-muted text-xs">@MatchingInspectionsHint</span>
         </div>
         <div class="min-w-0">
-            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-lot">Lot</label>
+            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-lot">@UiText.T("Lot")</label>
             <select id="nonconformance-lot" @bind="_nonconformanceLotId" disabled="@(SelectedInspectionLotId is not null)">
-                <option value="">No lot</option>
+                <option value="">@UiText.T("No lot")</option>
                 @foreach (var lot in MatchingLots)
                 {
                     <option value="@lot.Id">@lot.Code</option>
@@ -35,69 +35,69 @@
             <span class="text-muted text-xs">@(string.IsNullOrEmpty(SelectedInspectionLotHint) ? MatchingLotsHint : SelectedInspectionLotHint)</span>
         </div>
         <div class="min-w-0">
-            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-quantity">Quantity affected</label>
+            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-quantity">@UiText.T("Quantity affected")</label>
             <input id="nonconformance-quantity" @bind="_nonconformanceQuantity" inputmode="decimal" required />
         </div>
         <div class="min-w-0">
-            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-detected">Detected at (UTC)</label>
+            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-detected">@UiText.T("Detected at (UTC)")</label>
             <input id="nonconformance-detected" type="datetime-local" step="1" value="@_detectedAt" @onchange="e => _detectedAt = e.Value?.ToString() ?? string.Empty" required />
         </div>
         <div class="min-w-0">
-            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-reason">Reason code</label>
+            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-reason">@UiText.T("Reason code")</label>
             <select id="nonconformance-reason" @bind="_nonconformanceReason" required disabled="@(ActiveReasonCodes.Count == 0)">
-                <option value="">@(ActiveReasonCodes.Count == 0 ? "No active reason codes" : "Choose a reason code")</option>
+                <option value="">@(ActiveReasonCodes.Count == 0 ? UiText.T("No active reason codes") : UiText.T("Choose a reason code"))</option>
                 @foreach (var reason in ActiveReasonCodes)
                 {
                     <option value="@reason.Code">@reason.Code · @reason.Description</option>
                 }
             </select>
-            <span class="text-muted text-xs">Choose an active code from the tenant quality catalog.</span>
+            <span class="text-muted text-xs">@UiText.T("Choose an active code from the tenant quality catalog.")</span>
         </div>
         <div class="min-w-0">
-            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-severity">Severity</label>
+            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-severity">@UiText.T("Severity")</label>
             <select id="nonconformance-severity" @bind="_severity">
-                <option value="minor">Minor</option>
-                <option value="major">Major</option>
-                <option value="critical">Critical</option>
+                <option value="minor">@UiText.T("Minor")</option>
+                <option value="major">@UiText.T("Major")</option>
+                <option value="critical">@UiText.T("Critical")</option>
             </select>
         </div>
         <div class="min-w-0">
-            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-source">Source type</label>
+            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-source">@UiText.T("Source type")</label>
             <select id="nonconformance-source" @bind="_sourceType">
-                <option value="incoming">Incoming</option>
-                <option value="in_process">In process</option>
-                <option value="final">Final</option>
-                <option value="customer">Customer</option>
-                <option value="audit">Audit</option>
-                <option value="other">Other</option>
+                <option value="incoming">@UiText.T("Incoming")</option>
+                <option value="in_process">@UiText.T("In process")</option>
+                <option value="final">@UiText.T("Final")</option>
+                <option value="customer">@UiText.T("Customer")</option>
+                <option value="audit">@UiText.T("Audit")</option>
+                <option value="other">@UiText.T("Other")</option>
             </select>
         </div>
         <div class="min-w-0">
-            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-supplier">Supplier (optional)</label>
+            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-supplier">@UiText.T("Supplier (optional)")</label>
             <select id="nonconformance-supplier" @bind="_supplierId" @bind:after="SupplierChanged">
-                <option value="">No supplier</option>
+                <option value="">@UiText.T("No supplier")</option>
                 @foreach (var supplier in SelectableSuppliers)
                 {
                     <option value="@supplier.Id">@supplier.Code · @supplier.Name</option>
                 }
             </select>
-            <span class="text-muted text-xs">Used for supplier quality reporting.</span>
+            <span class="text-muted text-xs">@UiText.T("Used for supplier quality reporting.")</span>
         </div>
         <div class="min-w-0">
-            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-purchase-order">Purchase order (optional)</label>
+            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-purchase-order">@UiText.T("Purchase order (optional)")</label>
             <select id="nonconformance-purchase-order" @bind="_purchaseOrderId" @bind:after="PurchaseOrderChanged">
-                <option value="">No purchase order</option>
+                <option value="">@UiText.T("No purchase order")</option>
                 @foreach (var purchaseOrder in SelectablePurchaseOrders)
                 {
                     <option value="@purchaseOrder.Id">@purchaseOrder.DocumentNumber · @Display.Label(purchaseOrder.Status)</option>
                 }
             </select>
-            <span class="text-muted text-xs">Selecting a purchase order uses its supplier.</span>
+            <span class="text-muted text-xs">@UiText.T("Selecting a purchase order uses its supplier.")</span>
         </div>
         <div class="min-w-0">
-            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-owner">Owner</label>
+            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-owner">@UiText.T("Owner")</label>
             <select id="nonconformance-owner" @bind="_ownerId">
-                <option value="">Unassigned</option>
+                <option value="">@UiText.T("Unassigned")</option>
                 @if (Session.UserId is { } currentUserId && Members.All(x => x.UserId != currentUserId))
                 {
                     <option value="@currentUserId">@Session.Email</option>
@@ -109,18 +109,18 @@
             </select>
         </div>
         <div class="min-w-0">
-            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-due">Due date</label>
+            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-due">@UiText.T("Due date")</label>
             <input id="nonconformance-due" type="date" value="@_dueDate" @onchange="e => _dueDate = e.Value?.ToString() ?? string.Empty" />
         </div>
         <div class="min-w-0">
-            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-containment">Containment</label>
-            <textarea id="nonconformance-containment" rows="2" @bind="_containment" maxlength="1024" placeholder="Containment action taken"></textarea>
+            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-containment">@UiText.T("Containment")</label>
+            <textarea id="nonconformance-containment" rows="2" @bind="_containment" maxlength="1024" placeholder="@UiText.T("Containment action taken")"></textarea>
         </div>
     </div>
     <div class="flex flex-wrap items-end gap-2">
         <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
             <Blazicon Svg="@(Lucide.TriangleExclamationPoint.WithSize("14px"))" aria-hidden="true" focusable="false" />
-            <span>@(_busy ? "Working…" : "Record nonconformance")</span>
+            <span>@(_busy ? UiText.T("Working…") : UiText.T("Record nonconformance"))</span>
         </button>
     </div>
 </form>

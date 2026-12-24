@@ -44,13 +44,13 @@ public partial class RequisitionCreate
 
         if (_requisitionDepartmentId is not { } departmentId)
         {
-            _actionProblem = Missing("departmentId", "Choose a department.");
+            _actionProblem = Missing("departmentId", UiText.T("Choose a department."));
             return;
         }
 
         if (!DateOnly.TryParse(_requisitionRequiredDate, CultureInfo.InvariantCulture, out _))
         {
-            _actionProblem = Missing("requiredDate", "Enter a required date.");
+            _actionProblem = Missing("requiredDate", UiText.T("Enter a required date."));
             return;
         }
 
@@ -60,19 +60,19 @@ public partial class RequisitionCreate
         {
             if (draft.ItemId is not { } itemId)
             {
-                _actionProblem = Missing("lines.itemId", "Choose an item on every line.");
+                _actionProblem = Missing("lines.itemId", UiText.T("Choose an item on every line."));
                 return;
             }
 
             if (!TryQuantity(draft.Quantity, out var quantity))
             {
-                _actionProblem = Missing("lines.quantity", "Enter a quantity greater than zero on every line.");
+                _actionProblem = Missing("lines.quantity", UiText.T("Enter a quantity greater than zero on every line."));
                 return;
             }
 
             if (!DateOnly.TryParse(draft.NeedDate, CultureInfo.InvariantCulture, out _))
             {
-                _actionProblem = Missing("lines.needDate", "Enter a need date on every line.");
+                _actionProblem = Missing("lines.needDate", UiText.T("Enter a need date on every line."));
                 return;
             }
 
@@ -80,7 +80,7 @@ public partial class RequisitionCreate
 
             if (item is null)
             {
-                _actionProblem = Missing("lines.itemId", "An item is no longer in this list.");
+                _actionProblem = Missing("lines.itemId", UiText.T("An item is no longer in this list."));
                 return;
             }
 
@@ -92,7 +92,7 @@ public partial class RequisitionCreate
                     || !decimal.TryParse(draft.EstimatedUnitPrice.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var price)
                     || price < 0)
                 {
-                    _actionProblem = Missing("lines.estimatedUnitPrice", "Enter an estimated unit price of zero or more.");
+                    _actionProblem = Missing("lines.estimatedUnitPrice", UiText.T("Enter an estimated unit price of zero or more."));
                     return;
                 }
 
@@ -161,7 +161,7 @@ public partial class RequisitionCreate
     }
 
     private static ApiProblem Missing(string field, string detail) =>
-        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = UiText.T("Required.") });
 
     private sealed class RequisitionLineDraft
     {

@@ -44,16 +44,16 @@ public partial class InspectionCreate
 
     private string SourceEventHint =>
         _inspectionItemId is null
-            ? "Choose an item to list its held receipts, production outputs, or returns."
+            ? UiText.T("Choose an item to list its held receipts, production outputs, or returns.")
             : _loadingSources
-                ? "Looking up held source events…"
+                ? UiText.T("Looking up held source events…")
                 : _sourceProblem is not null
                     ? _sourceProblem.Message
                     : _sourceEvents.Count == 0
-                        ? "No quality-held source events exist for this item and source type."
+                        ? UiText.T("No quality-held source events exist for this item and source type.")
                         : _sourceEvents.All(x => x.ExistingInspectionId is not null)
-                            ? "Every held source event already has an inspection. Use a legacy reference only for an offline source."
-                            : "Select the held source event this inspection covers.";
+                            ? UiText.T("Every held source event already has an inspection. Use a legacy reference only for an offline source.")
+                            : UiText.T("Select the held source event this inspection covers.");
 
     private async Task InspectionItemChangedAsync()
     {
@@ -131,18 +131,18 @@ public partial class InspectionCreate
 
         if (!string.IsNullOrWhiteSpace(option.LotCode))
         {
-            parts.Add($"lot {option.LotCode}");
+            parts.Add(UiText.T("lot {0}", option.LotCode));
         }
         else if (option.LotId is { } lotId)
         {
-            parts.Add($"lot {lotId.ToString()[..8]}…");
+            parts.Add(UiText.T("lot {0}…", lotId.ToString()[..8]));
         }
 
         parts.Add($"{Display.Quantity(option.Quantity)}");
 
         if (!string.IsNullOrWhiteSpace(option.ExistingInspectionNumber))
         {
-            parts.Add($"already inspected {option.ExistingInspectionNumber}");
+            parts.Add(UiText.T("already inspected {0}", option.ExistingInspectionNumber));
         }
 
         return string.Join(" · ", parts);
@@ -156,13 +156,13 @@ public partial class InspectionCreate
 
         if (EntityId is not { } entityId || _inspectionItemId is not { } itemId)
         {
-            _problem = QualitySupport.Missing("itemId", "Choose an item.");
+            _problem = QualitySupport.Missing("itemId", UiText.T("Choose an item."));
             return;
         }
 
         if (Items.All(x => x.Id != itemId))
         {
-            _problem = QualitySupport.Missing("itemId", "The item is no longer in this list.");
+            _problem = QualitySupport.Missing("itemId", UiText.T("The item is no longer in this list."));
             return;
         }
 
@@ -175,21 +175,21 @@ public partial class InspectionCreate
         {
             if (string.IsNullOrWhiteSpace(_manualReference))
             {
-                _problem = QualitySupport.Missing("sourceEventId", "Enter the legacy source reference.");
+                _problem = QualitySupport.Missing("sourceEventId", UiText.T("Enter the legacy source reference."));
                 return;
             }
 
             if (!Guid.TryParse(_manualSourceDocumentId, out var parsedSourceDocumentId)
                 || parsedSourceDocumentId == Guid.Empty)
             {
-                _problem = QualitySupport.Missing("sourceDocumentId", "Enter the source document identifier.");
+                _problem = QualitySupport.Missing("sourceDocumentId", UiText.T("Enter the source document identifier."));
                 return;
             }
 
             if (_manualLotId is not { } manualLotId
                 || !MatchingLots.Any(lot => lot.Id == manualLotId))
             {
-                _problem = QualitySupport.Missing("lotId", "Choose the lot for the legacy source.");
+                _problem = QualitySupport.Missing("lotId", UiText.T("Choose the lot for the legacy source."));
                 return;
             }
 
@@ -204,7 +204,7 @@ public partial class InspectionCreate
 
             if (selectedSourceEvent is null)
             {
-                _problem = QualitySupport.Missing("sourceEventId", "Choose a held source event.");
+                _problem = QualitySupport.Missing("sourceEventId", UiText.T("Choose a held source event."));
                 return;
             }
 
@@ -212,9 +212,9 @@ public partial class InspectionCreate
             {
                 _problem = new ApiProblem(
                     "QUALITY_SOURCE_ALREADY_INSPECTED",
-                    $"This source event already has inspection {selectedSourceEvent.ExistingInspectionNumber}.",
+                    UiText.T("This source event already has inspection {0}.", selectedSourceEvent.ExistingInspectionNumber),
                     409,
-                    new Dictionary<string, string> { ["sourceEventId"] = "Already inspected." });
+                    new Dictionary<string, string> { ["sourceEventId"] = UiText.T("Already inspected.") });
                 return;
             }
 
@@ -223,13 +223,13 @@ public partial class InspectionCreate
 
         if (!QualitySupport.TryPositive(_inspectionQuantity, out _))
         {
-            _problem = QualitySupport.Missing("quantity", "Enter a quantity greater than zero.");
+            _problem = QualitySupport.Missing("quantity", UiText.T("Enter a quantity greater than zero."));
             return;
         }
 
         if (string.IsNullOrWhiteSpace(_inspectionUom))
         {
-            _problem = QualitySupport.Missing("uom", "Enter the unit of measure.");
+            _problem = QualitySupport.Missing("uom", UiText.T("Enter the unit of measure."));
             return;
         }
 

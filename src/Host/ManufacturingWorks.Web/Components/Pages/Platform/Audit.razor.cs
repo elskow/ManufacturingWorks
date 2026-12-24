@@ -67,6 +67,8 @@ public partial class Audit
         ["dispatched"] = "Dispatched",
         ["export"] = "Exported",
         ["exported"] = "Exported",
+        ["fail"] = "Failed",
+        ["failed"] = "Failed",
         ["finish"] = "Finished",
         ["finished"] = "Finished",
         ["generate"] = "Generated",
@@ -83,8 +85,11 @@ public partial class Audit
         ["matched"] = "Matched",
         ["open"] = "Opened",
         ["opened"] = "Opened",
+        ["pass"] = "Passed",
+        ["passed"] = "Passed",
         ["pay"] = "Paid",
         ["paid"] = "Paid",
+        ["pending_approval"] = "Pending Approval",
         ["plan"] = "Planned",
         ["planned"] = "Planned",
         ["post"] = "Posted",
@@ -159,14 +164,48 @@ public partial class Audit
         "webhooks",
     };
 
-    private static readonly IReadOnlyDictionary<string, string> SubjectTokenLabels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    private static readonly IReadOnlyDictionary<string, string> SubjectLabels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
-        ["bankstatement"] = "bank statement",
-        ["postingrule"] = "posting rule",
-        ["purchaserequisition"] = "purchase requisition",
+        ["approval"] = "Approval",
+        ["bankstatement"] = "Bank statement",
+        ["businesspartner"] = "Business partner",
+        ["businesspartnercustomerprofile"] = "Customer profile",
+        ["businesspartnersupplierprofile"] = "Supplier profile",
+        ["businesspartnertaxregistration"] = "Tax registration",
+        ["companysettings"] = "Company settings",
+        ["customercreditnote"] = "Customer credit note",
+        ["customerinvoice"] = "Customer invoice",
+        ["customerprofile"] = "Customer profile",
+        ["customerreceipt"] = "Customer receipt",
+        ["disposition"] = "Disposition",
+        ["inspection"] = "Inspection",
+        ["invitation"] = "Invitation",
+        ["item"] = "Item",
+        ["itemcategory"] = "Item category",
+        ["itemcompanysettings"] = "Item company settings",
+        ["itemconversion"] = "Item conversion",
+        ["journal"] = "Journal entry",
+        ["material"] = "Material",
+        ["membership"] = "Membership",
+        ["paymentterms"] = "Payment terms",
+        ["postingrule"] = "Posting rule",
+        ["purchaserequisition"] = "Purchase requisition",
+        ["purchasereturn"] = "Purchase return",
+        ["quotation"] = "Quotation",
+        ["rate"] = "Rate",
+        ["result"] = "Result",
+        ["revision"] = "Revision",
         ["rfq"] = "RFQ",
-        ["taxcode"] = "tax code",
-        ["uom"] = "unit of measure",
+        ["roleassignment"] = "Role assignment",
+        ["status"] = "Status",
+        ["suppliercreditnote"] = "Supplier credit note",
+        ["supplierdebitnote"] = "Supplier debit note",
+        ["supplierinvoice"] = "Supplier invoice",
+        ["supplierpayment"] = "Supplier payment",
+        ["supplierprofile"] = "Supplier profile",
+        ["taxcode"] = "Tax code",
+        ["taxregistration"] = "Tax registration",
+        ["uom"] = "Unit of measure",
     };
 
     private static readonly IReadOnlyDictionary<string, string> Acronyms = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -369,7 +408,7 @@ public partial class Audit
             }
 
             var label = Guid.TryParse(candidate, out var id)
-                ? $"Unlisted user · {ShortId(id)}"
+                ? UiText.T("Unlisted user · {0}", ShortId(id))
                 : candidate;
 
             return new UserOption(candidate, label);
@@ -404,7 +443,7 @@ public partial class Audit
         {
             _problem = new ApiProblem(
                 Error,
-                string.IsNullOrWhiteSpace(Detail) ? "The export did not complete." : Detail,
+                string.IsNullOrWhiteSpace(Detail) ? UiText.T("The export did not complete.") : Detail,
                 0,
                 new Dictionary<string, string>());
         }
@@ -810,11 +849,11 @@ public partial class Audit
 
             if (tenantRaw.Length == 0)
             {
-                fields["Tenant"] = "Choose a tenant to view audit records.";
+                fields[UiText.T("Tenant")] = UiText.T("Choose a tenant to view audit records.");
             }
             else if (!Guid.TryParse(tenantRaw, out var parsedTenant) || !_tenants.Any(candidate => candidate.Id == parsedTenant))
             {
-                fields["Tenant"] = "Choose a tenant from the list.";
+                fields[UiText.T("Tenant")] = UiText.T("Choose a tenant from the list.");
             }
             else
             {
@@ -832,7 +871,7 @@ public partial class Audit
             }
             else
             {
-                fields["User ID"] = "Enter a valid user identifier (GUID) or choose a user from the list.";
+                fields[UiText.T("User ID")] = UiText.T("Enter a valid user identifier (GUID) or choose a user from the list.");
             }
         }
 
@@ -846,7 +885,7 @@ public partial class Audit
             }
             else
             {
-                fields["Record ID"] = "Enter a valid record identifier (GUID).";
+                fields[UiText.T("Record ID")] = UiText.T("Enter a valid record identifier (GUID).");
             }
         }
 
@@ -860,7 +899,7 @@ public partial class Audit
             }
             else
             {
-                fields["From"] = "Enter a valid date in YYYY-MM-DD format.";
+                fields[UiText.T("From")] = UiText.T("Enter a valid date in YYYY-MM-DD format.");
             }
         }
 
@@ -874,13 +913,13 @@ public partial class Audit
             }
             else
             {
-                fields["To"] = "Enter a valid date in YYYY-MM-DD format.";
+                fields[UiText.T("To")] = UiText.T("Enter a valid date in YYYY-MM-DD format.");
             }
         }
 
         if (from is { } start && to is { } end && start > end)
         {
-            fields["Date range"] = "From must be on or before To.";
+            fields[UiText.T("Date range")] = UiText.T("From must be on or before To.");
         }
 
         if (fields.Count == 0)
@@ -984,7 +1023,7 @@ public partial class Audit
             ? record.Actor
             : !string.IsNullOrWhiteSpace(record.ActorEmail)
                 ? record.ActorEmail
-                : record.ActorUserId is null ? "System" : ShortId(record.ActorUserId);
+                : record.ActorUserId is null ? UiText.T("System") : ShortId(record.ActorUserId);
 
     private static string LegalEntityLabel(AuditRecord record)
     {
@@ -1003,7 +1042,7 @@ public partial class Audit
             return record.LegalEntityName;
         }
 
-        return record.LegalEntityId is null ? "Tenant-wide" : ShortId(record.LegalEntityId);
+        return record.LegalEntityId is null ? UiText.T("Tenant-wide") : ShortId(record.LegalEntityId);
     }
 
     private static string ScopeLabel(AuditRecord record)
@@ -1016,7 +1055,7 @@ public partial class Audit
         $"{FriendlyEntityType(record.EntityType)} {ShortId(record.EntityId)}";
 
     private static string DetailAriaLabel(AuditRecord record) =>
-        $"View details for {FriendlyAction(record.Action)} {FriendlyEntityType(record.EntityType)}";
+        UiText.T("View details for {0} {1}", FriendlyAction(record.Action), FriendlyEntityType(record.EntityType));
 
     private static string DisplayOrDash(string? value) =>
         string.IsNullOrWhiteSpace(value) ? "—" : value.Trim();
@@ -1032,7 +1071,7 @@ public partial class Audit
 
         if (changes.Count == 0)
         {
-            return "No field changes";
+            return UiText.T("No field changes");
         }
 
         var statusChange = changes.FirstOrDefault(change => change.Name.Equals("status", StringComparison.OrdinalIgnoreCase))
@@ -1048,15 +1087,15 @@ public partial class Audit
 
         if (record.Before is null)
         {
-            return changes.Count == 1 ? "1 field set" : $"{changes.Count} fields set";
+            return changes.Count == 1 ? UiText.T("1 field set") : UiText.T("{0} fields set", changes.Count);
         }
 
         if (record.After is null)
         {
-            return changes.Count == 1 ? "1 field cleared" : $"{changes.Count} fields cleared";
+            return changes.Count == 1 ? UiText.T("1 field cleared") : UiText.T("{0} fields cleared", changes.Count);
         }
 
-        return changes.Count == 1 ? "1 field changed" : $"{changes.Count} fields changed";
+        return changes.Count == 1 ? UiText.T("1 field changed") : UiText.T("{0} fields changed", changes.Count);
     }
 
     private static List<FieldChange> BuildFieldChanges(JsonElement? before, JsonElement? after)
@@ -1085,7 +1124,7 @@ public partial class Audit
             [
                 new FieldChange(
                     "payload",
-                    "Payload",
+                    UiText.T("Payload"),
                     beforeText,
                     afterText,
                     before is not null && IsStructured(beforeValue),
@@ -1194,8 +1233,8 @@ public partial class Audit
     {
         JsonValueKind.String => string.IsNullOrEmpty(value.GetString()) ? "—" : value.GetString()!,
         JsonValueKind.Number => value.GetRawText(),
-        JsonValueKind.True => "Yes",
-        JsonValueKind.False => "No",
+        JsonValueKind.True => UiText.T("Yes"),
+        JsonValueKind.False => UiText.T("No"),
         JsonValueKind.Null or JsonValueKind.Undefined => "—",
         _ => CompactJson(value),
     };
@@ -1223,6 +1262,11 @@ public partial class Audit
             return "—";
         }
 
+        if (ActionVerbs.TryGetValue(code, out var directLabel))
+        {
+            return UiText.T(directLabel);
+        }
+
         if (code.Contains('.'))
         {
             return HumanizeDottedAction(code) ?? HumanizeIdentifier(code);
@@ -1232,10 +1276,11 @@ public partial class Audit
         {
             var parts = SplitCode(code, '-');
 
-            if (parts.Count > 1 && ActionVerbs.TryGetValue(parts[^1], out var verb))
+            if (parts.Count > 1 && ActionVerbs.TryGetValue(parts[^1], out var verbLabel))
             {
                 var subject = HumanizeSubject(parts.Take(parts.Count - 1));
-                return Capitalize($"{subject} {verb.ToLowerInvariant()}");
+                var verb = UiText.T(verbLabel).ToLowerInvariant();
+                return Capitalize($"{subject} {verb}");
             }
 
             return HumanizeIdentifier(code);
@@ -1245,16 +1290,17 @@ public partial class Audit
         {
             var parts = SplitCode(code, '_');
 
-            if (parts.Count > 1 && ActionVerbs.TryGetValue(parts[^1], out var verb))
+            if (parts.Count > 1 && ActionVerbs.TryGetValue(parts[^1], out var verbLabel))
             {
                 var subject = HumanizeSubject(parts.Take(parts.Count - 1));
-                return Capitalize($"{subject} {verb.ToLowerInvariant()}");
+                var verb = UiText.T(verbLabel).ToLowerInvariant();
+                return Capitalize($"{subject} {verb}");
             }
 
             return HumanizeIdentifier(code);
         }
 
-        return ActionVerbs.TryGetValue(code, out var single) ? single : HumanizeIdentifier(code);
+        return HumanizeIdentifier(code);
     }
 
     private static string? HumanizeDottedAction(string code)
@@ -1292,28 +1338,33 @@ public partial class Audit
             subjectParts.AddRange(verbParts.Take(verbParts.Count - 1));
         }
 
-        if (!ActionVerbs.TryGetValue(verbParts[^1], out var verb))
+        if (!ActionVerbs.TryGetValue(verbParts[^1], out var verbLabel))
         {
             return null;
         }
 
+        var verb = UiText.T(verbLabel);
         var subject = HumanizeSubject(subjectParts);
-        return subject.Length == 0 ? verb : $"{verb} {subject}";
+        return subject.Length == 0 ? verb : Capitalize($"{subject} {verb.ToLowerInvariant()}");
     }
 
     private static string HumanizeSubject(IEnumerable<string> parts)
     {
-        var words = new List<string>();
+        var tokens = parts
+            .SelectMany(part => SplitCode(part, '-', '_'))
+            .ToList();
 
-        foreach (var part in parts)
+        if (tokens.Count == 0)
         {
-            foreach (var token in SplitCode(part, '-', '_'))
-            {
-                words.Add(SubjectTokenLabels.TryGetValue(token, out var label) ? label : token.ToLowerInvariant());
-            }
+            return "";
         }
 
-        return string.Join(' ', words);
+        if (SubjectLabels.TryGetValue(string.Concat(tokens), out var label))
+        {
+            return UiText.T(label);
+        }
+
+        return string.Join(' ', tokens.Select(token => UiText.Resolve(token) ?? token.ToLowerInvariant()));
     }
 
     private static List<string> SplitCode(string value, params char[] separators) =>
@@ -1328,7 +1379,7 @@ public partial class Audit
             return "—";
         }
 
-        return EntityTypeLabels.TryGetValue(code, out var label) ? label : HumanizeIdentifier(code);
+        return EntityTypeLabels.TryGetValue(code, out var label) ? UiText.T(label) : HumanizeIdentifier(code);
     }
 
     private static string HumanizeField(string name) => HumanizeIdentifier(name);

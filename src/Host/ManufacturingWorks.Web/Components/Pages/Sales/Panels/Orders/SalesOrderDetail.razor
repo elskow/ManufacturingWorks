@@ -1,23 +1,23 @@
 @using System.Globalization
-<DetailPanel Eyebrow="Sales order" Title="@Order.OrderNumber" Status="@Order.Status" OnClose="OnClose">
+<DetailPanel Eyebrow="@UiText.T("Sales order")" Title="@Order.OrderNumber" Status="@Order.Status" OnClose="OnClose">
     <Actions>
         @if (ShowNavigation)
         {
             <div class="inline-flex items-center gap-1 rounded-control border border-line bg-surface px-1.5 py-0.5 text-xs text-muted tabular-nums">
-                <button type="button" class="p-0.5 text-ink hover:text-accent disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed" disabled="@(!HasPrevious)" @onclick="OnPrevious" aria-label="Previous order">
+                <button type="button" class="p-0.5 text-ink hover:text-accent disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed" disabled="@(!HasPrevious)" @onclick="OnPrevious" aria-label="@UiText.T("Previous order")">
                     <Blazicon Svg="@(Lucide.ChevronLeft.WithSize("14px"))" aria-hidden="true" focusable="false" />
                 </button>
                 <span class="px-1">@Position</span>
-                <button type="button" class="p-0.5 text-ink hover:text-accent disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed" disabled="@(!HasNext)" @onclick="OnNext" aria-label="Next order">
+                <button type="button" class="p-0.5 text-ink hover:text-accent disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed" disabled="@(!HasNext)" @onclick="OnNext" aria-label="@UiText.T("Next order")">
                     <Blazicon Svg="@(Lucide.ChevronRight.WithSize("14px"))" aria-hidden="true" focusable="false" />
                 </button>
             </div>
         }
         @if (Order.Status == "draft" && _canOrderManage)
         {
-            <ConfirmAction Label="Confirm" Variant="primary"
-                           Prompt="Confirm this sales order and run the credit check?"
-                           ConfirmLabel="Confirm"
+            <ConfirmAction Label="@UiText.T("Confirm")" Variant="primary"
+                           Prompt="@UiText.T("Confirm this sales order and run the credit check?")"
+                           ConfirmLabel="@UiText.T("Confirm")"
                            Disabled="@Busy"
                            OnConfirm="@(() => OnConfirm.InvokeAsync(Order))" />
         }
@@ -26,8 +26,8 @@
             <div class="inline-flex flex-wrap items-center gap-1.5">
                 <input type="text"
                        class="min-w-44"
-                       placeholder="Credit override reason"
-                       aria-label="Credit override reason"
+                       placeholder="@UiText.T("Credit override reason")"
+                       aria-label="@UiText.T("Credit override reason")"
                        disabled="@Busy"
                        @bind="_overrideReason"
                        @bind:event="oninput" />
@@ -35,7 +35,7 @@
                         class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-line-strong bg-surface text-accent-hover hover:bg-surface-2 min-h-8 px-3 text-xs"
                         disabled="@(Busy || string.IsNullOrWhiteSpace(_overrideReason))"
                         @onclick="ConfirmWithOverrideAsync">
-                    Override &amp; confirm
+                    @UiText.T("Override & confirm")
                 </button>
             </div>
         }
@@ -45,14 +45,14 @@
         {
             <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover min-h-8 px-3 text-xs" href="@($"/sales/deliveries?entity={Order.LegalEntityId}&order={Order.Id}")">
                 <Blazicon Svg="@(Lucide.Truck.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                <span>Create delivery</span>
+                <span>@UiText.T("Create delivery")</span>
             </a>
         }
         @if ((Order.Status is "draft" or "confirmed" or "partially_reserved" or "reserved") && _canOrderManage)
         {
-            <ConfirmAction Label="Cancel order" Variant="secondary" Icon="Lucide.X"
-                           Prompt="@($"Cancel {Order.OrderNumber}?")"
-                           ConfirmLabel="Cancel order"
+            <ConfirmAction Label="@UiText.T("Cancel order")" Variant="secondary" Icon="Lucide.X"
+                           Prompt="@UiText.T("Cancel {0}?", Order.OrderNumber)"
+                           ConfirmLabel="@UiText.T("Cancel order")"
                            Disabled="@Busy"
                            OnConfirm="@(() => OnCancel.InvokeAsync(Order))" />
         }
@@ -64,7 +64,7 @@
                     title="@AmendDisabledReason"
                     @onclick="OpenAmend">
                 <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                <span>Amend order</span>
+                <span>@UiText.T("Amend order")</span>
             </button>
         }
         <button type="button"
@@ -72,7 +72,7 @@
                 disabled="@(_printBusy || Busy)"
                 @onclick="PrintAsync">
             <Blazicon Svg="@(Lucide.FileText.WithSize("13px"))" aria-hidden="true" focusable="false" />
-            <span>@(_printBusy ? "Preparing…" : "Print / Download")</span>
+            <span>@(_printBusy ? UiText.T("Preparing…") : UiText.T("Print / Download"))</span>
         </button>
     </Actions>
     <ChildContent>
@@ -83,54 +83,53 @@
         <div class="mb-4 rounded-panel border border-line bg-surface-2/40 p-4">
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div class="min-w-0">
-                    <p class="m-0 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Customer</p>
+                    <p class="m-0 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Customer")</p>
                     <p class="m-0 mt-1 text-sm font-semibold leading-snug text-ink">@CustomerLabel(Order.CustomerId)</p>
                     <p class="m-0 mt-1 text-xs text-muted">
                         @if (Order.SourceQuotationId is { } sourceQuotationId)
                         {
-                            <span>From quotation </span>
+                            <span>@UiText.T("From quotation") </span>
                             <a class="font-medium" href="@($"/sales/quotations?entity={Order.LegalEntityId}&quotation={sourceQuotationId}")">@QuotationNumber(sourceQuotationId)</a>
                         }
                         else
                         {
-                            <span>Direct order</span>
+                            <span>@UiText.T("Direct order")</span>
                         }
                     </p>
                 </div>
                 <div class="text-right">
-                    <p class="m-0 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Order total</p>
+                    <p class="m-0 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Order total")</p>
                     <p class="m-0 mt-1 text-lg font-semibold leading-tight tabular-nums text-ink">@Display.Money(Order.TotalAmount)</p>
                 </div>
             </div>
             <dl class="m-0 mt-4 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-line pt-3 text-xs sm:grid-cols-4">
                 <div>
-                    <dt class="text-muted">Order date</dt>
+                    <dt class="text-muted">@UiText.T("Order date")</dt>
                     <dd class="m-0 mt-0.5 tabular-nums">@Order.OrderDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</dd>
                 </div>
                 <div>
-                    <dt class="text-muted">Requested delivery</dt>
+                    <dt class="text-muted">@UiText.T("Requested delivery")</dt>
                     <dd class="m-0 mt-0.5 tabular-nums">@Order.RequestedDeliveryDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</dd>
                 </div>
                 <div>
-                    <dt class="text-muted">Credit</dt>
+                    <dt class="text-muted">@UiText.T("Credit")</dt>
                     <dd class="m-0 mt-0.5 flex flex-wrap items-center gap-1.5">
                         @if (Order.CreditCheck is null)
                         {
-                            <span class="text-muted">Not checked</span>
+                            <span class="text-muted">@UiText.T("Not checked")</span>
                         }
                         else
                         {
-                            <span class="inline-flex items-center rounded border border-line bg-surface px-1.5 py-0.5 text-[0.6875rem] font-semibold">@(Order.CreditOverrideActorId is not null ? "Overridden" : Display.Label(Order.CreditCheck.Decision))</span>
+                            <span class="inline-flex items-center rounded border border-line bg-surface px-1.5 py-0.5 text-[0.6875rem] font-semibold">@(Order.CreditOverrideActorId is not null ? UiText.T("Overridden") : Display.Label(Order.CreditCheck.Decision))</span>
                             <span class="tabular-nums text-muted">
-                                @Display.Money(Order.CreditCheck.Exposure ?? new MoneyValue("0", Order.Currency)) of
-                                @(Order.CreditCheck.CreditLimit is { } creditLimit ? Display.Money(creditLimit) : "—")
+                                @UiText.T("{0} of {1}", Display.Money(Order.CreditCheck.Exposure ?? new MoneyValue("0", Order.Currency)), Order.CreditCheck.CreditLimit is { } creditLimit ? Display.Money(creditLimit) : "—")
                             </span>
                             @if (Order.CreditOverrideActorId is not null || !string.IsNullOrWhiteSpace(Order.CreditOverrideReason))
                             {
                                 <span class="w-full text-[0.6875rem] text-muted">
                                     @if (Order.CreditOverrideActorId is { } overrideActorId)
                                     {
-                                        <span>Override by <span class="font-mono">@SalesPanelHelpers.ShortId(overrideActorId)</span></span>
+                                        <span>@UiText.T("Override by") <span class="font-mono">@SalesPanelHelpers.ShortId(overrideActorId)</span></span>
                                     }
                                     @if (!string.IsNullOrWhiteSpace(Order.CreditOverrideReason))
                                     {
@@ -142,23 +141,23 @@
                     </dd>
                 </div>
                 <div>
-                    <dt class="text-muted">Record</dt>
+                    <dt class="text-muted">@UiText.T("Record")</dt>
                     <dd class="m-0 mt-0.5 tabular-nums">
                         @if (Order.CancelledAt is { } cancelledAt)
                         {
-                            <span>Cancelled @Display.Timestamp(cancelledAt)</span>
+                            <span>@UiText.T("Cancelled {0}", Display.Timestamp(cancelledAt))</span>
                         }
                         else if (Order.RejectedAt is { } rejectedAt)
                         {
-                            <span>Rejected @Display.Timestamp(rejectedAt)</span>
+                            <span>@UiText.T("Rejected {0}", Display.Timestamp(rejectedAt))</span>
                         }
                         else if (Order.ConfirmedAt is { } confirmedAt)
                         {
-                            <span>Confirmed @Display.Timestamp(confirmedAt)</span>
+                            <span>@UiText.T("Confirmed {0}", Display.Timestamp(confirmedAt))</span>
                         }
                         else
                         {
-                            <span class="text-muted">Not yet confirmed</span>
+                            <span class="text-muted">@UiText.T("Not yet confirmed")</span>
                         }
                     </dd>
                 </div>
@@ -169,7 +168,7 @@
             {
                 <dl class="m-0 mt-3 grid grid-cols-1 gap-3 border-t border-line pt-3 text-xs sm:grid-cols-2">
                     <div>
-                        <dt class="text-muted">Customer PO</dt>
+                        <dt class="text-muted">@UiText.T("Customer PO")</dt>
                         <dd class="m-0 mt-0.5 flex flex-wrap gap-x-2">
                             @if (!string.IsNullOrWhiteSpace(Order.CustomerPurchaseOrderNumber))
                             {
@@ -186,7 +185,7 @@
                         </dd>
                     </div>
                     <div>
-                        <dt class="text-muted">Ship-to</dt>
+                        <dt class="text-muted">@UiText.T("Ship-to")</dt>
                         <dd class="m-0 mt-0.5">
                             @if (Order.ShipTo is { } shipTo)
                             {
@@ -211,15 +210,15 @@
             }
         </div>
 
-        <DocumentFlow Steps="OrderFlow(Order)" AriaLabel="Sales order document flow" />
+        <DocumentFlow Steps="OrderFlow(Order)" AriaLabel="@UiText.T("Sales order document flow")" />
 
         @if (_canOrderManage && IsReservableStatus(Order.Status) && _reserveStates.Count > 0)
         {
-            <section class="mt-4 rounded-panel border border-line bg-surface p-4" aria-label="Reserve stock">
+            <section class="mt-4 rounded-panel border border-line bg-surface p-4" aria-label="@UiText.T("Reserve stock")">
                 <div class="mb-3 flex flex-wrap items-baseline justify-between gap-3">
                     <div>
-                        <h3 class="m-0 text-sm font-semibold text-ink">Reserve stock</h3>
-                        <p class="m-0 mt-1 text-xs text-muted">Choose the storage location and any tracked lot or serial number for each remaining line. Lots are ordered earliest expiry first (FEFO).</p>
+                        <h3 class="m-0 text-sm font-semibold text-ink">@UiText.T("Reserve stock")</h3>
+                        <p class="m-0 mt-1 text-xs text-muted">@UiText.T("Choose the storage location and any tracked lot or serial number for each remaining line. Lots are ordered earliest expiry first (FEFO).")</p>
                     </div>
                 </div>
                 @if (_reserveProblem is not null)
@@ -232,13 +231,13 @@
                         <div @key="state.Line.Id" class="rounded-control border border-line bg-surface-2/40 p-3">
                             <div class="flex flex-wrap items-baseline justify-between gap-2 text-xs">
                                 <span class="font-medium text-ink">@ItemLabel(state.Line.ItemId)</span>
-                                <span class="text-muted">Remaining <span class="font-mono tabular-nums text-ink">@Display.Quantity(new QuantityValue(SalesPanelHelpers.RemainingToReserve(state.Line).ToString("0.######", CultureInfo.InvariantCulture), state.Line.Uom))</span></span>
+                                <span class="text-muted">@UiText.T("Remaining") <span class="font-mono tabular-nums text-ink">@Display.Quantity(new QuantityValue(SalesPanelHelpers.RemainingToReserve(state.Line).ToString("0.######", CultureInfo.InvariantCulture), state.Line.Uom))</span></span>
                             </div>
                             <div class="mt-2 grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-2">
                                 <div class="min-w-0">
-                                    <label class="block mb-1 text-[0.6875rem] font-semibold text-muted" for="@($"reserve-location-{state.Line.Id}")">Storage location</label>
+                                    <label class="block mb-1 text-[0.6875rem] font-semibold text-muted" for="@($"reserve-location-{state.Line.Id}")">@UiText.T("Storage location")</label>
                                     <select id="@($"reserve-location-{state.Line.Id}")" value="@state.StorageLocationId" @onchange="e => ReserveLocationChangedAsync(state, e.Value?.ToString())">
-                                        <option value="">Choose a location</option>
+                                        <option value="">@UiText.T("Choose a location")</option>
                                         @foreach (var location in state.Locations)
                                         {
                                             <option value="@location.Id">@location.Code</option>
@@ -248,10 +247,10 @@
                                 @if (IsLotLine(state))
                                 {
                                     <div class="min-w-0">
-                                        <label class="block mb-1 text-[0.6875rem] font-semibold text-muted" for="@($"reserve-lot-{state.Line.Id}")">Lot (FEFO)</label>
+                                        <label class="block mb-1 text-[0.6875rem] font-semibold text-muted" for="@($"reserve-lot-{state.Line.Id}")">@UiText.T("Lot (FEFO)")</label>
                                         @if (state.Loading)
                                         {
-                                            <span class="text-xs text-muted">Loading lots…</span>
+                                            <span class="text-xs text-muted">@UiText.T("Loading lots…")</span>
                                         }
                                         else if (state.Problem is not null)
                                         {
@@ -259,12 +258,12 @@
                                         }
                                         else if (state.LotOptions.Count == 0)
                                         {
-                                            <span class="text-xs text-muted">No eligible lots in this location.</span>
+                                            <span class="text-xs text-muted">@UiText.T("No eligible lots in this location.")</span>
                                         }
                                         else
                                         {
                                             <select id="@($"reserve-lot-{state.Line.Id}")" @bind="state.LotId">
-                                                <option value="">Choose a lot</option>
+                                                <option value="">@UiText.T("Choose a lot")</option>
                                                 @foreach (var option in state.LotOptions)
                                                 {
                                                     <option value="@option.Id">@SalesPanelHelpers.StockOptionLabel(option)</option>
@@ -276,10 +275,10 @@
                                 else if (IsSerialLine(state))
                                 {
                                     <div class="min-w-0">
-                                        <label class="block mb-1 text-[0.6875rem] font-semibold text-muted" for="@($"reserve-serial-{state.Line.Id}")">Serial number</label>
+                                        <label class="block mb-1 text-[0.6875rem] font-semibold text-muted" for="@($"reserve-serial-{state.Line.Id}")">@UiText.T("Serial number")</label>
                                         @if (state.Loading)
                                         {
-                                            <span class="text-xs text-muted">Loading serial numbers…</span>
+                                            <span class="text-xs text-muted">@UiText.T("Loading serial numbers…")</span>
                                         }
                                         else if (state.Problem is not null)
                                         {
@@ -287,12 +286,12 @@
                                         }
                                         else if (state.SerialOptions.Count == 0)
                                         {
-                                            <span class="text-xs text-muted">No eligible serial numbers in this location.</span>
+                                            <span class="text-xs text-muted">@UiText.T("No eligible serial numbers in this location.")</span>
                                         }
                                         else
                                         {
                                             <select id="@($"reserve-serial-{state.Line.Id}")" @bind="state.SerialId">
-                                                <option value="">Choose a serial number</option>
+                                                <option value="">@UiText.T("Choose a serial number")</option>
                                                 @foreach (var option in state.SerialOptions)
                                                 {
                                                     <option value="@option.Id">@SalesPanelHelpers.SerialOptionLabel(option)</option>
@@ -311,7 +310,7 @@
                             disabled="@(Busy || _reserveStates.Values.Any(state => state.Loading))"
                             @onclick="ReserveSelectionsAsync">
                         <Blazicon Svg="@(Lucide.Package.WithSize("14px"))" aria-hidden="true" focusable="false" />
-                        <span>@(Busy ? "Reserving…" : "Reserve selected stock")</span>
+                        <span>@(Busy ? UiText.T("Reserving…") : UiText.T("Reserve selected stock"))</span>
                     </button>
                 </div>
             </section>
@@ -319,10 +318,10 @@
 
         @if (OrderDeliveries.Count > 0)
         {
-            <section class="mt-4" aria-label="Deliveries and invoices">
+            <section class="mt-4" aria-label="@UiText.T("Deliveries and invoices")">
                 <div class="mb-2 flex items-baseline justify-between gap-3">
-                    <h3 class="m-0 text-sm font-semibold text-ink">Deliveries and invoices</h3>
-                    <span class="text-xs text-muted">@OrderDeliveries.Count @(OrderDeliveries.Count == 1 ? "delivery" : "deliveries")</span>
+                    <h3 class="m-0 text-sm font-semibold text-ink">@UiText.T("Deliveries and invoices")</h3>
+                    <span class="text-xs text-muted">@UiText.T(OrderDeliveries.Count == 1 ? "{0} delivery" : "{0} deliveries", OrderDeliveries.Count)</span>
                 </div>
                 <ul class="m-0 grid list-none gap-2 p-0">
                     @foreach (var delivery in OrderDeliveries)
@@ -332,7 +331,7 @@
                             <div class="flex flex-wrap items-center gap-2">
                                 <a class="font-mono font-semibold" href="@SalesPanelHelpers.DeliveryHref(delivery)">@delivery.DeliveryRequestNumber</a>
                                 <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(delivery.Status)">@Display.Label(delivery.Status)</span>
-                                <span class="text-muted tabular-nums">Ship @delivery.ShipDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
+                                <span class="text-muted tabular-nums">@UiText.T("Ship {0}", delivery.ShipDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))</span>
                                 <span class="text-muted tabular-nums">@SalesPanelHelpers.PickPackProgress(delivery)</span>
                                 @if (delivery.PickTaskNumber is not null)
                                 {
@@ -344,16 +343,16 @@
                                     <span class="font-mono text-muted">@shipment.ShipmentNumber · @shipment.Carrier@(string.IsNullOrWhiteSpace(shipment.TrackingNumber) ? "" : $" · {shipment.TrackingNumber}")</span>
                                     @if (shipment.ProofOfDelivery is { } proof)
                                     {
-                                        <span class="text-muted tabular-nums">POD @Display.Timestamp(proof.ReceivedAt) · @proof.RecipientName</span>
+                                        <span class="text-muted tabular-nums">@UiText.T("POD {0} · {1}", Display.Timestamp(proof.ReceivedAt), proof.RecipientName)</span>
                                     }
                                 }
                                 @if (delivery.GoodsIssueDate is { } goodsIssueDate)
                                 {
-                                    <span class="text-muted tabular-nums">Issued @goodsIssueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
+                                    <span class="text-muted tabular-nums">@UiText.T("Stock.IssuedOn", goodsIssueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))</span>
                                 }
                                 @if (delivery.InvoiceDate is { } invoiceDate)
                                 {
-                                    <span class="text-muted tabular-nums">Invoice date @invoiceDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
+                                    <span class="text-muted tabular-nums">@UiText.T("Invoice date {0}", invoiceDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))</span>
                                 }
                             </div>
                             <div class="flex flex-wrap items-center gap-2">
@@ -364,8 +363,8 @@
                                 }
                                 else if (invoiceRequest is { Status: "failed" })
                                 {
-                                    <span class="font-mono font-semibold text-danger-text">@(invoiceRequest.FailureCode ?? "Failed")</span>
-                                    <a class="text-xs font-semibold text-accent-hover" href="@SalesPanelHelpers.InvoicesHref(delivery.LegalEntityId)">Retry invoice request</a>
+                                    <span class="font-mono font-semibold text-danger-text">@(invoiceRequest.FailureCode ?? UiText.T("Failed"))</span>
+                                    <a class="text-xs font-semibold text-accent-hover" href="@SalesPanelHelpers.InvoicesHref(delivery.LegalEntityId)">@UiText.T("Retry invoice request")</a>
                                 }
                                 else if (invoiceRequest is not null)
                                 {
@@ -373,7 +372,7 @@
                                 }
                                 else
                                 {
-                                    <span class="text-muted">No invoice request</span>
+                                    <span class="text-muted">@UiText.T("No invoice request")</span>
                                 }
                             </div>
                         </li>
@@ -384,19 +383,19 @@
 
         <section class="mt-4">
             <div class="mb-2 flex items-baseline justify-between gap-3">
-                <h3 class="m-0 text-sm font-semibold text-ink">Lines</h3>
-                <span class="text-xs text-muted">@Order.Lines.Count in this order</span>
+                <h3 class="m-0 text-sm font-semibold text-ink">@UiText.T("Lines")</h3>
+                <span class="text-xs text-muted">@UiText.T("{0} in this order", Order.Lines.Count)</span>
             </div>
             <div class="w-full overflow-auto rounded-panel border border-line bg-surface max-sm:overflow-visible max-sm:border-0 max-sm:bg-transparent">
                 <table class="w-full border-collapse text-[0.8125rem] [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover max-sm:block">
-                    <caption class="sr-only">Sales order lines</caption>
+                    <caption class="sr-only">@UiText.T("Sales order lines")</caption>
                     <thead class="max-sm:hidden">
                         <tr>
-                            <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Item</th>
-                            <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Ordered</th>
-                            <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Fulfilment</th>
-                            <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Amount</th>
-                            <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Actions</th>
+                            <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Item")</th>
+                            <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Ordered")</th>
+                            <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Fulfilment")</th>
+                            <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Amount")</th>
+                            <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Actions")</th>
                         </tr>
                     </thead>
                     <tbody class="max-sm:block max-sm:space-y-2">
@@ -411,51 +410,51 @@
                                         <span class="inline-flex items-center rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[0.6875rem] text-muted">@WarehouseLabel(line.WarehouseId)</span>
                                         @if (line.LotId is { } lotId)
                                         {
-                                            <span class="inline-flex items-center rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[0.6875rem] text-muted">Lot @SalesPanelHelpers.ShortId(lotId)</span>
+                                            <span class="inline-flex items-center rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[0.6875rem] text-muted">@UiText.T("Lot {0}", SalesPanelHelpers.ShortId(lotId))</span>
                                         }
                                         @if (line.SerialId is { } serialId)
                                         {
-                                            <span class="inline-flex items-center rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[0.6875rem] text-muted">Serial @SalesPanelHelpers.ShortId(serialId)</span>
+                                            <span class="inline-flex items-center rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[0.6875rem] text-muted">@UiText.T("Serial {0}", SalesPanelHelpers.ShortId(serialId))</span>
                                         }
                                         @if (line.SourceQuotationLineId is { } sourceQuotationLineId)
                                         {
-                                            <span class="inline-flex items-center rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[0.6875rem] text-muted">Quotation line @SalesPanelHelpers.ShortId(sourceQuotationLineId)</span>
+                                            <span class="inline-flex items-center rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[0.6875rem] text-muted">@UiText.T("Quotation line {0}", SalesPanelHelpers.ShortId(sourceQuotationLineId))</span>
                                         }
                                     </div>
                                 </td>
                                 <td class="whitespace-nowrap border-b border-line px-2.5 py-2.5 text-right align-top tabular-nums max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-2 max-sm:text-left max-sm:whitespace-normal">
-                                    <span class="text-[0.6875rem] text-muted sm:hidden">Ordered </span>@Display.Quantity(line.OrderedQuantity)
+                                    <span class="text-[0.6875rem] text-muted sm:hidden">@UiText.T("Ordered") </span>@Display.Quantity(line.OrderedQuantity)
                                 </td>
                                 <td class="border-b border-line px-2.5 py-2.5 align-top max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-2">
                                     <div class="grid grid-cols-2 gap-x-4 gap-y-0.5 text-xs">
-                                        <span class="flex items-baseline gap-1.5 whitespace-nowrap"><span class="text-muted">Reserved</span><span class="tabular-nums">@Display.Number(line.ReservedQuantity.Amount)</span></span>
-                                        <span class="flex items-baseline gap-1.5 whitespace-nowrap"><span class="text-muted">Delivered</span><span class="tabular-nums">@Display.Number(line.DeliveredQuantity.Amount)</span></span>
-                                        <span class="flex items-baseline gap-1.5 whitespace-nowrap"><span class="text-muted">Invoiced</span><span class="tabular-nums">@Display.Number(line.InvoicedQuantity.Amount)</span></span>
-                                        <span class="flex items-baseline gap-1.5 whitespace-nowrap"><span class="text-muted">Cancelled</span><span class="tabular-nums">@Display.Number(line.CancelledQuantity.Amount)</span></span>
-                                        <span class="flex items-baseline gap-1.5 whitespace-nowrap"><span class="text-muted">Returned</span><span class="tabular-nums">@Display.Number(line.ReturnedQuantity.Amount)</span></span>
-                                        <span class="flex items-baseline gap-1.5 whitespace-nowrap font-semibold"><span>Backorder</span><span class="tabular-nums">@Display.Number(line.BackorderQuantity.Amount)</span></span>
+                                        <span class="flex items-baseline gap-1.5 whitespace-nowrap"><span class="text-muted">@UiText.T("Reserved")</span><span class="tabular-nums">@Display.Number(line.ReservedQuantity.Amount)</span></span>
+                                        <span class="flex items-baseline gap-1.5 whitespace-nowrap"><span class="text-muted">@UiText.T("Delivered")</span><span class="tabular-nums">@Display.Number(line.DeliveredQuantity.Amount)</span></span>
+                                        <span class="flex items-baseline gap-1.5 whitespace-nowrap"><span class="text-muted">@UiText.T("Invoiced")</span><span class="tabular-nums">@Display.Number(line.InvoicedQuantity.Amount)</span></span>
+                                        <span class="flex items-baseline gap-1.5 whitespace-nowrap"><span class="text-muted">@UiText.T("Cancelled")</span><span class="tabular-nums">@Display.Number(line.CancelledQuantity.Amount)</span></span>
+                                        <span class="flex items-baseline gap-1.5 whitespace-nowrap"><span class="text-muted">@UiText.T("Returned")</span><span class="tabular-nums">@Display.Number(line.ReturnedQuantity.Amount)</span></span>
+                                        <span class="flex items-baseline gap-1.5 whitespace-nowrap font-semibold"><span>@UiText.T("Backorder")</span><span class="tabular-nums">@Display.Number(line.BackorderQuantity.Amount)</span></span>
                                     </div>
                                 </td>
                                 <td class="whitespace-nowrap border-b border-line px-2.5 py-2.5 text-right align-top max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-2">
                                     <span class="block font-semibold tabular-nums">@Display.Money(line.LineAmount)</span>
-                                    <span class="mt-0.5 block text-[0.6875rem] tabular-nums text-muted">@Display.Money(line.UnitPrice) each</span>
+                                    <span class="mt-0.5 block text-[0.6875rem] tabular-nums text-muted">@UiText.T("{0} each", Display.Money(line.UnitPrice))</span>
                                     <span class="block text-[0.6875rem] text-muted">@SalesPanelHelpers.PriceSourceLabel(line.PriceSource, line.PriceReferenceId, line.PriceListCode, line.PriceBreakMinimumQuantity)</span>
                                     <span class="block text-[0.6875rem] text-muted">
-                                        Discount @SalesPanelHelpers.DiscountLabel(line.DiscountPercent) · max @SalesPanelHelpers.MaxDiscountLabel(line.AppliedMaxDiscountPercent)
+                                        @UiText.T("Discount {0} · max {1}", SalesPanelHelpers.DiscountLabel(line.DiscountPercent), SalesPanelHelpers.MaxDiscountLabel(line.AppliedMaxDiscountPercent))
                                     </span>
                                     @if (!string.IsNullOrWhiteSpace(line.DiscountOverrideReason) || line.DiscountOverrideActorId is not null)
                                     {
                                         <span class="block text-[0.6875rem] text-ink">
-                                            Override by @SalesPanelHelpers.ShortId(line.DiscountOverrideActorId) · @line.DiscountOverrideReason
+                                            @UiText.T("Override by {0} · {1}", SalesPanelHelpers.ShortId(line.DiscountOverrideActorId), line.DiscountOverrideReason)
                                         </span>
                                     }
                                 </td>
                                 <td class="whitespace-nowrap border-b border-line px-2.5 py-2.5 text-right align-top max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-2 max-sm:text-left">
                                     @if (CanCancelLine(line))
                                     {
-                                        <ConfirmAction Label="Cancel line" Variant="secondary"
-                                                       Prompt="@($"Cancel the remaining {Display.Number(CancellableLineQuantity(line))} of line {line.LineNumber}?")"
-                                                       ConfirmLabel="Cancel line"
+                                        <ConfirmAction Label="@UiText.T("Cancel line")" Variant="secondary"
+                                                       Prompt="@UiText.T("Cancel the remaining {0} of line {1}?", Display.Number(CancellableLineQuantity(line)), line.LineNumber)"
+                                                       ConfirmLabel="@UiText.T("Cancel line")"
                                                        Disabled="@Busy"
                                                        OnConfirm="@(() => OnCancelLine.InvokeAsync(line))" />
                                     }
@@ -472,16 +471,16 @@
         </section>
         @if (!string.IsNullOrWhiteSpace(Order.CancellationReason))
         {
-            <p class="text-muted text-xs mt-2 mb-0">Cancellation reason: @Order.CancellationReason</p>
+            <p class="text-muted text-xs mt-2 mb-0">@UiText.T("Cancellation reason: {0}", Order.CancellationReason)</p>
         }
         @if (!string.IsNullOrWhiteSpace(Order.RejectionReason))
         {
-            <p class="text-muted text-xs mt-2 mb-0">Rejection reason: @Order.RejectionReason</p>
+            <p class="text-muted text-xs mt-2 mb-0">@UiText.T("Rejection reason: {0}", Order.RejectionReason)</p>
         }
-        <section class="mt-4" aria-label="Amendment history">
+        <section class="mt-4" aria-label="@UiText.T("Amendment history")">
             <div class="mb-2 flex items-baseline justify-between gap-3">
-                <h3 class="m-0 text-sm font-semibold text-ink">Amendment history</h3>
-                <span class="text-xs text-muted">@_amendments.Count @(_amendments.Count == 1 ? "amendment" : "amendments")</span>
+                <h3 class="m-0 text-sm font-semibold text-ink">@UiText.T("Amendment history")</h3>
+                <span class="text-xs text-muted">@UiText.T(_amendments.Count == 1 ? "{0} amendment" : "{0} amendments", _amendments.Count)</span>
             </div>
             @if (_amendmentsProblem is not null)
             {
@@ -489,7 +488,7 @@
             }
             else if (_amendments.Count == 0)
             {
-                <p class="m-0 text-xs text-muted">No amendments have been recorded for this order.</p>
+                <p class="m-0 text-xs text-muted">@UiText.T("No amendments have been recorded for this order.")</p>
             }
             else
             {
@@ -498,7 +497,7 @@
                     {
                         <li @key="amendment.Id" class="rounded-control border border-line bg-surface px-3 py-2 text-xs">
                             <div class="flex flex-wrap items-center justify-between gap-2">
-                                <span class="font-semibold text-ink">Version @amendment.PreviousOrderVersion → @amendment.OrderVersion</span>
+                                <span class="font-semibold text-ink">@UiText.T("Version {0} → {1}", amendment.PreviousOrderVersion, amendment.OrderVersion)</span>
                                 <span class="text-muted tabular-nums">@Display.Timestamp(amendment.CreatedAt) · @SalesPanelHelpers.ShortId(amendment.ActorUserId)</span>
                             </div>
                             <div class="mt-1 flex flex-wrap items-center gap-2 text-muted">
@@ -510,8 +509,8 @@
                                 @foreach (var line in amendment.Lines)
                                 {
                                     <li class="flex flex-wrap items-center justify-between gap-2">
-                                        <span>Line @line.LineNumber · @ItemLabel(line.ItemId) · @Display.Quantity(line.OrderedQuantity)</span>
-                                        <span class="tabular-nums">@Display.Money(line.UnitPrice) each · Reserved @Display.Quantity(line.ReservedQuantity) · @Display.Money(line.LineAmount)</span>
+                                        <span>@UiText.T("Line {0} · {1} · {2}", line.LineNumber, ItemLabel(line.ItemId), Display.Quantity(line.OrderedQuantity))</span>
+                                        <span class="tabular-nums">@UiText.T("{0} each · Reserved {1} · {2}", Display.Money(line.UnitPrice), Display.Quantity(line.ReservedQuantity), Display.Money(line.LineAmount))</span>
                                     </li>
                                 }
                             </ul>
@@ -530,8 +529,8 @@
                      @onclick:stopPropagation="true">
                     <div class="flex flex-wrap items-start justify-between gap-2">
                         <div>
-                            <h3 id="amend-order-title" class="m-0 text-base font-semibold text-ink">Amend order @Order.OrderNumber</h3>
-                            <p class="m-0 mt-1 text-xs text-muted">Edit live lines and quantities. Leave unit price blank to reprice changed lines from the price list. Reserved quantity cannot be reduced below the committed quantity.</p>
+                            <h3 id="amend-order-title" class="m-0 text-base font-semibold text-ink">@UiText.T("Amend order {0}", Order.OrderNumber)</h3>
+                            <p class="m-0 mt-1 text-xs text-muted">@UiText.T("Edit live lines and quantities. Leave unit price blank to reprice changed lines from the price list. Reserved quantity cannot be reduced below the committed quantity.")</p>
                         </div>
                         <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(Order.Status)">@Display.Label(Order.Status)</span>
                     </div>
@@ -541,15 +540,15 @@
                     }
                     <div class="mt-3 w-full overflow-auto rounded-control border border-line">
                         <table class="w-full border-collapse text-[0.8125rem]">
-                            <caption class="sr-only">Amendment line edits</caption>
+                            <caption class="sr-only">@UiText.T("Amendment line edits")</caption>
                             <thead>
                                 <tr>
-                                    <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Item</th>
-                                    <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Quantity</th>
-                                    <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">UOM</th>
-                                    <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Unit price override</th>
-                                    <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Discount %</th>
-                                    <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Required date</th>
+                                    <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Item")</th>
+                                    <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Quantity")</th>
+                                    <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("UOM")</th>
+                                    <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Unit price override")</th>
+                                    <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Discount %")</th>
+                                    <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">@UiText.T("Required date")</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -558,20 +557,20 @@
                                     <tr @key="draft.SalesOrderLineId">
                                         <td class="border-b border-line px-2.5 py-2 align-top">
                                             <div class="font-medium text-ink">@draft.ItemLabel</div>
-                                            <div class="mt-0.5 text-[0.6875rem] text-muted">Current @draft.CurrentPriceLabel</div>
+                                            <div class="mt-0.5 text-[0.6875rem] text-muted">@UiText.T("Current {0}", draft.CurrentPriceLabel)</div>
                                         </td>
                                         <td class="border-b border-line px-2.5 py-2 align-top">
-                                            <input value="@draft.Quantity" @onchange="e => draft.Quantity = e.Value?.ToString() ?? string.Empty" aria-label="@($"Quantity for {draft.ItemLabel}")" disabled="@_amendBusy" />
+                                            <input value="@draft.Quantity" @onchange="e => draft.Quantity = e.Value?.ToString() ?? string.Empty" aria-label="@UiText.T("Quantity for {0}", draft.ItemLabel)" disabled="@_amendBusy" />
                                         </td>
                                         <td class="border-b border-line px-2.5 py-2 align-top font-mono text-xs">@draft.Uom</td>
                                         <td class="border-b border-line px-2.5 py-2 align-top">
-                                            <input value="@draft.UnitPrice" placeholder="Reprice" @onchange="e => draft.UnitPrice = e.Value?.ToString() ?? string.Empty" aria-label="@($"Unit price override for {draft.ItemLabel}")" disabled="@_amendBusy" />
+                                            <input value="@draft.UnitPrice" placeholder="@UiText.T("Reprice")" @onchange="e => draft.UnitPrice = e.Value?.ToString() ?? string.Empty" aria-label="@UiText.T("Unit price override for {0}", draft.ItemLabel)" disabled="@_amendBusy" />
                                         </td>
                                         <td class="border-b border-line px-2.5 py-2 align-top">
-                                            <input value="@draft.DiscountPercent" @onchange="e => draft.DiscountPercent = e.Value?.ToString() ?? string.Empty" aria-label="@($"Discount percent for {draft.ItemLabel}")" disabled="@_amendBusy" />
+                                            <input value="@draft.DiscountPercent" @onchange="e => draft.DiscountPercent = e.Value?.ToString() ?? string.Empty" aria-label="@UiText.T("Discount percent for {0}", draft.ItemLabel)" disabled="@_amendBusy" />
                                         </td>
                                         <td class="border-b border-line px-2.5 py-2 align-top">
-                                            <input type="date" value="@draft.RequiredDate" @onchange="e => draft.RequiredDate = e.Value?.ToString() ?? string.Empty" aria-label="@($"Required date for {draft.ItemLabel}")" disabled="@_amendBusy" />
+                                            <input type="date" value="@draft.RequiredDate" @onchange="e => draft.RequiredDate = e.Value?.ToString() ?? string.Empty" aria-label="@UiText.T("Required date for {0}", draft.ItemLabel)" disabled="@_amendBusy" />
                                         </td>
                                     </tr>
                                 }
@@ -580,14 +579,14 @@
                     </div>
                     <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div>
-                            <label class="mb-1 block text-[0.6875rem] font-semibold text-muted" for="amend-reason">Reason</label>
-                            <textarea id="amend-reason" rows="3" @bind="_amendReason" @bind:event="oninput" placeholder="Why is this order being amended?" disabled="@_amendBusy"></textarea>
+                            <label class="mb-1 block text-[0.6875rem] font-semibold text-muted" for="amend-reason">@UiText.T("Reason")</label>
+                            <textarea id="amend-reason" rows="3" @bind="_amendReason" @bind:event="oninput" placeholder="@UiText.T("Why is this order being amended?")" disabled="@_amendBusy"></textarea>
                         </div>
                         @if (_canCreditOverride && Order.CreatedBy != Session.UserId)
                         {
                             <div>
-                                <label class="mb-1 block text-[0.6875rem] font-semibold text-muted" for="amend-credit-override">Credit override reason (if credit blocks)</label>
-                                <textarea id="amend-credit-override" rows="3" @bind="_amendCreditOverrideReason" @bind:event="oninput" placeholder="Optional approval note for a credit block" disabled="@_amendBusy"></textarea>
+                                <label class="mb-1 block text-[0.6875rem] font-semibold text-muted" for="amend-credit-override">@UiText.T("Credit override reason (if credit blocks)")</label>
+                                <textarea id="amend-credit-override" rows="3" @bind="_amendCreditOverrideReason" @bind:event="oninput" placeholder="@UiText.T("Optional approval note for a credit block")" disabled="@_amendBusy"></textarea>
                             </div>
                         }
                     </div>
@@ -596,14 +595,14 @@
                                 class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-8 px-3 text-xs"
                                 @onclick="CloseAmend"
                                 disabled="@_amendBusy">
-                            Cancel
+                            @UiText.T("Cancel")
                         </button>
                         <button type="button"
                                 class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-8 px-3 text-xs"
                                 @onclick="SubmitAmendAsync"
                                 disabled="@(_amendBusy || string.IsNullOrWhiteSpace(_amendReason))">
                             <Blazicon Svg="@(Lucide.CircleCheck.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                            <span>@(_amendBusy ? "Amending…" : "Amend order")</span>
+                            <span>@(_amendBusy ? UiText.T("Amending…") : UiText.T("Amend order"))</span>
                         </button>
                     </div>
                 </div>

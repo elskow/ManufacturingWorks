@@ -10,7 +10,7 @@
 
 @if (_loading)
 {
-    <LoadingState Label="Loading the flow board…" />
+    <LoadingState Label="@UiText.T("Loading the flow board…")" />
 }
 else
 {
@@ -21,15 +21,15 @@ else
         @if (_failedCard is { } failed && _actionProblem is not null)
         {
             <p class="m-0 rounded-lg border border-line bg-surface px-3 py-2 text-xs text-muted">
-                <strong class="text-ink">@failed.Number</strong> stayed where it was. <a class="font-semibold" href="@failed.OpenHref">Open the document</a> to fix the cause, then drag it again.
+                <strong class="text-ink">@failed.Number</strong> @UiText.T("stayed where it was.") <a class="font-semibold" href="@failed.OpenHref">@UiText.T("Open the document")</a> @UiText.T("to fix the cause, then drag it again.")
             </p>
         }
     </div>
 
     @if (_accessDenied)
     {
-        <EmptyState Icon="Lucide.Shield" Title="This process is not available to you"
-                    Description="Your account does not carry read access for this process. Ask a tenant administrator for the matching role." />
+        <EmptyState Icon="Lucide.Shield" Title="@UiText.T("This process is not available to you")"
+                    Description="@UiText.T("Your account does not carry read access for this process. Ask a tenant administrator for the matching role.")" />
     }
     else if (_pageProblem is null)
     {
@@ -39,10 +39,10 @@ else
             <div class="fixed inset-0 z-30" @onclick="CloseCardMenu"></div>
         }
 
-        <section class="rounded-panel border border-line bg-surface px-4 py-3" aria-label="Board filters">
+        <section class="rounded-panel border border-line bg-surface px-4 py-3" aria-label="@UiText.T("Board filters")">
             <div class="flex flex-wrap items-end gap-x-4 gap-y-3">
                 <div class="min-w-52 max-w-xs flex-none">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="flow-entity">Legal entity</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="flow-entity">@UiText.T("Legal entity")</label>
                     <select id="flow-entity" @bind="_entityId" @bind:after="EntityChangedAsync">
                         @foreach (var entity in _entities)
                         {
@@ -52,7 +52,7 @@ else
                 </div>
 
                 <div class="min-w-48 grow basis-64 max-w-sm">
-                    <label class="block mb-1 text-xs font-semibold text-ink" for="flow-search">Find a document</label>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="flow-search">@UiText.T("Find a document")</label>
                     <div class="relative">
                         <span class="pointer-events-none absolute inline-flex items-center text-muted"
                               style="top: 0; bottom: 0; left: 0.625rem;">
@@ -61,7 +61,7 @@ else
                         <input id="flow-search"
                                type="text"
                                inputmode="search"
-                               placeholder="Number or partner…"
+                               placeholder="@UiText.T("Number or partner…")"
                                autocomplete="off"
                                style="padding-left: 2rem; padding-right: 2rem;"
                                @bind="_search"
@@ -71,7 +71,7 @@ else
                             <button type="button"
                                     class="absolute inline-flex cursor-pointer items-center border-0 bg-transparent px-1.5 text-muted hover:text-ink"
                                     style="top: 0; bottom: 0; right: 0.25rem;"
-                                    aria-label="Clear search"
+                                    aria-label="@UiText.T("Clear search")"
                                     @onclick="ClearSearch">
                                 <Blazicon Svg="@(Lucide.X.WithSize("13px"))" aria-hidden="true" focusable="false" />
                             </button>
@@ -87,7 +87,7 @@ else
                                 aria-pressed="@(_overdueOnly ? "true" : "false")"
                                 @onclick="() => _overdueOnly = !_overdueOnly">
                             <span class="size-1.5 rounded-full bg-danger" aria-hidden="true"></span>
-                            <span>Overdue</span>
+                            <span>@UiText.T("Overdue")</span>
                             <span class="font-mono text-[0.6875rem] tabular-nums">@OverdueCount</span>
                         </button>
                     }
@@ -96,16 +96,16 @@ else
                             class="inline-flex items-center gap-1.5 min-h-control rounded-control border px-3 text-xs font-semibold transition-colors cursor-pointer pointer-coarse:min-h-11 @(_showEnded ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface text-muted hover:border-line-strong hover:text-ink")"
                             aria-pressed="@(_showEnded ? "true" : "false")"
                             @onclick="() => _showEnded = !_showEnded">
-                        <span>Ended</span>
+                        <span>@UiText.T("Ended")</span>
                         <span class="font-mono text-[0.6875rem] tabular-nums">@EndedCount</span>
                     </button>
 
                     <button type="button"
                             class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-3 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-ink hover:bg-surface-2"
-                            title="Refresh board"
+                            title="@UiText.T("Refresh board")"
                             @onclick="RefreshAsync">
                         <Blazicon Svg="@(Lucide.RefreshCw.WithSize("14px"))" aria-hidden="true" focusable="false" />
-                        <span>Refresh</span>
+                        <span>@UiText.T("Refresh")</span>
                     </button>
 
                     <a class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-3.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
@@ -123,18 +123,18 @@ else
                     {
                         <span class="inline-flex items-center gap-1.5 font-medium text-accent">
                             <Blazicon Svg="@(Lucide.GripVertical.WithSize("13px"))" aria-hidden="true" focusable="false" />
-                            <span>Dragging <strong class="tabular-nums text-ink">@activeDrag.Number</strong>. Drop it on a highlighted lane.</span>
+                            <span>@UiText.T("Dragging {0}. Drop it on a highlighted lane.", activeDrag.Number)</span>
                         </span>
                     }
                     else
                     {
                         <span class="text-muted">
-                            Showing <strong class="tabular-nums text-ink">@Cards.Count</strong> of <strong class="tabular-nums text-ink">@VisibleCardTotal</strong> documents
+                            @UiText.T("Showing {0} of {1} documents", Cards.Count, VisibleCardTotal)
                         </span>
                         <button type="button"
                                 class="border-0 bg-transparent p-0 text-xs font-semibold text-accent cursor-pointer hover:underline"
                                 @onclick="ClearFilters">
-                            Reset filters
+                            @UiText.T("Reset filters")
                         </button>
                     }
                 </div>
@@ -145,15 +145,15 @@ else
         {
             var onlyEndedHidden = !_showEnded && AllCards.Any(card => card.StageKey == "ended");
             <EmptyState Icon="Lucide.Kanban"
-                        Title="@(onlyEndedHidden ? "Only ended documents" : HasActiveFilters ? "No matching documents" : "Nothing is moving yet")"
-                        Description="@(onlyEndedHidden ? "Show Ended to review cancelled or rejected documents." : !HasActiveFilters ? "This board fills as documents are created. Open the module to start the first one." : "No documents match your filter. Clear the filters or switch legal entities.")"
+                        Title="@(onlyEndedHidden ? UiText.T("Only ended documents") : HasActiveFilters ? UiText.T("No matching documents") : UiText.T("Nothing is moving yet"))"
+                        Description="@(onlyEndedHidden ? UiText.T("Show Ended to review cancelled or rejected documents.") : !HasActiveFilters ? UiText.T("This board fills as documents are created. Open the module to start the first one.") : UiText.T("No documents match your filter. Clear the filters or switch legal entities."))"
                         Href="@ModuleHref"
-                        LinkLabel="@($"Open {ModuleLabel}")" />
+                        LinkLabel="@UiText.T("Open {0}", ModuleLabel)" />
         }
         else
         {
             <div class="grid grid-flow-col auto-cols-[minmax(17.5rem,1fr)] items-stretch gap-3.5 overflow-x-auto pb-2 [scrollbar-width:thin] [scrollbar-color:var(--color-line-strong)_transparent] [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-line-strong max-[720px]:grid-flow-row max-[720px]:auto-cols-auto max-[720px]:grid-cols-1"
-                 aria-label="@($"{BoardTitle} board")">
+                 aria-label="@UiText.T("{0} board", BoardTitle)">
                 @foreach (var column in VisibleColumns)
                 {
                     var columnCards = CardsFor(column);
@@ -161,7 +161,7 @@ else
 
                     <section @key="column.Key"
                              class="flow-column flex min-h-80 flex-col rounded-panel border [transition:border-color_120ms_ease,background_120ms_ease,box-shadow_120ms_ease] @ColumnClass(column)"
-                             aria-label="@($"{column.Label}: {columnCards.Count} documents")"
+                             aria-label="@UiText.T("{0}: {1} documents", UiText.T(column.Label), columnCards.Count)"
                              @ondragenter="() => EnterColumn(column)"
                              @ondragleave="() => LeaveColumn(column)"
                              @ondrop:preventDefault
@@ -170,7 +170,7 @@ else
                         <header class="flex items-center justify-between gap-2 border-b border-line px-3.5 py-2.5">
                             <div class="flex min-w-0 items-center gap-2">
                                 <span class="size-2 flex-none rounded-full @DotTone(column.Tone)" aria-hidden="true"></span>
-                                <h3 class="m-0 truncate text-[0.8125rem] font-bold tracking-[0.01em] text-ink">@column.Label</h3>
+                                <h3 class="m-0 truncate text-[0.8125rem] font-bold tracking-[0.01em] text-ink">@UiText.T(column.Label)</h3>
                             </div>
                             <span class="inline-grid h-[1.375rem] min-w-6 place-items-center rounded-full border border-line bg-surface px-1.5 text-xs font-bold tabular-nums text-muted">
                                 @columnCards.Count
@@ -188,7 +188,7 @@ else
                             @if (columnCards.Count == 0)
                             {
                                 <p class="m-0 flex flex-auto items-center justify-center rounded-lg border border-dashed border-line px-3 py-6 text-center text-xs leading-[1.4] text-muted">
-                                    @column.EmptyHint
+                                    @UiText.T(column.EmptyHint)
                                 </p>
                             }
 
@@ -202,7 +202,7 @@ else
                                 <article @key="card.Key"
                                          tabindex="0"
                                          role="link"
-                                         aria-label="@($"{card.Number} · {card.Party}. Click to open document.")"
+                                         aria-label="@UiText.T("{0} · {1}. Click to open document.", card.Number, card.Party)"
                                          class="group relative flex cursor-pointer flex-col gap-2 rounded-lg border border-line border-l-[3px] bg-surface p-3 [transition:border-color_120ms_ease,box-shadow_120ms_ease,transform_120ms_ease,opacity_120ms_ease] hover:border-line-strong hover:shadow-sm hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-focus focus-visible:-outline-offset-2 active:cursor-grabbing @CardTone(card.Tone) @(isMenuOpen ? "z-40 border-line-strong" : "") @(_dragCard?.Key == card.Key ? "border-dashed opacity-40" : "") @(_busyKey == card.Key ? "pointer-events-none opacity-60" : "")"
                                          draggable="@(card.Moves.Count > 0 ? "true" : "false")"
                                          @onclick="() => OpenCard(card)"
@@ -215,7 +215,7 @@ else
                                         <a href="@card.OpenHref"
                                            @onclick:stopPropagation="true"
                                            class="min-w-0 truncate font-mono text-[0.8125rem] font-bold tabular-nums text-ink no-underline transition-colors group-hover:text-accent hover:underline"
-                                           title="@($"Open {card.Number}")">
+                                           title="@UiText.T("Open {0}", card.Number)">
                                             @card.Number
                                         </a>
 
@@ -242,8 +242,8 @@ else
                                     <div class="flex items-baseline justify-between gap-2 border-t border-line pt-2 text-xs tabular-nums">
                                         <span class="font-semibold text-ink">@card.Amount</span>
                                         <span class="@(overdue ? "font-semibold text-danger" : "text-muted")"
-                                              title="@(overdue ? "Past requested date" : null)">
-                                            @(overdue ? $"Overdue · {card.DateLabel}" : card.DateLabel)
+                                              title="@(overdue ? UiText.T("Past requested date") : null)">
+                                            @(overdue ? UiText.T("Overdue · {0}", card.DateLabel) : card.DateLabel)
                                         </span>
                                     </div>
 
@@ -314,7 +314,7 @@ else
                                                 <div class="relative flex-none">
                                                     <button type="button"
                                                             class="inline-grid size-7 cursor-pointer place-items-center rounded-control border border-line bg-surface text-muted transition-colors hover:border-line-strong hover:bg-surface-2 hover:text-ink pointer-coarse:min-h-11 pointer-coarse:min-w-11"
-                                                            aria-label="@($"All actions for {card.Number}")"
+                                                            aria-label="@UiText.T("All actions for {0}", card.Number)"
                                                             aria-expanded="@(isMenuOpen ? "true" : "false")"
                                                             @onclick="() => ToggleCardMenu(card.Key)">
                                                         <Blazicon Svg="@(Lucide.Ellipsis.WithSize("15px"))" aria-hidden="true" focusable="false" />
@@ -325,7 +325,7 @@ else
                                                         <div class="absolute right-0 bottom-[calc(100%+0.25rem)] z-40 grid min-w-44 gap-0.5 rounded-lg border border-line bg-surface p-1 shadow-popover">
                                                             <a href="@card.OpenHref"
                                                                class="flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium text-ink no-underline hover:bg-row-hover hover:no-underline">
-                                                                <span>Open document</span>
+                                                                <span>@UiText.T("Open document")</span>
                                                                 <Blazicon Svg="@(Lucide.ArrowUpRight.WithSize("12px"))" aria-hidden="true" focusable="false" />
                                                             </a>
 
@@ -336,7 +336,7 @@ else
                                                                         disabled="@(_busyKey is not null || _chainBusy)"
                                                                         @onclick="() => OpenChainAsync(card)">
                                                                     <span>@card.ChainLabel</span>
-                                                                    <span class="text-[0.625rem] uppercase tracking-wider opacity-80">Auto</span>
+                                                                    <span class="text-[0.625rem] uppercase tracking-wider opacity-80">@UiText.T("Auto")</span>
                                                                 </button>
                                                             }
 
@@ -404,11 +404,11 @@ else
             <p class="m-0 text-[0.8125rem] text-ink">@_toast</p>
             @if (_toastHref is not null)
             {
-                <a class="flex-none text-xs font-bold" href="@_toastHref">Open</a>
+                <a class="flex-none text-xs font-bold" href="@_toastHref">@UiText.T("Action.Open")</a>
             }
             <button type="button"
                     class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11"
-                    aria-label="Dismiss message"
+                    aria-label="@UiText.T("Dismiss message")"
                     @onclick="DismissToast">
                 <Blazicon Svg="@(Lucide.X.WithSize("14px"))" aria-hidden="true" focusable="false" />
             </button>
@@ -426,7 +426,7 @@ else
                 {
                     <div class="min-w-0">
                         <label class="block mb-1 text-xs font-semibold text-ink" for="flow-dialog-reason">
-                            @(dialog.ReasonRequired ? "Reason (required)" : "Reason (optional)")
+                            @(dialog.ReasonRequired ? UiText.T("Reason (required)") : UiText.T("Reason (optional)"))
                         </label>
                         <textarea id="flow-dialog-reason" rows="3" autofocus @bind="_dialogReason" @bind:event="oninput"></textarea>
                         @if (_dialogError is not null)
@@ -442,7 +442,7 @@ else
                 <div class="flex justify-end gap-2">
                     <button type="button"
                             class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2"
-                            @onclick="CloseDialog">Keep it</button>
+                            @onclick="CloseDialog">@UiText.T("Keep it")</button>
                     <button type="button"
                             class="@(dialog.CreditOverride ? "inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" : "inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-danger-line text-danger-text hover:bg-danger-bg")"
                             disabled="@(_busyKey is not null)"

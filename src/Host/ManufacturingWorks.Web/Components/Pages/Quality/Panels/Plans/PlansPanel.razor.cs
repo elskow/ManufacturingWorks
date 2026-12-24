@@ -31,7 +31,7 @@ public partial class PlansPanel
     private int? _revisionSampleSize;
 
     private string RevisionPanelTitle =>
-        $"{(_editingRevisionId is null ? "Add revision" : "Edit revision")} · {_revisionPlan?.PlanNumber}";
+        UiText.T("{0} · {1}", UiText.T(_editingRevisionId is null ? "Add revision" : "Edit revision"), _revisionPlan?.PlanNumber);
     private List<CharacteristicDraft> _revisionCharacteristics = [new()];
     private Guid? _loadedEntityId;
 
@@ -105,7 +105,7 @@ public partial class PlansPanel
     private static string RevisionLabel(InspectionPlan plan)
     {
         var current = CurrentRevision(plan);
-        return current is null ? "—" : $"Revision {current.RevisionNumber}";
+        return current is null ? "—" : UiText.T("Revision {0}", current.RevisionNumber);
     }
 
     private List<(string Status, int Count)> PlanStatusGroups =>
@@ -207,7 +207,7 @@ public partial class PlansPanel
 
         if (_revisionSampleSize is < 1 or > 10000)
         {
-            _actionProblem = QualitySupport.Missing("sampleSize", "Sample size must be between 1 and 10000.");
+            _actionProblem = QualitySupport.Missing("sampleSize", UiText.T("Sample size must be between 1 and 10000."));
             return;
         }
 
@@ -231,8 +231,8 @@ public partial class PlansPanel
         }
 
         _success = _editingRevisionId is null
-            ? $"Revision {result.Value.RevisionNumber} of {plan.PlanNumber} activated."
-            : $"Revision {result.Value.RevisionNumber} of {plan.PlanNumber} updated.";
+            ? UiText.T("Revision {0} of {1} activated.", result.Value.RevisionNumber, plan.PlanNumber)
+            : UiText.T("Revision {0} of {1} updated.", result.Value.RevisionNumber, plan.PlanNumber);
         await LoadAsync();
         _selectedPlan = _plans.FirstOrDefault(x => x.Id == plan.Id);
         _editingRevisionId = null;
@@ -244,7 +244,7 @@ public partial class PlansPanel
     private async Task PlanCreatedAsync(InspectionPlan plan)
     {
         _planCreate?.Close();
-        _success = $"Inspection plan {plan.PlanNumber} created.";
+        _success = UiText.T("Inspection plan {0} created.", plan.PlanNumber);
         await LoadAsync();
     }
 
@@ -267,7 +267,7 @@ public partial class PlansPanel
             return;
         }
 
-        _success = $"Inspection plan {plan.PlanNumber} deactivated.";
+        _success = UiText.T("Inspection plan {0} deactivated.", plan.PlanNumber);
         await LoadAsync();
         _selectedPlan = _plans.FirstOrDefault(x => x.Id == plan.Id);
     }

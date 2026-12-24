@@ -100,7 +100,7 @@ internal sealed record PurchaseRequisition(
     int Version,
     string DocumentNumber,
     Guid LegalEntityId,
-    Guid DepartmentId,
+    Guid? DepartmentId,
     string Status,
     string? PeggedDemandRef,
     List<PurchaseRequisitionLine>? Lines);
@@ -194,7 +194,7 @@ internal sealed record GoodsReceipt(
     string Number,
     Guid PurchaseOrderId,
     Guid WarehouseId,
-    Guid StorageLocationId,
+    Guid? StorageLocationId,
     List<GoodsReceiptLine>? Lines);
 
 internal sealed record GoodsReceiptLine(

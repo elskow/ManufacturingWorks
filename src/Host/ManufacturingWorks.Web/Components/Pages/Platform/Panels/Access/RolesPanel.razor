@@ -1,0 +1,56 @@
+<section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
+    <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+        <h2>@UiText.T("Roles")</h2>
+        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@TenantRoles.Count()</span>
+    </div>
+
+    @if (Loading)
+    {
+        <LoadingState Inline="true" Label="@UiText.T("Loading roles…")" />
+    }
+    else if (!TenantRoles.Any())
+    {
+        <EmptyState Icon="Lucide.Shield"
+                    Title="@UiText.T("No roles available")"
+                    Description="@UiText.T("No assignable roles are defined for this tenant.")" />
+    }
+    else
+    {
+        <p class="mt-0 mb-3 text-xs text-muted">@UiText.T("Roles bundle permissions at tenant scope. Assign the least privilege a member needs.")</p>
+        <div class="grid grid-cols-[repeat(auto-fit,minmax(16rem,1fr))] gap-3">
+            @foreach (var role in TenantRoles)
+            {
+                var memberCount = RoleMemberCount(role.Code);
+
+                <article @key="role.Code" class="min-w-0 rounded-control border border-line bg-surface p-3">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <h3 class="m-0 text-sm font-semibold leading-[1.3] text-ink">@role.Name</h3>
+                            <p class="m-0 mt-0.5 break-all font-mono text-[0.6875rem] text-muted">@role.Code</p>
+                        </div>
+                        <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border border-line bg-surface-2 text-xs font-semibold whitespace-nowrap text-muted">@UiText.T(memberCount == 1 ? "{0} member" : "{0} members", memberCount)</span>
+                    </div>
+                    <p class="mt-2 mb-0 text-xs text-muted">@RoleSummary(role)</p>
+                    <div class="mt-2 flex flex-wrap gap-1.5">
+                        @foreach (var group in PermissionGroups(role))
+                        {
+                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border border-line bg-surface-2 text-[0.6875rem] font-semibold whitespace-nowrap text-muted">@group.Label · @group.Count</span>
+                        }
+                    </div>
+                    @if (role.Permissions.Count > 0)
+                    {
+                        <details class="mt-3">
+                            <summary class="cursor-pointer text-xs font-semibold text-accent-hover">@UiText.T("View full permission list")</summary>
+                            <ul class="mt-2 mb-0 grid gap-1 pl-4 text-xs text-ink sm:grid-cols-2">
+                                @foreach (var permission in role.Permissions.OrderBy(permission => PermissionLabel(permission), StringComparer.Ordinal))
+                                {
+                                    <li>@PermissionLabel(permission)</li>
+                                }
+                            </ul>
+                        </details>
+                    }
+                </article>
+            }
+        </div>
+    }
+</section>

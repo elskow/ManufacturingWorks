@@ -1,0 +1,168 @@
+    @if (_reports.Count > 0 || _scrapHistory.Count > 0 || _reversals.Count > 0 || _materialReturns.Count > 0)
+    {
+        <h4>@UiText.T("Production history")</h4>
+        @if (_reports.Count > 0)
+        {
+            <ul class="m-0 grid list-none gap-2 p-0">
+                @foreach (var report in _reports)
+                {
+                    <li @key="report.Id" class="grid gap-1 rounded-panel border border-line bg-surface p-3">
+                        <div class="flex flex-wrap items-start justify-between gap-2">
+                            <span class="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                                @Display.Label(report.ReportType) · @(report.ReportNumber ?? UiText.T("No number"))
+                                @if (report.Reversed)
+                                {
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-danger-line bg-danger-bg text-danger-text">@UiText.T("Reversed")</span>
+                                }
+                            </span>
+                            <span class="flex flex-wrap items-center gap-2">
+                                @if (CanReverseReport(report))
+                                {
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-danger-line text-danger-text hover:bg-danger-bg" @onclick="() => OnBeginReverse.InvokeAsync(report)" disabled="@Busy">@UiText.T("Reverse")</button>
+                                }
+                                <span class="text-xs text-muted">@Display.Timestamp(report.ReportedAt)</span>
+                            </span>
+                        </div>
+                        <div class="grid gap-0.5 text-xs text-muted">
+                            <span class="tabular-nums">
+                                @if (report.OperationSequence is { } sequence)
+                                {
+                                    <text>@UiText.T("Operation {0}", sequence) · </text>
+                                }
+                                @UiText.T("Reporter {0}", ShortId(report.ReportedBy))
+                                @if (report.LaborMinutes is { } laborMinutes)
+                                {
+                                    <text> @UiText.T("· labor {0} min", laborMinutes)</text>
+                                }
+                                @if (report.MachineMinutes is { } machineMinutes)
+                                {
+                                    <text> @UiText.T("· machine {0} min", machineMinutes)</text>
+                                }
+                            </span>
+                            @if (report.StartedQuantity is not null || report.CompletedQuantity is not null || report.RejectedQuantity is not null)
+                            {
+                                <span class="tabular-nums">
+                                    @(report.StartedQuantity is { } started ? UiText.T("Started {0}", Display.Quantity(started)) : "")
+                                    @(report.CompletedQuantity is { } completed ? UiText.T("· completed {0}", Display.Quantity(completed)) : "")
+                                    @(report.RejectedQuantity is { } rejected ? UiText.T("· rejected {0}", Display.Quantity(rejected)) : "")
+                                </span>
+                            }
+                            @if (report.MovementValue is not null || report.ConsumptionValue is not null)
+                            {
+                                <span class="tabular-nums">
+                                    @(report.MovementValue is { } movement ? UiText.T("Output value {0}", Display.Money(movement)) : "")
+                                    @(report.ConsumptionValue is { } consumption ? UiText.T("· consumption {0}", Display.Money(consumption)) : "")
+                                </span>
+                            }
+                            @foreach (var line in report.Consumptions)
+                            {
+                                <span class="tabular-nums">
+                                    @UiText.T("Consumed {0} · {1}", ItemLabel(line.ItemId), Display.Quantity(line.Quantity))
+                                    @if (line.OperationSequence is { } consumptionSequence)
+                                    {
+                                        <text> @UiText.T("at operation {0}", consumptionSequence)</text>
+                                    }
+                                    @if (line.OverConsumptionQuantity.Amount > 0)
+                                    {
+                                        <text> @UiText.T("· over {0}", Display.Quantity(line.OverConsumptionQuantity))</text>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(line.OverrideReason))
+                                    {
+                                        <text> · @line.OverrideReason</text>
+                                    }
+                                </span>
+                            }
+                            @foreach (var line in report.Outputs)
+                            {
+                                <span class="tabular-nums">
+                                    @UiText.T("Output {0} · {1} ·", ItemLabel(line.ItemId), Display.Quantity(line.Quantity))
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(line.QualityStatus)">@Display.Label(line.QualityStatus)</span>
+                                    @if (line.AllocatedValue is { } allocatedValue)
+                                    {
+                                        <text> @UiText.T("· allocated {0}", Display.Money(allocatedValue))</text>
+                                    }
+                                    @if (line.LotId is { } lotId)
+                                    {
+                                        <text> @UiText.T("· lot {0}", ShortId(lotId))</text>
+                                    }
+                                </span>
+                            }
+                            @if (report.Reversed)
+                            {
+                                <span class="text-danger-text">
+                                    @UiText.T("Reversed {0} · {1} · movement {2}", Display.Timestamp(report.ReversedAt), report.ReversalReason, report.ReversalMovementReference)
+                                </span>
+                            }
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+        @if (_reversals.Count > 0)
+        {
+            <h5 class="m-0 mt-3">@UiText.T("Report reversals")</h5>
+            <ul class="m-0 grid list-none gap-2 p-0">
+                @foreach (var reversal in _reversals)
+                {
+                    var reversedReport = _reports.FirstOrDefault(x => x.Id == reversal.OriginalReportId);
+                    <li @key="reversal.Id" class="grid gap-0.5 rounded-panel border border-line bg-surface p-3 text-xs text-muted">
+                        <div class="flex flex-wrap items-start justify-between gap-2 text-sm font-semibold text-ink">
+                            <span>@(reversedReport?.ReportNumber ?? ShortId(reversal.OriginalReportId)) · @Display.Label(reversedReport?.ReportType ?? UiText.T("Report.ReportType"))</span>
+                            <span class="text-xs font-normal text-muted">@Display.Timestamp(reversal.CreatedAt)</span>
+                        </div>
+                        <span>@UiText.T("Reason {0}", reversal.Reason)</span>
+                        <span class="font-mono">@UiText.T("Movement {0} · by {1}", reversal.ReversalMovementReference, ShortId(reversal.CreatedBy))</span>
+                    </li>
+                }
+            </ul>
+        }
+        @if (_materialReturns.Count > 0)
+        {
+            <h5 class="m-0 mt-3">@UiText.T("Material returns")</h5>
+            <ul class="m-0 grid list-none gap-2 p-0">
+                @foreach (var materialReturn in _materialReturns)
+                {
+                    <li @key="materialReturn.Id" class="grid gap-0.5 rounded-panel border border-line bg-surface p-3 text-xs text-muted">
+                        <div class="flex flex-wrap items-start justify-between gap-2 text-sm font-semibold text-ink">
+                            <span>@materialReturn.ReturnNumber · @materialReturn.Reason</span>
+                            <span class="text-xs font-normal text-muted">@Display.Timestamp(materialReturn.CreatedAt)</span>
+                        </div>
+                        @foreach (var line in materialReturn.Lines)
+                        {
+                            <span class="tabular-nums">
+                                @ItemLabel(line.ItemId) · @Display.Quantity(line.Quantity)
+                                @if (line.LotId is { } lotId)
+                                {
+                                    <text> @UiText.T("· lot {0}", ShortId(lotId))</text>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(line.Reason))
+                                {
+                                    <text> · @line.Reason</text>
+                                }
+                            </span>
+                        }
+                        <span class="font-mono">@UiText.T("Movement {0} · by {1}", materialReturn.MovementReference, ShortId(materialReturn.CreatedBy))</span>
+                    </li>
+                }
+            </ul>
+        }
+        @if (_scrapHistory.Count > 0)
+        {
+            <ul class="m-0 grid list-none gap-2 p-0">
+                @foreach (var scrap in _scrapHistory)
+                {
+                    <li @key="scrap.Id" class="grid gap-0.5 rounded-panel border border-line bg-surface p-3 text-xs text-muted">
+                        <div class="flex flex-wrap items-start justify-between gap-2 text-sm font-semibold text-ink">
+                            <span>@Display.Label(scrap.Kind) · @ItemLabel(scrap.ItemId) · @Display.Quantity(scrap.Quantity)</span>
+                            <span class="text-xs font-normal text-muted">@Display.Timestamp(scrap.ReportedAt)</span>
+                        </div>
+                        <span>@UiText.T("Reason {0} · operation {1} · report {2}", scrap.ReasonCode, scrap.OperationSequence, scrap.ReportNumber ?? ShortId(scrap.ReportId))</span>
+                        @if (!string.IsNullOrWhiteSpace(scrap.Note))
+                        {
+                            <span>@scrap.Note</span>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+    }

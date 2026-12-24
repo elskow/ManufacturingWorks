@@ -1,0 +1,199 @@
+@inject ApiClient Api
+@using System.Globalization
+
+            <div class="grid grid-cols-[minmax(0,2fr)_minmax(19rem,1fr)] items-start gap-4 max-[900px]:grid-cols-[minmax(0,1fr)]">
+                <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
+                    <div class="m-0 mb-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2.5 [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+                        <div class="flex items-center gap-2">
+                            <h2>@UiText.T("Payment terms")</h2>
+                            <span class="inline-flex min-h-5 items-center rounded border border-line bg-surface-2 px-1.5 text-xs font-semibold whitespace-nowrap text-muted">@Terms.Count</span>
+                        </div>
+                        @if (CanReadTerms && Terms.Count > 0)
+                        {
+                            <label class="flex items-center gap-2 min-h-7 text-xs font-semibold text-muted cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="terms-show-inactive">
+                                <input id="terms-show-inactive" type="checkbox" @bind="_showInactiveTerms" />
+                                <span>@UiText.T("Show inactive")</span>
+                            </label>
+                        }
+                    </div>
+
+                    @if (!CanReadTerms)
+                    {
+                        <p class="m-0 text-xs text-muted">@((Microsoft.AspNetCore.Components.MarkupString)UiText.T("Payment terms are visible with {0}.", "<code>masterdata.payment-term.read</code>"))</p>
+                    }
+                    else if (TermsProblem is not null)
+                    {
+                        <ProblemAlert Problem="@TermsProblem" />
+                    }
+                    else if (Terms.Count == 0)
+                    {
+                        <div class="rounded-control border border-dashed border-line bg-page px-4 py-8 text-center">
+                            <p class="m-0 text-sm font-semibold text-ink">@UiText.T("No payment terms yet")</p>
+                            <p class="m-0 mt-1 text-xs text-muted">@UiText.T("Create standard net terms on the right to assign them to customer and supplier profiles.")</p>
+                        </div>
+                    }
+                    else
+                    {
+                        var visibleTerms = VisibleTerms.ToArray();
+
+                        if (visibleTerms.Length == 0)
+                        {
+                            <div class="rounded-control border border-dashed border-line bg-page px-4 py-8 text-center">
+                                <p class="m-0 text-xs text-muted">@UiText.T("No active payment terms. Toggle Show inactive to view inactive rows.")</p>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="w-full overflow-auto rounded-control border border-line">
+                                <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
+                                    <caption class="sr-only">@UiText.T("Payment terms")</caption>
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">@UiText.T("Code")</th>
+                                            <th scope="col">@UiText.T("Name")</th>
+                                            <th scope="col" class="text-right">@UiText.T("Net days")</th>
+                                            <th scope="col">@UiText.T("Due date rule")</th>
+                                            <th scope="col">@UiText.T("Early discount")</th>
+                                            <th scope="col">@UiText.T("Status")</th>
+                                            <th scope="col" class="text-right">@UiText.T("Actions")</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var term in visibleTerms)
+                                        {
+                                            <tr @key="term.Id">
+                                                <td>
+                                                    <span class="inline-flex min-h-5 items-center rounded border border-line bg-surface-2 px-1.5 font-mono text-[0.75rem] font-semibold text-ink">
+                                                        @term.Code
+                                                    </span>
+                                                </td>
+                                                <td class="font-semibold text-ink">@term.Name</td>
+                                                <td class="text-right font-mono font-semibold text-ink">@UiText.T("{0} d", term.NetDays)</td>
+                                                <td class="text-muted">@Display.Label(term.DueDateRule)</td>
+                                                <td class="text-muted">
+                                                    @(term.DiscountPercent is { } percent ? UiText.T("{0}% in {1} d", percent.ToString("0.####", CultureInfo.InvariantCulture), term.DiscountDays) : "—")
+                                                </td>
+                                                <td>
+                                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1 @(term.IsActive ? "border-success-line bg-success-bg text-success" : "border-line-strong bg-surface-2 text-muted")">
+                                                        @(term.IsActive ? UiText.T("Active") : UiText.T("Inactive"))
+                                                    </span>
+                                                </td>
+                                                <td>
+                                                    <div class="flex flex-wrap items-center justify-end gap-1.5">
+                                                        <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="() => StartEditTermAsync(term)">@UiText.T("Edit")</button>
+                                                        @if (term.IsActive)
+                                                        {
+                                                            <ConfirmAction Label="@UiText.T("Deactivate")" Prompt="@(UiText.T("Deactivate payment terms {0}? Profiles that already reference it keep their historical terms.", term.Code))" ConfirmLabel="@UiText.T("Deactivate")" Disabled="@_busy" OnConfirm="() => DeactivateTermAsync(term)" />
+                                                        }
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+
+                        if (_editingTermId is not null)
+                        {
+                            <form class="mt-4 grid gap-3 rounded-control border border-line bg-page p-3.5" @onsubmit="SaveTermAsync" @onsubmit:preventDefault>
+                                <div class="flex items-center justify-between gap-2">
+                                    <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">@UiText.T("Edit payment terms")</p>
+                                    <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="CancelEditTermAsync" disabled="@_busy">@UiText.T("Cancel")</button>
+                                </div>
+                                <div class="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
+                                    <div class="min-w-0">
+                                        <label class="block mb-1 text-xs font-semibold text-ink" for="edit-term-name">@UiText.T("Name")</label>
+                                        <input id="edit-term-name" @bind="_editTermName" maxlength="200" required />
+                                    </div>
+                                    <div class="min-w-0">
+                                        <label class="block mb-1 text-xs font-semibold text-ink" for="edit-term-net-days">@UiText.T("Net days")</label>
+                                        <input id="edit-term-net-days" type="number" min="0" max="365" @bind="_editTermNetDays" required />
+                                    </div>
+                                </div>
+                                <div class="min-w-0">
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-term-rule">@UiText.T("Due date rule")</label>
+                                    <select id="edit-term-rule" @bind="_editTermRule">
+                                        <option value="invoice_date">@UiText.T("Invoice date")</option>
+                                        <option value="end_of_month">@UiText.T("End of month")</option>
+                                    </select>
+                                </div>
+                                <div class="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
+                                    <div class="min-w-0">
+                                        <label class="block mb-1 text-xs font-semibold text-ink" for="edit-term-discount-days">@UiText.T("Discount days") <span class="font-normal text-muted">@UiText.T("(opt.)")</span></label>
+                                        <input id="edit-term-discount-days" type="number" min="0" max="365" @bind="_editTermDiscountDays" placeholder="10" />
+                                    </div>
+                                    <div class="min-w-0">
+                                        <label class="block mb-1 text-xs font-semibold text-ink" for="edit-term-discount">@UiText.T("Discount %") <span class="font-normal text-muted">@UiText.T("(opt.)")</span></label>
+                                        <input id="edit-term-discount" @bind="_editTermDiscountPercent" placeholder="2.0000" />
+                                    </div>
+                                </div>
+                                <p class="m-0 text-[0.75rem] text-muted">@UiText.T("Set both discount days and percent to keep an early-payment discount, or clear both to remove it.")</p>
+                                <div class="flex justify-end pt-1">
+                                    <button class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-3 text-xs font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
+                                            type="submit"
+                                            disabled="@_busy">
+                                        @(_busy ? UiText.T("Saving…") : UiText.T("Save terms"))
+                                    </button>
+                                </div>
+                            </form>
+                        }
+                    }
+                </section>
+
+                @if (CanManageTerms)
+                {
+                    <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
+                        <div class="m-0 mb-3 border-b border-line pb-2.5 [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+                            <h2>@UiText.T("Create payment terms")</h2>
+                            <p class="m-0 mt-0.5 text-[0.75rem] text-muted">@UiText.T("Define net days and optional early-payment discounts.")</p>
+                        </div>
+
+                        <form class="grid gap-3" @onsubmit="CreatePaymentTermsAsync" @onsubmit:preventDefault>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div class="min-w-0">
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="terms-code">@UiText.T("Code")</label>
+                                    <input id="terms-code" @bind="_newTermCode" maxlength="32" pattern="[A-Za-z0-9._-]+" placeholder="NET45" required />
+                                </div>
+                                <div class="min-w-0">
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="terms-net-days">@UiText.T("Net days")</label>
+                                    <input id="terms-net-days" type="number" min="0" max="365" @bind="_newTermNetDays" required />
+                                </div>
+                            </div>
+
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="terms-name">@UiText.T("Name")</label>
+                                <input id="terms-name" @bind="_newTermName" maxlength="200" placeholder="@UiText.T("Net 45 days")" required />
+                            </div>
+
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="terms-rule">@UiText.T("Due date rule")</label>
+                                <select id="terms-rule" @bind="_newTermRule">
+                                    <option value="invoice_date">@UiText.T("Invoice date")</option>
+                                    <option value="end_of_month">@UiText.T("End of month")</option>
+                                </select>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-3">
+                                <div class="min-w-0">
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="terms-discount-days">@UiText.T("Discount days") <span class="font-normal text-muted">@UiText.T("(opt.)")</span></label>
+                                    <input id="terms-discount-days" type="number" min="1" max="364" @bind="_newTermDiscountDays" placeholder="10" />
+                                </div>
+                                <div class="min-w-0">
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="terms-discount">@UiText.T("Discount %") <span class="font-normal text-muted">@UiText.T("(opt.)")</span></label>
+                                    <input id="terms-discount" @bind="_newTermDiscountPercent" placeholder="2.0000" />
+                                </div>
+                            </div>
+
+                            <div class="pt-1">
+                                <button class="inline-flex w-full min-h-control cursor-pointer items-center justify-center gap-1.5 rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] text-accent-ink no-underline transition-colors hover:bg-accent-hover active:bg-accent-active disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:min-h-11"
+                                        type="submit"
+                                        disabled="@_busy">
+                                    <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                                    <span>@(_busy ? UiText.T("Creating…") : UiText.T("Create terms"))</span>
+                                </button>
+                            </div>
+                        </form>
+                    </section>
+                }
+            </div>

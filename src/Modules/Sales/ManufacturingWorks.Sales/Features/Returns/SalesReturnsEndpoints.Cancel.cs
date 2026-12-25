@@ -33,19 +33,11 @@ internal static partial class SalesReturnsEndpoints
             tenantId,
             salesReturnId,
             cancellationToken);
-        var warehouseIds = lines.Select(x => x.WarehouseId).Distinct().ToList();
-
-        if (warehouseIds.Count == 0)
-        {
-            await scopeAuthorizer.Demand(SalesPermissions.ReturnManage, salesReturn.LegalEntityId, cancellationToken);
-        }
-        else
-        {
-            foreach (var warehouseId in warehouseIds)
-            {
-                await scopeAuthorizer.DemandWarehouse(SalesPermissions.ReturnManage, warehouseId, cancellationToken);
-            }
-        }
+        await DemandReturnWarehousesAsync(
+            scopeAuthorizer,
+            lines.Select(x => x.WarehouseId),
+            salesReturn.LegalEntityId,
+            cancellationToken);
 
         request.RequireVersion(salesReturn.Version);
 
@@ -119,9 +111,9 @@ internal static partial class SalesReturnsEndpoints
 
         var eventId = Guid.NewGuid();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "SalesReturnCancelled",

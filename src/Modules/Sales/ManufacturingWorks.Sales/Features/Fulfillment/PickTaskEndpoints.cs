@@ -113,9 +113,7 @@ internal static class PickTaskEndpoints
 
         return Results.Ok(new PageView<PickTaskView>(
             views,
-            new PageMetaView(
-                hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-                hasMore)));
+            Paging.Meta(rows, hasMore, x => x.Id)));
     }
 
     internal static async Task<IResult> Get(
@@ -320,9 +318,9 @@ internal static class PickTaskEndpoints
         });
 
         var eventId = Guid.NewGuid();
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "PickTaskCreated",
@@ -449,6 +447,15 @@ internal static class PickTaskEndpoints
         var finalLines = trackedLines.ToDictionary(x => x.Id);
         var fieldsByLine = new Dictionary<Guid, string>();
         var payloadLineIds = new HashSet<Guid>();
+        var updatedLines = new List<PickTaskLine>(body.Lines.Count);
+        var referencedItemIds = body.Lines
+            .Select(payload => taskLinesById.TryGetValue(payload.LineId, out var line) ? line.ItemId : Guid.Empty)
+            .Where(id => id != Guid.Empty)
+            .Distinct()
+            .ToArray();
+        var itemsById = referencedItemIds.Length == 0
+            ? new Dictionary<Guid, ItemSnapshot>()
+            : (await items.GetMany(tenantId, referencedItemIds, cancellationToken)).ToDictionary(x => x.ItemId);
 
         for (var index = 0; index < body.Lines.Count; index++)
         {
@@ -508,16 +515,25 @@ internal static class PickTaskEndpoints
             };
             finalLines[line.Id] = updated;
             fieldsByLine[line.Id] = field;
+            updatedLines.Add(updated);
 
-            var item = await items.Get(tenantId, line.ItemId, cancellationToken);
+            if (!itemsById.TryGetValue(line.ItemId, out var item))
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                    "No item matches the identifier.",
+                    new Dictionary<string, string> { [$"{field}.itemId"] = line.ItemId.ToString() });
+            }
+
             SalesItems.EnsureTracking(item, picked, lotId, serialId, field);
-            await PickTaskValidation.EnsureLocationsAsync(
-                warehouses,
-                task,
-                [updated],
-                field,
-                cancellationToken);
         }
+
+        await PickTaskValidation.EnsureLocationsAsync(
+            warehouses,
+            task,
+            updatedLines,
+            fieldsByLine,
+            cancellationToken);
 
         var finalTaskLines = finalLines.Values.OrderBy(x => x.LineNumber).ToList();
         var needs = new List<PickReservationNeed>();
@@ -795,9 +811,9 @@ internal static class PickTaskEndpoints
         database.Entry(delivery).CurrentValues.SetValues(updatedDelivery);
 
         var eventId = Guid.NewGuid();
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "PickCompleted",

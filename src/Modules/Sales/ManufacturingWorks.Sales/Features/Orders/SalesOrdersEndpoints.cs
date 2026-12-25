@@ -85,18 +85,19 @@ internal static class SalesOrdersEndpoints
                 .ToListAsync(cancellationToken);
 
         var byOrder = lineRows.GroupBy(x => x.SalesOrderId).ToDictionary(x => x.Key, x => x.ToList());
+        var projections = await SalesReservations.ReconcileBatchAsync(
+            database,
+            reservations,
+            tenantId,
+            rows,
+            byOrder,
+            cancellationToken);
         var views = new List<SalesOrderView>(rows.Count);
         var changed = false;
 
         foreach (var row in rows)
         {
-            var projection = await SalesReservations.ReconcileAsync(
-                database,
-                reservations,
-                tenantId,
-                row,
-                byOrder.GetValueOrDefault(row.Id, []),
-                cancellationToken);
+            var projection = projections[row.Id];
             changed |= projection.Changed;
             views.Add(SalesOrderQueries.View(row, projection.Lines));
         }
@@ -108,9 +109,7 @@ internal static class SalesOrdersEndpoints
 
         return Results.Ok(new PageView<SalesOrderView>(
             views,
-            new PageMetaView(
-                hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-                hasMore)));
+            Paging.Meta(rows, hasMore, x => x.Id)));
     }
 
     internal static async Task<IResult> Create(
@@ -602,9 +601,9 @@ internal static class SalesOrdersEndpoints
 
         var eventId = Guid.NewGuid();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "SalesOrderCreated",

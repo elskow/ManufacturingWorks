@@ -148,9 +148,7 @@ internal static class ShipmentEndpoints
 
         return Results.Ok(new PageView<ShipmentView>(
             views,
-            new PageMetaView(
-                hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-                hasMore)));
+            Paging.Meta(rows, hasMore, x => x.Id)));
     }
 
     internal static async Task<IResult> Get(

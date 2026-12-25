@@ -70,6 +70,6 @@ internal static partial class InspectionEndpoints
 
         return Results.Ok(new PageView<InspectionSourceEventView>(
             items,
-            new PageMetaView(null, false)));
+            Paging.Meta(items, false, x => x.EventId)));
     }
 }

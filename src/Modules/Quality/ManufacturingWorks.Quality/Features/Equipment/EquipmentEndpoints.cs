@@ -73,9 +73,7 @@ internal static class EquipmentEndpoints
             query.OrderBy(x => x.Id),
             limit,
             cancellationToken);
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-            hasMore);
+        var page = Paging.Meta(rows, hasMore, x => x.Id);
 
         return Results.Ok(new PageView<MeasurementEquipmentView>(
             rows.Select(row => EquipmentViews.View(row, now)).ToList(),
@@ -466,9 +464,9 @@ internal static class EquipmentEndpoints
 
         var eventId = Guid.NewGuid();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "CalibrationRecorded",
@@ -597,9 +595,7 @@ internal static class EquipmentEndpoints
             query.OrderBy(x => x.Id),
             limit,
             cancellationToken);
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-            hasMore);
+        var page = Paging.Meta(rows, hasMore, x => x.Id);
 
         return Results.Ok(new PageView<CalibrationRecordView>(
             rows.Select(EquipmentViews.RecordView).ToList(),
@@ -620,9 +616,9 @@ internal static class EquipmentEndpoints
     {
         var eventId = Guid.NewGuid();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "EquipmentStatusChanged",

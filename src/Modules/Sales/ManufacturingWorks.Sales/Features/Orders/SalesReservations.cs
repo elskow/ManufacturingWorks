@@ -22,21 +22,95 @@ internal static class SalesReservations
     {
         var active = await reservations.GetActiveByDemand(
             tenantId,
-            new DocumentReference("Sales", "sales_order", order.Id)
-            {
-                DocumentNumber = order.DocumentNumber,
-                Version = order.Version
-            },
+            Demand(order),
             cancellationToken);
         var activeById = active.ToDictionary(x => x.ReservationId);
-        var lineIds = lines.Select(x => x.Id).ToList();
-        List<SalesOrderLineReservation> rows = lineIds.Count == 0
-            ? new List<SalesOrderLineReservation>()
-            : await database.SalesOrderLineReservations
+        var rows = await LoadRowsAsync(
+            database,
+            tenantId,
+            lines.Select(x => x.Id).ToList(),
+            cancellationToken);
+        return ReconcileCore(database, lines, rows, activeById);
+    }
+
+    internal static async Task<IReadOnlyDictionary<Guid, SalesReservationProjection>> ReconcileBatchAsync(
+        SalesDbContext database,
+        IStockReservations reservations,
+        Guid tenantId,
+        IReadOnlyList<SalesOrder> orders,
+        IReadOnlyDictionary<Guid, List<SalesOrderLine>> linesByOrder,
+        CancellationToken cancellationToken)
+    {
+        if (orders.Count == 0)
+        {
+            return new Dictionary<Guid, SalesReservationProjection>();
+        }
+
+        var active = await reservations.GetActiveByDemands(
+            tenantId,
+            orders.Select(Demand).ToList(),
+            cancellationToken);
+        var activeByDemand = active
+            .GroupBy(x => (x.Demand.Module, x.Demand.DocumentType, x.Demand.DocumentId))
+            .ToDictionary(
+                group => group.Key,
+                group => group.ToDictionary(x => x.ReservationId));
+        var linesByOrderId = orders.ToDictionary(
+            order => order.Id,
+            order => linesByOrder.GetValueOrDefault(order.Id, []));
+        var lineIds = linesByOrderId.Values
+            .SelectMany(lines => lines)
+            .Select(line => line.Id)
+            .ToList();
+        var rows = await LoadRowsAsync(database, tenantId, lineIds, cancellationToken);
+        var orderIdByLineId = linesByOrderId.Values
+            .SelectMany(lines => lines)
+            .ToDictionary(line => line.Id, line => line.SalesOrderId);
+        var rowsByOrderId = rows
+            .GroupBy(row => orderIdByLineId[row.SalesOrderLineId])
+            .ToDictionary(group => group.Key, group => group.ToList());
+        var projections = new Dictionary<Guid, SalesReservationProjection>(orders.Count);
+
+        foreach (var order in orders)
+        {
+            var lines = linesByOrderId[order.Id];
+            var demand = Demand(order);
+            var activeById = activeByDemand.GetValueOrDefault(
+                    (demand.Module, demand.DocumentType, demand.DocumentId))
+                ?? new Dictionary<Guid, ReservationDetail>();
+            var orderRows = rowsByOrderId.GetValueOrDefault(order.Id, []);
+            projections[order.Id] = ReconcileCore(database, lines, orderRows, activeById);
+        }
+
+        return projections;
+    }
+
+    private static DocumentReference Demand(SalesOrder order) =>
+        new("Sales", "sales_order", order.Id)
+        {
+            DocumentNumber = order.DocumentNumber,
+            Version = order.Version
+        };
+
+    private static Task<List<SalesOrderLineReservation>> LoadRowsAsync(
+        SalesDbContext database,
+        Guid tenantId,
+        List<Guid> lineIds,
+        CancellationToken cancellationToken) =>
+        lineIds.Count == 0
+            ? Task.FromResult(new List<SalesOrderLineReservation>())
+            : database.SalesOrderLineReservations
                 .Where(x => x.TenantId == tenantId && lineIds.Contains(x.SalesOrderLineId))
                 .OrderBy(x => x.CreatedAt)
                 .ThenBy(x => x.Id)
                 .ToListAsync(cancellationToken);
+
+    private static SalesReservationProjection ReconcileCore(
+        SalesDbContext database,
+        IReadOnlyList<SalesOrderLine> lines,
+        List<SalesOrderLineReservation> rows,
+        IReadOnlyDictionary<Guid, ReservationDetail> activeById)
+    {
         var changed = false;
 
         foreach (var line in lines)

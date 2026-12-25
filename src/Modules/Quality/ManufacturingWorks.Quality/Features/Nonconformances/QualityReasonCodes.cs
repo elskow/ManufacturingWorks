@@ -229,9 +229,7 @@ internal static class QualityReasonCodeEndpoints
             query.OrderBy(x => x.Id),
             limit,
             cancellationToken);
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-            hasMore);
+        var page = Paging.Meta(rows, hasMore, x => x.Id);
 
         return Results.Ok(new PageView<QualityReasonCodeView>(
             rows.Select(QualityReasonCodes.View).ToList(),

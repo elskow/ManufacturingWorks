@@ -781,9 +781,9 @@ internal static class SalesOrderAmendmentEndpoints
         });
 
         var eventId = Guid.NewGuid();
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "SalesOrderAmended",
@@ -887,7 +887,7 @@ internal static class SalesOrderAmendmentEndpoints
         var views = rows.Select(View).ToList();
         return Results.Ok(new PageView<SalesOrderAmendmentView>(
             views,
-            new PageMetaView(hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null, hasMore)));
+            Paging.Meta(rows, hasMore, x => x.Id)));
     }
 
     private static SalesOrderAmendmentView View(SalesOrderAmendment amendment)

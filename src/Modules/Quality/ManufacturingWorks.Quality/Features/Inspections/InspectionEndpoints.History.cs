@@ -90,9 +90,7 @@ internal static partial class InspectionEndpoints
             tenantId,
             rows,
             cancellationToken);
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-            hasMore);
+        var page = Paging.Meta(rows, hasMore, x => x.Id);
 
         return Results.Ok(new PageView<InspectionHistoryView>(history, page));
     }

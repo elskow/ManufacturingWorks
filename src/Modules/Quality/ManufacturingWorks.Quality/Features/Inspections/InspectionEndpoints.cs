@@ -207,9 +207,9 @@ internal static partial class InspectionEndpoints
     {
         var nonconformanceEvent = Guid.NewGuid();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 nonconformanceEvent,
                 "NonconformanceRecorded",

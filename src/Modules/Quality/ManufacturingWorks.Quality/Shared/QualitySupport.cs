@@ -226,6 +226,9 @@ internal static class QualityRequestContext
         return context.User.Session();
     }
 
+    internal static Guid Tenant(IHttpContextAccessor accessor) =>
+        Session(accessor).RequiredTenantId;
+
     internal static string CorrelationId(HttpContext? context) =>
         context?.TraceIdentifier ?? Guid.NewGuid().ToString("N");
 }
@@ -244,20 +247,6 @@ internal static class QualityRequest
     {
         var json = JsonSerializer.Serialize(payload, FingerprintOptions);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))).ToLowerInvariant();
-    }
-
-    internal static int ReadVersion(HttpRequest request)
-    {
-        var raw = request.Headers.IfMatch.ToString().Trim().Trim('"');
-
-        if (!int.TryParse(raw, out var version))
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_PRECONDITION_REQUIRED,
-                "If-Match is required and must carry the current version.");
-        }
-
-        return version;
     }
 }
 

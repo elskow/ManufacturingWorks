@@ -128,9 +128,9 @@ internal static partial class QuotationsEndpoints
         database.QuotationRevisionLines.AddRange(copied);
 
         var eventId = Guid.NewGuid();
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "QuotationRevisionCreated",
@@ -211,7 +211,7 @@ internal static partial class QuotationsEndpoints
             .ToList();
         return Results.Ok(new PageView<QuotationRevisionView>(
             views,
-            new PageMetaView(hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null, hasMore)));
+            Paging.Meta(rows, hasMore, x => x.Id)));
     }
 
     internal static async Task<IResult> GetRevision(
@@ -717,9 +717,9 @@ internal static partial class QuotationsEndpoints
         database.Entry(revision).CurrentValues.SetValues(updatedRevision);
         database.Entry(quotation).CurrentValues.SetValues(updatedQuotation);
         var eventId = Guid.NewGuid();
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "QuotationRejected",
@@ -882,9 +882,9 @@ internal static partial class QuotationsEndpoints
         database.Entry(revision).CurrentValues.SetValues(updatedRevision);
         database.Entry(quotation).CurrentValues.SetValues(updatedQuotation);
         var eventId = Guid.NewGuid();
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "QuotationRejected",
@@ -958,9 +958,9 @@ internal static partial class QuotationsEndpoints
         IHttpContextAccessor httpContextAccessor)
     {
         var eventId = Guid.NewGuid();
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "QuotationIssued",
@@ -1008,9 +1008,9 @@ internal static partial class QuotationsEndpoints
         IHttpContextAccessor httpContextAccessor)
     {
         var eventId = Guid.NewGuid();
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "QuotationAccepted",

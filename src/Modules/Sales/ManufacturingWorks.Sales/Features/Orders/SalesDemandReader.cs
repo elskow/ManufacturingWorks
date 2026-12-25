@@ -29,6 +29,10 @@ public sealed class SalesDemandReader(SalesDbContext database) : ISalesDemandRea
                               && order.LegalEntityId == legalEntityId
                               && OpenOrderStatuses.Contains(order.Status)
                               && line.RequiredDate <= horizonEnd
+                              && line.OrderedQuantity - line.DeliveredQuantity - line.CancelledQuantity > 0
+                          orderby line.RequiredDate < horizonStart ? horizonStart : line.RequiredDate,
+                              order.DocumentNumber,
+                              line.Id
                           select new
                           {
                               SalesOrderId = order.Id,
@@ -36,11 +40,8 @@ public sealed class SalesDemandReader(SalesDbContext database) : ISalesDemandRea
                               SalesOrderLineId = line.Id,
                               line.ItemId,
                               line.Uom,
-                              line.RequiredDate,
-                              line.LineNumber,
-                              line.OrderedQuantity,
-                              line.DeliveredQuantity,
-                              line.CancelledQuantity
+                              RequiredDate = line.RequiredDate < horizonStart ? horizonStart : line.RequiredDate,
+                              OpenQuantity = line.OrderedQuantity - line.DeliveredQuantity - line.CancelledQuantity
                           }).ToListAsync(cancellationToken);
 
         return rows
@@ -49,13 +50,10 @@ public sealed class SalesDemandReader(SalesDbContext database) : ISalesDemandRea
                 row.DocumentNumber,
                 row.SalesOrderLineId,
                 row.ItemId,
-                Amounts.RoundQuantity(row.OrderedQuantity - row.DeliveredQuantity - row.CancelledQuantity),
+                Amounts.RoundQuantity(row.OpenQuantity),
                 row.Uom,
-                row.RequiredDate < horizonStart ? horizonStart : row.RequiredDate))
+                row.RequiredDate))
             .Where(line => line.Quantity > 0)
-            .OrderBy(line => line.RequiredDate)
-            .ThenBy(line => line.DocumentNumber, StringComparer.Ordinal)
-            .ThenBy(line => line.SalesOrderLineId)
             .ToList();
     }
 }

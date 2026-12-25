@@ -207,9 +207,9 @@ internal static class ShipmentWorkflow
         string correlationId)
     {
         var eventId = Guid.NewGuid();
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "ShipmentCreated",
@@ -251,9 +251,9 @@ internal static class ShipmentWorkflow
         string? reason = null)
     {
         var eventId = Guid.NewGuid();
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "ShipmentStatusChanged",
@@ -298,9 +298,9 @@ internal static class ShipmentWorkflow
         string correlationId)
     {
         var eventId = Guid.NewGuid();
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "ShipmentDispatched",
@@ -369,9 +369,9 @@ internal static class ShipmentWorkflow
         }
 
         var deliveredEventId = Guid.NewGuid();
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 deliveredEventId,
                 "ShipmentDelivered",
@@ -426,9 +426,9 @@ internal static class ShipmentWorkflow
         string action)
     {
         var eventId = Guid.NewGuid();
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "ProofOfDeliveryRecorded",

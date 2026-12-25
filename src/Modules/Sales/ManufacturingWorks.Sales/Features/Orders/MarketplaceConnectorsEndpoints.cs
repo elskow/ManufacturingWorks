@@ -215,7 +215,7 @@ internal static class MarketplaceConnectorsEndpoints
         }
 
         var (items, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id), limit, cancellationToken);
-        var page = new PageMetaView(hasMore && items.Count > 0 ? CursorCodec.Encode(items[^1].Id) : null, hasMore);
+        var page = Paging.Meta(items, hasMore, x => x.Id);
 
         return Results.Ok(new PageView<MarketplaceConnectorView>(
             items.Select(View).ToList(),

@@ -96,23 +96,15 @@ internal static partial class SalesReturnsEndpoints
                 .ToListAsync(cancellationToken);
 
         var byReturn = lineRows.GroupBy(x => x.SalesReturnId).ToDictionary(x => x.Key, x => x.ToList());
-
-        var views = new List<SalesReturnView>(rows.Count);
-
-        foreach (var row in rows)
-        {
-            views.Add(await SalesReturnQueries.ViewWithContextsAsync(
-                row,
-                byReturn.GetValueOrDefault(row.Id, []),
-                lotContexts,
-                cancellationToken));
-        }
+        var views = await SalesReturnQueries.ViewsWithContextsAsync(
+            rows,
+            byReturn,
+            lotContexts,
+            cancellationToken);
 
         return Results.Ok(new PageView<SalesReturnView>(
             views,
-            new PageMetaView(
-                hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-                hasMore)));
+            Paging.Meta(rows, hasMore, x => x.Id)));
     }
 
     internal static async Task<IResult> Get(
@@ -193,6 +185,7 @@ internal static partial class SalesReturnsEndpoints
             body.DeliveryRequestId,
             cancellationToken);
 
+        var demandedWarehouses = new HashSet<Guid> { delivery.WarehouseId };
         await scopeAuthorizer.DemandWarehouse(SalesPermissions.ReturnManage, delivery.WarehouseId, cancellationToken);
 
         if (delivery.SalesOrderId != order.Id)
@@ -332,16 +325,19 @@ internal static partial class SalesReturnsEndpoints
 
             requestedByDeliveryLine[deliveryLine.Id] = requested;
             var storageLocationId = payload.StorageLocationId ?? orderLine.StorageLocationId ?? deliveryLine.StorageLocationId;
-            await SalesOrderLineValidation.EnsureWarehouseAsync(
+            await SalesOrderLineValidation.ValidateWarehouseAsync(
                 warehouses,
-                scopeAuthorizer,
-                SalesPermissions.ReturnManage,
                 tenantId,
                 order.LegalEntityId,
                 orderLine.WarehouseId,
                 storageLocationId,
                 field,
                 cancellationToken);
+
+            if (demandedWarehouses.Add(orderLine.WarehouseId))
+            {
+                await scopeAuthorizer.DemandWarehouse(SalesPermissions.ReturnManage, orderLine.WarehouseId, cancellationToken);
+            }
 
             prepared.Add(new SalesReturnLine
             {
@@ -391,9 +387,9 @@ internal static partial class SalesReturnsEndpoints
 
         var eventId = Guid.NewGuid();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "SalesReturnCreated",
@@ -468,19 +464,11 @@ internal static partial class SalesReturnsEndpoints
             tenantId,
             salesReturnId,
             cancellationToken);
-        var warehouseIds = lines.Select(x => x.WarehouseId).Distinct().ToList();
-
-        if (warehouseIds.Count == 0)
-        {
-            await scopeAuthorizer.Demand(SalesPermissions.ReturnManage, salesReturn.LegalEntityId, cancellationToken);
-        }
-        else
-        {
-            foreach (var warehouseId in warehouseIds)
-            {
-                await scopeAuthorizer.DemandWarehouse(SalesPermissions.ReturnManage, warehouseId, cancellationToken);
-            }
-        }
+        await DemandReturnWarehousesAsync(
+            scopeAuthorizer,
+            lines.Select(x => x.WarehouseId),
+            salesReturn.LegalEntityId,
+            cancellationToken);
 
         if (salesReturn.Status == SalesReturnStatuses.Authorized)
         {
@@ -720,9 +708,9 @@ internal static partial class SalesReturnsEndpoints
 
         var eventId = Guid.NewGuid();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "SalesReturnAuthorized",
@@ -789,5 +777,25 @@ internal static partial class SalesReturnsEndpoints
             lines,
             lotContexts,
             cancellationToken));
+    }
+
+    private static async Task DemandReturnWarehousesAsync(
+        IScopeAuthorizer scopeAuthorizer,
+        IEnumerable<Guid> warehouseIds,
+        Guid legalEntityId,
+        CancellationToken cancellationToken)
+    {
+        var distinct = warehouseIds.Distinct().ToList();
+
+        if (distinct.Count == 0)
+        {
+            await scopeAuthorizer.Demand(SalesPermissions.ReturnManage, legalEntityId, cancellationToken);
+            return;
+        }
+
+        foreach (var warehouseId in distinct)
+        {
+            await scopeAuthorizer.DemandWarehouse(SalesPermissions.ReturnManage, warehouseId, cancellationToken);
+        }
     }
 }

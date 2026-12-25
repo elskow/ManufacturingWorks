@@ -471,9 +471,9 @@ internal static class CustomerInvoiceWorkflow
         database.Entry(request).CurrentValues.SetValues(updatedRequest);
 
         var eventId = Guid.NewGuid();
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "CustomerInvoiceRequested",
@@ -534,9 +534,9 @@ internal static class CustomerInvoiceWorkflow
         }
 
         var eventId = Guid.NewGuid();
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "DeliveryConfirmed",

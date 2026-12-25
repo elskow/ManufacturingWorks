@@ -62,7 +62,7 @@ internal static class SalesReturnQueries
     internal static SalesReturnView View(
         SalesReturn salesReturn,
         IEnumerable<SalesReturnLine> lines) =>
-        Map(salesReturn, lines, new Dictionary<Guid, LotContext?>());
+        Map(salesReturn, lines, new Dictionary<Guid, LotContext>());
 
     internal static async Task<SalesReturnView> ViewWithContextsAsync(
         SalesReturn salesReturn,
@@ -79,6 +79,53 @@ internal static class SalesReturnQueries
         return Map(salesReturn, lineRows, contexts);
     }
 
+    internal static async Task<IReadOnlyList<SalesReturnView>> ViewsWithContextsAsync(
+        IReadOnlyList<SalesReturn> salesReturns,
+        IReadOnlyDictionary<Guid, List<SalesReturnLine>> linesByReturn,
+        ILotContextReader? lotContexts,
+        CancellationToken cancellationToken)
+    {
+        var contextsByEntity = new Dictionary<Guid, IReadOnlyDictionary<Guid, LotContext>>();
+
+        if (lotContexts is not null)
+        {
+            var lotIdsByEntity = salesReturns
+                .Where(x => x.Status == SalesReturnStatuses.Authorized)
+                .SelectMany(salesReturn => LotIds(linesByReturn.GetValueOrDefault(salesReturn.Id, []))
+                    .Select(lotId => (salesReturn.LegalEntityId, LotId: lotId)))
+                .GroupBy(x => x.LegalEntityId)
+                .ToDictionary(
+                    group => group.Key,
+                    group => group.Select(x => x.LotId).Distinct().ToList());
+
+            foreach (var (entityId, lotIds) in lotIdsByEntity)
+            {
+                if (lotIds.Count == 0)
+                {
+                    continue;
+                }
+
+                contextsByEntity[entityId] = await lotContexts.GetMany(
+                    lotIds,
+                    entityId,
+                    cancellationToken);
+            }
+        }
+
+        return salesReturns
+            .Select(salesReturn =>
+            {
+                var contexts = salesReturn.Status == SalesReturnStatuses.Authorized
+                    ? contextsByEntity.GetValueOrDefault(salesReturn.LegalEntityId)
+                    : null;
+                return Map(
+                    salesReturn,
+                    linesByReturn.GetValueOrDefault(salesReturn.Id, []),
+                    contexts ?? new Dictionary<Guid, LotContext>());
+            })
+            .ToList();
+    }
+
     internal static async Task<SalesReturnView> ViewAsync(
         SalesDbContext database,
         Guid tenantId,
@@ -93,37 +140,41 @@ internal static class SalesReturnQueries
         return await ViewWithContextsAsync(salesReturn, lines, lotContexts, cancellationToken);
     }
 
-    private static async Task<IReadOnlyDictionary<Guid, LotContext?>> LoadLotContextsAsync(
+    private static async Task<IReadOnlyDictionary<Guid, LotContext>> LoadLotContextsAsync(
         SalesReturn salesReturn,
         IReadOnlyList<SalesReturnLine> lines,
         ILotContextReader? lotContexts,
         CancellationToken cancellationToken)
     {
-        var contexts = new Dictionary<Guid, LotContext?>();
-
         if (lotContexts is null || salesReturn.Status != SalesReturnStatuses.Authorized)
         {
-            return contexts;
+            return new Dictionary<Guid, LotContext>();
         }
 
-        foreach (var lotId in lines
+        var lotIds = LotIds(lines);
+
+        if (lotIds.Count == 0)
+        {
+            return new Dictionary<Guid, LotContext>();
+        }
+
+        return await lotContexts.GetMany(
+            lotIds,
+            salesReturn.LegalEntityId,
+            cancellationToken);
+    }
+
+    private static IReadOnlyList<Guid> LotIds(IEnumerable<SalesReturnLine> lines) =>
+        lines
             .Where(x => x.LotId is not null)
             .Select(x => x.LotId!.Value)
-            .Distinct())
-        {
-            contexts[lotId] = await lotContexts.GetLotContext(
-                lotId,
-                salesReturn.LegalEntityId,
-                cancellationToken);
-        }
-
-        return contexts;
-    }
+            .Distinct()
+            .ToList();
 
     private static SalesReturnView Map(
         SalesReturn salesReturn,
         IEnumerable<SalesReturnLine> lines,
-        IReadOnlyDictionary<Guid, LotContext?> contexts)
+        IReadOnlyDictionary<Guid, LotContext> contexts)
     {
         var lineViews = lines
             .OrderBy(x => x.LineNumber)
@@ -137,7 +188,7 @@ internal static class SalesReturnQueries
                     : line.DispositionReference;
                 var lotStatus = line.LotId is { } lotId
                     && contexts.TryGetValue(lotId, out var context)
-                        ? context?.StockStatus
+                        ? context.StockStatus
                         : null;
                 var awaitingQualityDisposition = returnedStatus == StockStatuses.QualityHold
                     && (lotStatus is null || lotStatus == StockStatuses.QualityHold);

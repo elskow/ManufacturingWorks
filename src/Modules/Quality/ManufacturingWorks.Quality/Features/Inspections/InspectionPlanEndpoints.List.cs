@@ -89,9 +89,7 @@ internal static partial class InspectionPlanEndpoints
                 .ToListAsync(cancellationToken);
         var pinned = pinnedRevisionIds.ToHashSet();
 
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-            hasMore);
+        var page = Paging.Meta(rows, hasMore, x => x.Id);
 
         return Results.Ok(new PageView<InspectionPlanView>(
             rows.Select(x => QualityPlans.View(x, revisions, characteristics, pinned.Contains(x.CurrentRevisionId))).ToList(),

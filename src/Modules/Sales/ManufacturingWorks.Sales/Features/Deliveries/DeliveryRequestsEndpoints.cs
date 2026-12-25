@@ -117,9 +117,7 @@ internal static partial class DeliveryRequestsEndpoints
 
         return Results.Ok(new PageView<DeliveryRequestView>(
             views,
-            new PageMetaView(
-                hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-                hasMore)));
+            Paging.Meta(rows, hasMore, x => x.Id)));
     }
 
     internal static async Task<IResult> Create(
@@ -375,9 +373,9 @@ internal static partial class DeliveryRequestsEndpoints
 
         var eventId = Guid.NewGuid();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "DeliveryRequested",

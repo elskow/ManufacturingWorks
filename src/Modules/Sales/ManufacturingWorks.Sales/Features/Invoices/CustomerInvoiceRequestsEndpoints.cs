@@ -108,9 +108,7 @@ internal static class CustomerInvoiceRequestsEndpoints
 
         return Results.Ok(new PageView<CustomerInvoiceRequestView>(
             views,
-            new PageMetaView(
-                hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-                hasMore)));
+            Paging.Meta(rows, hasMore, x => x.Id)));
     }
 
     internal static async Task<IResult> Create(

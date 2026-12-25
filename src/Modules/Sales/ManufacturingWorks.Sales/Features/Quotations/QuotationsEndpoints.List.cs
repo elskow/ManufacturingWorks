@@ -109,8 +109,6 @@ internal static partial class QuotationsEndpoints
 
         return Results.Ok(new PageView<QuotationView>(
             views,
-            new PageMetaView(
-                hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-                hasMore)));
+            Paging.Meta(rows, hasMore, x => x.Id)));
     }
 }

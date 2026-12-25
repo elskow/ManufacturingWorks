@@ -109,13 +109,15 @@ internal static class PickTaskValidation
         IWarehouseDirectory warehouses,
         PickTask task,
         IReadOnlyList<PickTaskLine> lines,
-        string field,
+        IReadOnlyDictionary<Guid, string> fieldsByLine,
         CancellationToken cancellationToken)
     {
         var resolved = new Dictionary<Guid, bool>();
 
         foreach (var line in lines)
         {
+            var field = fieldsByLine[line.Id];
+
             if (line.StorageLocationId is not { } locationId || locationId == Guid.Empty)
             {
                 throw new Rejection(

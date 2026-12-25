@@ -16,7 +16,7 @@ public sealed class QualityReferenceReader(
         QualityDispositionReference reference,
         CancellationToken cancellationToken)
     {
-        var tenantId = InventoryQualityRequest.Tenant(httpContextAccessor);
+        var tenantId = QualityRequestContext.Tenant(httpContextAccessor);
         var inspectionId = reference.InspectionId is { } requestedInspection && requestedInspection != Guid.Empty
             ? requestedInspection
             : (Guid?)null;
@@ -192,11 +192,4 @@ public sealed class QualityReferenceReader(
             return null;
         }
     }
-}
-
-internal static class InventoryQualityRequest
-{
-    internal static Guid Tenant(IHttpContextAccessor accessor) =>
-        accessor.HttpContext?.User.Session().RequiredTenantId
-        ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "The quality module requires an active request.");
 }

@@ -262,6 +262,26 @@ internal static class SalesOrderLineValidation
         string field,
         CancellationToken cancellationToken)
     {
+        await ValidateWarehouseAsync(
+            warehouses,
+            tenantId,
+            legalEntityId,
+            warehouseId,
+            storageLocationId,
+            field,
+            cancellationToken);
+        await scopeAuthorizer.DemandWarehouse(permission, warehouseId, cancellationToken);
+    }
+
+    internal static async Task ValidateWarehouseAsync(
+        IWarehouseDirectory warehouses,
+        Guid tenantId,
+        Guid legalEntityId,
+        Guid warehouseId,
+        Guid? storageLocationId,
+        string field,
+        CancellationToken cancellationToken)
+    {
         var warehouse = await warehouses.Find(warehouseId, cancellationToken);
 
         if (warehouse is null || warehouse.TenantId != tenantId)
@@ -332,8 +352,6 @@ internal static class SalesOrderLineValidation
                     new Dictionary<string, string> { [$"{field}.storageLocationId"] = "Must be active." });
             }
         }
-
-        await scopeAuthorizer.DemandWarehouse(permission, warehouseId, cancellationToken);
     }
 
     internal static async Task EnsureLotAsync(

@@ -46,7 +46,7 @@ internal static partial class InspectionEndpoints
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No inspection matches the identifier.");
 
         await scopeAuthorizer.Demand(QualityPermissions.InspectionRecord, inspection.LegalEntityId, cancellationToken);
-        var expectedVersion = QualityRequest.ReadVersion(request);
+        var expectedVersion = RequestConventions.ParseVersion(request);
 
         var sampleCount = Math.Max(inspection.SampleCount, 1);
         var sampleNumber = body.SampleNumber ?? 1;
@@ -236,9 +236,9 @@ internal static partial class InspectionEndpoints
             .OrderBy(x => x, StringComparer.Ordinal)
             .ToList();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 completed ? "InspectionCompleted" : "InspectionResultRecorded",

@@ -5737,6 +5737,9 @@
   <data name="Explain why this certificate is being withdrawn." xml:space="preserve">
     <value>Jelaskan alasan penarikan sertifikat ini.</value>
   </data>
+  <data name="Explain why this goods receipt is being reversed." xml:space="preserve">
+    <value>Jelaskan mengapa penerimaan barang ini dibalikkan.</value>
+  </data>
   <data name="Explain why this material is being returned." xml:space="preserve">
     <value>Jelaskan mengapa material ini dikembalikan.</value>
   </data>
@@ -6363,6 +6366,9 @@
   </data>
   <data name="Goods receipt {0} posted." xml:space="preserve">
     <value>Penerimaan barang {0} diposting.</value>
+  </data>
+  <data name="Goods receipt {0} reversed." xml:space="preserve">
+    <value>Penerimaan barang {0} dibalikkan.</value>
   </data>
   <data name="Goods receipt {0} saved as open and awaits inventory posting." xml:space="preserve">
     <value>Penerimaan barang {0} disimpan sebagai terbuka dan menunggu posting persediaan.</value>
@@ -11284,6 +11290,9 @@
   <data name="Production order {0} resumed in progress." xml:space="preserve">
     <value>Pesanan produksi {0} dilanjutkan dan kembali berjalan.</value>
   </data>
+  <data name="Production order {0} short-closed." xml:space="preserve">
+    <value>Pesanan produksi {0} ditutup sisa.</value>
+  </data>
   <data name="Production orders" xml:space="preserve">
     <value>Perintah produksi</value>
   </data>
@@ -12934,6 +12943,9 @@
   <data name="Reverse entry" xml:space="preserve">
     <value>Balikkan entri</value>
   </data>
+  <data name="Reverse goods receipt {0}? Accepted stock is removed from inventory and the purchase order quantities are updated." xml:space="preserve">
+    <value>Balikkan penerimaan barang {0}? Stok yang diterima dikeluarkan dari inventaris dan jumlah pesanan pembelian diperbarui.</value>
+  </data>
   <data name="Reverse journal" xml:space="preserve">
     <value>Balikkan jurnal</value>
   </data>
@@ -13564,6 +13576,9 @@
   <data name="Say why the production report is being reversed." xml:space="preserve">
     <value>Jelaskan mengapa laporan produksi dibalikkan.</value>
   </data>
+  <data name="Say why this order cannot be completed in full." xml:space="preserve">
+    <value>Jelaskan mengapa pesanan ini tidak dapat diselesaikan sepenuhnya.</value>
+  </data>
   <data name="Scan barcode" xml:space="preserve">
     <value>Pindai barcode</value>
   </data>
@@ -13990,8 +14005,23 @@
   <data name="Short reason code" xml:space="preserve">
     <value>Kode alasan singkat</value>
   </data>
+  <data name="Short-close" xml:space="preserve">
+    <value>Tutup sisa</value>
+  </data>
+  <data name="Short-close order" xml:space="preserve">
+    <value>Tutup sisa pesanan</value>
+  </data>
   <data name="Short-close reason" xml:space="preserve">
     <value>Alasan tutup sisa</value>
+  </data>
+  <data name="Short-close this order with the recorded output and consumption? Open operations complete and active reservations release. If no work has been recorded, cancel the order instead." xml:space="preserve">
+    <value>Tutup sisa pesanan ini dengan output dan konsumsi yang tercatat? Operasi terbuka diselesaikan dan reservasi aktif dilepas. Jika belum ada pekerjaan tercatat, batalkan pesanan sebagai gantinya.</value>
+  </data>
+  <data name="Short-close {0}" xml:space="preserve">
+    <value>Tutup sisa {0}</value>
+  </data>
+  <data name="Short-closing…" xml:space="preserve">
+    <value>Menutup sisa…</value>
   </data>
   <data name="Shortfall" xml:space="preserve">
     <value>Kekurangan</value>

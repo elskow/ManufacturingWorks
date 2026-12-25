@@ -12,7 +12,12 @@
                             </div>
                             <div>
                                 <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Status")</dt>
-                                <dd class="m-0 mt-0.5">@(Receipt.Status == "posted" ? UiText.T("Posted to inventory") : UiText.T("Open — awaiting inventory posting"))</dd>
+                                <dd class="m-0 mt-0.5">@(Receipt.Status switch
+                                {
+                                    "posted" => UiText.T("Posted to inventory"),
+                                    "reversed" => UiText.T("Reversed"),
+                                    _ => UiText.T("Open — awaiting inventory posting")
+                                })</dd>
                             </div>
                             @if (Receipt.PostedAt is { } postedAt)
                             {

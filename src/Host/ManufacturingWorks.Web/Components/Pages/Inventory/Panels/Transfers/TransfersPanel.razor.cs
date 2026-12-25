@@ -458,52 +458,27 @@ public partial class TransfersPanel
         Display.TimestampInZoneWithOffset(value, timeZone);
 
     private string NormalizedOwnership(string ownership) =>
-        CanUseConsignment && string.Equals(ownership, "consignment", StringComparison.OrdinalIgnoreCase)
-            ? "consignment"
-            : "owned";
+        InventoryOwnershipDisplay.Normalize(ownership, CanUseConsignment);
 
     private Guid? NormalizedOwnerPartyId(string ownership, Guid? ownerPartyId) =>
-        NormalizedOwnership(ownership) == "consignment"
-            ? ownerPartyId ?? ConsignmentPartners.FirstOrDefault()?.Id
-            : null;
+        InventoryOwnershipDisplay.NormalizeOwnerPartyId(ownership, ownerPartyId, CanUseConsignment, ConsignmentPartners);
 
     private string DefaultFormOwnership() => NormalizedOwnership(OwnershipFilter);
 
     private Guid? DefaultFormOwnerPartyId() =>
         NormalizedOwnerPartyId(OwnershipFilter, OwnerPartyFilterId);
 
-    private bool MatchesOwnershipFilter(string ownership, Guid? ownerPartyId)
-    {
-        if (!string.Equals(ownership, OwnershipFilter, StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
+    private bool MatchesOwnershipFilter(string ownership, Guid? ownerPartyId) =>
+        InventoryOwnershipDisplay.MatchesFilter(ownership, ownerPartyId, OwnershipFilter, OwnerPartyFilterId);
 
-        return !string.Equals(OwnershipFilter, "consignment", StringComparison.OrdinalIgnoreCase)
-            || OwnerPartyFilterId is null
-            || ownerPartyId == OwnerPartyFilterId;
-    }
-
-    private string OwnershipLabel(string? ownership, Guid? ownerPartyId)
-    {
-        if (!string.Equals(ownership, "consignment", StringComparison.OrdinalIgnoreCase))
-        {
-            return UiText.T("Owned");
-        }
-
-        var partner = ownerPartyId is { } id
-            ? ConsignmentPartners.FirstOrDefault(candidate => candidate.Id == id)
-            : null;
-
-        return partner is null
-            ? UiText.T("Consignment · {0}", ShortId(ownerPartyId ?? Guid.Empty))
-            : UiText.T("Consignment · {0} · {1}", partner.Code, partner.Name);
-    }
+    private string OwnershipLabel(string? ownership, Guid? ownerPartyId) =>
+        InventoryOwnershipDisplay.Label(ownership, ownerPartyId, ConsignmentPartners);
 
     private static string OwnershipBadgeClass(string? ownership) =>
-        Display.BadgeToneClass(string.Equals(ownership, "consignment", StringComparison.OrdinalIgnoreCase) ? "info" : "neutral");
+        InventoryOwnershipDisplay.BadgeClass(ownership);
 
-    private string OwnerOptionLabel(BusinessPartner partner) => $"{partner.Code} · {partner.Name}";
+    private static string OwnerOptionLabel(BusinessPartner partner) =>
+        InventoryOwnershipDisplay.OwnerOptionLabel(partner);
 
     private static bool TryParseQuantity(string raw, out string formatted, bool positiveOnly = false)
     {
@@ -523,8 +498,6 @@ public partial class TransfersPanel
 
     private static bool LotExpired(DateTimeOffset? expiresAt) =>
         expiresAt is { } value && value < DateTimeOffset.UtcNow;
-
-    private static string ShortId(Guid id) => id.ToString()[..8];
 
     private static bool TryParseDecimal(string? raw, out decimal value) =>
         decimal.TryParse(

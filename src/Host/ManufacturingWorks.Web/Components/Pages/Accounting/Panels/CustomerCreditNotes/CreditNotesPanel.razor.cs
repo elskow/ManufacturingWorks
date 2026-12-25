@@ -208,11 +208,7 @@ public partial class CreditNotesPanel
 
     private void CloseNote() => _selectedNote = null;
 
-    private async Task StatusFilterChanged(string? status)
-    {
-        _statusFilter = status;
-        await Task.CompletedTask;
-    }
+    private void StatusFilterChanged(string? status) => _statusFilter = status;
 
     private async Task PrintNoteAsync(CustomerCreditNote note)
     {

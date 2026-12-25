@@ -78,29 +78,28 @@ public partial class AccountingOverview
         _loading = true;
         _problem = null;
 
-        var accounts = await Api.GetAllAsync<Account>($"accounts?legalEntityId={entityId}");
-        if (version != _loadVersion) return;
-        if (!TrySet(accounts, value => _accounts = value)) return;
+        var accountsTask = Api.GetAllAsync<Account>($"accounts?legalEntityId={entityId}");
+        var periodsTask = Api.GetAllAsync<FiscalPeriod>($"fiscal-periods?legalEntityId={entityId}");
+        var journalsTask = Api.GetAllAsync<JournalEntry>($"journal-entries?legalEntityId={entityId}");
+        var customerInvoicesTask = Api.GetAllAsync<CustomerInvoice>($"customer-invoices?legalEntityId={entityId}");
+        var supplierInvoicesTask = Api.GetAllAsync<SupplierInvoice>($"supplier-invoices?legalEntityId={entityId}");
+        var bankStatementsTask = Api.GetAllAsync<BankStatement>($"bank-statements?legalEntityId={entityId}");
 
-        var periods = await Api.GetAllAsync<FiscalPeriod>($"fiscal-periods?legalEntityId={entityId}");
-        if (version != _loadVersion) return;
-        if (!TrySet(periods, value => _periods = value)) return;
+        await Task.WhenAll(
+            accountsTask,
+            periodsTask,
+            journalsTask,
+            customerInvoicesTask,
+            supplierInvoicesTask,
+            bankStatementsTask);
 
-        var journals = await Api.GetAllAsync<JournalEntry>($"journal-entries?legalEntityId={entityId}");
         if (version != _loadVersion) return;
-        if (!TrySet(journals, value => _journals = value)) return;
-
-        var customerInvoices = await Api.GetAllAsync<CustomerInvoice>($"customer-invoices?legalEntityId={entityId}");
-        if (version != _loadVersion) return;
-        if (!TrySet(customerInvoices, value => _customerInvoices = value)) return;
-
-        var supplierInvoices = await Api.GetAllAsync<SupplierInvoice>($"supplier-invoices?legalEntityId={entityId}");
-        if (version != _loadVersion) return;
-        if (!TrySet(supplierInvoices, value => _supplierInvoices = value)) return;
-
-        var bankStatements = await Api.GetAllAsync<BankStatement>($"bank-statements?legalEntityId={entityId}");
-        if (version != _loadVersion) return;
-        if (!TrySet(bankStatements, value => _bankStatements = value)) return;
+        if (!TrySet(await accountsTask, value => _accounts = value)) return;
+        if (!TrySet(await periodsTask, value => _periods = value)) return;
+        if (!TrySet(await journalsTask, value => _journals = value)) return;
+        if (!TrySet(await customerInvoicesTask, value => _customerInvoices = value)) return;
+        if (!TrySet(await supplierInvoicesTask, value => _supplierInvoices = value)) return;
+        if (!TrySet(await bankStatementsTask, value => _bankStatements = value)) return;
 
         _recentJournals = _journals
             .OrderByDescending(entry => entry.EntryDate)

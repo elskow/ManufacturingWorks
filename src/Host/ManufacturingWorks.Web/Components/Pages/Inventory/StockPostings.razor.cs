@@ -103,12 +103,4 @@ public partial class StockPostings
 
         _retrying = false;
     }
-
-    private static string StatusClass(string status) => status switch
-    {
-        "pending" => "border-warn-line bg-warn-bg text-warn-text",
-        "failed" => "border-error-line bg-error-bg text-error-text",
-        "posted" => "border-success-line bg-success-bg text-success",
-        _ => "border-line bg-surface-2 text-muted"
-    };
 }

@@ -208,11 +208,7 @@ public partial class BankStatementsPanel
         }
     }
 
-    private async Task StatusFilterChanged(string? status)
-    {
-        _statusFilter = status;
-        await Task.CompletedTask;
-    }
+    private void StatusFilterChanged(string? status) => _statusFilter = status;
 
     private static string StatementPeriod(BankStatement statement) =>
         statement.Lines.Count == 0

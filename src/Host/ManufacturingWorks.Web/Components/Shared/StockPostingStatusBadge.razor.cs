@@ -20,13 +20,7 @@ public partial class StockPostingStatusBadge
         _ => UiText.T("No accounting effect")
     };
 
-    private string StatusClass => _status?.AccountingStatus switch
-    {
-        "pending" => "border-warn-line bg-warn-bg text-warn-text",
-        "failed" => "border-error-line bg-error-bg text-error-text",
-        "posted" => "border-success-line bg-success-bg text-success",
-        _ => "border-line bg-surface-2 text-muted"
-    };
+    private string StatusClass => Display.StockPostingStatusClass(_status?.AccountingStatus);
 
     private string Title => _status?.AccountingCode is { Length: > 0 } code
         ? UiText.T("Accounting status {0}: {1}", _status.AccountingStatus, code)

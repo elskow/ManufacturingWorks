@@ -86,13 +86,13 @@ else
                                 <td class="font-mono text-[0.82em]">@posting.DocumentNumber</td>
                                 <td>@Display.Label(posting.SourceModule) · @Display.Label(posting.SourceType)</td>
                                 <td>
-                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @StatusClass(posting.AccountingStatus)">@Display.Label(posting.AccountingStatus)</span>
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.StockPostingStatusClass(posting.AccountingStatus)">@Display.Label(posting.AccountingStatus)</span>
                                 </td>
                                 <td class="font-mono text-[0.82em]">@(posting.JournalEntryNumber ?? "—")</td>
                                 <td>
                                     @if (posting.VarianceAccountingStatus is not ("" or "not_applicable" or "not_required"))
                                     {
-                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @StatusClass(posting.VarianceAccountingStatus)">@Display.Label(posting.VarianceAccountingStatus)</span>
+                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.StockPostingStatusClass(posting.VarianceAccountingStatus)">@Display.Label(posting.VarianceAccountingStatus)</span>
                                         <span class="block mt-0.5 text-xs text-muted tabular-nums">@posting.VarianceValue.ToString("0.0000", CultureInfo.InvariantCulture)</span>
                                         @if (!string.IsNullOrWhiteSpace(posting.VarianceJournalEntryNumber))
                                         {

@@ -30,6 +30,10 @@ public partial class ReceiptsPanel
     private GoodsReceipt? _selectedReceipt;
     private Guid? _appliedReceiptDetailPreselect;
     private Guid? _retryingReceiptId;
+    private GoodsReceipt? _reversingReceipt;
+    private string _reverseReason = "";
+    private ApiProblem? _reverseProblem;
+    private bool _reverseBusy;
 
     private bool CanReceiptPost => Session.HasPermission("procurement.receipt.post");
     private bool CanReturnManage => Session.HasPermission("procurement.return.manage");
@@ -203,6 +207,66 @@ public partial class ReceiptsPanel
         }
 
         _success = UiText.T("Goods receipt {0} posted.", result.Value.Number);
+        await LoadAsync();
+        _selectedReceipt = _goodsReceipts.FirstOrDefault(x => x.Id == receipt.Id);
+    }
+
+    private void BeginReverse(GoodsReceipt receipt)
+    {
+        _reverseProblem = null;
+        _reverseReason = "";
+        _reversingReceipt = receipt;
+    }
+
+    private void CancelReverse()
+    {
+        if (_reverseBusy)
+        {
+            return;
+        }
+
+        _reversingReceipt = null;
+        _reverseReason = "";
+        _reverseProblem = null;
+    }
+
+    private async Task ReverseReceiptAsync()
+    {
+        if (_reversingReceipt is not { } receipt)
+        {
+            return;
+        }
+
+        _reverseProblem = null;
+
+        if (string.IsNullOrWhiteSpace(_reverseReason))
+        {
+            _reverseProblem = new ApiProblem(
+                "WEB_FIELD_REQUIRED",
+                UiText.T("Enter a reason for the reversal."),
+                400,
+                new Dictionary<string, string> { ["reason"] = UiText.T("Required.") });
+            return;
+        }
+
+        _reverseBusy = true;
+
+        var result = await Api.PostAsync<GoodsReceipt>(
+            $"goods-receipts/{receipt.Id}/reverse",
+            new { reason = _reverseReason.Trim() },
+            idempotencyKey: NewKey("goods_receipt_reverse"));
+
+        _reverseBusy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _reverseProblem = result.Problem;
+            return;
+        }
+
+        _reversingReceipt = null;
+        _reverseReason = "";
+        _success = UiText.T("Goods receipt {0} reversed.", result.Value.Number);
         await LoadAsync();
         _selectedReceipt = _goodsReceipts.FirstOrDefault(x => x.Id == receipt.Id);
     }

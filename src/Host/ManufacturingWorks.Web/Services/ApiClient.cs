@@ -57,81 +57,11 @@ public sealed class ApiClient(HttpClient http, SessionStore session)
         CancellationToken cancellationToken = default) =>
         PostAsync<SalesPricePreview>("sales/pricing-preview", request, cancellationToken: cancellationToken);
 
-    public async Task<ApiResponse<byte[]>> GetBytesAsync(string path, CancellationToken cancellationToken = default)
-    {
-        var token = session.AccessToken;
-        var first = await SendBytesOnceAsync(path, token, cancellationToken);
-
-        if (first.Status != (int)HttpStatusCode.Unauthorized || session.RefreshToken is null)
-        {
-            return first;
-        }
-
-        await session.RefreshGate.WaitAsync(cancellationToken);
-
-        try
-        {
-            if (session.RefreshToken is null)
-            {
-                return first;
-            }
-
-            if (session.AccessToken == token && !await RefreshAsync(cancellationToken))
-            {
-                session.Clear();
-                return first;
-            }
-        }
-        finally
-        {
-            session.RefreshGate.Release();
-        }
-
-        return await SendBytesOnceAsync(path, session.AccessToken, cancellationToken);
-    }
-
-    private async Task<ApiResponse<byte[]>> SendBytesOnceAsync(
-        string path,
-        string? token,
-        CancellationToken cancellationToken)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Get, path);
-
-        if (token is not null)
-        {
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        }
-
-        try
-        {
-            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-
-            if (!response.IsSuccessStatusCode)
-            {
-                var problem = await ReadProblemAsync(response, cancellationToken);
-                return new ApiResponse<byte[]>(false, (int)response.StatusCode, null, problem);
-            }
-
-            var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
-            return new ApiResponse<byte[]>(true, (int)response.StatusCode, bytes, null);
-        }
-        catch (HttpRequestException)
-        {
-            return new ApiResponse<byte[]>(false, 0, null, new ApiProblem(
-                "WEB_API_UNREACHABLE",
-                "The service may be having a moment. Check your connection and try again.",
-                0,
-                new Dictionary<string, string>()));
-        }
-        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            return new ApiResponse<byte[]>(false, 0, null, new ApiProblem(
-                "WEB_API_TIMEOUT",
-                "The service is taking too long to answer. Try again in a few seconds.",
-                0,
-                new Dictionary<string, string>()));
-        }
-    }
+    public Task<ApiResponse<byte[]>> GetBytesAsync(string path, CancellationToken cancellationToken = default) =>
+        SendWithRefreshAsync<byte[]>(
+            () => new HttpRequestMessage(HttpMethod.Get, path),
+            ReadBytesAsync,
+            cancellationToken);
 
     public Task<ApiResponse<T>> PostFileAsync<T>(
         string path,
@@ -161,29 +91,8 @@ public sealed class ApiClient(HttpClient http, SessionStore session)
 
     public async Task<ApiResponse<List<T>>> GetAllAsync<T>(string path, CancellationToken cancellationToken = default)
     {
-        var all = new List<T>();
-        string? cursor = null;
-
-        do
-        {
-            var separator = path.Contains('?') ? "&" : "?";
-            var url = cursor is null
-                ? $"{path}{separator}limit=200"
-                : $"{path}{separator}limit=200&cursor={Uri.EscapeDataString(cursor)}";
-
-            var result = await GetAsync<Page<T>>(url, cancellationToken);
-
-            if (!result.Ok || result.Value is null)
-            {
-                return new ApiResponse<List<T>>(false, result.Status, null, result.Problem);
-            }
-
-            all.AddRange(result.Value.Items);
-            cursor = result.Value.Meta.HasMore ? result.Value.Meta.NextCursor : null;
-        }
-        while (cursor is not null);
-
-        return new ApiResponse<List<T>>(true, 200, all, null);
+        var (response, _) = await GetAllPagesAsync<T>(path, null, cancellationToken);
+        return response;
     }
 
     public async Task<List<LotView>> GetLotsAsync(Guid itemId, CancellationToken cancellationToken = default)
@@ -203,13 +112,25 @@ public sealed class ApiClient(HttpClient http, SessionStore session)
         int maxRows,
         CancellationToken cancellationToken = default)
     {
+        var (response, truncated) = await GetAllPagesAsync<T>(path, maxRows, cancellationToken);
+
+        return response.Ok && response.Value is not null
+            ? new ApiResponse<RowBatch<T>>(true, response.Status, new RowBatch<T>(response.Value, truncated), null)
+            : new ApiResponse<RowBatch<T>>(false, response.Status, null, response.Problem);
+    }
+
+    private async Task<(ApiResponse<List<T>> Response, bool Truncated)> GetAllPagesAsync<T>(
+        string path,
+        int? maxRows,
+        CancellationToken cancellationToken)
+    {
         var all = new List<T>();
         string? cursor = null;
 
-        while (all.Count < maxRows)
+        while (maxRows is null || all.Count < maxRows)
         {
             var separator = path.Contains('?') ? "&" : "?";
-            var limit = Math.Min(200, maxRows - all.Count);
+            var limit = maxRows is { } cap ? Math.Min(200, cap - all.Count) : 200;
             var url = cursor is null
                 ? $"{path}{separator}limit={limit}"
                 : $"{path}{separator}limit={limit}&cursor={Uri.EscapeDataString(cursor)}";
@@ -218,7 +139,7 @@ public sealed class ApiClient(HttpClient http, SessionStore session)
 
             if (!result.Ok || result.Value is null)
             {
-                return new ApiResponse<RowBatch<T>>(false, result.Status, null, result.Problem);
+                return (new ApiResponse<List<T>>(false, result.Status, null, result.Problem), false);
             }
 
             all.AddRange(result.Value.Items);
@@ -226,11 +147,11 @@ public sealed class ApiClient(HttpClient http, SessionStore session)
 
             if (cursor is null)
             {
-                return new ApiResponse<RowBatch<T>>(true, 200, new RowBatch<T>(all, false), null);
+                return (new ApiResponse<List<T>>(true, 200, all, null), false);
             }
         }
 
-        return new ApiResponse<RowBatch<T>>(true, 200, new RowBatch<T>(all, true), null);
+        return (new ApiResponse<List<T>>(true, 200, all, null), true);
     }
 
     private static HttpRequestMessage Build(HttpMethod method, string path, object? body, string? idempotencyKey, int? ifMatch)
@@ -255,10 +176,16 @@ public sealed class ApiClient(HttpClient http, SessionStore session)
         return request;
     }
 
-    private async Task<ApiResponse<T>> SendWithRefreshAsync<T>(Func<HttpRequestMessage> factory, CancellationToken cancellationToken)
+    private Task<ApiResponse<T>> SendWithRefreshAsync<T>(Func<HttpRequestMessage> factory, CancellationToken cancellationToken) =>
+        SendWithRefreshAsync(factory, ReadJsonAsync<T>, cancellationToken);
+
+    private async Task<ApiResponse<T>> SendWithRefreshAsync<T>(
+        Func<HttpRequestMessage> factory,
+        Func<HttpResponseMessage, CancellationToken, Task<T?>> readSuccess,
+        CancellationToken cancellationToken)
     {
         var token = session.AccessToken;
-        var first = await SendOnceAsync<T>(factory(), token, cancellationToken);
+        var first = await SendOnceAsync<T>(factory(), token, readSuccess, cancellationToken);
 
         if (first.Status != (int)HttpStatusCode.Unauthorized || session.RefreshToken is null)
         {
@@ -285,7 +212,7 @@ public sealed class ApiClient(HttpClient http, SessionStore session)
             session.RefreshGate.Release();
         }
 
-        return await SendOnceAsync<T>(factory(), session.AccessToken, cancellationToken);
+        return await SendOnceAsync<T>(factory(), session.AccessToken, readSuccess, cancellationToken);
     }
 
     private async Task<bool> RefreshAsync(CancellationToken cancellationToken)
@@ -302,7 +229,7 @@ public sealed class ApiClient(HttpClient http, SessionStore session)
             Content = JsonContent.Create(new { refreshToken }, options: ApiJson.Options)
         };
 
-        var result = await SendOnceAsync<SessionTokens>(request, null, cancellationToken);
+        var result = await SendOnceAsync<SessionTokens>(request, null, ReadJsonAsync<SessionTokens>, cancellationToken);
 
         if (!result.Ok || result.Value is null)
         {
@@ -313,7 +240,11 @@ public sealed class ApiClient(HttpClient http, SessionStore session)
         return true;
     }
 
-    private async Task<ApiResponse<T>> SendOnceAsync<T>(HttpRequestMessage request, string? token, CancellationToken cancellationToken)
+    private async Task<ApiResponse<T>> SendOnceAsync<T>(
+        HttpRequestMessage request,
+        string? token,
+        Func<HttpResponseMessage, CancellationToken, Task<T?>> readSuccess,
+        CancellationToken cancellationToken)
     {
         if (token is not null)
         {
@@ -330,12 +261,7 @@ public sealed class ApiClient(HttpClient http, SessionStore session)
                 return new ApiResponse<T>(false, (int)response.StatusCode, default, problem);
             }
 
-            if (response.StatusCode == HttpStatusCode.NoContent)
-            {
-                return new ApiResponse<T>(true, (int)response.StatusCode, default, null);
-            }
-
-            var value = await response.Content.ReadFromJsonAsync<T>(ApiJson.Options, cancellationToken);
+            var value = await readSuccess(response, cancellationToken);
             return new ApiResponse<T>(true, (int)response.StatusCode, value, null);
         }
         catch (HttpRequestException)
@@ -363,6 +289,19 @@ public sealed class ApiClient(HttpClient http, SessionStore session)
                 new Dictionary<string, string>()));
         }
     }
+
+    private static async Task<T?> ReadJsonAsync<T>(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (response.StatusCode == HttpStatusCode.NoContent)
+        {
+            return default;
+        }
+
+        return await response.Content.ReadFromJsonAsync<T>(ApiJson.Options, cancellationToken);
+    }
+
+    private static async Task<byte[]?> ReadBytesAsync(HttpResponseMessage response, CancellationToken cancellationToken) =>
+        await response.Content.ReadAsByteArrayAsync(cancellationToken);
 
     private static async Task<ApiProblem> ReadProblemAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {

@@ -211,7 +211,7 @@ public partial class ValuationPanel
             .ToList();
     }
 
-    private async Task StandardCostItemChangedAsync()
+    private void StandardCostItemChanged()
     {
         SetActionProblem(null);
         SetSuccess(null);
@@ -219,10 +219,9 @@ public partial class ValuationPanel
         var existing = _standardCosts.FirstOrDefault(x => x.ItemId == _standardCostItemId);
         _standardCostAmount = existing?.UnitCost.Amount ?? "";
         _standardCostVersion = existing?.Version ?? 0;
-        await Task.CompletedTask;
     }
 
-    private async Task EditStandardCostAsync(InventoryStandardCost cost)
+    private void EditStandardCost(InventoryStandardCost cost)
     {
         _standardCostItemId = cost.ItemId;
         _standardCostAmount = cost.UnitCost.Amount;
@@ -230,7 +229,6 @@ public partial class ValuationPanel
         SetActionProblem(null);
         SetSuccess(null);
         ClearFieldErrors();
-        await Task.CompletedTask;
     }
 
     private async Task SaveStandardCostAsync()
@@ -348,24 +346,11 @@ public partial class ValuationPanel
     private static string TimestampZone(DateTimeOffset? value, string timeZone) =>
         Display.TimestampInZoneWithOffset(value, timeZone);
 
-    private string OwnershipLabel(string? ownership, Guid? ownerPartyId)
-    {
-        if (!string.Equals(ownership, "consignment", StringComparison.OrdinalIgnoreCase))
-        {
-            return UiText.T("Owned");
-        }
-
-        var partner = ownerPartyId is { } id
-            ? ConsignmentPartners.FirstOrDefault(candidate => candidate.Id == id)
-            : null;
-
-        return partner is null
-            ? UiText.T("Consignment · {0}", ShortId(ownerPartyId ?? Guid.Empty))
-            : UiText.T("Consignment · {0} · {1}", partner.Code, partner.Name);
-    }
+    private string OwnershipLabel(string? ownership, Guid? ownerPartyId) =>
+        InventoryOwnershipDisplay.Label(ownership, ownerPartyId, ConsignmentPartners);
 
     private static string OwnershipBadgeClass(string? ownership) =>
-        Display.BadgeToneClass(string.Equals(ownership, "consignment", StringComparison.OrdinalIgnoreCase) ? "info" : "neutral");
+        InventoryOwnershipDisplay.BadgeClass(ownership);
 
     private static string ShortId(Guid id) => id.ToString()[..8];
 

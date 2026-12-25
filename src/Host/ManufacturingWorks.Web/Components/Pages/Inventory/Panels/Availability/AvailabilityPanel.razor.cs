@@ -431,49 +431,14 @@ public partial class AvailabilityPanel
     private static string TimestampZone(DateTimeOffset? value, string timeZone) =>
         Display.TimestampInZoneWithOffset(value, timeZone);
 
-    private string OwnershipQuery()
-    {
-        var ownership = NormalizedOwnership(OwnershipFilter);
-        var query = $"ownership={ownership}";
+    private string OwnershipQuery() =>
+        InventoryOwnershipDisplay.QueryString(OwnershipFilter, OwnerPartyFilterId, CanUseConsignment, ConsignmentPartners);
 
-        if (ownership == "consignment" && NormalizedOwnerPartyId(ownership, OwnerPartyFilterId) is { } owner)
-        {
-            query += $"&ownerPartyId={owner}";
-        }
-
-        return query;
-    }
-
-    private string OwnershipLabel(string? ownership, Guid? ownerPartyId)
-    {
-        if (!string.Equals(ownership, "consignment", StringComparison.OrdinalIgnoreCase))
-        {
-            return UiText.T("Owned");
-        }
-
-        var partner = ownerPartyId is { } id
-            ? ConsignmentPartners.FirstOrDefault(candidate => candidate.Id == id)
-            : null;
-
-        return partner is null
-            ? UiText.T("Consignment · {0}", ShortId(ownerPartyId ?? Guid.Empty))
-            : UiText.T("Consignment · {0} · {1}", partner.Code, partner.Name);
-    }
+    private string OwnershipLabel(string? ownership, Guid? ownerPartyId) =>
+        InventoryOwnershipDisplay.Label(ownership, ownerPartyId, ConsignmentPartners);
 
     private static string OwnershipBadgeClass(string? ownership) =>
-        Display.BadgeToneClass(string.Equals(ownership, "consignment", StringComparison.OrdinalIgnoreCase) ? "info" : "neutral");
-
-    private string NormalizedOwnership(string ownership) =>
-        CanUseConsignment && string.Equals(ownership, "consignment", StringComparison.OrdinalIgnoreCase)
-            ? "consignment"
-            : "owned";
-
-    private Guid? NormalizedOwnerPartyId(string ownership, Guid? ownerPartyId) =>
-        NormalizedOwnership(ownership) == "consignment"
-            ? ownerPartyId ?? ConsignmentPartners.FirstOrDefault()?.Id
-            : null;
-
-    private static string ShortId(Guid id) => id.ToString()[..8];
+        InventoryOwnershipDisplay.BadgeClass(ownership);
 
     private string? _loadedScopeSignature;
     private string? _loadedSignature;

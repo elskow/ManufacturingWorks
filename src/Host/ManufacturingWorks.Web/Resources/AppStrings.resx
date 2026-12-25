@@ -5737,6 +5737,9 @@
   <data name="Explain why this certificate is being withdrawn." xml:space="preserve">
     <value>Explain why this certificate is being withdrawn.</value>
   </data>
+  <data name="Explain why this goods receipt is being reversed." xml:space="preserve">
+    <value>Explain why this goods receipt is being reversed.</value>
+  </data>
   <data name="Explain why this material is being returned." xml:space="preserve">
     <value>Explain why this material is being returned.</value>
   </data>
@@ -6363,6 +6366,9 @@
   </data>
   <data name="Goods receipt {0} posted." xml:space="preserve">
     <value>Goods receipt {0} posted.</value>
+  </data>
+  <data name="Goods receipt {0} reversed." xml:space="preserve">
+    <value>Goods receipt {0} reversed.</value>
   </data>
   <data name="Goods receipt {0} saved as open and awaits inventory posting." xml:space="preserve">
     <value>Goods receipt {0} saved as open and awaits inventory posting.</value>
@@ -11284,6 +11290,9 @@
   <data name="Production order {0} resumed in progress." xml:space="preserve">
     <value>Production order {0} resumed in progress.</value>
   </data>
+  <data name="Production order {0} short-closed." xml:space="preserve">
+    <value>Production order {0} short-closed.</value>
+  </data>
   <data name="Production orders" xml:space="preserve">
     <value>Production orders</value>
   </data>
@@ -12934,6 +12943,9 @@
   <data name="Reverse entry" xml:space="preserve">
     <value>Reverse entry</value>
   </data>
+  <data name="Reverse goods receipt {0}? Accepted stock is removed from inventory and the purchase order quantities are updated." xml:space="preserve">
+    <value>Reverse goods receipt {0}? Accepted stock is removed from inventory and the purchase order quantities are updated.</value>
+  </data>
   <data name="Reverse journal" xml:space="preserve">
     <value>Reverse journal</value>
   </data>
@@ -13564,6 +13576,9 @@
   <data name="Say why the production report is being reversed." xml:space="preserve">
     <value>Say why the production report is being reversed.</value>
   </data>
+  <data name="Say why this order cannot be completed in full." xml:space="preserve">
+    <value>Say why this order cannot be completed in full.</value>
+  </data>
   <data name="Scan barcode" xml:space="preserve">
     <value>Scan barcode</value>
   </data>
@@ -13990,8 +14005,23 @@
   <data name="Short reason code" xml:space="preserve">
     <value>Short reason code</value>
   </data>
+  <data name="Short-close" xml:space="preserve">
+    <value>Short-close</value>
+  </data>
+  <data name="Short-close order" xml:space="preserve">
+    <value>Short-close order</value>
+  </data>
   <data name="Short-close reason" xml:space="preserve">
     <value>Short-close reason</value>
+  </data>
+  <data name="Short-close this order with the recorded output and consumption? Open operations complete and active reservations release. If no work has been recorded, cancel the order instead." xml:space="preserve">
+    <value>Short-close this order with the recorded output and consumption? Open operations complete and active reservations release. If no work has been recorded, cancel the order instead.</value>
+  </data>
+  <data name="Short-close {0}" xml:space="preserve">
+    <value>Short-close {0}</value>
+  </data>
+  <data name="Short-closing…" xml:space="preserve">
+    <value>Short-closing…</value>
   </data>
   <data name="Shortfall" xml:space="preserve">
     <value>Shortfall</value>

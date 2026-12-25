@@ -249,11 +249,7 @@ public partial class SupplierNotesPanel
         _postKey = null;
     }
 
-    private async Task StatusFilterChanged(string? status)
-    {
-        _statusFilter = status;
-        await Task.CompletedTask;
-    }
+    private void StatusFilterChanged(string? status) => _statusFilter = status;
 
     private async Task PostNoteAsync(SupplierNote note)
     {

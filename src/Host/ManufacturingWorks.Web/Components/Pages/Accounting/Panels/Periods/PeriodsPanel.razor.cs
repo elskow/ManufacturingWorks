@@ -223,11 +223,7 @@ public partial class PeriodsPanel
         await LoadAsync(entityId);
     }
 
-    private async Task StatusFilterChanged(string? status)
-    {
-        _statusFilter = status;
-        await Task.CompletedTask;
-    }
+    private void StatusFilterChanged(string? status) => _statusFilter = status;
 
     private async Task ExportAsync()
     {

@@ -56,6 +56,8 @@ public partial class ProductionOrderDetail
     private bool _reworking;
     private bool _scheduling;
     private bool _returning;
+    private bool _shortClosing;
+    private string _shortCloseReason = "";
     private ProductionReport? _reversingReport;
     private int _scheduleRequest;
     private int _cancelRequest;
@@ -90,6 +92,7 @@ public partial class ProductionOrderDetail
         _reworking = false;
         _reversingReport = null;
         _returning = false;
+        _shortClosing = false;
         _problem = null;
         _notice = null;
     }
@@ -103,6 +106,7 @@ public partial class ProductionOrderDetail
         _scheduling = false;
         _reversingReport = null;
         _returning = false;
+        _shortClosing = false;
         _problem = null;
         _notice = null;
     }
@@ -116,6 +120,7 @@ public partial class ProductionOrderDetail
         _scheduling = false;
         _reversingReport = null;
         _returning = false;
+        _shortClosing = false;
         _problem = null;
         _notice = null;
     }
@@ -129,6 +134,7 @@ public partial class ProductionOrderDetail
         _scheduling = false;
         _reversingReport = null;
         _returning = false;
+        _shortClosing = false;
         _problem = null;
         _notice = null;
     }
@@ -142,6 +148,7 @@ public partial class ProductionOrderDetail
         _reworking = false;
         _scheduling = false;
         _reversingReport = null;
+        _shortClosing = false;
         _problem = null;
         _notice = null;
     }
@@ -155,6 +162,7 @@ public partial class ProductionOrderDetail
         _reworking = false;
         _scheduling = false;
         _returning = false;
+        _shortClosing = false;
         _problem = null;
         _notice = null;
     }
@@ -170,6 +178,31 @@ public partial class ProductionOrderDetail
     private void CloseReturn() => _returning = false;
 
     private void CloseReverse() => _reversingReport = null;
+
+    private void BeginShortClose()
+    {
+        _shortClosing = true;
+        _holding = false;
+        _cancelling = false;
+        _reworking = false;
+        _scheduling = false;
+        _reversingReport = null;
+        _returning = false;
+        _shortCloseReason = "";
+        _problem = null;
+        _notice = null;
+    }
+
+    private void AbortShortClose()
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _shortClosing = false;
+        _shortCloseReason = "";
+    }
 
     private bool CanReschedule =>
         Order.Status is "draft" or "planned" or "released"
@@ -322,6 +355,39 @@ public partial class ProductionOrderDetail
 
         var variance = result.Value.VarianceValue is { } amount ? Display.Money(amount) : UiText.T("None");
         await NotifyAsync(UiText.T("Production order {0} closed with variance {1}.", result.Value.OrderNumber, variance));
+    }
+
+    private async Task ShortCloseOrderAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_shortCloseReason))
+        {
+            await ShowProblemAsync(new ApiProblem(
+                "WEB_FIELD_REQUIRED",
+                UiText.T("Enter a short-close reason."),
+                400,
+                new Dictionary<string, string> { ["reason"] = UiText.T("Required.") }));
+            return;
+        }
+
+        _busy = true;
+        _problem = null;
+
+        var result = await Api.PostAsync<ProductionOrder>(
+            $"production-orders/{Order.Id}/short-close",
+            new { reason = _shortCloseReason.Trim() },
+            ifMatch: Order.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            await ShowProblemAsync(result.Problem);
+            return;
+        }
+
+        _shortClosing = false;
+        _shortCloseReason = "";
+        await NotifyAsync(UiText.T("Production order {0} short-closed.", result.Value.OrderNumber));
     }
 
     private string ItemLabel(Guid itemId)

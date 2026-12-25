@@ -292,4 +292,12 @@ public static class Display
             "danger" => "bg-danger",
             _ => "bg-muted"
         };
+
+    public static string StockPostingStatusClass(string? status) => status switch
+    {
+        "pending" => "border-warn-line bg-warn-bg text-warn-text",
+        "failed" => "border-danger-line bg-danger-bg text-danger-text",
+        "posted" => "border-success-line bg-success-bg text-success",
+        _ => "border-line bg-surface-2 text-muted"
+    };
 }

@@ -134,11 +134,11 @@ public partial class TransferPlayground : IDisposable
 
     private IReadOnlyList<BusinessPartner> ConsignmentPartners => _consignmentPartners;
 
-    private string EffectiveOwnership => CanUseConsignment && _ownershipFilter == "consignment" ? "consignment" : "owned";
+    private string EffectiveOwnership =>
+        InventoryOwnershipDisplay.Normalize(_ownershipFilter, CanUseConsignment);
 
-    private Guid? EffectiveOwnerPartyId => EffectiveOwnership == "consignment"
-        ? _ownerPartyFilterId ?? _consignmentPartners.FirstOrDefault()?.Id
-        : null;
+    private Guid? EffectiveOwnerPartyId =>
+        InventoryOwnershipDisplay.NormalizeOwnerPartyId(_ownershipFilter, _ownerPartyFilterId, CanUseConsignment, _consignmentPartners);
 
     protected override async Task OnInitializedAsync()
     {
@@ -355,24 +355,11 @@ public partial class TransferPlayground : IDisposable
             balance.OwnerPartyId);
     }
 
-    private string OwnershipLabel(TransferChip chip)
-    {
-        if (!string.Equals(chip.Ownership, "consignment", StringComparison.OrdinalIgnoreCase))
-        {
-            return UiText.T("Owned");
-        }
-
-        var partner = chip.OwnerPartyId is { } ownerId
-            ? _consignmentPartners.FirstOrDefault(candidate => candidate.Id == ownerId)
-            : null;
-
-        return partner is null
-            ? UiText.T("Consignment")
-            : UiText.T("Consignment · {0}", partner.Code);
-    }
+    private string OwnershipLabel(TransferChip chip) =>
+        InventoryOwnershipDisplay.CompactLabel(chip.Ownership, chip.OwnerPartyId, _consignmentPartners);
 
     private static string OwnershipBadgeClass(string ownership) =>
-        Display.BadgeToneClass(string.Equals(ownership, "consignment", StringComparison.OrdinalIgnoreCase) ? "info" : "neutral");
+        InventoryOwnershipDisplay.BadgeClass(ownership);
 
     private void StartDrag(TransferChip chip)
     {

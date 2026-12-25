@@ -245,11 +245,7 @@ public partial class CustomerInvoicesPanel
 
     private void CloseInvoice() => _selectedInvoice = null;
 
-    private async Task StatusFilterChanged(string? status)
-    {
-        _statusFilter = status;
-        await Task.CompletedTask;
-    }
+    private void StatusFilterChanged(string? status) => _statusFilter = status;
 
     private async Task ExportAsync()
     {

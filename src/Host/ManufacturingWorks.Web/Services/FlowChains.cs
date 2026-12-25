@@ -635,6 +635,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
         var outstanding = po.Lines.Where(line => line.RemainingQuantity.Amount > 0).ToArray();
         var receiptNumber = "";
         var receivedItems = new List<Guid>();
+        Dictionary<Guid, Item>? itemsById = null;
 
         if (outstanding.Length == 0)
         {
@@ -662,11 +663,12 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                     422));
             }
 
+            itemsById = await LoadItemsAsync(cancellationToken);
             var lines = new List<object>();
 
             foreach (var line in outstanding)
             {
-                var item = await ItemAsync(line.ItemId, cancellationToken);
+                var item = itemsById.GetValueOrDefault(line.ItemId);
 
                 if (item is null)
                 {
@@ -732,7 +734,8 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
         if (held.Count > 0)
         {
-            var name = await ItemNameAsync(held[0], cancellationToken);
+            itemsById ??= await LoadItemsAsync(cancellationToken);
+            var name = ItemName(itemsById, held[0]);
 
             return await StopAsync(log, QualityKey, Problem(
                 "FLOW_QUALITY_HOLD",
@@ -826,11 +829,12 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 422));
         }
 
+        var itemsById = await LoadItemsAsync(cancellationToken);
         var lines = new List<object>();
 
         foreach (var line in receivables)
         {
-            var item = await ItemAsync(line.ItemId, cancellationToken);
+            var item = itemsById.GetValueOrDefault(line.ItemId);
 
             if (item is null)
             {
@@ -1116,6 +1120,8 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             return log.Finished(UiText.T("{0} was already closed", po.OrderNumber));
         }
 
+        Dictionary<Guid, Item>? itemsById = null;
+
         var shortfall = po.MaterialRequirements
             .Where(material => material.RequiredQuantity.Amount > material.ConsumedQuantity.Amount)
             .ToArray();
@@ -1136,13 +1142,18 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
             await log.RunningAsync(MaterialKey);
 
+            itemsById ??= await LoadItemsAsync(cancellationToken);
+            var stockBalances = await LoadStockBalancesAsync(
+                po.LegalEntityId,
+                shortfall.Select(material => material.ItemId).Distinct().ToArray(),
+                cancellationToken);
             var lines = new List<object>();
             var consumptionLines = new List<object>();
             var operationSequence = po.Operations.OrderBy(x => x.Sequence).FirstOrDefault()?.Sequence ?? 1;
 
             foreach (var material in shortfall)
             {
-                var item = await ItemAsync(material.ItemId, cancellationToken);
+                var item = itemsById.GetValueOrDefault(material.ItemId);
 
                 if (item is null)
                 {
@@ -1162,12 +1173,11 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
                 var quantity = material.RequiredQuantity.Amount - material.ConsumedQuantity.Amount;
 
-                var source = await AvailableStockAsync(
-                    po.LegalEntityId,
+                var source = SelectAvailableStock(
+                    stockBalances,
                     material.ItemId,
                     quantity,
-                    item.TrackingPolicy == "lot",
-                    cancellationToken);
+                    item.TrackingPolicy == "lot");
 
                 if (source is null)
                 {
@@ -1325,6 +1335,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                     422));
             }
 
+            itemsById ??= await LoadItemsAsync(cancellationToken);
             var outputLines = new List<(Guid ItemId, string Uom, decimal Quantity, string? LotCode)>();
 
             if (po.OutputLines.Count > 0)
@@ -1332,7 +1343,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 for (var index = 0; index < po.OutputLines.Count; index++)
                 {
                     var line = po.OutputLines[index];
-                    var outputItem = await ItemAsync(line.ItemId, cancellationToken);
+                    var outputItem = itemsById.GetValueOrDefault(line.ItemId);
 
                     if (outputItem is null)
                     {
@@ -1376,7 +1387,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             }
             else
             {
-                var outputItem = await ItemAsync(po.OutputItemId, cancellationToken);
+                var outputItem = itemsById.GetValueOrDefault(po.OutputItemId);
 
                 if (outputItem is null)
                 {
@@ -1455,7 +1466,8 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
         if (held.Count > 0)
         {
-            var name = await ItemNameAsync(held[0], cancellationToken);
+            itemsById ??= await LoadItemsAsync(cancellationToken);
+            var name = ItemName(itemsById, held[0]);
 
             return await StopAsync(log, QualityKey, Problem(
                 "FLOW_QUALITY_HOLD",
@@ -1528,28 +1540,9 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
         bool requiresLot,
         CancellationToken cancellationToken)
     {
-        var balances = await api.GetAllAsync<StockBalanceRow>(
-            $"stock-balances?legalEntityId={legalEntityId}&itemId={itemId}",
-            cancellationToken);
+        var balances = await LoadStockBalancesAsync(legalEntityId, [itemId], cancellationToken);
 
-        if (!balances.Ok || balances.Value is null)
-        {
-            return null;
-        }
-
-        var candidate = balances.Value
-            .Where(balance => string.Equals(balance.StockStatus, "available", StringComparison.Ordinal))
-            .Where(balance => balance.Quantity.Amount >= quantity)
-            .Where(balance => !requiresLot || balance.LotId is not null)
-            .OrderByDescending(balance => balance.Quantity.Amount)
-            .FirstOrDefault();
-
-        if (candidate is null)
-        {
-            return null;
-        }
-
-        return new StockSource(candidate.LotId, candidate.WarehouseId, candidate.StorageLocationId);
+        return SelectAvailableStock(balances, itemId, quantity, requiresLot);
     }
 
     private async Task<ChainResult> CloseProductionAsync(StepLog log, ProductionOrder order, CancellationToken cancellationToken)
@@ -1668,28 +1661,23 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
     private async Task<IReadOnlyList<Guid>> HeldItemsAsync(Guid legalEntityId, IEnumerable<Guid> itemIds, CancellationToken cancellationToken)
     {
-        var held = new List<Guid>();
+        var needed = itemIds.Distinct().ToArray();
 
-        foreach (var itemId in itemIds.Distinct())
+        if (needed.Length == 0)
         {
-            var balances = await api.GetAllAsync<StockBalanceRow>(
-                $"stock-balances?legalEntityId={legalEntityId}&itemId={itemId}",
-                cancellationToken);
-
-            if (!balances.Ok || balances.Value is null)
-            {
-                continue;
-            }
-
-            if (balances.Value.Any(balance =>
-                string.Equals(balance.StockStatus, "quality_hold", StringComparison.Ordinal)
-                && balance.Quantity.Amount > 0))
-            {
-                held.Add(itemId);
-            }
+            return [];
         }
 
-        return held;
+        var neededSet = needed.ToHashSet();
+        var balances = await LoadStockBalancesAsync(legalEntityId, neededSet, cancellationToken);
+        var heldSet = balances
+            .Where(balance => neededSet.Contains(balance.ItemId)
+                && string.Equals(balance.StockStatus, "quality_hold", StringComparison.Ordinal)
+                && balance.Quantity.Amount > 0)
+            .Select(balance => balance.ItemId)
+            .ToHashSet();
+
+        return needed.Where(heldSet.Contains).ToList();
     }
 
     private async Task<DateOnly> TodayAsync(Guid legalEntityId, CancellationToken cancellationToken)
@@ -1723,17 +1711,54 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
         }
     }
 
-    private async Task<Item?> ItemAsync(Guid itemId, CancellationToken cancellationToken)
+    private async Task<Dictionary<Guid, Item>> LoadItemsAsync(CancellationToken cancellationToken)
     {
         var items = await api.GetAllAsync<Item>("items", cancellationToken);
 
         return items.Ok && items.Value is not null
-            ? items.Value.FirstOrDefault(item => item.Id == itemId)
-            : null;
+            ? items.Value.ToDictionary(item => item.Id)
+            : [];
     }
 
-    private async Task<string> ItemNameAsync(Guid itemId, CancellationToken cancellationToken) =>
-        await ItemAsync(itemId, cancellationToken) is { } item ? item.Name : UiText.T("the received item");
+    private static string ItemName(IReadOnlyDictionary<Guid, Item> itemsById, Guid itemId) =>
+        itemsById.TryGetValue(itemId, out var item) ? item.Name : UiText.T("the received item");
+
+    private async Task<IReadOnlyList<StockBalanceRow>> LoadStockBalancesAsync(
+        Guid legalEntityId,
+        IReadOnlyCollection<Guid> itemIds,
+        CancellationToken cancellationToken)
+    {
+        if (itemIds.Count == 0)
+        {
+            return [];
+        }
+
+        var path = itemIds.Count == 1
+            ? $"stock-balances?legalEntityId={legalEntityId}&itemId={itemIds.First()}"
+            : $"stock-balances?legalEntityId={legalEntityId}";
+        var balances = await api.GetAllAsync<StockBalanceRow>(path, cancellationToken);
+
+        return balances.Ok && balances.Value is not null ? balances.Value : [];
+    }
+
+    private static StockSource? SelectAvailableStock(
+        IEnumerable<StockBalanceRow> balances,
+        Guid itemId,
+        decimal quantity,
+        bool requiresLot)
+    {
+        var candidate = balances
+            .Where(balance => balance.ItemId == itemId)
+            .Where(balance => string.Equals(balance.StockStatus, "available", StringComparison.Ordinal))
+            .Where(balance => balance.Quantity.Amount >= quantity)
+            .Where(balance => !requiresLot || balance.LotId is not null)
+            .OrderByDescending(balance => balance.Quantity.Amount)
+            .FirstOrDefault();
+
+        return candidate is null
+            ? null
+            : new StockSource(candidate.LotId, candidate.WarehouseId, candidate.StorageLocationId);
+    }
 
     private async Task<string?> TaxCodeAsync(Guid itemId, Guid legalEntityId, CancellationToken cancellationToken)
     {

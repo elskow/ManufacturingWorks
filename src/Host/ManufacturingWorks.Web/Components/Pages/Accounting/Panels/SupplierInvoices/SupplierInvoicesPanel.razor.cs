@@ -268,11 +268,7 @@ public partial class SupplierInvoicesPanel
         }
     }
 
-    private async Task StatusFilterChanged(string? status)
-    {
-        _statusFilter = status;
-        await Task.CompletedTask;
-    }
+    private void StatusFilterChanged(string? status) => _statusFilter = status;
 
     private string PartnerLabel(Guid partnerId) => AccountingInputs.PartnerLabel(_partners, partnerId);
 

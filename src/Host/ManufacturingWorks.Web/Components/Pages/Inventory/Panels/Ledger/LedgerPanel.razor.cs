@@ -503,24 +503,11 @@ public partial class LedgerPanel
     private static string TimestampZone(DateTimeOffset? value, string timeZone) =>
         Display.TimestampInZoneWithOffset(value, timeZone);
 
-    private string OwnershipLabel(string? ownership, Guid? ownerPartyId)
-    {
-        if (!string.Equals(ownership, "consignment", StringComparison.OrdinalIgnoreCase))
-        {
-            return UiText.T("Owned");
-        }
-
-        var partner = ownerPartyId is { } id
-            ? ConsignmentPartners.FirstOrDefault(candidate => candidate.Id == id)
-            : null;
-
-        return partner is null
-            ? UiText.T("Consignment · {0}", ShortId(ownerPartyId ?? Guid.Empty))
-            : UiText.T("Consignment · {0} · {1}", partner.Code, partner.Name);
-    }
+    private string OwnershipLabel(string? ownership, Guid? ownerPartyId) =>
+        InventoryOwnershipDisplay.Label(ownership, ownerPartyId, ConsignmentPartners);
 
     private static string OwnershipBadgeClass(string? ownership) =>
-        Display.BadgeToneClass(string.Equals(ownership, "consignment", StringComparison.OrdinalIgnoreCase) ? "info" : "neutral");
+        InventoryOwnershipDisplay.BadgeClass(ownership);
 
     private string DemandTypeLabel(string documentType) => documentType switch
     {
@@ -528,8 +515,6 @@ public partial class LedgerPanel
         "production_order" => UiText.T("Production order"),
         _ => Display.Label(documentType)
     };
-
-    private static string ShortId(Guid id) => id.ToString()[..8];
 
     private string? _loadedSignature;
 

@@ -8,12 +8,8 @@ namespace ManufacturingWorks.Accounting;
 internal static partial class AccountsEndpoints
 {
     internal static async Task<IResult> Get(
-        Guid accountId,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ClaimsPrincipal principal,
-        HttpContext httpContext,
-        CancellationToken cancellationToken)
+        Guid accountId, AccountingDbContext database, IScopeAuthorizer scopeAuthorizer,
+        ClaimsPrincipal principal, HttpContext httpContext, CancellationToken cancellationToken)
     {
         var session = principal.Session();
 

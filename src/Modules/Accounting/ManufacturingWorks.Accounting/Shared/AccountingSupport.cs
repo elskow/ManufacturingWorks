@@ -142,6 +142,48 @@ internal static class AccountingRequest
 {
     internal readonly record struct JournalCursor(DateTimeOffset CreatedAt, Guid Id);
 
+    internal static Guid RequireLegalEntityId(Guid? legalEntityId)
+    {
+        if (legalEntityId is not { } entity || entity == Guid.Empty)
+        {
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "legalEntityId is required.", "legalEntityId", "Required.");
+        }
+
+        return entity;
+    }
+
+    internal static string? ValidateOptionalStatus(
+        string? status,
+        IReadOnlySet<string> allowed,
+        string message,
+        string allowedDescription)
+    {
+        if (string.IsNullOrWhiteSpace(status))
+        {
+            return null;
+        }
+
+        var normalized = status.Trim();
+
+        if (!allowed.Contains(normalized))
+        {
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, message, "status", allowedDescription);
+        }
+
+        return normalized;
+    }
+
+    internal static PageMetaView JournalPageMeta<T>(
+        IReadOnlyList<T> rows,
+        bool hasMore,
+        Func<T, DateTimeOffset> timestampSelector,
+        Func<T, Guid> idSelector) =>
+        new(
+            hasMore && rows.Count > 0
+                ? EncodeJournalCursor(timestampSelector(rows[^1]), idSelector(rows[^1]))
+                : null,
+            hasMore);
+
     internal static JournalCursor? JournalCursorValue(HttpRequest request)
     {
         var raw = request.Query["cursor"].ToString();
@@ -225,7 +267,8 @@ internal static class AccountingFormat
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 $"{field} must be a three-letter currency code.",
-                new Dictionary<string, string> { [field] = "Three-letter ISO 4217 code." });
+                field,
+                "Three-letter ISO 4217 code.");
         }
 
         return currency;
@@ -240,7 +283,8 @@ internal static class AccountingFormat
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A monetary amount is required.",
-                new Dictionary<string, string> { [$"{field}.amount"] = "A decimal amount is required." });
+                $"{field}.amount",
+                "A decimal amount is required.");
         }
 
         if (amount < 0)
@@ -248,7 +292,8 @@ internal static class AccountingFormat
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_AMOUNT_SIGN_INVALID,
                 "A journal line carries a non-negative amount.",
-                new Dictionary<string, string> { [$"{field}.amount"] = "Non-negative." });
+                $"{field}.amount",
+                "Non-negative.");
         }
 
         return Amounts.RoundMoney(amount);
@@ -263,7 +308,8 @@ internal static class AccountingFormat
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A monetary amount is required.",
-                new Dictionary<string, string> { [$"{field}.amount"] = "A decimal amount is required." });
+                $"{field}.amount",
+                "A decimal amount is required.");
         }
 
         return Amounts.RoundMoney(amount);
@@ -278,7 +324,8 @@ internal static class AccountingFormat
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 $"{field} must be a three-letter currency code.",
-                new Dictionary<string, string> { [$"{field}.currency"] = "Three-letter ISO 4217 code." });
+                $"{field}.currency",
+                "Three-letter ISO 4217 code.");
         }
 
         return currency;
@@ -291,7 +338,8 @@ internal static class AccountingFormat
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
                 $"The posting currency {currency} differs from the legal entity base currency {baseCurrency}.",
-                new Dictionary<string, string> { ["currency"] = baseCurrency });
+                "currency",
+                baseCurrency);
         }
     }
 
@@ -363,13 +411,7 @@ internal static class AccountingReportPeriod
         DateOnly? periodFrom,
         DateOnly? periodTo)
     {
-        if (legalEntityId is not { } entity || entity == Guid.Empty)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "legalEntityId is required.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
-        }
+        AccountingRequest.RequireLegalEntityId(legalEntityId);
 
         if (periodFrom is not { } start || periodTo is not { } end)
         {
@@ -385,18 +427,12 @@ internal static class AccountingReportPeriod
 
         if (end < start)
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "periodTo may not precede periodFrom.",
-                new Dictionary<string, string> { ["periodTo"] = "On or after periodFrom." });
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "periodTo may not precede periodFrom.", "periodTo", "On or after periodFrom.");
         }
 
         if (end > start.AddYears(1).AddDays(-1))
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "The period may not span more than one fiscal year.",
-                new Dictionary<string, string> { ["periodTo"] = "Within one fiscal year of periodFrom." });
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "The period may not span more than one fiscal year.", "periodTo", "Within one fiscal year of periodFrom.");
         }
 
         return (start, end);

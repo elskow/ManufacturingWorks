@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
@@ -15,32 +13,17 @@ internal sealed class MidtransPaymentAdapter(MidtransSnapClient client) : IPayme
         "Midtrans Snap hosted checkout for QRIS and virtual accounts.",
         "/api/v1/integration/payments/midtrans/notification",
         [
-            new(
-                "serverKey",
-                "Server key",
+            PaymentProviderDefinition.Field(
+                "serverKey", "Server key",
                 "Midtrans dashboard server key. Used for Snap API calls and SHA-512 callback verification.",
-                true,
-                true,
-                256,
-                false)
+                true, true, 256)
         ],
         [
-            new(PaymentMethods.Qris, "QRIS", []),
-            new(
-                PaymentMethods.VirtualAccount,
-                "Virtual account",
-                [
-                    new("bca", "BCA"),
-                    new("bni", "BNI"),
-                    new("bri", "BRI"),
-                    new("permata", "Permata"),
-                    new("cimb", "CIMB"),
-                    new("danamon", "Danamon"),
-                    new("bsi", "BSI"),
-                    new("mandiri", "Mandiri"),
-                    new("seabank", "SeaBank"),
-                    new("saqu", "Saqu")
-                ])
+            PaymentProviderDefinition.Qris(),
+            PaymentProviderDefinition.VirtualAccount(
+                ("bca", "BCA"), ("bni", "BNI"), ("bri", "BRI"), ("permata", "Permata"), ("cimb", "CIMB"),
+                ("danamon", "Danamon"), ("bsi", "BSI"), ("mandiri", "Mandiri"), ("seabank", "SeaBank"),
+                ("saqu", "Saqu"))
         ]);
 
     public PaymentProviderDescriptor Descriptor => ProviderDescriptor;
@@ -54,32 +37,19 @@ internal sealed class MidtransPaymentAdapter(MidtransSnapClient client) : IPayme
     public Task<PaymentChargeResult> CreateChargeAsync(
         PaymentChargeRequest request,
         IReadOnlyDictionary<string, string> credentials,
-        CancellationToken cancellationToken)
-    {
-        var serverKey = PaymentProviderCredentials.Require(credentials, PaymentProviders.Midtrans, "serverKey");
-        return client.CreateSnapAsync(request, serverKey, cancellationToken);
-    }
+        CancellationToken cancellationToken) =>
+        client.CreateSnapAsync(
+            request,
+            PaymentProviderCredentials.Require(credentials, PaymentProviders.Midtrans, "serverKey"),
+            cancellationToken);
 
     public PaymentCallbackEvent ParseCallback(JsonElement body)
     {
-        if (body.ValueKind != JsonValueKind.Object)
-        {
-            throw PaymentJson.CallbackInvalid("A payment notification JSON object is required.", "body");
-        }
-
-        var orderId = PaymentJson.RequiredString(body, "order_id", 64);
-        var statusCode = PaymentJson.RequiredString(body, "status_code", 16);
-        var grossRaw = PaymentJson.RequiredScalar(body, "gross_amount", 64);
-        _ = PaymentJson.RequiredString(body, "signature_key", 512);
+        var (orderId, statusCode, grossRaw, _) = ReadFields(body);
         var transactionStatus = PaymentJson.RequiredString(body, "transaction_status", 32).ToLowerInvariant();
         var fraudStatus = PaymentJson.OptionalString(body, "fraud_status");
-        var providerTransactionId = PaymentJson.OptionalString(body, "transaction_id");
-        var grossAmount = ParseAmount(grossRaw);
-
-        if (providerTransactionId is { Length: > 128 })
-        {
-            providerTransactionId = providerTransactionId[..128];
-        }
+        var providerTransactionId = PaymentJson.Truncate(PaymentJson.OptionalString(body, "transaction_id"), 128);
+        var grossAmount = PaymentJson.ParseAmount(grossRaw, "gross_amount");
 
         var paid = statusCode == "200"
             && transactionStatus is "settlement" or "capture"
@@ -103,37 +73,26 @@ internal sealed class MidtransPaymentAdapter(MidtransSnapClient client) : IPayme
             ? null
             : $"{transactionStatus}:{statusCode}";
 
-        return new PaymentCallbackEvent(
-            orderId,
-            grossAmount,
-            null,
-            providerTransactionId,
-            targetStatus,
-            paidAt,
-            failureReason);
+        return new PaymentCallbackEvent(orderId, grossAmount, null, providerTransactionId, targetStatus, paidAt, failureReason);
     }
 
     public bool VerifyCallback(PaymentCallbackVerification verification)
     {
-        var body = verification.Body;
-        var orderId = PaymentJson.RequiredString(body, "order_id", 64);
-        var statusCode = PaymentJson.RequiredString(body, "status_code", 16);
-        var grossRaw = PaymentJson.RequiredScalar(body, "gross_amount", 64);
-        var signature = PaymentJson.RequiredString(body, "signature_key", 512).ToLowerInvariant();
+        var (orderId, statusCode, grossRaw, signature) = ReadFields(verification.Body);
         var expected = Convert.ToHexString(
             SHA512.HashData(Encoding.UTF8.GetBytes(orderId + statusCode + grossRaw + verification.CallbackSecret)))
             .ToLowerInvariant();
-        return PaymentJson.FixedTimeEquals(expected, signature);
+        return PaymentJson.FixedTimeEquals(expected, signature.ToLowerInvariant());
     }
 
-    private static decimal ParseAmount(string raw)
+    private static (string OrderId, string StatusCode, string GrossRaw, string Signature) ReadFields(JsonElement body)
     {
-        if (!decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount))
-        {
-            throw PaymentJson.CallbackInvalid("gross_amount is not a decimal amount.", "gross_amount");
-        }
-
-        return amount;
+        PaymentJson.RequireObject(body);
+        return (
+            PaymentJson.RequiredString(body, "order_id", 64),
+            PaymentJson.RequiredString(body, "status_code", 16),
+            PaymentJson.RequiredScalar(body, "gross_amount", 64),
+            PaymentJson.RequiredString(body, "signature_key", 512));
     }
 }
 
@@ -148,88 +107,48 @@ internal sealed class MidtransSnapClient(HttpClient http)
             ? "https://app.midtrans.com/snap/v1/transactions"
             : "https://app.sandbox.midtrans.com/snap/v1/transactions";
         var wholeAmount = decimal.Truncate(request.Amount);
-        var name = $"Invoice {request.InvoiceNumber}".Trim();
-        var itemName = name.Length > 50 ? name[..50] : name;
+        var itemName = PaymentJson.Truncate($"Invoice {request.InvoiceNumber}".Trim(), 50);
         var enabled = EnabledPayments(request.Method, request.BankCode);
 
-        using var message = new HttpRequestMessage(HttpMethod.Post, endpoint);
-        message.Headers.Authorization = new AuthenticationHeaderValue(
-            "Basic",
-            Convert.ToBase64String(Encoding.UTF8.GetBytes($"{serverKey}:")));
-        message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        message.Content = JsonContent.Create(new
-        {
-            transaction_details = new
+        using var message = PaymentJson.PostJsonRequest(
+            endpoint,
+            JsonContent.Create(new
             {
-                order_id = request.Reference,
-                gross_amount = wholeAmount
-            },
-            item_details = new[]
-            {
-                new
+                transaction_details = new
                 {
-                    id = request.InvoiceNumber,
-                    price = wholeAmount,
-                    quantity = 1,
-                    name = itemName
-                }
-            },
-            enabled_payments = enabled
-        });
-
-        HttpResponseMessage response;
-
-        try
-        {
-            response = await http.SendAsync(message, cancellationToken);
-        }
-        catch (HttpRequestException)
-        {
-            throw PaymentJson.ProviderUnavailable(PaymentProviders.Midtrans);
-        }
-        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            throw PaymentJson.ProviderUnavailable(PaymentProviders.Midtrans);
-        }
-
-        using (response)
-        {
-            var text = await response.Content.ReadAsStringAsync(cancellationToken);
-
-            if (!response.IsSuccessStatusCode)
-            {
-                throw PaymentJson.ProviderUnavailable(PaymentProviders.Midtrans);
-            }
-
-            try
-            {
-                using var document = JsonDocument.Parse(text);
-                var root = document.RootElement;
-                var token = root.TryGetProperty("token", out var tokenElement) && tokenElement.ValueKind == JsonValueKind.String
-                    ? tokenElement.GetString()?.Trim()
-                    : null;
-                var redirectUrl = root.TryGetProperty("redirect_url", out var redirectElement) && redirectElement.ValueKind == JsonValueKind.String
-                    ? redirectElement.GetString()?.Trim()
-                    : null;
-
-                if (string.IsNullOrWhiteSpace(token)
-                    || token.Length > 256
-                    || string.IsNullOrWhiteSpace(redirectUrl)
-                    || redirectUrl.Length > 2048
-                    || !Uri.TryCreate(redirectUrl, UriKind.Absolute, out var redirect)
-                    || redirect.Scheme != Uri.UriSchemeHttps
-                    || !string.Equals(redirect.Host, ExpectedHost(request.Environment), StringComparison.OrdinalIgnoreCase))
+                    order_id = request.Reference,
+                    gross_amount = wholeAmount
+                },
+                item_details = new[]
                 {
-                    throw PaymentJson.ProviderUnavailable(PaymentProviders.Midtrans);
-                }
+                    new
+                    {
+                        id = request.InvoiceNumber,
+                        price = wholeAmount,
+                        quantity = 1,
+                        name = itemName
+                    }
+                },
+                enabled_payments = enabled
+            }),
+            serverKey);
 
+        return await PaymentJson.SendJsonAsync(
+            http,
+            message,
+            PaymentProviders.Midtrans,
+            root =>
+            {
+                var token = PaymentJson.RequireReference(
+                    PaymentJson.OptionalString(root, "token"),
+                    PaymentProviders.Midtrans);
+                var redirectUrl = PaymentJson.RequireRedirectUrl(
+                    PaymentJson.OptionalString(root, "redirect_url"),
+                    [ExpectedHost(request.Environment)],
+                    PaymentProviders.Midtrans);
                 return new PaymentChargeResult(token, redirectUrl);
-            }
-            catch (JsonException)
-            {
-                throw PaymentJson.ProviderUnavailable(PaymentProviders.Midtrans);
-            }
-        }
+            },
+            cancellationToken);
     }
 
     private static IReadOnlyList<string> EnabledPayments(string method, string? bankCode)
@@ -251,13 +170,7 @@ internal sealed class MidtransSnapClient(HttpClient http)
             "mandiri" => "echannel",
             "seabank" => "seabank_va",
             "saqu" => "saqu_va",
-            _ => throw new Rejection(
-                RejectionCodes.ACCOUNTING_PAYMENT_METHOD_UNSUPPORTED,
-                "The virtual account bank code is not supported by the provider adapter.",
-                new Dictionary<string, string>
-                {
-                    ["bankCode"] = "Supported: bca, bni, bri, permata, cimb, danamon, bsi, mandiri, seabank, saqu."
-                })
+            _ => throw PaymentMethods.UnsupportedBankCode("bca, bni, bri, permata, cimb, danamon, bsi, mandiri, seabank, saqu")
         };
 
         return [paymentType];
@@ -275,37 +188,20 @@ internal sealed class XenditPaymentAdapter(XenditSessionClient client) : IPaymen
         "Xendit Payment Sessions hosted checkout for QRIS and virtual accounts.",
         "/api/v1/integration/payments/xendit/notification",
         [
-            new(
-                "secretKey",
-                "Secret API key",
+            PaymentProviderDefinition.Field(
+                "secretKey", "Secret API key",
                 "Xendit dashboard secret API key for creating payment sessions.",
-                true,
-                true,
-                256,
-                false),
-            new(
-                "callbackToken",
-                "Webhook verification token",
+                true, true, 256),
+            PaymentProviderDefinition.Field(
+                "callbackToken", "Webhook verification token",
                 "Token from Xendit dashboard webhook settings, compared with the x-callback-token header.",
-                true,
-                true,
-                256,
-                true)
+                true, true, 256, allowColon: true)
         ],
         [
-            new(PaymentMethods.Qris, "QRIS", []),
-            new(
-                PaymentMethods.VirtualAccount,
-                "Virtual account",
-                [
-                    new("bca", "BCA"),
-                    new("bni", "BNI"),
-                    new("bri", "BRI"),
-                    new("bsi", "BSI"),
-                    new("cimb", "CIMB"),
-                    new("mandiri", "Mandiri"),
-                    new("permata", "Permata")
-                ])
+            PaymentProviderDefinition.Qris(),
+            PaymentProviderDefinition.VirtualAccount(
+                ("bca", "BCA"), ("bni", "BNI"), ("bri", "BRI"), ("bsi", "BSI"),
+                ("cimb", "CIMB"), ("mandiri", "Mandiri"), ("permata", "Permata"))
         ]);
 
     public PaymentProviderDescriptor Descriptor => ProviderDescriptor;
@@ -319,19 +215,15 @@ internal sealed class XenditPaymentAdapter(XenditSessionClient client) : IPaymen
     public Task<PaymentChargeResult> CreateChargeAsync(
         PaymentChargeRequest request,
         IReadOnlyDictionary<string, string> credentials,
-        CancellationToken cancellationToken)
-    {
-        var secretKey = PaymentProviderCredentials.Require(credentials, PaymentProviders.Xendit, "secretKey");
-        return client.CreateSessionAsync(request, secretKey, cancellationToken);
-    }
+        CancellationToken cancellationToken) =>
+        client.CreateSessionAsync(
+            request,
+            PaymentProviderCredentials.Require(credentials, PaymentProviders.Xendit, "secretKey"),
+            cancellationToken);
 
     public PaymentCallbackEvent ParseCallback(JsonElement body)
     {
-        if (body.ValueKind != JsonValueKind.Object)
-        {
-            throw PaymentJson.CallbackInvalid("A payment notification JSON object is required.", "body");
-        }
-
+        PaymentJson.RequireObject(body);
         var eventName = PaymentJson.RequiredString(body, "event", 64);
 
         if (eventName is not ("payment_session.completed" or "payment_session.expired"))
@@ -362,10 +254,7 @@ internal sealed class XenditPaymentAdapter(XenditSessionClient client) : IPaymen
             throw PaymentJson.CallbackInvalid("payment_session_id is invalid.", "payment_session_id");
         }
 
-        if (transactionId is { Length: > 128 })
-        {
-            transactionId = transactionId[..128];
-        }
+        transactionId = PaymentJson.Truncate(transactionId, 128);
 
         var targetStatus = eventName switch
         {
@@ -382,27 +271,15 @@ internal sealed class XenditPaymentAdapter(XenditSessionClient client) : IPaymen
             : null;
 
         return new PaymentCallbackEvent(
-            reference,
-            amount,
-            string.IsNullOrWhiteSpace(currency) ? null : currency,
-            transactionId ?? sessionId,
-            targetStatus,
-            paidAt,
-            failureReason);
+            reference, amount, string.IsNullOrWhiteSpace(currency) ? null : currency,
+            transactionId ?? sessionId, targetStatus, paidAt, failureReason);
     }
 
     public bool VerifyCallback(PaymentCallbackVerification verification)
     {
-        var token = verification.Headers
-            .FirstOrDefault(x => string.Equals(x.Key, "x-callback-token", StringComparison.OrdinalIgnoreCase))
-            .Value;
-
-        if (string.IsNullOrEmpty(token))
-        {
-            return false;
-        }
-
-        return PaymentJson.FixedTimeEquals(verification.CallbackSecret, token);
+        var token = PaymentJson.Header(verification.Headers, "x-callback-token");
+        return !string.IsNullOrEmpty(token)
+            && PaymentJson.FixedTimeEquals(verification.CallbackSecret, token);
     }
 }
 
@@ -418,86 +295,48 @@ internal sealed class XenditSessionClient(HttpClient http)
         var amount = decimal.Truncate(request.Amount);
         var channel = ChannelCode(request.Method, request.BankCode);
 
-        using var message = new HttpRequestMessage(HttpMethod.Post, SessionsEndpoint);
-        message.Headers.Authorization = new AuthenticationHeaderValue(
-            "Basic",
-            Convert.ToBase64String(Encoding.UTF8.GetBytes($"{secretKey}:")));
-        message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        message.Content = JsonContent.Create(new
-        {
-            reference_id = request.Reference,
-            session_type = "PAY",
-            mode = "PAYMENT_LINK",
-            amount,
-            currency = request.Currency,
-            country = "ID",
-            allow_save_payment_method = "DISABLED",
-            locale = "id",
-            description = $"Invoice {request.InvoiceNumber}",
-            allowed_payment_channels = new[] { channel }
-        });
-
-        HttpResponseMessage response;
-
-        try
-        {
-            response = await http.SendAsync(message, cancellationToken);
-        }
-        catch (HttpRequestException)
-        {
-            throw PaymentJson.ProviderUnavailable(PaymentProviders.Xendit);
-        }
-        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            throw PaymentJson.ProviderUnavailable(PaymentProviders.Xendit);
-        }
-
-        using (response)
-        {
-            var text = await response.Content.ReadAsStringAsync(cancellationToken);
-
-            if (!response.IsSuccessStatusCode)
+        using var message = PaymentJson.PostJsonRequest(
+            SessionsEndpoint,
+            JsonContent.Create(new
             {
-                throw PaymentJson.ProviderUnavailable(PaymentProviders.Xendit);
-            }
+                reference_id = request.Reference,
+                session_type = "PAY",
+                mode = "PAYMENT_LINK",
+                amount,
+                currency = request.Currency,
+                country = "ID",
+                allow_save_payment_method = "DISABLED",
+                locale = "id",
+                description = $"Invoice {request.InvoiceNumber}",
+                allowed_payment_channels = new[] { channel }
+            }),
+            secretKey);
 
-            try
+        return await PaymentJson.SendJsonAsync(
+            http,
+            message,
+            PaymentProviders.Xendit,
+            root =>
             {
-                using var document = JsonDocument.Parse(text);
-                var root = document.RootElement;
-                var sessionId = root.TryGetProperty("payment_session_id", out var sessionElement)
-                    && sessionElement.ValueKind == JsonValueKind.String
-                    ? sessionElement.GetString()?.Trim()
-                    : null;
-                var redirectUrl = root.TryGetProperty("payment_link_url", out var linkElement)
-                    && linkElement.ValueKind == JsonValueKind.String
-                    ? linkElement.GetString()?.Trim()
-                    : null;
-                var referenceId = root.TryGetProperty("reference_id", out var refElement)
-                    && refElement.ValueKind == JsonValueKind.String
-                    ? refElement.GetString()?.Trim()
-                    : null;
+                var sessionId = PaymentJson.RequireReference(
+                    PaymentJson.OptionalString(root, "payment_session_id"),
+                    PaymentProviders.Xendit,
+                    rejectControlCharacters: true);
+                var referenceId = PaymentJson.OptionalString(root, "reference_id");
 
-                if (string.IsNullOrWhiteSpace(sessionId)
-                    || sessionId.Length > 256
-                    || sessionId.Any(char.IsControl)
-                    || (referenceId is not null && referenceId.Length > 0 && referenceId != request.Reference)
-                    || string.IsNullOrWhiteSpace(redirectUrl)
-                    || redirectUrl.Length > 2048
-                    || !Uri.TryCreate(redirectUrl, UriKind.Absolute, out var redirect)
-                    || redirect.Scheme != Uri.UriSchemeHttps
-                    || !AllowedHosts(request.Environment).Contains(redirect.Host, StringComparer.OrdinalIgnoreCase))
+                if (referenceId is { Length: > 0 }
+                    && !string.Equals(referenceId, request.Reference, StringComparison.Ordinal))
                 {
                     throw PaymentJson.ProviderUnavailable(PaymentProviders.Xendit);
                 }
 
+                var redirectUrl = PaymentJson.RequireRedirectUrl(
+                    PaymentJson.OptionalString(root, "payment_link_url"),
+                    AllowedHosts(request.Environment),
+                    PaymentProviders.Xendit);
                 return new PaymentChargeResult(sessionId, redirectUrl);
-            }
-            catch (JsonException)
-            {
-                throw PaymentJson.ProviderUnavailable(PaymentProviders.Xendit);
-            }
-        }
+            },
+            cancellationToken);
     }
 
     private static string ChannelCode(string method, string? bankCode)
@@ -516,13 +355,7 @@ internal sealed class XenditSessionClient(HttpClient http)
             "cimb" => "CIMB_VIRTUAL_ACCOUNT",
             "mandiri" => "MANDIRI_VIRTUAL_ACCOUNT",
             "permata" => "PERMATA_VIRTUAL_ACCOUNT",
-            _ => throw new Rejection(
-                RejectionCodes.ACCOUNTING_PAYMENT_METHOD_UNSUPPORTED,
-                "The virtual account bank code is not supported by the provider adapter.",
-                new Dictionary<string, string>
-                {
-                    ["bankCode"] = "Supported: bca, bni, bri, bsi, cimb, mandiri, permata."
-                })
+            _ => throw PaymentMethods.UnsupportedBankCode("bca, bni, bri, bsi, cimb, mandiri, permata")
         };
     }
 

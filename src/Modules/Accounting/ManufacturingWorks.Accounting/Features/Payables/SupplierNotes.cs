@@ -87,10 +87,7 @@ internal static class SupplierNotes
 
         if (kind is not SupplierNoteKinds.Credit and not SupplierNoteKinds.Debit)
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "kind must be credit or debit.",
-                new Dictionary<string, string> { ["kind"] = "credit or debit." });
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "kind must be credit or debit.", "kind", "credit or debit.");
         }
 
         return kind;
@@ -106,6 +103,29 @@ internal static class SupplierNotes
             ? SubledgerEvents.SupplierCreditNotePosted
             : SubledgerEvents.SupplierDebitNotePosted;
 
+    internal static SupplierInvoice RequireCorrectedInvoice(
+        SupplierInvoice? invoice,
+        Guid correctsInvoiceId,
+        Guid supplierId,
+        Guid legalEntityId,
+        string currency,
+        bool isCredit)
+    {
+        var validStatus = invoice?.Status is SubledgerStatuses.Posted or SubledgerStatuses.PartiallyPaid
+            || (!isCredit && invoice?.Status == SubledgerStatuses.Paid);
+
+        if (invoice is null
+            || invoice.SupplierId != supplierId
+            || invoice.LegalEntityId != legalEntityId
+            || !string.Equals(invoice.Currency, currency, StringComparison.Ordinal)
+            || !validStatus)
+        {
+            throw new Rejection(RejectionCodes.ACCOUNTING_NOTE_INVOICE_INVALID, "The corrected invoice must be posted, partially paid, or for a debit note paid, and match the supplier, legal entity, and currency.", "correctsInvoiceId", correctsInvoiceId.ToString());
+        }
+
+        return invoice;
+    }
+
     internal static async Task<PreparedSupplierNote> PrepareLinesAsync(
         AccountingDbContext database,
         Guid tenantId,
@@ -116,10 +136,7 @@ internal static class SupplierNotes
     {
         if (requestLines is not { Count: > 0 })
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "A supplier note requires at least one line.",
-                new Dictionary<string, string> { ["lines"] = "At least one line." });
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A supplier note requires at least one line.", "lines", "At least one line.");
         }
 
         var taxCodes = await Subledger.TaxCodesAsync(
@@ -136,35 +153,19 @@ internal static class SupplierNotes
 
         for (var index = 0; index < requestLines.Count; index++)
         {
-            var line = requestLines[index] ?? throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "A supplier note line may not be null.",
-                new Dictionary<string, string> { [$"lines[{index}]"] = "Required." });
+            var line = requestLines[index]
+                ?? throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A supplier note line may not be null.", $"lines[{index}]", "Required.");
 
-            if (line.Quantity is not { } requestedQuantity || requestedQuantity <= 0m)
-            {
-                throw new Rejection(
-                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                    "A supplier note line requires a quantity greater than zero.",
-                    new Dictionary<string, string> { [$"lines[{index}].quantity"] = "Greater than zero." });
-            }
-
-            var quantity = Amounts.RoundQuantity(requestedQuantity);
+            var quantity = Amounts.RoundQuantity(line.Quantity ?? 0m);
 
             if (quantity <= 0m)
             {
-                throw new Rejection(
-                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                    "A supplier note line requires a quantity greater than zero.",
-                    new Dictionary<string, string> { [$"lines[{index}].quantity"] = "Greater than zero." });
+                throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A supplier note line requires a quantity greater than zero.", $"lines[{index}].quantity", "Greater than zero.");
             }
 
             if (line.UnitPrice is null)
             {
-                throw new Rejection(
-                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                    "A supplier note line requires a unit price.",
-                    new Dictionary<string, string> { [$"lines[{index}].unitPrice"] = "Required." });
+                throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A supplier note line requires a unit price.", $"lines[{index}].unitPrice", "Required.");
             }
 
             Subledger.EnsureAmountCurrency(line.UnitPrice, currency, $"lines[{index}].unitPrice");
@@ -173,10 +174,7 @@ internal static class SupplierNotes
 
             if (code.Length == 0)
             {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_TAX_CODE_MISSING,
-                    "A tax code is required on every supplier note line.",
-                    new Dictionary<string, string> { [$"lines[{index}].taxCode"] = "Required." });
+                throw new Rejection(RejectionCodes.ACCOUNTING_TAX_CODE_MISSING, "A tax code is required on every supplier note line.", $"lines[{index}].taxCode", "Required.");
             }
 
             var taxCode = taxCodes[code];
@@ -184,10 +182,7 @@ internal static class SupplierNotes
 
             if (net <= 0m)
             {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_AMOUNT_SIGN_INVALID,
-                    "A supplier note line requires a positive net amount.",
-                    new Dictionary<string, string> { [$"lines[{index}].unitPrice"] = "Positive net amount." });
+                throw new Rejection(RejectionCodes.ACCOUNTING_AMOUNT_SIGN_INVALID, "A supplier note line requires a positive net amount.", $"lines[{index}].unitPrice", "Positive net amount.");
             }
 
             netTotal += net;
@@ -196,29 +191,18 @@ internal static class SupplierNotes
             prepared.Add(new PreparedSupplierNoteLine(
                 line.ItemId is { } itemId && itemId != Guid.Empty ? itemId : null,
                 Subledger.RequiredText(line.Description, $"lines[{index}].description", 256),
-                quantity,
-                OptionalText(line.Uom, $"lines[{index}].uom", 16),
-                unitPrice,
-                taxCode.Code,
-                taxCode.Rate,
-                NormalizeAccountRole(line.AccountRole, index),
-                net,
-                tax,
-                gross));
+                quantity, SupplierInvoicesEndpoints.OptionalText(line.Uom, $"lines[{index}].uom", 16),
+                unitPrice, taxCode.Code, taxCode.Rate, NormalizeAccountRole(line.AccountRole, index), net, tax, gross));
         }
 
-        netTotal = Amounts.RoundMoney(netTotal);
-        taxTotal = Amounts.RoundMoney(taxTotal);
-        var grossTotal = Amounts.RoundMoney(netTotal + taxTotal);
+        var (roundedNet, roundedTax, grossTotal) = Subledger.RoundTotals(netTotal, taxTotal);
 
         if (grossTotal <= 0m)
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_AMOUNT_SIGN_INVALID,
-                "A supplier note requires a positive total.");
+            throw new Rejection(RejectionCodes.ACCOUNTING_AMOUNT_SIGN_INVALID, "A supplier note requires a positive total.");
         }
 
-        return new PreparedSupplierNote(prepared, netTotal, taxTotal, grossTotal);
+        return new PreparedSupplierNote(prepared, roundedNet, roundedTax, grossTotal);
     }
 
     internal static List<SupplierNoteLine> Lines(
@@ -227,21 +211,10 @@ internal static class SupplierNotes
         PreparedSupplierNote prepared) =>
         prepared.Lines.Select((line, index) => new SupplierNoteLine
         {
-            Id = Guid.NewGuid(),
-            TenantId = tenantId,
-            SupplierNoteId = noteId,
-            LineNo = index + 1,
-            ItemId = line.ItemId,
-            Description = line.Description,
-            Quantity = line.Quantity,
-            Uom = line.Uom,
-            UnitPrice = line.UnitPrice,
-            TaxCode = line.TaxCode,
-            TaxRate = line.TaxRate,
-            AccountRole = line.AccountRole,
-            NetAmount = line.NetAmount,
-            TaxAmount = line.TaxAmount,
-            GrossAmount = line.GrossAmount
+            Id = Guid.NewGuid(), TenantId = tenantId, SupplierNoteId = noteId, LineNo = index + 1,
+            ItemId = line.ItemId, Description = line.Description, Quantity = line.Quantity, Uom = line.Uom,
+            UnitPrice = line.UnitPrice, TaxCode = line.TaxCode, TaxRate = line.TaxRate, AccountRole = line.AccountRole,
+            NetAmount = line.NetAmount, TaxAmount = line.TaxAmount, GrossAmount = line.GrossAmount
         }).ToList();
 
     internal static async Task<Dictionary<Guid, List<SupplierNoteLine>>> LinesAsync(
@@ -279,34 +252,15 @@ internal static class SupplierNotes
     internal static SupplierNoteView View(
         SupplierNote note,
         IReadOnlyList<SupplierNoteLine> lines) => new(
-        note.Id,
-        note.Number,
-        note.LegalEntityId,
-        note.SupplierId,
-        note.Kind,
-        note.CorrectsInvoiceId,
-        note.NoteDate,
-        note.Currency,
-        note.Reason,
-        note.Status,
-        Format.Money(note.NetAmount, note.Currency),
-        Format.Money(note.TaxAmount, note.Currency),
-        Format.Money(note.GrossAmount, note.Currency),
-        note.JournalEntryId,
-        note.PostedAt,
-        note.Version,
+        note.Id, note.Number, note.LegalEntityId, note.SupplierId, note.Kind, note.CorrectsInvoiceId,
+        note.NoteDate, note.Currency, note.Reason, note.Status,
+        Format.Money(note.NetAmount, note.Currency), Format.Money(note.TaxAmount, note.Currency), Format.Money(note.GrossAmount, note.Currency),
+        note.JournalEntryId, note.PostedAt, note.Version,
         lines.Select(line => new SupplierNoteLineView(
-            line.Id,
-            line.ItemId,
-            line.Description,
-            line.Quantity,
-            line.Uom,
-            line.UnitPrice is { } unitPrice ? Format.Money(unitPrice, note.Currency) : null,
-            line.TaxCode,
-            Format.Money(line.NetAmount, note.Currency),
-            Format.Money(line.TaxAmount, note.Currency),
-            Format.Money(line.GrossAmount, note.Currency),
-            line.AccountRole)).ToList());
+            line.Id, line.ItemId, line.Description, line.Quantity, line.Uom,
+            line.UnitPrice is { } unitPrice ? Format.Money(unitPrice, note.Currency) : null, line.TaxCode,
+            Format.Money(line.NetAmount, note.Currency), Format.Money(line.TaxAmount, note.Currency),
+            Format.Money(line.GrossAmount, note.Currency), line.AccountRole)).ToList());
 
     private static string NormalizeAccountRole(string? value, int index)
     {
@@ -316,32 +270,10 @@ internal static class SupplierNotes
 
         if (role is not ControlRoles.Expense and not ControlRoles.GrIr)
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "A supplier note line account role must be expense or gr_ir.",
-                new Dictionary<string, string> { [$"lines[{index}].accountRole"] = "expense or gr_ir." });
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A supplier note line account role must be expense or gr_ir.", $"lines[{index}].accountRole", "expense or gr_ir.");
         }
 
         return role;
     }
 
-    private static string? OptionalText(string? value, string field, int maxLength)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return null;
-        }
-
-        var text = value.Trim();
-
-        if (text.Length > maxLength)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                $"{field} may not exceed {maxLength} characters.",
-                new Dictionary<string, string> { [field] = $"At most {maxLength} characters." });
-        }
-
-        return text;
-    }
 }

@@ -84,14 +84,9 @@ internal static class TaxCodesEndpoints
     };
 
     internal static async Task<IResult> Create(
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ILegalEntityDirectory legalEntities,
-        IAuditTrail auditTrail,
-        ClaimsPrincipal principal,
-        HttpContext httpContext,
-        TaxCodeCreateRequest body,
-        CancellationToken cancellationToken)
+        AccountingDbContext database, IScopeAuthorizer scopeAuthorizer, ILegalEntityDirectory legalEntities,
+        IAuditTrail auditTrail, ClaimsPrincipal principal, HttpContext httpContext,
+        TaxCodeCreateRequest body, CancellationToken cancellationToken)
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
@@ -100,25 +95,17 @@ internal static class TaxCodesEndpoints
         Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
         await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, body.LegalEntityId, cancellationToken);
 
-        var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
-
-        if (!entity.IsActive)
-        {
-            throw new Rejection(RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
-        }
+        var entity = await Subledger.RequireActiveEntityAsync(legalEntities, body.LegalEntityId, cancellationToken);
 
         var code = Subledger.RequiredText(body.Code, "code", 32).ToUpperInvariant();
 
         if (await database.TaxCodes.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Code == code, cancellationToken))
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_TAX_CODE_DUPLICATE,
-                $"Tax code {code} already exists for this tenant.",
-                new Dictionary<string, string> { ["code"] = code });
+            throw DuplicateCode(code);
         }
 
         var kind = ParseKind(body.Kind);
-        var rate = CreateRate(body.Rate, kind);
+        var rate = Rate(body.Rate, null, kind);
         var recoverable = body.Recoverable ?? false;
         var isInclusive = body.IsInclusive ?? false;
         EnsureWithholdingFlags(kind, recoverable, isInclusive);
@@ -170,10 +157,7 @@ internal static class TaxCodesEndpoints
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_TAX_CODE_DUPLICATE,
-                $"Tax code {code} already exists for this tenant.",
-                new Dictionary<string, string> { ["code"] = code });
+            throw DuplicateCode(code);
         }
 
         await auditTrail.Append(
@@ -191,26 +175,15 @@ internal static class TaxCodesEndpoints
     }
 
     internal static async Task<IResult> List(
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ClaimsPrincipal principal,
-        HttpRequest request,
-        Guid? legalEntityId,
-        string? kind,
-        CancellationToken cancellationToken)
+        AccountingDbContext database, IScopeAuthorizer scopeAuthorizer, ClaimsPrincipal principal,
+        HttpRequest request, Guid? legalEntityId, string? kind, CancellationToken cancellationToken)
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
         var limit = request.Limit();
         var cursor = request.Cursor();
 
-        if (legalEntityId is not { } entity || entity == Guid.Empty)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "legalEntityId is required.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
-        }
+        var entity = AccountingRequest.RequireLegalEntityId(legalEntityId);
 
         await scopeAuthorizer.Demand(AccountingPermissions.Read, entity, cancellationToken);
 
@@ -229,30 +202,17 @@ internal static class TaxCodesEndpoints
             query = query.Where(x => x.Id > after);
         }
 
-        var (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id),
-        limit,
-        cancellationToken);
+        var (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id), limit, cancellationToken);
 
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-            hasMore);
+        var page = Paging.Meta(rows, hasMore, x => x.Id);
 
         return Results.Ok(new PageView<TaxCodeView>(rows.Select(View).ToList(), page));
     }
 
     private static TaxCodeView View(TaxCode taxCode) => new(
-        taxCode.Id,
-        taxCode.LegalEntityId,
-        taxCode.Code,
-        taxCode.Rate,
-        taxCode.Kind,
-        taxCode.AccountId,
-        taxCode.Recoverable,
-        taxCode.IsInclusive,
-        taxCode.IsActive,
-        taxCode.Version,
-        taxCode.Jurisdiction,
-        taxCode.ReportCode);
+        taxCode.Id, taxCode.LegalEntityId, taxCode.Code, taxCode.Rate, taxCode.Kind, taxCode.AccountId,
+        taxCode.Recoverable, taxCode.IsInclusive, taxCode.IsActive, taxCode.Version,
+        taxCode.Jurisdiction, taxCode.ReportCode);
 
     private static string ParseKind(string? value)
     {
@@ -260,26 +220,22 @@ internal static class TaxCodesEndpoints
 
         if (!Kinds.Contains(kind))
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "kind must be input, output, or withholding.",
-                new Dictionary<string, string> { ["kind"] = "input, output, or withholding." });
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "kind must be input, output, or withholding.", "kind", "input, output, or withholding.");
         }
 
         return kind;
     }
 
-    private static decimal CreateRate(decimal? value, string kind)
+    private static decimal Rate(decimal? requested, decimal? fallback, string kind)
     {
-        if (value is not { } requested || requested < 0m || requested > 1m)
+        var value = requested ?? fallback ?? throw InvalidRate();
+
+        if (requested is not null && (value < 0m || value > 1m))
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "rate must be between 0 and 1.",
-                new Dictionary<string, string> { ["rate"] = "Between 0 and 1." });
+            throw InvalidRate();
         }
 
-        var rate = Amounts.RoundRate(requested);
+        var rate = Amounts.RoundRate(value);
 
         if (kind == WithholdingKind && rate <= 0m)
         {
@@ -289,30 +245,11 @@ internal static class TaxCodesEndpoints
         return rate;
     }
 
-    private static decimal UpdateRate(decimal? requested, decimal current, string kind)
-    {
-        if (requested is { } value && (value < 0m || value > 1m))
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "rate must be between 0 and 1.",
-                new Dictionary<string, string> { ["rate"] = "Between 0 and 1." });
-        }
+    private static Rejection InvalidRate() => new(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "rate must be between 0 and 1.", "rate", "Between 0 and 1.");
 
-        var rate = Amounts.RoundRate(requested ?? current);
+    private static Rejection DuplicateCode(string code) => new(RejectionCodes.ACCOUNTING_TAX_CODE_DUPLICATE, $"Tax code {code} already exists for this tenant.", "code", code);
 
-        if (kind == WithholdingKind && rate <= 0m)
-        {
-            throw WithholdingRateRequired();
-        }
-
-        return rate;
-    }
-
-    private static Rejection WithholdingRateRequired() => new(
-        RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-        "A withholding tax rate must be greater than 0 and at most 1.",
-        new Dictionary<string, string> { ["rate"] = "Greater than 0 and at most 1." });
+    private static Rejection WithholdingRateRequired() => new(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A withholding tax rate must be greater than 0 and at most 1.", "rate", "Greater than 0 and at most 1.");
 
     private static void EnsureWithholdingFlags(string kind, bool recoverable, bool isInclusive)
     {
@@ -342,10 +279,7 @@ internal static class TaxCodesEndpoints
         }
     }
 
-    private static Rejection MissingWithholdingAccount() => new(
-        RejectionCodes.ACCOUNTING_ACCOUNT_MISSING,
-        "A withholding tax code requires an active account in the legal entity chart of accounts.",
-        new Dictionary<string, string> { ["accountId"] = "Required for withholding." });
+    private static Rejection MissingWithholdingAccount() => new(RejectionCodes.ACCOUNTING_ACCOUNT_MISSING, "A withholding tax code requires an active account in the legal entity chart of accounts.", "accountId", "Required for withholding.");
 
     private static async Task<Guid> RequireActiveAccountAsync(
         AccountingDbContext database,
@@ -365,10 +299,7 @@ internal static class TaxCodesEndpoints
 
         if (!exists)
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_ACCOUNT_MISSING,
-                "No active account matches accountId in the legal entity chart of accounts.",
-                new Dictionary<string, string> { ["accountId"] = accountId.ToString() });
+            throw new Rejection(RejectionCodes.ACCOUNTING_ACCOUNT_MISSING, "No active account matches accountId in the legal entity chart of accounts.", "accountId", accountId.ToString());
         }
 
         return accountId;
@@ -380,10 +311,7 @@ internal static class TaxCodesEndpoints
 
         if (jurisdiction.Length != 2 || !jurisdiction.All(char.IsAsciiLetterUpper))
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "jurisdiction must be a two-letter country code.",
-                new Dictionary<string, string> { ["jurisdiction"] = "Two-letter country code." });
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "jurisdiction must be a two-letter country code.", "jurisdiction", "Two-letter country code.");
         }
 
         return jurisdiction;
@@ -395,26 +323,16 @@ internal static class TaxCodesEndpoints
 
         if (reportCode.Length is 0 or > 32 || !reportCode.All(character => char.IsAsciiLetterUpper(character) || char.IsAsciiDigit(character) || character is '.' or '_' or '-'))
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "reportCode must be at most 32 uppercase letters, digits, dots, underscores, or hyphens.",
-                new Dictionary<string, string> { ["reportCode"] = "At most 32 characters: A-Z, 0-9, ., _, -." });
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "reportCode must be at most 32 uppercase letters, digits, dots, underscores, or hyphens.", "reportCode", "At most 32 characters: A-Z, 0-9, ., _, -.");
         }
 
         return reportCode;
     }
 
     internal static async Task<IResult> Update(
-        Guid taxCodeId,
-        TaxCodeUpdateRequest body,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        IAuditTrail auditTrail,
-        ITaxCodeUsageReader taxCodeUsage,
-        ClaimsPrincipal principal,
-        HttpRequest request,
-        HttpContext context,
-        CancellationToken cancellationToken)
+        Guid taxCodeId, TaxCodeUpdateRequest body, AccountingDbContext database, IScopeAuthorizer scopeAuthorizer,
+        IAuditTrail auditTrail, ITaxCodeUsageReader taxCodeUsage, ClaimsPrincipal principal,
+        HttpRequest request, HttpContext context, CancellationToken cancellationToken)
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
@@ -436,7 +354,7 @@ internal static class TaxCodesEndpoints
         request.RequireVersion(taxCode.Version);
 
         var kind = body.Kind is null ? taxCode.Kind : ParseKind(body.Kind);
-        var rate = UpdateRate(body.Rate, taxCode.Rate, kind);
+        var rate = Rate(body.Rate, taxCode.Rate, kind);
 
         var accountId = taxCode.AccountId;
 
@@ -467,12 +385,7 @@ internal static class TaxCodesEndpoints
 
             if (body.AccountId is null && isActive)
             {
-                await RequireActiveAccountAsync(
-                    database,
-                    tenantId,
-                    taxCode.LegalEntityId,
-                    requiredAccountId,
-                    cancellationToken);
+                await RequireActiveAccountAsync(database, tenantId, taxCode.LegalEntityId, requiredAccountId, cancellationToken);
             }
         }
 
@@ -482,12 +395,7 @@ internal static class TaxCodesEndpoints
         if (taxCode.IsActive
             && !isActive
             && await taxCodeUsage.HasActiveReferenceAsync(tenantId, taxCode.LegalEntityId, taxCode.Code, cancellationToken))
-        {
-            throw new Rejection(
-                RejectionCodes.MASTERDATA_TAX_CODE_IN_USE,
-                "The tax code is referenced by active items or customer profiles.",
-                new Dictionary<string, string> { ["taxCodeId"] = taxCode.Id.ToString() });
-        }
+            throw new Rejection(RejectionCodes.MASTERDATA_TAX_CODE_IN_USE, "The tax code is referenced by active items or customer profiles.", "taxCodeId", taxCode.Id.ToString());
 
         if (rate == taxCode.Rate
             && kind == taxCode.Kind
@@ -518,15 +426,7 @@ internal static class TaxCodesEndpoints
 
         database.Entry(taxCode).CurrentValues.SetValues(updated);
 
-        try
-        {
-            await database.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            throw new Rejection(RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT, "The tax code changed while the request was processed.");
-        }
+        await Subledger.CommitAsync(database, transaction, "The tax code changed while the request was processed.", cancellationToken);
 
         await auditTrail.Append(
             new AuditEntry(

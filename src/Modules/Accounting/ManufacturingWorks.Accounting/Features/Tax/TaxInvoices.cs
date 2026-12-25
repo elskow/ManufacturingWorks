@@ -1,5 +1,9 @@
+using System.Globalization;
 using System.Text;
 using ManufacturingWorks.Contracts;
+using ManufacturingWorks.Contracts.MasterData;
+using ManufacturingWorks.Contracts.Platform;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Accounting;
@@ -90,10 +94,7 @@ internal static partial class TaxInvoicesEndpoints
 
         if (reason.Length is 0 or > 512)
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_REASON_REQUIRED,
-                "A reason of at most 512 characters is required.",
-                new Dictionary<string, string> { ["reason"] = "Required, at most 512 characters." });
+            throw new Rejection(RejectionCodes.ACCOUNTING_REASON_REQUIRED, "A reason of at most 512 characters is required.", "reason", "Required, at most 512 characters.");
         }
 
         return reason;
@@ -110,10 +111,9 @@ internal static partial class TaxInvoicesEndpoints
             return [];
         }
 
-        var identifiers = taxInvoiceIds.ToList();
         var lines = await database.TaxInvoiceLines
             .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && identifiers.Contains(x.TaxInvoiceId))
+            .Where(x => x.TenantId == tenantId && taxInvoiceIds.Contains(x.TaxInvoiceId))
             .OrderBy(x => x.LineNo)
             .ToListAsync(cancellationToken);
 
@@ -122,14 +122,45 @@ internal static partial class TaxInvoicesEndpoints
             .ToDictionary(group => group.Key, group => group.ToList());
     }
 
-    internal static async Task<TaxInvoiceView> ViewAsync(
-        AccountingDbContext database,
-        TaxInvoice invoice,
-        CancellationToken cancellationToken)
+    internal static async Task<TaxInvoice> RequireReadableInvoiceAsync(
+        AccountingDbContext database, IScopeAuthorizer scopeAuthorizer, Guid tenantId,
+        Guid taxInvoiceId, CancellationToken cancellationToken)
     {
-        var lines = await LinesAsync(database, invoice.TenantId, [invoice.Id], cancellationToken);
-        return View(invoice, lines.GetValueOrDefault(invoice.Id) ?? []);
+        var invoice = await database.TaxInvoices
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.Id == taxInvoiceId,
+                cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No tax invoice matches the identifier.");
+
+        await scopeAuthorizer.Demand(AccountingPermissions.Read, invoice.LegalEntityId, cancellationToken);
+        return invoice;
     }
+
+    internal static Task<List<TaxInvoiceLine>> InvoiceLinesAsync(
+        AccountingDbContext database, Guid tenantId, Guid taxInvoiceId, CancellationToken cancellationToken) =>
+        database.TaxInvoiceLines
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.TaxInvoiceId == taxInvoiceId)
+            .OrderBy(x => x.LineNo)
+            .ToListAsync(cancellationToken);
+
+    internal static async Task<Dictionary<Guid, string>> ItemCodesAsync(
+        IItemCatalog itemCatalog, Guid tenantId, IReadOnlyList<TaxInvoiceLine> lines, CancellationToken cancellationToken)
+    {
+        if (lines.Count == 0)
+        {
+            return [];
+        }
+
+        var itemIds = lines.Select(x => x.ItemId).Distinct().ToList();
+        var items = await itemCatalog.GetMany(tenantId, itemIds, cancellationToken);
+        return items.ToDictionary(x => x.ItemId, x => x.Code);
+    }
+
+    internal static async Task<TaxInvoiceView> ViewAsync(
+        AccountingDbContext database, TaxInvoice invoice, CancellationToken cancellationToken) =>
+        View(invoice, await InvoiceLinesAsync(database, invoice.TenantId, invoice.Id, cancellationToken));
 
     internal static TaxInvoiceView View(
         TaxInvoice invoice,
@@ -183,181 +214,108 @@ internal static partial class TaxInvoicesEndpoints
         AccountingDbContext database,
         TaxInvoice invoice,
         DateTimeOffset now,
-        string correlationId)
-    {
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        string correlationId) =>
+        Subledger.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                invoice.TenantId,
+            invoice.TenantId,
+            "TaxInvoiceIssued",
+            eventId => new
+            {
                 eventId,
-                "TaxInvoiceIssued",
-                new
-                {
-                    eventId,
-                    tenantId = invoice.TenantId,
-                    legalEntityId = invoice.LegalEntityId,
-                    taxInvoiceId = invoice.Id,
-                    documentNumber = invoice.Number,
-                    customerInvoiceId = invoice.CustomerInvoiceId,
-                    customerInvoiceNumber = invoice.CustomerInvoiceNumber,
-                    customerId = invoice.CustomerId,
-                    issueDate = invoice.IssueDate,
-                    transactionCode = invoice.TransactionCode,
-                    status = invoice.Status,
-                    currencyCode = invoice.Currency,
-                    netAmount = invoice.NetAmount,
-                    taxAmount = invoice.TaxAmount,
-                    grossAmount = invoice.GrossAmount,
-                    replacesTaxInvoiceId = invoice.ReplacesTaxInvoiceId,
-                    issuedAt = invoice.IssuedAt,
-                    occurredAt = now
-                },
-                now,
-                correlationId));
-    }
+                tenantId = invoice.TenantId,
+                legalEntityId = invoice.LegalEntityId,
+                taxInvoiceId = invoice.Id,
+                documentNumber = invoice.Number,
+                customerInvoiceId = invoice.CustomerInvoiceId,
+                customerInvoiceNumber = invoice.CustomerInvoiceNumber,
+                customerId = invoice.CustomerId,
+                issueDate = invoice.IssueDate,
+                transactionCode = invoice.TransactionCode,
+                status = invoice.Status,
+                currencyCode = invoice.Currency,
+                netAmount = invoice.NetAmount,
+                taxAmount = invoice.TaxAmount,
+                grossAmount = invoice.GrossAmount,
+                replacesTaxInvoiceId = invoice.ReplacesTaxInvoiceId,
+                issuedAt = invoice.IssuedAt,
+                occurredAt = now
+            },
+            now,
+            correlationId);
 
     internal static void AddCancelledOutbox(
         AccountingDbContext database,
         TaxInvoice invoice,
         DateTimeOffset now,
-        string correlationId)
-    {
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        string correlationId) =>
+        Subledger.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                invoice.TenantId,
+            invoice.TenantId,
+            "TaxInvoiceCancelled",
+            eventId => new
+            {
                 eventId,
-                "TaxInvoiceCancelled",
-                new
-                {
-                    eventId,
-                    tenantId = invoice.TenantId,
-                    legalEntityId = invoice.LegalEntityId,
-                    taxInvoiceId = invoice.Id,
-                    documentNumber = invoice.Number,
-                    customerInvoiceId = invoice.CustomerInvoiceId,
-                    customerInvoiceNumber = invoice.CustomerInvoiceNumber,
-                    customerId = invoice.CustomerId,
-                    issueDate = invoice.IssueDate,
-                    transactionCode = invoice.TransactionCode,
-                    status = invoice.Status,
-                    cancellationReason = invoice.CancellationReason,
-                    cancelledAt = invoice.CancelledAt,
-                    occurredAt = now
-                },
-                now,
-                correlationId));
-    }
+                tenantId = invoice.TenantId,
+                legalEntityId = invoice.LegalEntityId,
+                taxInvoiceId = invoice.Id,
+                documentNumber = invoice.Number,
+                customerInvoiceId = invoice.CustomerInvoiceId,
+                customerInvoiceNumber = invoice.CustomerInvoiceNumber,
+                customerId = invoice.CustomerId,
+                issueDate = invoice.IssueDate,
+                transactionCode = invoice.TransactionCode,
+                status = invoice.Status,
+                cancellationReason = invoice.CancellationReason,
+                cancelledAt = invoice.CancelledAt,
+                occurredAt = now
+            },
+            now,
+            correlationId);
 
     internal static string BuildCsv(TaxInvoice invoice, IReadOnlyList<TaxInvoiceLine> lines)
     {
+        var culture = CultureInfo.InvariantCulture;
         var builder = new StringBuilder();
         builder.Append('\uFEFF');
-        AppendCsvRow(
-            builder,
-            [
-                "DocumentNumber",
-                "Status",
-                "IssueDate",
-                "TransactionCode",
-                "Currency",
-                "CustomerInvoiceNumber",
-                "CustomerId",
-                "BuyerName",
-                "BuyerTaxRegistrationNumber",
-                "BuyerTaxRegistrationType",
-                "LegalEntityId",
-                "SellerLegalEntityName",
-                "SellerTaxRegistrationNumber",
-                "SellerTaxRegistrationType",
-                "SellerIsVatRegistered",
-                "SellerTaxOfficeCode",
-                "SellerRegisteredAddress",
-                "ReplacesTaxInvoiceId",
-                "ReplacedByTaxInvoiceId",
-                "ReplacementReason",
-                "CancellationReason",
-                "CancelledAt",
-                "ReplacedAt",
-                "IssuedAt",
-                "InvoiceNetAmount",
-                "InvoiceTaxAmount",
-                "InvoiceGrossAmount",
-                "LineNo",
-                "CustomerInvoiceLineId",
-                "ItemId",
-                "Description",
-                "Quantity",
-                "Uom",
-                "UnitPrice",
-                "TaxCode",
-                "TaxRate",
-                "LineNetAmount",
-                "LineTaxAmount",
-                "LineGrossAmount"
-            ]);
+        AppendCsvRow(builder, [
+            "DocumentNumber", "Status", "IssueDate", "TransactionCode", "Currency", "CustomerInvoiceNumber",
+            "CustomerId", "BuyerName", "BuyerTaxRegistrationNumber", "BuyerTaxRegistrationType", "LegalEntityId",
+            "SellerLegalEntityName", "SellerTaxRegistrationNumber", "SellerTaxRegistrationType",
+            "SellerIsVatRegistered", "SellerTaxOfficeCode", "SellerRegisteredAddress", "ReplacesTaxInvoiceId",
+            "ReplacedByTaxInvoiceId", "ReplacementReason", "CancellationReason", "CancelledAt", "ReplacedAt",
+            "IssuedAt", "InvoiceNetAmount", "InvoiceTaxAmount", "InvoiceGrossAmount", "LineNo",
+            "CustomerInvoiceLineId", "ItemId", "Description", "Quantity", "Uom", "UnitPrice", "TaxCode",
+            "TaxRate", "LineNetAmount", "LineTaxAmount", "LineGrossAmount"]);
 
         var prefix = new[]
         {
-            invoice.Number,
-            invoice.Status,
-            invoice.IssueDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
-            invoice.TransactionCode,
-            invoice.Currency,
-            invoice.CustomerInvoiceNumber,
-            invoice.CustomerId.ToString(),
-            invoice.BuyerName ?? "",
-            invoice.BuyerTaxRegistrationNumber ?? "",
-            invoice.BuyerTaxRegistrationType ?? "",
-            invoice.LegalEntityId.ToString(),
-            invoice.SellerLegalEntityName,
-            invoice.SellerTaxRegistrationNumber ?? "",
-            invoice.SellerTaxRegistrationType ?? "",
-            invoice.SellerIsVatRegistered ? "true" : "false",
-            invoice.SellerTaxOfficeCode ?? "",
-            invoice.SellerRegisteredAddress ?? "",
-            invoice.ReplacesTaxInvoiceId?.ToString() ?? "",
-            invoice.ReplacedByTaxInvoiceId?.ToString() ?? "",
-            invoice.ReplacementReason ?? "",
-            invoice.CancellationReason ?? "",
-            invoice.CancelledAt?.ToString("O", System.Globalization.CultureInfo.InvariantCulture) ?? "",
-            invoice.ReplacedAt?.ToString("O", System.Globalization.CultureInfo.InvariantCulture) ?? "",
-            invoice.IssuedAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
-            Format.MoneyValue(invoice.NetAmount),
-            Format.MoneyValue(invoice.TaxAmount),
-            Format.MoneyValue(invoice.GrossAmount)
+            invoice.Number, invoice.Status, invoice.IssueDate.ToString("yyyy-MM-dd", culture),
+            invoice.TransactionCode, invoice.Currency, invoice.CustomerInvoiceNumber,
+            invoice.CustomerId.ToString(), invoice.BuyerName ?? "", invoice.BuyerTaxRegistrationNumber ?? "",
+            invoice.BuyerTaxRegistrationType ?? "", invoice.LegalEntityId.ToString(),
+            invoice.SellerLegalEntityName, invoice.SellerTaxRegistrationNumber ?? "",
+            invoice.SellerTaxRegistrationType ?? "", invoice.SellerIsVatRegistered ? "true" : "false",
+            invoice.SellerTaxOfficeCode ?? "", invoice.SellerRegisteredAddress ?? "",
+            invoice.ReplacesTaxInvoiceId?.ToString() ?? "", invoice.ReplacedByTaxInvoiceId?.ToString() ?? "",
+            invoice.ReplacementReason ?? "", invoice.CancellationReason ?? "",
+            invoice.CancelledAt?.ToString("O", culture) ?? "", invoice.ReplacedAt?.ToString("O", culture) ?? "",
+            invoice.IssuedAt.ToString("O", culture), Format.MoneyValue(invoice.NetAmount),
+            Format.MoneyValue(invoice.TaxAmount), Format.MoneyValue(invoice.GrossAmount)
         };
 
         if (lines.Count == 0)
         {
-            var emptyLine = new[] { "", "", "", "", "", "", "", "", "", "", "", "", "" };
-            AppendCsvRow(builder, [.. prefix, .. emptyLine]);
+            AppendCsvRow(builder, [.. prefix, .. new string[13]]);
             return builder.ToString();
         }
 
         foreach (var line in lines)
         {
-            AppendCsvRow(
-                builder,
-                [
-                    .. prefix,
-                    line.LineNo.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    line.CustomerInvoiceLineId.ToString(),
-                    line.ItemId.ToString(),
-                    line.Description ?? "",
-                    Format.QuantityValue(line.Quantity),
-                    line.Uom,
-                    Format.MoneyValue(line.UnitPrice),
-                    line.TaxCode,
-                    line.TaxRate.ToString("0.########", System.Globalization.CultureInfo.InvariantCulture),
-                    Format.MoneyValue(line.NetAmount),
-                    Format.MoneyValue(line.TaxAmount),
-                    Format.MoneyValue(line.GrossAmount)
-                ]);
+            AppendCsvRow(builder, [
+                .. prefix, line.LineNo.ToString(culture), line.CustomerInvoiceLineId.ToString(), line.ItemId.ToString(),
+                line.Description ?? "", Format.QuantityValue(line.Quantity), line.Uom, Format.MoneyValue(line.UnitPrice),
+                line.TaxCode, line.TaxRate.ToString("0.########", culture), Format.MoneyValue(line.NetAmount),
+                Format.MoneyValue(line.TaxAmount), Format.MoneyValue(line.GrossAmount)]);
         }
 
         return builder.ToString();
@@ -366,6 +324,77 @@ internal static partial class TaxInvoicesEndpoints
     private static void AppendCsvRow(StringBuilder builder, IEnumerable<string> values)
     {
         builder.AppendLine(string.Join(",", values.Select(CsvCell)));
+    }
+
+    internal static Task<IResult?> ReplayIssueAsync(
+        AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        Guid tenantId,
+        string idempotencyKey,
+        string requestFingerprint,
+        Guid customerInvoiceId,
+        HttpContext httpContext,
+        bool requireExisting,
+        CancellationToken cancellationToken) =>
+        ReplayTaxInvoiceAsync(
+            database, scopeAuthorizer, tenantId, idempotencyKey, SubledgerOperations.TaxInvoiceIssue, requestFingerprint,
+            httpContext, requireExisting, invoice => invoice.CustomerInvoiceId == customerInvoiceId,
+            "The Idempotency-Key was used to issue a tax invoice for another customer invoice.", cancellationToken);
+
+    internal static Task<IResult?> ReplayReplaceAsync(
+        AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        Guid tenantId,
+        string idempotencyKey,
+        string requestFingerprint,
+        Guid taxInvoiceId,
+        HttpContext httpContext,
+        bool requireExisting,
+        CancellationToken cancellationToken) =>
+        ReplayTaxInvoiceAsync(
+            database, scopeAuthorizer, tenantId, idempotencyKey, SubledgerOperations.TaxInvoiceReplace, requestFingerprint,
+            httpContext, requireExisting, invoice => invoice.ReplacesTaxInvoiceId == taxInvoiceId,
+            "The Idempotency-Key was used to replace another tax invoice.", cancellationToken);
+
+    private static async Task<IResult?> ReplayTaxInvoiceAsync(
+        AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        Guid tenantId,
+        string idempotencyKey,
+        string operation,
+        string requestFingerprint,
+        HttpContext httpContext,
+        bool requireExisting,
+        Func<TaxInvoice, bool> matches,
+        string mismatchMessage,
+        CancellationToken cancellationToken)
+    {
+        var idempotent = await Subledger.FindIdempotencyAsync(database, tenantId, idempotencyKey, operation, requestFingerprint, cancellationToken);
+
+        if (idempotent is null)
+        {
+            return null;
+        }
+
+        var existing = await database.TaxInvoices
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == idempotent.DocumentId, cancellationToken);
+
+        if (existing is null)
+        {
+            return requireExisting
+                ? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No tax invoice matches the idempotency key.")
+                : null;
+        }
+
+        if (!matches(existing))
+        {
+            throw new Rejection(RejectionCodes.ACCOUNTING_IDEMPOTENCY_KEY_REUSED, mismatchMessage, "Idempotency-Key", "Already used.");
+        }
+
+        await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, existing.LegalEntityId, cancellationToken);
+        httpContext.SetVersionHeader(existing.Version);
+        return Results.Ok(await ViewAsync(database, existing, cancellationToken));
     }
 
     private static string CsvCell(string? value)

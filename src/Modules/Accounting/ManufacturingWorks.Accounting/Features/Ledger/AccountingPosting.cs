@@ -18,6 +18,7 @@ public sealed class AccountingPosting(
     IAuditTrail auditTrail) : IAccountingPosting
 {
     private IDbContextTransaction? _periodLock;
+
     public async Task<PostingResult> Post(PostingRequest request, CancellationToken cancellationToken)
     {
         var tenantId = request.TenantId;
@@ -52,60 +53,32 @@ public sealed class AccountingPosting(
                 "A source document, an event type, and a legal entity are required.");
         }
 
-        var replay = await FindReplayAsync(database, tenantId, request.LegalEntityId, idempotencyKey, sourceType, sourceId, cancellationToken);
+        var replay = await FindReplayAsync(
+            database, tenantId, request.LegalEntityId, idempotencyKey, sourceType, sourceId, cancellationToken);
 
         if (replay is not null)
         {
             return new PostingResult(replay.Id, replay.Number);
         }
 
-        var entity = await legalEntities.GetForTenant(tenantId, request.LegalEntityId, cancellationToken);
-
-        if (!entity.IsActive)
-        {
-            throw new Rejection(RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
-        }
-
+        var entity = await Subledger.RequireActiveEntityForTenantAsync(
+            legalEntities, tenantId, request.LegalEntityId, cancellationToken);
         var currency = AccountingFormat.Currency(request.Currency, "currency");
         var baseCurrency = entity.BaseCurrency;
-        var exchangeRate = 1m;
-
-        if (!string.Equals(currency, baseCurrency, StringComparison.OrdinalIgnoreCase))
-        {
-            var rate = await fxRates.GetRateAsync(
-                tenantId,
-                currency,
-                baseCurrency,
-                request.EffectiveDate,
-                cancellationToken);
-
-            if (rate is null)
-            {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
-                    $"No {currency}->{baseCurrency} exchange rate is effective on or before {request.EffectiveDate:yyyy-MM-dd}.",
-                    new Dictionary<string, string>
-                    {
-                        ["currency"] = $"An exchange rate {currency}->{baseCurrency} effective on or before the posting date."
-                    });
-            }
-
-            exchangeRate = rate.Value;
-        }
+        var fx = await Subledger.ResolveFxAsync(
+            fxRates, tenantId, currency, baseCurrency, request.EffectiveDate, cancellationToken);
+        var exchangeRate = fx?.Rate ?? 1m;
 
         var period = await JournalEntriesEndpoints.FindPeriodAsync(
-            database,
-            tenantId,
-            request.LegalEntityId,
-            request.EffectiveDate,
-            cancellationToken);
+            database, tenantId, request.LegalEntityId, request.EffectiveDate, cancellationToken);
 
         if (period is null || period.Status != "open")
         {
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PERIOD_CLOSED,
                 "No open fiscal period covers the effective date.",
-                new Dictionary<string, string> { ["effectiveDate"] = request.EffectiveDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
+                "effectiveDate",
+                request.EffectiveDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         }
 
         var rule = await database.PostingRules
@@ -119,7 +92,8 @@ public sealed class AccountingPosting(
             ?? throw new Rejection(
                 RejectionCodes.ACCOUNTING_POSTING_RULE_MISSING,
                 $"No active posting rule covers {eventType} for the legal entity.",
-                new Dictionary<string, string> { ["eventType"] = eventType });
+                "eventType",
+                eventType);
 
         if (rule.DebitAccountId is not { } debitAccountId || rule.CreditAccountId is not { } creditAccountId)
         {
@@ -128,23 +102,10 @@ public sealed class AccountingPosting(
                 "The active posting rule does not carry a debit and credit account.");
         }
 
-        var accountIds = new[] { debitAccountId, creditAccountId };
-        var inactiveAccounts = await database.Accounts
-            .AsNoTracking()
-            .Where(x => x.TenantId == tenantId
-                && x.LegalEntityId == request.LegalEntityId
-                && accountIds.Contains(x.Id)
-                && !x.IsActive)
-            .Select(x => x.Code)
-            .ToListAsync(cancellationToken);
-
-        if (inactiveAccounts.Count > 0)
-        {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_ACCOUNT_INACTIVE,
-                "The posting rule references an inactive account.",
-                new Dictionary<string, string> { ["accounts"] = string.Join(", ", inactiveAccounts) });
-        }
+        JournalWriter.EnsureAccountsActive(
+            await JournalWriter.InactiveAccountCodesAsync(
+                database, tenantId, request.LegalEntityId, [debitAccountId, creditAccountId], cancellationToken),
+            "The posting rule references an inactive account.");
 
         if (request.Amounts is not { Count: > 0 })
         {
@@ -176,12 +137,15 @@ public sealed class AccountingPosting(
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_AMOUNT_SIGN_INVALID,
                     "Every posting amount is greater than zero.",
-                    new Dictionary<string, string> { ["code"] = amount.Code ?? "" });
+                    "code",
+                    amount.Code ?? "");
             }
 
             var description = string.IsNullOrWhiteSpace(amount.Code)
                 ? eventType
                 : $"{eventType} {amount.Code.Trim()}";
+            var trimmed = Format.TrimTo(description, JournalLine.DescriptionMaxLength);
+            var dimensions = AccountingJson.SerializeDimensions(request.Dimensions);
 
             lines.Add(new JournalLine
             {
@@ -193,8 +157,8 @@ public sealed class AccountingPosting(
                 Debit = value,
                 Credit = 0,
                 Currency = baseCurrency,
-                Description = Format.TrimTo(description, JournalLine.DescriptionMaxLength),
-                Dimensions = AccountingJson.SerializeDimensions(request.Dimensions)
+                Description = trimmed,
+                Dimensions = dimensions
             });
             lines.Add(new JournalLine
             {
@@ -206,8 +170,8 @@ public sealed class AccountingPosting(
                 Debit = 0,
                 Credit = value,
                 Currency = baseCurrency,
-                Description = Format.TrimTo(description, JournalLine.DescriptionMaxLength),
-                Dimensions = AccountingJson.SerializeDimensions(request.Dimensions)
+                Description = trimmed,
+                Dimensions = dimensions
             });
 
             totalDebit += value;
@@ -216,18 +180,7 @@ public sealed class AccountingPosting(
 
         totalDebit = Amounts.RoundMoney(totalDebit);
         totalCredit = Amounts.RoundMoney(totalCredit);
-
-        if (totalDebit != totalCredit || totalDebit == 0)
-        {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_UNBALANCED,
-                "The generated journal entry does not balance.",
-                new Dictionary<string, string>
-                {
-                    ["totalDebit"] = totalDebit.ToString("0.0000", CultureInfo.InvariantCulture),
-                    ["totalCredit"] = totalCredit.ToString("0.0000", CultureInfo.InvariantCulture)
-                });
-        }
+        JournalWriter.EnsureBalanced(totalDebit, totalCredit, "The generated journal entry does not balance.");
 
         var existingTransaction = database.Database.CurrentTransaction;
         var ownsTransaction = existingTransaction is null;
@@ -236,7 +189,8 @@ public sealed class AccountingPosting(
             : null;
         var transaction = existingTransaction ?? ownedTransaction!;
 
-        var raced = await FindReplayAsync(database, tenantId, request.LegalEntityId, idempotencyKey, sourceType, sourceId, cancellationToken);
+        var raced = await FindReplayAsync(
+            database, tenantId, request.LegalEntityId, idempotencyKey, sourceType, sourceId, cancellationToken);
 
         if (raced is not null)
         {
@@ -246,10 +200,7 @@ public sealed class AccountingPosting(
         }
 
         var lockedPeriod = await AccountingPeriods.LockByIdAsync(
-            database,
-            tenantId,
-            period.Id,
-            cancellationToken);
+            database, tenantId, period.Id, cancellationToken);
 
         if (lockedPeriod is null
             || lockedPeriod.LegalEntityId != request.LegalEntityId
@@ -258,7 +209,8 @@ public sealed class AccountingPosting(
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PERIOD_CLOSED,
                 "The fiscal period closed while the posting was processed.",
-                new Dictionary<string, string> { ["effectiveDate"] = request.EffectiveDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
+                "effectiveDate",
+                request.EffectiveDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         }
 
         var number = (await FinancialNumbering.AllocateAsync(database, numbering,
@@ -297,43 +249,41 @@ public sealed class AccountingPosting(
         database.JournalEntries.Add(entry);
         database.JournalLines.AddRange(lines);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        Subledger.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "JournalEntryPosted",
+            eventId => new
+            {
                 eventId,
-                "JournalEntryPosted",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    legalEntityId = entry.LegalEntityId,
-                    journalEntryId = entry.Id,
-                    documentNumber = entry.Number,
-                    source = new { module = sourceModule, documentType = sourceType, documentId = sourceId, deliveryId = entry.SourceDeliveryId },
-                    entry.EventType,
-                    entry.EntryDate,
-                    entry.Currency,
-                    entry.TransactionCurrency,
-                    entry.ExchangeRate,
-                    totalDebit,
-                    totalCredit,
-                    postingRuleVersion = rule.Version,
-                    occurredAt = now
-                },
-                now,
-                AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
+                tenantId,
+                legalEntityId = entry.LegalEntityId,
+                journalEntryId = entry.Id,
+                documentNumber = entry.Number,
+                source = new { module = sourceModule, documentType = sourceType, documentId = sourceId, deliveryId = entry.SourceDeliveryId },
+                entry.EventType,
+                entry.EntryDate,
+                entry.Currency,
+                entry.TransactionCurrency,
+                entry.ExchangeRate,
+                totalDebit,
+                totalCredit,
+                postingRuleVersion = rule.Version,
+                occurredAt = now
+            },
+            now,
+            AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext));
 
         try
         {
-            await database.SaveChangesAsync(cancellationToken);
-
             if (ownsTransaction || _periodLock is not null)
             {
-                await transaction.CommitAsync(cancellationToken);
+                await Subledger.SaveAndCommitAsync(database, transaction, cancellationToken);
                 _periodLock = null;
+            }
+            else
+            {
+                await database.SaveChangesAsync(cancellationToken);
             }
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
@@ -342,13 +292,7 @@ public sealed class AccountingPosting(
             _periodLock = null;
 
             var duplicate = await FindReplayAsync(
-                database,
-                tenantId,
-                request.LegalEntityId,
-                idempotencyKey,
-                sourceType,
-                sourceId,
-                cancellationToken);
+                database, tenantId, request.LegalEntityId, idempotencyKey, sourceType, sourceId, cancellationToken);
 
             if (duplicate is not null)
             {
@@ -400,11 +344,7 @@ public sealed class AccountingPosting(
         try
         {
             var period = await AccountingPeriods.LockForDateAsync(
-                database,
-                tenantId,
-                legalEntityId,
-                date,
-                cancellationToken);
+                database, tenantId, legalEntityId, date, cancellationToken);
 
             if (period is null || period.Status != "open")
             {
@@ -412,7 +352,8 @@ public sealed class AccountingPosting(
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_PERIOD_CLOSED,
                     "No open fiscal period covers the effective date.",
-                    new Dictionary<string, string> { ["effectiveDate"] = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
+                    "effectiveDate",
+                    date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
             }
 
             _periodLock = transaction;
@@ -452,22 +393,19 @@ public sealed class AccountingPosting(
         Guid sourceId,
         CancellationToken cancellationToken)
     {
-        var byKey = await database.JournalEntries
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                x => x.TenantId == tenantId && x.IdempotencyKey == idempotencyKey,
-                cancellationToken);
+        var byKey = await Subledger.FindJournalAsync(database, tenantId, idempotencyKey, cancellationToken);
 
         if (byKey is not null)
         {
             if (byKey.LegalEntityId != legalEntityId
-                || byKey.SourceType != sourceType
+                || !string.Equals(byKey.SourceType, sourceType, StringComparison.Ordinal)
                 || byKey.SourceId != sourceId)
             {
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_IDEMPOTENCY_KEY_REUSED,
                     "The idempotency key already posted a different source document.",
-                    new Dictionary<string, string> { ["IdempotencyKey"] = "Already used." });
+                    "IdempotencyKey",
+                    "Already used.");
             }
 
             return byKey;

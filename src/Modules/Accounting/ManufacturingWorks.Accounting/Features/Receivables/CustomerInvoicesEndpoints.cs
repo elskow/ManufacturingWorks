@@ -95,11 +95,7 @@ internal static partial class CustomerInvoicesEndpoints
         CustomerInvoice invoice,
         CancellationToken cancellationToken)
     {
-        var lines = await CustomerInvoicePosting.LinesAsync(
-            database,
-            invoice.TenantId,
-            [invoice.Id],
-            cancellationToken);
+        var lines = await CustomerInvoicePosting.LinesAsync(database, invoice.TenantId, [invoice.Id], cancellationToken);
 
         return View(invoice, lines.GetValueOrDefault(invoice.Id) ?? []);
     }
@@ -107,36 +103,14 @@ internal static partial class CustomerInvoicesEndpoints
     private static CustomerInvoiceView View(
         CustomerInvoice invoice,
         IReadOnlyList<CustomerInvoiceLine> lines) => new(
-        invoice.Id,
-        invoice.Number,
-        invoice.CustomerId,
-        invoice.LegalEntityId,
-        invoice.DeliveryId,
-        invoice.DeliveryNumber,
-        invoice.InvoiceDate,
-        invoice.DueDate,
-        invoice.PaymentTermsCode,
-        invoice.TaxRegistration,
-        invoice.Currency,
-        invoice.Status,
-        Format.Money(invoice.NetAmount, invoice.Currency),
-        Format.Money(invoice.TaxAmount, invoice.Currency),
-        Format.Money(invoice.GrossAmount, invoice.Currency),
-        Format.Money(invoice.OpenAmount, invoice.Currency),
-        invoice.CorrectsInvoiceId,
-        invoice.JournalEntryId,
-        invoice.PostedAt,
-        invoice.Version,
+        invoice.Id, invoice.Number, invoice.CustomerId, invoice.LegalEntityId, invoice.DeliveryId, invoice.DeliveryNumber,
+        invoice.InvoiceDate, invoice.DueDate, invoice.PaymentTermsCode, invoice.TaxRegistration, invoice.Currency, invoice.Status,
+        Format.Money(invoice.NetAmount, invoice.Currency), Format.Money(invoice.TaxAmount, invoice.Currency),
+        Format.Money(invoice.GrossAmount, invoice.Currency), Format.Money(invoice.OpenAmount, invoice.Currency),
+        invoice.CorrectsInvoiceId, invoice.JournalEntryId, invoice.PostedAt, invoice.Version,
         lines.Select(line => new CustomerInvoiceLineView(
-            line.Id,
-            line.ItemId,
-            line.Description,
-            line.Quantity,
-            line.Uom,
-            Format.Money(line.UnitPrice, invoice.Currency),
-            line.TaxCode,
-            line.TaxRate,
-            Format.Money(line.NetAmount, invoice.Currency),
-            Format.Money(line.TaxAmount, invoice.Currency),
+            line.Id, line.ItemId, line.Description, line.Quantity, line.Uom,
+            Format.Money(line.UnitPrice, invoice.Currency), line.TaxCode, line.TaxRate,
+            Format.Money(line.NetAmount, invoice.Currency), Format.Money(line.TaxAmount, invoice.Currency),
             Format.Money(line.GrossAmount, invoice.Currency))).ToList());
 }

@@ -50,17 +50,12 @@ internal static partial class SupplierPaymentsEndpoints
             return Results.Ok(await ViewAsync(database, existing, cancellationToken));
         }
 
-        Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
+        AccountingRequest.RequireLegalEntityId(body.LegalEntityId);
         await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, body.LegalEntityId, cancellationToken);
         Format.EnsureIdentifier(body.SupplierId, "supplierId");
         Subledger.EnsureDate(body.PaymentDate, "paymentDate");
 
-        var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
-
-        if (!entity.IsActive)
-        {
-            throw new Rejection(RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
-        }
+        await Subledger.RequireActiveEntityAsync(legalEntities, body.LegalEntityId, cancellationToken);
 
         var currency = AccountingFormat.Currency(body.Currency, "currency");
 
@@ -77,92 +72,49 @@ internal static partial class SupplierPaymentsEndpoints
 
         if (amount <= 0m)
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_AMOUNT_SIGN_INVALID,
-                "A supplier payment requires a positive amount.");
+            throw new Rejection(RejectionCodes.ACCOUNTING_AMOUNT_SIGN_INVALID, "A supplier payment requires a positive amount.");
         }
 
         var allocations = ParseAllocations(body.Allocations, amount, currency);
-        await ValidateInvoicesAsync(
-            database,
-            tenantId,
-            body.LegalEntityId,
-            body.SupplierId,
-            currency,
-            allocations,
-            cancellationToken);
-
+        await ValidateInvoicesAsync(database, tenantId, body.LegalEntityId, body.SupplierId, currency, allocations, cancellationToken);
         var withholding = await ResolveWithholdingAsync(
-            database,
-            tenantId,
-            body.LegalEntityId,
-            body.WithholdingTaxCode,
-            Amounts.RoundMoney(allocations.Sum(x => x.Amount)),
-            amount,
-            cancellationToken);
+            database, tenantId, body.LegalEntityId, body.WithholdingTaxCode,
+            Amounts.RoundMoney(allocations.Sum(x => x.Amount)), amount, cancellationToken);
 
         var paymentId = Guid.NewGuid();
         var number = await Subledger.NumberAsync(database, numbering, "payment", body.LegalEntityId, cancellationToken);
 
         var payment = new SupplierPayment
         {
-            Id = paymentId,
-            TenantId = tenantId,
-            LegalEntityId = body.LegalEntityId,
-            SupplierId = body.SupplierId,
-            Number = number,
-            BankAccountCode = bankAccountCode,
-            PaymentDate = body.PaymentDate,
-            Currency = currency,
-            Amount = amount,
-            WithholdingTaxCode = withholding.Code,
-            WithholdingTaxBase = withholding.Base,
-            WithholdingTaxAmount = withholding.Amount,
-            WithholdingAccountId = withholding.AccountId,
-            Status = SubledgerStatuses.Draft,
-            CreatedByUserId = session.UserId,
-            CreatedAt = now,
-            Version = 1
+            Id = paymentId, TenantId = tenantId, LegalEntityId = body.LegalEntityId, SupplierId = body.SupplierId,
+            Number = number, BankAccountCode = bankAccountCode, PaymentDate = body.PaymentDate,
+            Currency = currency, Amount = amount, WithholdingTaxCode = withholding.Code,
+            WithholdingTaxBase = withholding.Base, WithholdingTaxAmount = withholding.Amount,
+            WithholdingAccountId = withholding.AccountId, Status = SubledgerStatuses.Draft,
+            CreatedByUserId = session.UserId, CreatedAt = now, Version = 1
         };
 
         var rows = allocations.Select(allocation => new SupplierPaymentAllocation
         {
-            Id = Guid.NewGuid(),
-            TenantId = tenantId,
-            SupplierPaymentId = paymentId,
-            SupplierInvoiceId = allocation.InvoiceId,
-            Amount = allocation.Amount
+            Id = Guid.NewGuid(), TenantId = tenantId, SupplierPaymentId = paymentId,
+            SupplierInvoiceId = allocation.InvoiceId, Amount = allocation.Amount
         }).ToList();
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
         database.SupplierPayments.Add(payment);
         database.SupplierPaymentAllocations.AddRange(rows);
-        Subledger.AddIdempotencyKey(
-            database,
-            tenantId,
-            idempotencyKey,
-            SubledgerOperations.SupplierPaymentCreate,
-            requestFingerprint,
-            paymentId,
-            now);
+        Subledger.AddIdempotencyKey(database, tenantId, idempotencyKey, SubledgerOperations.SupplierPaymentCreate, requestFingerprint, paymentId, now);
 
         try
         {
-            await database.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            await Subledger.SaveAndCommitAsync(database, transaction, cancellationToken);
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
         {
             await transaction.RollbackAsync(cancellationToken);
 
-            var replayed = await Subledger.FindIdempotencyAsync(
-                database,
-                tenantId,
-                idempotencyKey,
-                SubledgerOperations.SupplierPaymentCreate,
-                requestFingerprint,
-                cancellationToken);
+            var replayed = await Subledger.FindIdempotencyAsync(database, tenantId, idempotencyKey, SubledgerOperations.SupplierPaymentCreate, requestFingerprint, cancellationToken);
 
             if (replayed is not null)
             {
@@ -180,18 +132,12 @@ internal static partial class SupplierPaymentsEndpoints
                 }
             }
 
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_POSTING_CONFLICT,
-                "The supplier payment was created concurrently under another identity.");
+            throw new Rejection(RejectionCodes.ACCOUNTING_POSTING_CONFLICT, "The supplier payment was created concurrently under another identity.");
         }
 
         await auditTrail.Append(
             new AuditEntry(
-                "accounting.supplier_payment.create",
-                "SupplierPayment",
-                payment.Id,
-                payment.LegalEntityId,
-                null,
+                "accounting.supplier_payment.create", "SupplierPayment", payment.Id, payment.LegalEntityId, null,
                 new
                 {
                     payment.Number,

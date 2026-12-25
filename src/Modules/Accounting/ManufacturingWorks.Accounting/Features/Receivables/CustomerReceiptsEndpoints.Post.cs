@@ -9,7 +9,7 @@ namespace ManufacturingWorks.Accounting;
 
 internal static partial class CustomerReceiptsEndpoints
 {
-    internal static async Task<IResult> Post(
+    internal static Task<IResult> Post(
         Guid customerReceiptId,
         AccountingDbContext database,
         IScopeAuthorizer scopeAuthorizer,
@@ -21,332 +21,231 @@ internal static partial class CustomerReceiptsEndpoints
         ClaimsPrincipal principal,
         HttpRequest request,
         HttpContext httpContext,
-        CancellationToken cancellationToken)
-    {
-        var session = principal.Session();
-        var tenantId = session.RequiredTenantId;
-        var idempotencyKey = request.IdempotencyKey();
-        var correlationId = AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext);
-        var now = DateTimeOffset.UtcNow;
-
-        var existingJournal = await database.JournalEntries
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                x => x.TenantId == tenantId && x.IdempotencyKey == idempotencyKey,
-                cancellationToken);
-
-        if (existingJournal is not null
-            && (!string.Equals(existingJournal.SourceType, SubledgerDocuments.CustomerReceipt, StringComparison.Ordinal)
-                || existingJournal.SourceId != customerReceiptId))
-        {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_IDEMPOTENCY_KEY_REUSED,
-                "The Idempotency-Key already posted another source document.",
-                new Dictionary<string, string> { ["Idempotency-Key"] = "Already used." });
-        }
-
-        if (existingJournal is not null)
-        {
-            var postedReceipt = await database.CustomerReceipts
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    x => x.TenantId == tenantId && x.Id == customerReceiptId,
-                    cancellationToken)
-                ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No customer receipt matches the identifier.");
-
-            if (postedReceipt.Status != SubledgerStatuses.Draft)
-            {
-                await scopeAuthorizer.Demand(AccountingPermissions.LedgerPost, postedReceipt.LegalEntityId, cancellationToken);
-
-                return Results.Ok(await ViewAsync(database, postedReceipt, cancellationToken));
-            }
-        }
-
-        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
-
-        var receipt = await Subledger.LockCustomerReceiptAsync(database, tenantId, customerReceiptId, cancellationToken)
-            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No customer receipt matches the identifier.");
-
-        await scopeAuthorizer.Demand(AccountingPermissions.LedgerPost, receipt.LegalEntityId, cancellationToken);
-
-        if (receipt.Status != SubledgerStatuses.Draft)
-        {
-            var replayedJournal = existingJournal ?? await database.JournalEntries
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    x => x.TenantId == tenantId && x.IdempotencyKey == idempotencyKey,
-                    cancellationToken);
-
-            if (replayedJournal is not null && receipt.JournalEntryId == replayedJournal.Id)
-            {
-                await transaction.CommitAsync(cancellationToken);
-                return Results.Ok(await ViewAsync(database, receipt, cancellationToken));
-            }
-
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_ENTRY_IMMUTABLE,
+        CancellationToken cancellationToken) =>
+        SubledgerPostingWorkflow.PostAsync(
+            database,
+            scopeAuthorizer,
+            legalEntities,
+            fxRates,
+            auditTrail,
+            httpContextAccessor,
+            principal,
+            request,
+            httpContext,
+            new SubledgerPostConfig<CustomerReceipt, CustomerReceiptView>(
+                customerReceiptId,
+                [SubledgerDocuments.CustomerReceipt],
+                "No customer receipt matches the identifier.",
                 "The customer receipt is already posted.",
-                new Dictionary<string, string> { ["status"] = receipt.Status });
-        }
-
-        request.RequireVersion(receipt.Version);
-
-        var entity = await legalEntities.Get(receipt.LegalEntityId, cancellationToken);
-
-        if (!entity.IsActive)
-        {
-            throw new Rejection(RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
-        }
-
-        var fx = await Subledger.ResolveFxAsync(fxRates, tenantId, receipt.Currency, entity.BaseCurrency, receipt.ValueDate, cancellationToken);
-
-        var allocations = await database.CustomerReceiptAllocations
-            .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.CustomerReceiptId == receipt.Id)
-            .ToListAsync(cancellationToken);
-
-        var allocated = Amounts.RoundMoney(allocations.Sum(x => x.Amount));
-
-        if (allocated > receipt.Amount)
-        {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_ALLOCATION_INVALID,
-                "The allocations exceed the receipt amount.",
-                new Dictionary<string, string>
-                {
-                    ["amount"] = receipt.Amount.ToString("0.0000", CultureInfo.InvariantCulture),
-                    ["allocated"] = allocated.ToString("0.0000", CultureInfo.InvariantCulture)
-                });
-        }
-
-        var unapplied = Amounts.RoundMoney(receipt.Amount - allocated);
-
-        var invoices = await Subledger.LockCustomerInvoicesAsync(
-            database,
-            tenantId,
-            allocations.Select(x => x.CustomerInvoiceId).Distinct().ToList(),
-            cancellationToken);
-
-        var byId = invoices.ToDictionary(x => x.Id);
-
-        foreach (var allocation in allocations)
-        {
-            if (!byId.TryGetValue(allocation.CustomerInvoiceId, out var invoice))
-            {
-                throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No customer invoice matches an allocation.");
-            }
-
-            if (invoice.LegalEntityId != receipt.LegalEntityId
-                || invoice.CustomerId != receipt.CustomerId
-                || invoice.Currency != receipt.Currency)
-            {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_ALLOCATION_INVALID,
-                    "An allocation references an invoice of another customer, legal entity, or currency.",
-                    new Dictionary<string, string> { ["customerInvoiceId"] = invoice.Id.ToString() });
-            }
-
-            if (invoice.Status == SubledgerStatuses.Draft)
-            {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_ALLOCATION_INVALID,
-                    "An allocation references a draft customer invoice.",
-                    new Dictionary<string, string> { ["customerInvoiceId"] = invoice.Id.ToString() });
-            }
-
-            var open = Amounts.RoundMoney(invoice.OpenAmount - allocation.Amount);
-
-            if (open < 0m)
-            {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_ALLOCATION_EXCEEDS_OPEN,
-                    "An allocation exceeds the customer invoice open amount.",
-                    new Dictionary<string, string>
-                    {
-                        ["customerInvoiceId"] = invoice.Id.ToString(),
-                        ["openAmount"] = invoice.OpenAmount.ToString("0.0000", CultureInfo.InvariantCulture)
-                    });
-            }
-
-            var updated = invoice with
-            {
-                OpenAmount = open,
-                Status = Subledger.InvoiceStatus(invoice.GrossAmount, open),
-                Version = invoice.Version + 1
-            };
-
-            database.Entry(invoice).CurrentValues.SetValues(updated);
-        }
-
-        var accounts = await Subledger.ControlAccountsAsync(
-            database,
-            tenantId,
-            receipt.LegalEntityId,
-            [ControlRoles.Bank, ControlRoles.Ar],
-            cancellationToken);
-
-        var journalLines = new List<JournalLineInput>();
-
-        if (fx is null)
-        {
-            journalLines.Add(Subledger.Debit(
-                accounts[ControlRoles.Bank],
-                receipt.Amount,
-                $"{receipt.Number} customer receipt"));
-            journalLines.Add(Subledger.Credit(
-                accounts[ControlRoles.Ar],
-                receipt.Amount,
-                $"{receipt.Number} customer receipt"));
-        }
-        else
-        {
-            var journalIds = invoices
-                .Where(x => x.JournalEntryId is not null)
-                .Select(x => x.JournalEntryId!.Value)
-                .Distinct()
-                .ToList();
-            var invoiceRates = journalIds.Count == 0
-                ? new Dictionary<Guid, decimal>()
-                : await database.JournalEntries
-                    .AsNoTracking()
-                    .Where(x => x.TenantId == tenantId && journalIds.Contains(x.Id))
-                    .ToDictionaryAsync(x => x.Id, x => x.ExchangeRate, cancellationToken);
-            decimal InvoiceRate(CustomerInvoice invoice) =>
-                invoice.JournalEntryId is { } journalId && invoiceRates.TryGetValue(journalId, out var rate) && rate > 0
-                    ? rate
-                    : 1m;
-            var carryingTotal = Amounts.RoundMoney(allocations.Sum(x => Amounts.ConvertCurrency(x.Amount, InvoiceRate(byId[x.CustomerInvoiceId]))));
-            var allocatedBase = Amounts.ConvertCurrency(allocated, fx.Rate);
-            var receiptBase = Amounts.ConvertCurrency(receipt.Amount, fx.Rate);
-            var difference = Amounts.RoundMoney(allocatedBase - carryingTotal);
-            journalLines.Add(Subledger.Debit(
-                accounts[ControlRoles.Bank],
-                receiptBase,
-                $"{receipt.Number} customer receipt"));
-            journalLines.Add(Subledger.Credit(
-                accounts[ControlRoles.Ar],
-                Amounts.RoundMoney(carryingTotal + (receiptBase - allocatedBase)),
-                $"{receipt.Number} customer receipt"));
-
-            if (difference != 0)
-            {
-                var fxAccount = await Subledger.FxGainLossAccountAsync(database, tenantId, receipt.LegalEntityId, cancellationToken);
-
-                journalLines.Add(difference > 0
-                    ? Subledger.Credit(fxAccount, difference, $"{receipt.Number} FX gain on settlement")
-                    : Subledger.Debit(fxAccount, -difference, $"{receipt.Number} FX loss on settlement"));
-            }
-        }
-
-        var journal = await Subledger.PostAsync(
-            database,
-            numbering,
-            new SubledgerPosting(
-                tenantId,
-                receipt.LegalEntityId,
-                receipt.ValueDate,
-                receipt.Currency,
-                $"Customer receipt {receipt.Number}",
-                new JournalSource(
-                    "Accounting",
-                    SubledgerDocuments.CustomerReceipt,
-                    receipt.Id,
-                    SubledgerEvents.CustomerReceiptPosted),
-                journalLines,
-                idempotencyKey,
-                session.UserId,
-                correlationId,
-                now,
-                Fx: fx is null ? null : fx with { ConvertLines = false }),
-            cancellationToken);
-
-        var posted = receipt with
-        {
-            Status = SubledgerStatuses.Posted,
-            UnappliedAmount = unapplied,
-            JournalEntryId = journal.Entry.Id,
-            PostedAt = now,
-            PostedByUserId = session.UserId,
-            Version = receipt.Version + 1
-        };
-
-        database.Entry(receipt).CurrentValues.SetValues(posted);
-
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
-            database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
-                eventId,
-                "CustomerReceiptPosted",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    legalEntityId = receipt.LegalEntityId,
-                    receiptId = receipt.Id,
-                    customerId = receipt.CustomerId,
-                    documentNumber = receipt.Number,
-                    receivedAmount = receipt.Amount,
-                    unappliedAmount = unapplied,
-                    currencyCode = receipt.Currency,
-                    allocationCount = allocations.Count,
-                    occurredAt = now
-                },
-                now,
-                correlationId));
-
-        try
-        {
-            await database.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            throw new Rejection(RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT, "The customer receipt changed while the request was processed.");
-        }
-        catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
-        {
-            await transaction.RollbackAsync(cancellationToken);
-
-            var current = await database.CustomerReceipts
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    x => x.TenantId == tenantId && x.Id == customerReceiptId,
-                    cancellationToken);
-
-            if (current is not null && current.Status != SubledgerStatuses.Draft)
-            {
-                return Results.Ok(await ViewAsync(database, current, cancellationToken));
-            }
-
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_POSTING_CONFLICT,
-                "The customer receipt was posted concurrently under another identity.");
-        }
-
-        await Subledger.AuditJournalAsync(auditTrail, journal.Entry, cancellationToken);
-
-        await auditTrail.Append(
-            new AuditEntry(
+                "The customer receipt changed while the request was processed.",
+                "The customer receipt was posted concurrently under another identity.",
                 "accounting.customer_receipt.post",
                 "CustomerReceipt",
-                receipt.Id,
-                receipt.LegalEntityId,
-                new { status = SubledgerStatuses.Draft },
-                new
+                FindReadOnlyAsync: (db, tenantId, receiptId, ct) =>
+                    db.CustomerReceipts
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(
+                            x => x.TenantId == tenantId && x.Id == receiptId,
+                            ct),
+                LockAsync: Subledger.LockCustomerReceiptAsync,
+                GetLegalEntityId: receipt => receipt.LegalEntityId,
+                GetStatus: receipt => receipt.Status,
+                GetVersion: receipt => receipt.Version,
+                GetJournalEntryId: receipt => receipt.JournalEntryId,
+                GetCurrency: receipt => receipt.Currency,
+                GetPostingDate: receipt => receipt.ValueDate,
+                BuildViewAsync: (db, receipt, ct) => ViewAsync(db, receipt, ct),
+                ExecuteAsync: async (receipt, context, ct) =>
                 {
-                    receipt.Number,
-                    status = posted.Status,
-                    posted.UnappliedAmount,
-                    posted.JournalEntryId,
-                    allocationCount = allocations.Count
+                    var allocations = await database.CustomerReceiptAllocations
+                        .AsNoTracking()
+                        .Where(x => x.TenantId == context.TenantId && x.CustomerReceiptId == receipt.Id)
+                        .ToListAsync(ct);
+
+                    var allocated = Amounts.RoundMoney(allocations.Sum(x => x.Amount));
+
+                    if (allocated > receipt.Amount)
+                    {
+                        throw new Rejection(
+                            RejectionCodes.ACCOUNTING_ALLOCATION_INVALID,
+                            "The allocations exceed the receipt amount.",
+                            new Dictionary<string, string>
+                            {
+                                ["amount"] = receipt.Amount.ToString("0.0000", CultureInfo.InvariantCulture),
+                                ["allocated"] = allocated.ToString("0.0000", CultureInfo.InvariantCulture)
+                            });
+                    }
+
+                    var unapplied = Amounts.RoundMoney(receipt.Amount - allocated);
+
+                    var invoices = await Subledger.LockCustomerInvoicesAsync(
+                        database,
+                        context.TenantId,
+                        allocations.Select(x => x.CustomerInvoiceId).Distinct().ToList(),
+                        ct);
+
+                    var byId = invoices.ToDictionary(x => x.Id);
+
+                    foreach (var allocation in allocations)
+                    {
+                        if (!byId.TryGetValue(allocation.CustomerInvoiceId, out var invoice))
+                        {
+                            throw new Rejection(
+                                RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                                "No customer invoice matches an allocation.");
+                        }
+
+                        ValidateAllocation(
+                            invoice,
+                            receipt.LegalEntityId,
+                            receipt.CustomerId,
+                            receipt.Currency,
+                            allocation.Amount);
+
+                        var open = Amounts.RoundMoney(invoice.OpenAmount - allocation.Amount);
+
+                        var updated = invoice with
+                        {
+                            OpenAmount = open,
+                            Status = Subledger.InvoiceStatus(invoice.GrossAmount, open),
+                            Version = invoice.Version + 1
+                        };
+
+                        database.Entry(invoice).CurrentValues.SetValues(updated);
+                    }
+
+                    var accounts = await Subledger.ControlAccountsAsync(
+                        database,
+                        context.TenantId,
+                        receipt.LegalEntityId,
+                        [ControlRoles.Bank, ControlRoles.Ar],
+                        ct);
+
+                    var journalLines = new List<JournalLineInput>();
+
+                    if (context.Fx is null)
+                    {
+                        journalLines.Add(Subledger.Debit(
+                            accounts[ControlRoles.Bank],
+                            receipt.Amount,
+                            $"{receipt.Number} customer receipt"));
+                        journalLines.Add(Subledger.Credit(
+                            accounts[ControlRoles.Ar],
+                            receipt.Amount,
+                            $"{receipt.Number} customer receipt"));
+                    }
+                    else
+                    {
+                        var invoiceRates = await Subledger.LoadExchangeRatesAsync(
+                            database,
+                            context.TenantId,
+                            invoices.Select(x => x.JournalEntryId),
+                            ct);
+
+                        var settlement = SettlementCalculator.ComputeFx(
+                            receipt.Amount,
+                            allocated,
+                            allocations
+                                .Select(x => (
+                                    x.Amount,
+                                    Subledger.InvoiceRate(
+                                        byId[x.CustomerInvoiceId].JournalEntryId,
+                                        invoiceRates)))
+                                .ToList(),
+                            context.Fx.Rate,
+                            isReceivable: true);
+
+                        journalLines.Add(Subledger.Debit(
+                            accounts[ControlRoles.Bank],
+                            settlement.SettlementBase,
+                            $"{receipt.Number} customer receipt"));
+                        journalLines.Add(Subledger.Credit(
+                            accounts[ControlRoles.Ar],
+                            settlement.ControlAmount,
+                            $"{receipt.Number} customer receipt"));
+
+                        if (settlement.FxDifference != 0m)
+                        {
+                            var fxAccount = await Subledger.FxGainLossAccountAsync(
+                                database,
+                                context.TenantId,
+                                receipt.LegalEntityId,
+                                ct);
+
+                            journalLines.Add(SettlementCalculator.FxDifferenceLine(
+                                fxAccount,
+                                settlement.FxDifference,
+                                receipt.Number));
+                        }
+                    }
+
+                    var journal = await Subledger.PostAsync(
+                        database,
+                        numbering,
+                        new SubledgerPosting(
+                            context.TenantId,
+                            receipt.LegalEntityId,
+                            receipt.ValueDate,
+                            receipt.Currency,
+                            $"Customer receipt {receipt.Number}",
+                            new JournalSource(
+                                "Accounting",
+                                SubledgerDocuments.CustomerReceipt,
+                                receipt.Id,
+                                SubledgerEvents.CustomerReceiptPosted),
+                            journalLines,
+                            context.IdempotencyKey,
+                            context.UserId,
+                            context.CorrelationId,
+                            context.Now,
+                            Fx: context.Fx is null ? null : context.Fx with { ConvertLines = false }),
+                        ct);
+
+                    var posted = receipt with
+                    {
+                        Status = SubledgerStatuses.Posted,
+                        UnappliedAmount = unapplied,
+                        JournalEntryId = journal.Entry.Id,
+                        PostedAt = context.Now,
+                        PostedByUserId = context.UserId,
+                        Version = receipt.Version + 1
+                    };
+
+                    database.Entry(receipt).CurrentValues.SetValues(posted);
+
+                    Subledger.Publish(
+                        database,
+                        context.TenantId,
+                        "CustomerReceiptPosted",
+                        eventId => new
+                        {
+                            eventId,
+                            tenantId = context.TenantId,
+                            legalEntityId = receipt.LegalEntityId,
+                            receiptId = receipt.Id,
+                            customerId = receipt.CustomerId,
+                            documentNumber = receipt.Number,
+                            receivedAmount = receipt.Amount,
+                            unappliedAmount = unapplied,
+                            currencyCode = receipt.Currency,
+                            allocationCount = allocations.Count,
+                            occurredAt = context.Now
+                        },
+                        context.Now,
+                        context.CorrelationId);
+
+                    return new SubledgerPostOutcome<CustomerReceiptView>(
+                        journal.Entry,
+                        posted.Version,
+                        new
+                        {
+                            receipt.Number,
+                            status = posted.Status,
+                            posted.UnappliedAmount,
+                            posted.JournalEntryId,
+                            allocationCount = allocations.Count
+                        },
+                        await ViewAsync(database, posted, ct));
                 }),
             cancellationToken);
-
-        httpContext.SetVersionHeader(posted.Version);
-        return Results.Ok(await ViewAsync(database, posted, cancellationToken));
-    }
-
 }

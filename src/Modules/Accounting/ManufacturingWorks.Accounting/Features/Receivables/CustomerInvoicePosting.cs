@@ -15,10 +15,7 @@ internal static class CustomerInvoicePosting
     {
         if (bodyLines is not { Count: > 0 })
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "A customer invoice requires at least one line.",
-                new Dictionary<string, string> { ["lines"] = "At least one line." });
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A customer invoice requires at least one line.", "lines", "At least one line.");
         }
 
         var taxCodes = await Subledger.TaxCodesAsync(
@@ -35,39 +32,23 @@ internal static class CustomerInvoicePosting
 
         for (var index = 0; index < bodyLines.Count; index++)
         {
-            var line = bodyLines[index] ?? throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "A customer invoice line may not be null.",
-                new Dictionary<string, string> { [$"lines[{index}]"] = "Required." });
+            var line = bodyLines[index]
+                ?? throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A customer invoice line may not be null.", $"lines[{index}]", "Required.");
 
             Format.EnsureIdentifier(line.ItemId, $"lines[{index}].itemId");
-
-            if (line.Quantity <= 0m)
-            {
-                throw new Rejection(
-                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                    "A line quantity must be greater than zero.",
-                    new Dictionary<string, string> { [$"lines[{index}].quantity"] = "Greater than zero." });
-            }
 
             var quantity = Amounts.RoundQuantity(line.Quantity);
 
             if (quantity <= 0m)
             {
-                throw new Rejection(
-                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                    "A line quantity must be greater than zero.",
-                    new Dictionary<string, string> { [$"lines[{index}].quantity"] = "Greater than zero." });
+                throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A line quantity must be greater than zero.", $"lines[{index}].quantity", "Greater than zero.");
             }
 
             var uom = Subledger.RequiredText(line.Uom, $"lines[{index}].uom", 16);
 
             if (line.UnitPrice < 0m)
             {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_AMOUNT_SIGN_INVALID,
-                    "A line unit price carries a non-negative amount.",
-                    new Dictionary<string, string> { [$"lines[{index}].unitPrice"] = "Non-negative." });
+                throw new Rejection(RejectionCodes.ACCOUNTING_AMOUNT_SIGN_INVALID, "A line unit price carries a non-negative amount.", $"lines[{index}].unitPrice", "Non-negative.");
             }
 
             var unitPrice = Amounts.RoundMoney(line.UnitPrice);
@@ -75,10 +56,7 @@ internal static class CustomerInvoicePosting
 
             if (code.Length == 0)
             {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_TAX_CODE_MISSING,
-                    "A tax code is required on every invoice line.",
-                    new Dictionary<string, string> { [$"lines[{index}].taxCode"] = "Required." });
+                throw new Rejection(RejectionCodes.ACCOUNTING_TAX_CODE_MISSING, "A tax code is required on every invoice line.", $"lines[{index}].taxCode", "Required.");
             }
 
             var taxCode = taxCodes[code];
@@ -89,30 +67,18 @@ internal static class CustomerInvoicePosting
             taxTotal += tax;
 
             lines.Add(new PreparedCustomerInvoiceLine(
-                line.ItemId,
-                Optional(line.Description, $"lines[{index}].description", 256),
-                quantity,
-                uom,
-                unitPrice,
-                net,
-                taxCode.Code,
-                taxCode.Rate,
-                tax,
-                lineGross));
+                line.ItemId, Optional(line.Description, $"lines[{index}].description", 256), quantity,
+                uom, unitPrice, net, taxCode.Code, taxCode.Rate, tax, lineGross));
         }
 
-        netTotal = Amounts.RoundMoney(netTotal);
-        taxTotal = Amounts.RoundMoney(taxTotal);
-        var gross = Amounts.RoundMoney(netTotal + taxTotal);
+        var (roundedNet, roundedTax, gross) = Subledger.RoundTotals(netTotal, taxTotal);
 
         if (gross <= 0m)
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_AMOUNT_SIGN_INVALID,
-                "A customer invoice requires a positive total.");
+            throw new Rejection(RejectionCodes.ACCOUNTING_AMOUNT_SIGN_INVALID, "A customer invoice requires a positive total.");
         }
 
-        return new PreparedCustomerInvoice(lines, netTotal, taxTotal, gross);
+        return new PreparedCustomerInvoice(lines, roundedNet, roundedTax, gross);
     }
 
     internal static List<CustomerInvoiceLine> Lines(
@@ -121,20 +87,10 @@ internal static class CustomerInvoicePosting
         PreparedCustomerInvoice prepared) =>
         prepared.Lines.Select((line, index) => new CustomerInvoiceLine
         {
-            Id = Guid.NewGuid(),
-            TenantId = tenantId,
-            CustomerInvoiceId = invoiceId,
-            LineNo = index + 1,
-            ItemId = line.ItemId,
-            Description = line.Description,
-            Quantity = line.Quantity,
-            Uom = line.Uom,
-            UnitPrice = line.UnitPrice,
-            NetAmount = line.NetAmount,
-            TaxCode = line.TaxCode,
-            TaxRate = line.TaxRate,
-            TaxAmount = line.TaxAmount,
-            GrossAmount = line.GrossAmount
+            Id = Guid.NewGuid(), TenantId = tenantId, CustomerInvoiceId = invoiceId, LineNo = index + 1,
+            ItemId = line.ItemId, Description = line.Description, Quantity = line.Quantity, Uom = line.Uom,
+            UnitPrice = line.UnitPrice, NetAmount = line.NetAmount, TaxCode = line.TaxCode,
+            TaxRate = line.TaxRate, TaxAmount = line.TaxAmount, GrossAmount = line.GrossAmount
         }).ToList();
 
     internal static async Task<CustomerInvoicePostingResult> PostLockedAsync(
@@ -187,11 +143,7 @@ internal static class CustomerInvoicePosting
             if (line.TaxAmount > 0m)
             {
                 var route = taxRoutes[TaxTransactions.NormalizeCode(line.TaxCode)];
-                journalLines.Add(new JournalLineInput(
-                    route.AccountId,
-                    0m,
-                    line.TaxAmount,
-                    $"{invoice.Number} tax {line.TaxCode}"));
+                journalLines.Add(new JournalLineInput(route.AccountId, 0m, line.TaxAmount, $"{invoice.Number} tax {line.TaxCode}"));
             }
         }
 
@@ -199,33 +151,15 @@ internal static class CustomerInvoicePosting
             database,
             numbering,
             new SubledgerPosting(
-                tenantId,
-                invoice.LegalEntityId,
-                invoice.InvoiceDate,
-                invoice.Currency,
-                $"Customer invoice {invoice.Number}",
-                new JournalSource(
-                    "Accounting",
-                    SubledgerDocuments.CustomerInvoice,
-                    invoice.Id,
-                    SubledgerEvents.CustomerInvoicePosted,
-                    invoice.DeliveryId),
-                journalLines,
-                idempotencyKey,
-                userId,
-                correlationId,
-                now,
-                Fx: fx),
+                tenantId, invoice.LegalEntityId, invoice.InvoiceDate, invoice.Currency, $"Customer invoice {invoice.Number}",
+                new JournalSource("Accounting", SubledgerDocuments.CustomerInvoice, invoice.Id, SubledgerEvents.CustomerInvoicePosted, invoice.DeliveryId),
+                journalLines, idempotencyKey, userId, correlationId, now, Fx: fx),
             cancellationToken);
 
         var posted = invoice with
         {
-            Status = SubledgerStatuses.Posted,
-            OpenAmount = invoice.GrossAmount,
-            JournalEntryId = journal.Entry.Id,
-            PostedAt = now,
-            PostedByUserId = userId,
-            Version = invoice.Version + 1
+            Status = SubledgerStatuses.Posted, OpenAmount = invoice.GrossAmount, JournalEntryId = journal.Entry.Id,
+            PostedAt = now, PostedByUserId = userId, Version = invoice.Version + 1
         };
 
         database.Entry(invoice).CurrentValues.SetValues(posted);
@@ -241,50 +175,36 @@ internal static class CustomerInvoicePosting
                 var route = taxRoutes[TaxTransactions.NormalizeCode(line.TaxCode)];
 
                 return new TaxTransactionDraft(
-                    line.TaxCode,
-                    line.TaxRate,
-                    route.TaxCode?.Recoverable ?? false,
-                    "output",
-                    line.NetAmount,
-                    line.TaxAmount,
-                    line.Id,
-                    line.LineNo,
-                    SubledgerDocuments.CustomerInvoice,
-                    invoice.Id,
-                    invoice.Number,
-                    route.AccountId,
-                    route.TaxCode?.Jurisdiction ?? "",
-                    route.TaxCode?.ReportCode ?? "");
+                    line.TaxCode, line.TaxRate, route.TaxCode?.Recoverable ?? false, "output",
+                    line.NetAmount, line.TaxAmount, line.Id, line.LineNo,
+                    SubledgerDocuments.CustomerInvoice, invoice.Id, invoice.Number,
+                    route.AccountId, route.TaxCode?.Jurisdiction ?? "", route.TaxCode?.ReportCode ?? "");
             }).ToList(),
             now);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        Subledger.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "CustomerInvoicePosted",
+            eventId => new
+            {
                 eventId,
-                "CustomerInvoicePosted",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    legalEntityId = invoice.LegalEntityId,
-                    customerInvoiceId = invoice.Id,
-                    customerId = invoice.CustomerId,
-                    deliveryId = invoice.DeliveryId,
-                    deliveryNumber = invoice.DeliveryNumber,
-                    documentNumber = invoice.Number,
-                    outstandingAmount = invoice.GrossAmount,
-                    currencyCode = invoice.Currency,
-                    dueDate = invoice.DueDate,
-                    paymentTermsCode = invoice.PaymentTermsCode,
-                    taxRegistration = invoice.TaxRegistration,
-                    occurredAt = now
-                },
-                now,
-                correlationId));
+                tenantId,
+                legalEntityId = invoice.LegalEntityId,
+                customerInvoiceId = invoice.Id,
+                customerId = invoice.CustomerId,
+                deliveryId = invoice.DeliveryId,
+                deliveryNumber = invoice.DeliveryNumber,
+                documentNumber = invoice.Number,
+                outstandingAmount = invoice.GrossAmount,
+                currencyCode = invoice.Currency,
+                dueDate = invoice.DueDate,
+                paymentTermsCode = invoice.PaymentTermsCode,
+                taxRegistration = invoice.TaxRegistration,
+                occurredAt = now
+            },
+            now,
+            correlationId);
 
         return new CustomerInvoicePostingResult(posted, journal);
     }
@@ -323,10 +243,7 @@ internal static class CustomerInvoicePosting
 
         if (text.Length > maxLength)
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                $"{field} may not exceed {maxLength} characters.",
-                new Dictionary<string, string> { [field] = $"At most {maxLength} characters." });
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, $"{field} may not exceed {maxLength} characters.", field, $"At most {maxLength} characters.");
         }
 
         return text;

@@ -9,13 +9,8 @@ namespace ManufacturingWorks.Accounting;
 internal static partial class BankStatementsEndpoints
 {
     internal static async Task<IResult> Close(
-        Guid bankStatementId,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        IAuditTrail auditTrail,
-        ClaimsPrincipal principal,
-        HttpRequest request,
-        HttpContext httpContext,
+        Guid bankStatementId, AccountingDbContext database, IScopeAuthorizer scopeAuthorizer,
+        IAuditTrail auditTrail, ClaimsPrincipal principal, HttpRequest request, HttpContext httpContext,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -29,10 +24,7 @@ internal static partial class BankStatementsEndpoints
 
         await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, statement.LegalEntityId, cancellationToken);
 
-        var lines = await database.BankStatementLines
-            .Where(x => x.TenantId == tenantId && x.BankStatementId == statement.Id)
-            .OrderBy(x => x.LineNo)
-            .ToListAsync(cancellationToken);
+        var lines = await StatementLinesAsync(database, tenantId, statement.Id, cancellationToken);
 
         if (statement.Status == SubledgerStatuses.Closed)
         {
@@ -43,11 +35,7 @@ internal static partial class BankStatementsEndpoints
         request.RequireVersion(statement.Version);
 
         if (lines.Count == 0)
-        {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_BANK_STATEMENT_OPEN_LINES,
-                "The bank statement carries no lines.");
-        }
+            throw new Rejection(RejectionCodes.ACCOUNTING_BANK_STATEMENT_OPEN_LINES, "The bank statement carries no lines.");
 
         var matchedTotal = Amounts.RoundMoney(lines
             .Where(x => x.MatchedDocumentId is not null && x.Reconciled)
@@ -80,40 +68,11 @@ internal static partial class BankStatementsEndpoints
 
         database.Entry(statement).CurrentValues.SetValues(closed);
 
-        var eventId = Guid.NewGuid();
+        AddClosedOutbox(
+            database, tenantId, statement, matchedTotal, difference, unmatchedLineCount,
+            session.UserId, now, httpContext.TraceIdentifier);
 
-        OutboxWriter<OutboxMessage>.Add(
-            database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
-                eventId,
-                "BankStatementClosed",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    legalEntityId = statement.LegalEntityId,
-                    bankStatementId = statement.Id,
-                    statement.BankAccountCode,
-                    matchedTotal,
-                    difference,
-                    unmatchedLineCount,
-                    closedBy = session.UserId,
-                    closedAt = now,
-                    occurredAt = now
-                },
-                now,
-                httpContext.TraceIdentifier));
-
-        try
-        {
-            await database.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            throw new Rejection(RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT, "The bank statement changed while the request was processed.");
-        }
+        await Subledger.CommitAsync(database, transaction, "The bank statement changed while the request was processed.", cancellationToken);
 
         await auditTrail.Append(
             new AuditEntry(

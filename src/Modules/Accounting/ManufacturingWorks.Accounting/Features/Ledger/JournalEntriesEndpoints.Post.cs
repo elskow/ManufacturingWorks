@@ -10,18 +10,10 @@ namespace ManufacturingWorks.Accounting;
 internal static partial class JournalEntriesEndpoints
 {
     internal static async Task<IResult> Post(
-        Guid journalEntryId,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ILegalEntityDirectory legalEntities,
-        IExchangeRateReader fxRates,
-        IAuditTrail auditTrail,
-        IApprovalWorkflow approvalWorkflow,
-        IUserDirectory users,
-        IHttpContextAccessor httpContextAccessor,
-        ClaimsPrincipal principal,
-        HttpRequest request,
-        HttpContext httpContext,
+        Guid journalEntryId, AccountingDbContext database, IScopeAuthorizer scopeAuthorizer,
+        ILegalEntityDirectory legalEntities, IExchangeRateReader fxRates, IAuditTrail auditTrail,
+        IApprovalWorkflow approvalWorkflow, IUserDirectory users, IHttpContextAccessor httpContextAccessor,
+        ClaimsPrincipal principal, HttpRequest request, HttpContext httpContext,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -29,11 +21,7 @@ internal static partial class JournalEntriesEndpoints
         var idempotencyKey = request.IdempotencyKey();
         var now = DateTimeOffset.UtcNow;
 
-        var existingByKey = await database.JournalEntries
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                x => x.TenantId == tenantId && x.IdempotencyKey == idempotencyKey,
-                cancellationToken);
+        var existingByKey = await Subledger.FindJournalAsync(database, tenantId, idempotencyKey, cancellationToken);
 
         if (existingByKey is not null)
         {
@@ -42,7 +30,8 @@ internal static partial class JournalEntriesEndpoints
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_IDEMPOTENCY_KEY_REUSED,
                     "The Idempotency-Key already posted another journal entry.",
-                    new Dictionary<string, string> { ["Idempotency-Key"] = "Already used." });
+                    "Idempotency-Key",
+                    "Already used.");
             }
 
             await scopeAuthorizer.Demand(AccountingPermissions.JournalPost, existingByKey.LegalEntityId, cancellationToken);
@@ -70,7 +59,8 @@ internal static partial class JournalEntriesEndpoints
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_ENTRY_IMMUTABLE,
                 "The journal entry is already posted and cannot be posted again.",
-                new Dictionary<string, string> { ["status"] = entry.Status });
+                "status",
+                entry.Status);
         }
 
         if (entry.Status != JournalStatuses.Draft)
@@ -78,7 +68,8 @@ internal static partial class JournalEntriesEndpoints
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_ENTRY_IMMUTABLE,
                 "Only a draft journal entry can be posted.",
-                new Dictionary<string, string> { ["status"] = entry.Status });
+                "status",
+                entry.Status);
         }
 
         request.RequireVersion(entry.Version);
@@ -102,14 +93,12 @@ internal static partial class JournalEntriesEndpoints
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_REASON_REQUIRED,
                 "A manual journal requires a reason before posting.",
-                new Dictionary<string, string> { ["reason"] = "Required." });
+                "reason",
+                "Required.");
         }
 
         var period = await AccountingPeriods.LockByIdAsync(
-            database,
-            tenantId,
-            entry.FiscalPeriodId,
-            cancellationToken);
+            database, tenantId, entry.FiscalPeriodId, cancellationToken);
 
         if (period is null
             || period.LegalEntityId != entry.LegalEntityId
@@ -118,7 +107,8 @@ internal static partial class JournalEntriesEndpoints
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PERIOD_CLOSED,
                 "The fiscal period of the entry is closed.",
-                new Dictionary<string, string> { ["entryDate"] = entry.EntryDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
+                "entryDate",
+                entry.EntryDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         }
 
         var entity = await legalEntities.Get(entry.LegalEntityId, cancellationToken);
@@ -128,21 +118,15 @@ internal static partial class JournalEntriesEndpoints
         if (!string.Equals(entry.Currency, baseCurrency, StringComparison.OrdinalIgnoreCase))
         {
             var rate = await fxRates.GetRateAsync(
-                tenantId,
-                entry.Currency,
-                baseCurrency,
-                entry.EntryDate,
-                cancellationToken);
+                tenantId, entry.Currency, baseCurrency, entry.EntryDate, cancellationToken);
 
             if (rate is null)
             {
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
                     $"No {entry.Currency}->{baseCurrency} exchange rate is effective on or before {entry.EntryDate:yyyy-MM-dd}.",
-                    new Dictionary<string, string>
-                    {
-                        ["currency"] = $"An exchange rate {entry.Currency}->{baseCurrency} effective on or before the entry date."
-                    });
+                    "currency",
+                    $"An exchange rate {entry.Currency}->{baseCurrency} effective on or before the entry date.");
             }
 
             exchangeRate = rate.Value;
@@ -165,49 +149,27 @@ internal static partial class JournalEntriesEndpoints
                 && x.LegalEntityId == entry.LegalEntityId
                 && accountIds.Contains(x.Id))
             .ToListAsync(cancellationToken);
-        var inactiveAccounts = accounts
-            .Where(x => !x.IsActive)
-            .Select(x => x.Code)
-            .ToList();
 
-        if (inactiveAccounts.Count > 0)
-        {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_ACCOUNT_INACTIVE,
-                "A journal line references an inactive account.",
-                new Dictionary<string, string> { ["accounts"] = string.Join(", ", inactiveAccounts) });
-        }
+        JournalWriter.EnsureAccountsActive(
+            accounts.Where(x => !x.IsActive).Select(x => x.Code).ToList(),
+            "A journal line references an inactive account.");
 
-        if (entry.SourceType == "manual_journal")
-        {
-            var restrictedAccount = accounts
+        if (entry.SourceType == "manual_journal"
+            && accounts
                 .Where(ManualJournalAccounts.IsRestricted)
                 .OrderBy(x => x.Code, StringComparer.Ordinal)
-                .FirstOrDefault();
-
-            if (restrictedAccount is not null)
-            {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_MANUAL_JOURNAL_ACCOUNT_RESTRICTED,
-                    $"Manual journals cannot post to control account {restrictedAccount.Code}.",
-                    new Dictionary<string, string> { ["accountCode"] = restrictedAccount.Code });
-            }
+                .FirstOrDefault() is { } restrictedAccount)
+        {
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_MANUAL_JOURNAL_ACCOUNT_RESTRICTED,
+                $"Manual journals cannot post to control account {restrictedAccount.Code}.",
+                "accountCode",
+                restrictedAccount.Code);
         }
 
         var totalDebit = Amounts.RoundMoney(lines.Sum(x => x.Debit));
         var totalCredit = Amounts.RoundMoney(lines.Sum(x => x.Credit));
-
-        if (totalDebit != totalCredit || totalDebit == 0)
-        {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_UNBALANCED,
-                "Total debits must equal total credits before a journal is posted.",
-                new Dictionary<string, string>
-                {
-                    ["totalDebit"] = totalDebit.ToString("0.0000", CultureInfo.InvariantCulture),
-                    ["totalCredit"] = totalCredit.ToString("0.0000", CultureInfo.InvariantCulture)
-                });
-        }
+        JournalWriter.EnsureBalanced(totalDebit, totalCredit, "Total debits must equal total credits before a journal is posted.");
 
         var postedTotalDebit = totalDebit;
         var postedTotalCredit = totalCredit;
@@ -217,7 +179,7 @@ internal static partial class JournalEntriesEndpoints
             var trackedLines = await database.JournalLines
                 .Where(x => x.TenantId == tenantId && x.JournalEntryId == entry.Id)
                 .ToListAsync(cancellationToken);
-            var converted = new Dictionary<Guid, JournalLine>();
+            var converted = new List<JournalLine>(trackedLines.Count);
 
             foreach (var line in trackedLines)
             {
@@ -227,22 +189,21 @@ internal static partial class JournalEntriesEndpoints
                     Credit = Amounts.ConvertCurrency(line.Credit, exchangeRate),
                     Currency = baseCurrency
                 };
-                converted[line.Id] = convertedLine;
+                converted.Add(convertedLine);
                 database.Entry(line).CurrentValues.SetValues(convertedLine);
             }
 
-            postedTotalDebit = Amounts.RoundMoney(converted.Values.Sum(x => x.Debit));
-            postedTotalCredit = Amounts.RoundMoney(converted.Values.Sum(x => x.Credit));
+            postedTotalDebit = Amounts.RoundMoney(converted.Sum(x => x.Debit));
+            postedTotalCredit = Amounts.RoundMoney(converted.Sum(x => x.Credit));
             var difference = Amounts.RoundMoney(postedTotalDebit - postedTotalCredit);
 
             if (difference != 0)
             {
-                var largestDebit = converted.Values
+                var largestDebit = converted
                     .Where(x => x.Debit > 0)
                     .OrderByDescending(x => x.Debit)
                     .First();
                 var adjusted = largestDebit with { Debit = Amounts.RoundMoney(largestDebit.Debit - difference) };
-                converted[largestDebit.Id] = adjusted;
                 var trackedLargest = trackedLines.Single(x => x.Id == largestDebit.Id);
                 database.Entry(trackedLargest).CurrentValues.SetValues(adjusted);
                 postedTotalDebit = Amounts.RoundMoney(postedTotalDebit - difference);
@@ -264,52 +225,43 @@ internal static partial class JournalEntriesEndpoints
 
         database.Entry(entry).CurrentValues.SetValues(posted);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        Subledger.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "JournalEntryPosted",
+            eventId => new
+            {
                 eventId,
-                "JournalEntryPosted",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    legalEntityId = entry.LegalEntityId,
-                    journalEntryId = entry.Id,
-                    documentNumber = entry.Number,
-                    entry.SourceModule,
-                    entry.SourceType,
-                    entry.SourceId,
-                    entry.EventType,
-                    entry.EntryDate,
-                    entry.Currency,
-                    TransactionCurrency = entry.Currency,
-                    ExchangeRate = exchangeRate,
-                    totalDebit = postedTotalDebit,
-                    totalCredit = postedTotalCredit,
-                    postingRuleVersion = posted.PostingRuleVersion,
-                    sourceDeliveryId = entry.SourceDeliveryId,
-                    occurredAt = now
-                },
-                now,
-                AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
+                tenantId,
+                legalEntityId = entry.LegalEntityId,
+                journalEntryId = entry.Id,
+                documentNumber = entry.Number,
+                entry.SourceModule,
+                entry.SourceType,
+                entry.SourceId,
+                entry.EventType,
+                entry.EntryDate,
+                entry.Currency,
+                TransactionCurrency = entry.Currency,
+                ExchangeRate = exchangeRate,
+                totalDebit = postedTotalDebit,
+                totalCredit = postedTotalCredit,
+                postingRuleVersion = posted.PostingRuleVersion,
+                sourceDeliveryId = entry.SourceDeliveryId,
+                occurredAt = now
+            },
+            now,
+            AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext));
 
         try
         {
-            await database.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            await Subledger.SaveAndCommitAsync(database, transaction, cancellationToken);
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
         {
             await transaction.RollbackAsync(cancellationToken);
 
-            var duplicate = await database.JournalEntries
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    x => x.TenantId == tenantId && x.IdempotencyKey == idempotencyKey,
-                    cancellationToken);
+            var duplicate = await Subledger.FindJournalAsync(database, tenantId, idempotencyKey, cancellationToken);
 
             if (duplicate is not null && duplicate.Id == journalEntryId)
             {
@@ -320,7 +272,8 @@ internal static partial class JournalEntriesEndpoints
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_IDEMPOTENCY_KEY_REUSED,
                 "The Idempotency-Key already posted another journal entry.",
-                new Dictionary<string, string> { ["Idempotency-Key"] = "Already used." });
+                "Idempotency-Key",
+                "Already used.");
         }
 
         await auditTrail.Append(
@@ -336,5 +289,4 @@ internal static partial class JournalEntriesEndpoints
         httpContext.SetVersionHeader(posted.Version);
         return Results.Ok(await JournalEntryViews.BuildOneAsync(database, users, posted, cancellationToken));
     }
-
 }

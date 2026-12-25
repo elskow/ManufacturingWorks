@@ -50,27 +50,19 @@ internal static partial class SupplierNotesEndpoints
             return Results.Ok(await SupplierNotes.ViewAsync(database, existing, cancellationToken));
         }
 
-        Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
+        AccountingRequest.RequireLegalEntityId(body.LegalEntityId);
         await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, body.LegalEntityId, cancellationToken);
         Format.EnsureIdentifier(body.SupplierId, "supplierId");
 
         if (body.CorrectsInvoiceId is not { } invoiceId || invoiceId == Guid.Empty)
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_NOTE_SOURCE_REQUIRED,
-                "A supplier note requires the corrected invoice.",
-                new Dictionary<string, string> { ["correctsInvoiceId"] = "Required." });
+            throw new Rejection(RejectionCodes.ACCOUNTING_NOTE_SOURCE_REQUIRED, "A supplier note requires the corrected invoice.", "correctsInvoiceId", "Required.");
         }
 
         Subledger.EnsureDate(body.NoteDate, "noteDate");
         var kind = SupplierNotes.NormalizeKind(body.Kind);
 
-        var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
-
-        if (!entity.IsActive)
-        {
-            throw new Rejection(RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
-        }
+        await Subledger.RequireActiveEntityAsync(legalEntities, body.LegalEntityId, cancellationToken);
 
         var currency = AccountingFormat.Currency(body.Currency, "currency");
 
@@ -81,26 +73,17 @@ internal static partial class SupplierNotesEndpoints
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The business partner is not a supplier.");
         }
 
-        var correctedInvoice = await database.SupplierInvoices
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                x => x.TenantId == tenantId && x.Id == invoiceId,
-                cancellationToken);
-
-        var validInvoiceStatus = correctedInvoice?.Status is SubledgerStatuses.Posted or SubledgerStatuses.PartiallyPaid
-            || (kind == SupplierNoteKinds.Debit && correctedInvoice?.Status == SubledgerStatuses.Paid);
-
-        if (correctedInvoice is null
-            || correctedInvoice.SupplierId != body.SupplierId
-            || correctedInvoice.LegalEntityId != body.LegalEntityId
-            || !string.Equals(correctedInvoice.Currency, currency, StringComparison.Ordinal)
-            || !validInvoiceStatus)
-        {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_NOTE_INVOICE_INVALID,
-                "The corrected invoice must be posted, partially paid, or for a debit note paid, and match the supplier, legal entity, and currency.",
-                new Dictionary<string, string> { ["correctsInvoiceId"] = invoiceId.ToString() });
-        }
+        var correctedInvoice = SupplierNotes.RequireCorrectedInvoice(
+            await database.SupplierInvoices
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    x => x.TenantId == tenantId && x.Id == invoiceId,
+                    cancellationToken),
+            invoiceId,
+            body.SupplierId,
+            body.LegalEntityId,
+            currency,
+            kind == SupplierNoteKinds.Credit);
 
         var reason = Subledger.RequiredText(body.Reason, "reason", 512);
         var prepared = await SupplierNotes.PrepareLinesAsync(
@@ -113,8 +96,7 @@ internal static partial class SupplierNotesEndpoints
 
         if (kind == SupplierNoteKinds.Credit && prepared.GrossAmount > correctedInvoice.OpenAmount)
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_CREDIT_NOTE_EXCEEDS_INVOICE,
+            throw new Rejection(RejectionCodes.ACCOUNTING_CREDIT_NOTE_EXCEEDS_INVOICE,
                 "A supplier credit note may not exceed the corrected invoice outstanding amount.",
                 new Dictionary<string, string>
                 {
@@ -125,32 +107,15 @@ internal static partial class SupplierNotesEndpoints
         }
 
         var noteId = Guid.NewGuid();
-        var number = await Subledger.NumberAsync(
-            database,
-            numbering,
-            SupplierNotes.DocumentType(kind),
-            body.LegalEntityId,
-            cancellationToken);
+        var number = await Subledger.NumberAsync(database, numbering, SupplierNotes.DocumentType(kind), body.LegalEntityId, cancellationToken);
 
         var note = new SupplierNote
         {
-            Id = noteId,
-            TenantId = tenantId,
-            LegalEntityId = body.LegalEntityId,
-            SupplierId = body.SupplierId,
-            Number = number,
-            Kind = kind,
-            CorrectsInvoiceId = invoiceId,
-            NoteDate = body.NoteDate,
-            Currency = currency,
-            Reason = reason,
-            Status = SubledgerStatuses.Draft,
-            NetAmount = prepared.NetAmount,
-            TaxAmount = prepared.TaxAmount,
-            GrossAmount = prepared.GrossAmount,
-            CreatedByUserId = session.UserId,
-            CreatedAt = now,
-            Version = 1
+            Id = noteId, TenantId = tenantId, LegalEntityId = body.LegalEntityId, SupplierId = body.SupplierId,
+            Number = number, Kind = kind, CorrectsInvoiceId = invoiceId, NoteDate = body.NoteDate,
+            Currency = currency, Reason = reason, Status = SubledgerStatuses.Draft,
+            NetAmount = prepared.NetAmount, TaxAmount = prepared.TaxAmount, GrossAmount = prepared.GrossAmount,
+            CreatedByUserId = session.UserId, CreatedAt = now, Version = 1
         };
 
         var lines = SupplierNotes.Lines(noteId, tenantId, prepared);
@@ -159,31 +124,17 @@ internal static partial class SupplierNotesEndpoints
 
         database.SupplierNotes.Add(note);
         database.SupplierNoteLines.AddRange(lines);
-        Subledger.AddIdempotencyKey(
-            database,
-            tenantId,
-            idempotencyKey,
-            SubledgerOperations.SupplierNoteCreate,
-            requestFingerprint,
-            noteId,
-            now);
+        Subledger.AddIdempotencyKey(database, tenantId, idempotencyKey, SubledgerOperations.SupplierNoteCreate, requestFingerprint, noteId, now);
 
         try
         {
-            await database.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            await Subledger.SaveAndCommitAsync(database, transaction, cancellationToken);
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
         {
             await transaction.RollbackAsync(cancellationToken);
 
-            var replayed = await Subledger.FindIdempotencyAsync(
-                database,
-                tenantId,
-                idempotencyKey,
-                SubledgerOperations.SupplierNoteCreate,
-                requestFingerprint,
-                cancellationToken);
+            var replayed = await Subledger.FindIdempotencyAsync(database, tenantId, idempotencyKey, SubledgerOperations.SupplierNoteCreate, requestFingerprint, cancellationToken);
 
             if (replayed is not null)
             {
@@ -201,18 +152,12 @@ internal static partial class SupplierNotesEndpoints
                 }
             }
 
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_POSTING_CONFLICT,
-                "The supplier note was created concurrently under another identity.");
+            throw new Rejection(RejectionCodes.ACCOUNTING_POSTING_CONFLICT, "The supplier note was created concurrently under another identity.");
         }
 
         await auditTrail.Append(
             new AuditEntry(
-                "accounting.supplier_note.create",
-                "SupplierNote",
-                note.Id,
-                note.LegalEntityId,
-                null,
+                "accounting.supplier_note.create", "SupplierNote", note.Id, note.LegalEntityId, null,
                 new
                 {
                     note.Number,

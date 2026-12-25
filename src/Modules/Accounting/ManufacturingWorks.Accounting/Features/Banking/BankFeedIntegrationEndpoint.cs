@@ -20,15 +20,9 @@ internal static partial class BankStatementsEndpoints
     private static readonly JsonSerializerOptions IntegrationJson = new(JsonSerializerDefaults.Web);
 
     internal static async Task<IResult> Intake(
-        InboundBankStatementRequest body,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ILegalEntityDirectory legalEntities,
-        IAuditTrail auditTrail,
-        IInboundIntegrationInbox inbox,
-        IExternalReferenceRegistry references,
-        ClaimsPrincipal principal,
-        HttpContext httpContext,
+        InboundBankStatementRequest body, AccountingDbContext database, IScopeAuthorizer scopeAuthorizer,
+        ILegalEntityDirectory legalEntities, IAuditTrail auditTrail, IInboundIntegrationInbox inbox,
+        IExternalReferenceRegistry references, ClaimsPrincipal principal, HttpContext httpContext,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();

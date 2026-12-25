@@ -143,7 +143,7 @@ internal sealed class PeriodCloseService(
         rows.Add(await BuildSingleRowAsync(
             tenantId,
             period.LegalEntityId,
-            "inventory",
+            ControlRoles.Inventory,
             inventoryAccount,
             inventory.Valuation,
             asOfDate,
@@ -158,17 +158,16 @@ internal sealed class PeriodCloseService(
         rows.Add(await BuildSingleRowAsync(
             tenantId,
             period.LegalEntityId,
-            "wip",
+            ControlRoles.Wip,
             wipAccount,
             wipValue,
             asOfDate,
             cancellationToken));
 
-        var grIrAccount = FindControl(accounts, ControlRoles.GrIr);
         var grIr = await GrIrReconcileAsync(
             tenantId,
             period.LegalEntityId,
-            grIrAccount,
+            FindControl(accounts, ControlRoles.GrIr),
             asOfDate,
             cancellationToken);
         rows.Add(grIr.Row);
@@ -209,43 +208,61 @@ internal sealed class PeriodCloseService(
     {
         var checks = new List<CloseCheckItemView>
         {
-            new(
+            CountCheck(
                 "draft_journals",
                 "Draft journals posted",
                 "Financial accountant",
-                report.DraftJournalCount == 0 ? "clear" : "blocked",
                 true,
+                "blocked",
                 report.DraftJournalCount,
-                report.DraftJournalCount == 0
-                    ? "No draft journals remain in the period."
-                    : $"{report.DraftJournalCount} draft journal(s) remain in the period."),
-            new(
+                "No draft journals remain in the period.",
+                $"{report.DraftJournalCount} draft journal(s) remain in the period."),
+            CountCheck(
                 "unposted_posting_requests",
                 "Unposted posting requests cleared",
                 "Inventory",
-                report.PendingPostingRequestCount == 0 ? "clear" : "blocked",
                 true,
+                "blocked",
                 report.PendingPostingRequestCount,
-                report.PendingPostingRequestCount == 0
-                    ? "No stock posting is waiting for accounting."
-                    : $"{report.PendingPostingRequestCount} stock posting(s) are waiting for accounting.")
+                "No stock posting is waiting for accounting.",
+                $"{report.PendingPostingRequestCount} stock posting(s) are waiting for accounting.")
         };
 
-        checks.Add(ReconciliationCheck(report, ControlRoles.Ap, "AP control reconciled to open items", "Accounts payable"));
-        checks.Add(ReconciliationCheck(report, ControlRoles.Ar, "AR control reconciled to open items", "Accounts receivable"));
-        checks.Add(ReconciliationCheck(report, "inventory", "Inventory valuation reconciled to control", "Cost accountant"));
-        checks.Add(ReconciliationCheck(report, ControlRoles.Wip, "WIP value reconciled to control", "Cost accountant"));
-        checks.Add(GrIrReconciliationCheck(report));
-        checks.Add(new CloseCheckItemView(
+        checks.Add(ReconciliationCheck(
+            report,
+            ControlRoles.Ap,
+            "AP control reconciled to open items",
+            "Accounts payable"));
+        checks.Add(ReconciliationCheck(
+            report,
+            ControlRoles.Ar,
+            "AR control reconciled to open items",
+            "Accounts receivable"));
+        checks.Add(ReconciliationCheck(
+            report,
+            ControlRoles.Inventory,
+            "Inventory valuation reconciled to control",
+            "Cost accountant"));
+        checks.Add(ReconciliationCheck(
+            report,
+            ControlRoles.Wip,
+            "WIP value reconciled to control",
+            "Cost accountant"));
+        checks.Add(ReconciliationCheck(
+            report,
+            ControlRoles.GrIr,
+            "GR/IR reconciled to receipts and invoice clearing",
+            "Accounts payable",
+            true));
+        checks.Add(CountCheck(
             "bank_reconciliation",
             "Bank statements reconciled",
             "Finance",
-            report.OpenBankStatementCount == 0 ? "clear" : "attention",
             false,
+            "attention",
             report.OpenBankStatementCount,
-            report.OpenBankStatementCount == 0
-                ? "No open bank statements remain for the legal entity."
-                : $"{report.OpenBankStatementCount} bank statement(s) remain open."));
+            "No open bank statements remain for the legal entity.",
+            $"{report.OpenBankStatementCount} bank statement(s) remain open."));
 
         var controlDifferenceCount = report.Rows.Count(x => x.Code is not null);
         var blockedCheckCount = checks.Count(x => x.Blocking && x.Status != "clear");
@@ -273,13 +290,13 @@ internal sealed class PeriodCloseService(
 
     internal ControlReconciliationView BuildReconciliationView(FiscalPeriod period, ReconciliationReport report)
     {
-        var visible = report.Rows
+        IReadOnlyList<ReconciliationRowData> visible = report.Rows
             .Where(row => row.ControlBalance != 0m || row.SubledgerBalance != 0m)
             .ToList();
 
         if (visible.Count == 0)
         {
-            visible = report.Rows.ToList();
+            visible = report.Rows;
         }
 
         var rows = visible.Select(row => ToView(row, report.Currency)).ToList();
@@ -333,38 +350,33 @@ internal sealed class PeriodCloseService(
                 RecordedAt = now
             });
 
-            var eventId = Guid.NewGuid();
-
-            OutboxWriter<OutboxMessage>.Add(
+            Subledger.Publish(
                 database,
-                OutboxWriter<OutboxMessage>.Create(
-                    period.TenantId,
+                period.TenantId,
+                "ControlMismatchDetected",
+                eventId => new
+                {
                     eventId,
-                    "ControlMismatchDetected",
-                    new
-                    {
-                        eventId,
-                        tenantId = period.TenantId,
-                        legalEntityId = period.LegalEntityId,
-                        fiscalPeriodId = period.Id,
-                        periodMonth,
-                        controlKind = row.ControlKind,
-                        controlAccountCode = row.ControlAccountCode ?? "",
-                        partnerId = row.PartnerId,
-                        controlBalance = row.ControlBalance,
-                        subledgerBalance = row.SubledgerBalance,
-                        difference = row.Difference,
-                        code = row.Code,
-                        occurredAt = now
-                    },
-                    now,
-                    correlationId));
+                    tenantId = period.TenantId,
+                    legalEntityId = period.LegalEntityId,
+                    fiscalPeriodId = period.Id,
+                    periodMonth,
+                    controlKind = row.ControlKind,
+                    controlAccountCode = row.ControlAccountCode ?? "",
+                    partnerId = row.PartnerId,
+                    controlBalance = row.ControlBalance,
+                    subledgerBalance = row.SubledgerBalance,
+                    difference = row.Difference,
+                    code = row.Code,
+                    occurredAt = now
+                },
+                now,
+                correlationId);
         }
     }
 
-    internal static IReadOnlyDictionary<string, string> CloseRejectionFields(CloseChecklistEvaluation evaluation)
-    {
-        var fields = new Dictionary<string, string>
+    internal static IReadOnlyDictionary<string, string> CloseRejectionFields(CloseChecklistEvaluation evaluation) =>
+        new Dictionary<string, string>
         {
             ["blockedChecks"] = string.Join(", ", evaluation.View.Checks
                 .Where(x => x.Blocking && x.Status != "clear")
@@ -374,57 +386,33 @@ internal sealed class PeriodCloseService(
             ["controlDifferences"] = evaluation.ControlDifferenceCount.ToString(CultureInfo.InvariantCulture)
         };
 
-        return fields;
-    }
+    private static CloseCheckItemView CountCheck(
+        string key,
+        string label,
+        string owner,
+        bool blocking,
+        string nonZeroStatus,
+        int count,
+        string clearDetail,
+        string openDetail) =>
+        new(
+            key,
+            label,
+            owner,
+            count == 0 ? "clear" : nonZeroStatus,
+            blocking,
+            count,
+            count == 0 ? clearDetail : openDetail);
 
     private static CloseCheckItemView ReconciliationCheck(
         ReconciliationReport report,
         string controlKind,
         string label,
-        string owner)
-    {
-        var rows = report.Rows.Where(x => string.Equals(x.ControlKind, controlKind, StringComparison.Ordinal)).ToList();
-        var controlTotal = Amounts.RoundMoney(rows.Sum(x => x.ControlBalance));
-        var subledgerTotal = Amounts.RoundMoney(rows.Sum(x => x.SubledgerBalance));
-        var differenceTotal = Amounts.RoundMoney(rows.Sum(x => x.Difference));
-        var missingAccount = rows.Any(x => string.Equals(x.Code, RejectionCodes.ACCOUNTING_CONTROL_ACCOUNT_MISSING, StringComparison.Ordinal));
-        var mismatches = rows.Count(x => string.Equals(x.Code, RejectionCodes.ACCOUNTING_CONTROL_MISMATCH, StringComparison.Ordinal));
-        var blocked = missingAccount || mismatches > 0;
-        var blockerCount = missingAccount ? 1 : mismatches;
-
-        string detail;
-
-        if (missingAccount)
-        {
-            detail = "No active control account is configured for this role.";
-        }
-        else if (blocked)
-        {
-            detail = string.Create(
-                CultureInfo.InvariantCulture,
-                $"Control {controlTotal:0.0000}, subledger {subledgerTotal:0.0000}, difference {differenceTotal:0.0000} across {blockerCount} line(s).");
-        }
-        else
-        {
-            detail = string.Create(
-                CultureInfo.InvariantCulture,
-                $"Control {controlTotal:0.0000} equals subledger {subledgerTotal:0.0000}.");
-        }
-
-        return new CloseCheckItemView(
-            $"{controlKind}_control_reconciliation",
-            label,
-            owner,
-            blocked ? "blocked" : "clear",
-            true,
-            blockerCount,
-            detail);
-    }
-
-    private static CloseCheckItemView GrIrReconciliationCheck(ReconciliationReport report)
+        string owner,
+        bool grIr = false)
     {
         var rows = report.Rows
-            .Where(x => string.Equals(x.ControlKind, ControlRoles.GrIr, StringComparison.Ordinal))
+            .Where(x => string.Equals(x.ControlKind, controlKind, StringComparison.Ordinal))
             .ToList();
         var controlTotal = Amounts.RoundMoney(rows.Sum(x => x.ControlBalance));
         var subledgerTotal = Amounts.RoundMoney(rows.Sum(x => x.SubledgerBalance));
@@ -436,14 +424,22 @@ internal sealed class PeriodCloseService(
 
         var detail = missingAccount
             ? "No active control account is configured for this role."
-            : string.Create(
-                CultureInfo.InvariantCulture,
-                $"Open receipt value {report.GrIrReceiptValue:0.0000}, posted supplier invoice clearing {report.GrIrInvoiceClearing:0.0000}, purchase return clearing {report.GrIrReturnClearing:0.0000}; open GR/IR {subledgerTotal:0.0000}, control {controlTotal:0.0000}, difference {differenceTotal:0.0000}.");
+            : grIr
+                ? string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Open receipt value {report.GrIrReceiptValue:0.0000}, posted supplier invoice clearing {report.GrIrInvoiceClearing:0.0000}, purchase return clearing {report.GrIrReturnClearing:0.0000}; open GR/IR {subledgerTotal:0.0000}, control {controlTotal:0.0000}, difference {differenceTotal:0.0000}.")
+                : blocked
+                    ? string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Control {controlTotal:0.0000}, subledger {subledgerTotal:0.0000}, difference {differenceTotal:0.0000} across {blockerCount} line(s).")
+                    : string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Control {controlTotal:0.0000} equals subledger {subledgerTotal:0.0000}.");
 
         return new CloseCheckItemView(
-            "gr_ir_control_reconciliation",
-            "GR/IR reconciled to receipts and invoice clearing",
-            "Accounts payable",
+            grIr ? "gr_ir_control_reconciliation" : $"{controlKind}_control_reconciliation",
+            label,
+            owner,
             blocked ? "blocked" : "clear",
             true,
             blockerCount,
@@ -492,7 +488,7 @@ internal sealed class PeriodCloseService(
 
         var controlBalance = await ControlBalanceAsync(tenantId, legalEntityId, account, asOfDate, cancellationToken);
         var difference = Amounts.RoundMoney(controlBalance - roundedSubledger);
-        var mismatch = Math.Abs(difference) > Tolerance;
+        var (status, code) = Outcome(difference);
 
         return new ReconciliationRowData(
             kind,
@@ -501,8 +497,8 @@ internal sealed class PeriodCloseService(
             controlBalance,
             roundedSubledger,
             difference,
-            mismatch ? "mismatch" : "reconciled",
-            mismatch ? RejectionCodes.ACCOUNTING_CONTROL_MISMATCH : null);
+            status,
+            code);
     }
 
     private static List<ReconciliationRowData> BuildPartnerRows(
@@ -527,7 +523,7 @@ internal sealed class PeriodCloseService(
             var control = Amounts.RoundMoney(controlByPartner.GetValueOrDefault(partnerId));
             var sub = Amounts.RoundMoney(subledger.GetValueOrDefault(partnerId));
             var difference = Amounts.RoundMoney(control - sub);
-            var mismatch = Math.Abs(difference) > Tolerance;
+            var (status, code) = Outcome(difference);
 
             rows.Add(new ReconciliationRowData(
                 kind,
@@ -536,15 +532,15 @@ internal sealed class PeriodCloseService(
                 control,
                 sub,
                 difference,
-                mismatch ? "mismatch" : "reconciled",
-                mismatch ? RejectionCodes.ACCOUNTING_CONTROL_MISMATCH : null));
+                status,
+                code));
         }
 
         var residual = Amounts.RoundMoney(unattributedControl);
 
         if (residual != 0m)
         {
-            var mismatch = Math.Abs(residual) > Tolerance;
+            var (status, code) = Outcome(residual);
 
             rows.Add(new ReconciliationRowData(
                 kind,
@@ -553,8 +549,8 @@ internal sealed class PeriodCloseService(
                 residual,
                 0m,
                 residual,
-                mismatch ? "mismatch" : "reconciled",
-                mismatch ? RejectionCodes.ACCOUNTING_CONTROL_MISMATCH : null));
+                status,
+                code));
         }
 
         if (rows.Count == 0)
@@ -589,30 +585,13 @@ internal sealed class PeriodCloseService(
             return new GrIrReconciliation(0m, 0m, 0m, missing);
         }
 
-        var rows = await (
-                from line in database.JournalLines.AsNoTracking()
-                join entry in database.JournalEntries.AsNoTracking() on line.JournalEntryId equals entry.Id
-                where line.TenantId == tenantId
-                    && line.AccountId == account.Id
-                    && entry.TenantId == tenantId
-                    && entry.LegalEntityId == legalEntityId
-                    && entry.Status == JournalStatuses.Posted
-                    && entry.EntryDate <= asOfDate
-                select new
-                {
-                    line.Debit,
-                    line.Credit,
-                    entry.SourceType,
-                    entry.EventType
-                })
-            .ToListAsync(cancellationToken);
-
+        var lines = await LoadControlLinesAsync(tenantId, legalEntityId, account, asOfDate, cancellationToken);
         var receiptValue = 0m;
         var invoiceClearing = 0m;
         var returnClearing = 0m;
         var control = 0m;
 
-        foreach (var row in rows)
+        foreach (var row in lines)
         {
             control += Signed(row.Debit, row.Credit, account.NormalBalance);
 
@@ -638,7 +617,7 @@ internal sealed class PeriodCloseService(
         var controlBalance = Amounts.RoundMoney(control);
         var subledgerBalance = Amounts.RoundMoney(receiptValue - invoiceClearing - returnClearing);
         var difference = Amounts.RoundMoney(controlBalance - subledgerBalance);
-        var mismatch = Math.Abs(difference) > Tolerance;
+        var (status, code) = Outcome(difference);
         var data = new ReconciliationRowData(
             ControlRoles.GrIr,
             account.Code,
@@ -646,12 +625,22 @@ internal sealed class PeriodCloseService(
             controlBalance,
             subledgerBalance,
             difference,
-            mismatch ? "mismatch" : "reconciled",
-            mismatch ? RejectionCodes.ACCOUNTING_CONTROL_MISMATCH : null,
+            status,
+            code,
             receiptValue,
             invoiceClearing);
 
         return new GrIrReconciliation(receiptValue, invoiceClearing, returnClearing, data);
+    }
+
+    private static (string Status, string? Code) Outcome(decimal difference)
+    {
+        if (Math.Abs(difference) > Tolerance)
+        {
+            return ("mismatch", RejectionCodes.ACCOUNTING_CONTROL_MISMATCH);
+        }
+
+        return ("reconciled", null);
     }
 
     private async Task<decimal> ControlBalanceAsync(
@@ -662,45 +651,32 @@ internal sealed class PeriodCloseService(
         CancellationToken cancellationToken)
     {
         var lines = await LoadControlLinesAsync(tenantId, legalEntityId, account, asOfDate, cancellationToken);
-        var total = lines.Sum(line => Signed(line.Debit, line.Credit, account.NormalBalance));
-        return Amounts.RoundMoney(total);
+        return Amounts.RoundMoney(lines.Sum(line => Signed(line.Debit, line.Credit, account.NormalBalance)));
     }
 
-    private async Task<List<ControlLineData>> LoadControlLinesAsync(
+    private Task<List<ControlLineData>> LoadControlLinesAsync(
         Guid tenantId,
         Guid legalEntityId,
         Account account,
         DateOnly asOfDate,
-        CancellationToken cancellationToken)
-    {
-        var rows = await (
-                from line in database.JournalLines.AsNoTracking()
-                join entry in database.JournalEntries.AsNoTracking() on line.JournalEntryId equals entry.Id
-                where line.TenantId == tenantId
-                    && line.AccountId == account.Id
-                    && entry.TenantId == tenantId
-                    && entry.LegalEntityId == legalEntityId
-                    && entry.Status == JournalStatuses.Posted
-                    && entry.EntryDate <= asOfDate
-                select new
-                {
-                    line.Debit,
-                    line.Credit,
-                    entry.SourceType,
-                    entry.SourceId,
-                    line.Dimensions
-                })
-            .ToListAsync(cancellationToken);
-
-        return rows
-            .Select(row => new ControlLineData(
-                row.Debit,
-                row.Credit,
-                row.SourceType,
-                row.SourceId,
-                row.Dimensions))
-            .ToList();
-    }
+        CancellationToken cancellationToken) =>
+        (
+            from line in database.JournalLines.AsNoTracking()
+            join entry in database.JournalEntries.AsNoTracking() on line.JournalEntryId equals entry.Id
+            where line.TenantId == tenantId
+                && line.AccountId == account.Id
+                && entry.TenantId == tenantId
+                && entry.LegalEntityId == legalEntityId
+                && entry.Status == JournalStatuses.Posted
+                && entry.EntryDate <= asOfDate
+            select new ControlLineData(
+                line.Debit,
+                line.Credit,
+                entry.SourceType,
+                entry.EventType,
+                entry.SourceId,
+                line.Dimensions))
+        .ToListAsync(cancellationToken);
 
     private async Task<Dictionary<(string Type, Guid Id), Guid>> LoadPartnerMapAsync(
         Guid tenantId,
@@ -714,81 +690,42 @@ internal sealed class PeriodCloseService(
         {
             var ids = group.Select(x => x.SourceId).Distinct().ToList();
 
-            switch (group.Key)
+            List<Pair> rows = group.Key switch
             {
-                case SubledgerDocuments.SupplierInvoice:
-                    await AddMapAsync(
-                        database.SupplierInvoices.AsNoTracking()
-                            .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && ids.Contains(x.Id))
-                            .Select(x => new Pair(x.Id, x.SupplierId)),
-                        group.Key,
-                        map,
-                        cancellationToken);
-                    break;
-                case SubledgerDocuments.SupplierPayment:
-                    await AddMapAsync(
-                        database.SupplierPayments.AsNoTracking()
-                            .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && ids.Contains(x.Id))
-                            .Select(x => new Pair(x.Id, x.SupplierId)),
-                        group.Key,
-                        map,
-                        cancellationToken);
-                    break;
-                case SubledgerDocuments.SupplierCreditNote:
-                case SubledgerDocuments.SupplierDebitNote:
-                    await AddMapAsync(
-                        database.SupplierNotes.AsNoTracking()
-                            .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && ids.Contains(x.Id))
-                            .Select(x => new Pair(x.Id, x.SupplierId)),
-                        group.Key,
-                        map,
-                        cancellationToken);
-                    break;
-                case SubledgerDocuments.CustomerInvoice:
-                    await AddMapAsync(
-                        database.CustomerInvoices.AsNoTracking()
-                            .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && ids.Contains(x.Id))
-                            .Select(x => new Pair(x.Id, x.CustomerId)),
-                        group.Key,
-                        map,
-                        cancellationToken);
-                    break;
-                case SubledgerDocuments.CustomerCreditNote:
-                    await AddMapAsync(
-                        database.CustomerCreditNotes.AsNoTracking()
-                            .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && ids.Contains(x.Id))
-                            .Select(x => new Pair(x.Id, x.CustomerId)),
-                        group.Key,
-                        map,
-                        cancellationToken);
-                    break;
-                case SubledgerDocuments.CustomerReceipt:
-                    await AddMapAsync(
-                        database.CustomerReceipts.AsNoTracking()
-                            .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && ids.Contains(x.Id))
-                            .Select(x => new Pair(x.Id, x.CustomerId)),
-                        group.Key,
-                        map,
-                        cancellationToken);
-                    break;
+                SubledgerDocuments.SupplierInvoice => await database.SupplierInvoices.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && ids.Contains(x.Id))
+                    .Select(x => new Pair(x.Id, x.SupplierId))
+                    .ToListAsync(cancellationToken),
+                SubledgerDocuments.SupplierPayment => await database.SupplierPayments.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && ids.Contains(x.Id))
+                    .Select(x => new Pair(x.Id, x.SupplierId))
+                    .ToListAsync(cancellationToken),
+                SubledgerDocuments.SupplierCreditNote or SubledgerDocuments.SupplierDebitNote => await database.SupplierNotes.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && ids.Contains(x.Id))
+                    .Select(x => new Pair(x.Id, x.SupplierId))
+                    .ToListAsync(cancellationToken),
+                SubledgerDocuments.CustomerInvoice => await database.CustomerInvoices.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && ids.Contains(x.Id))
+                    .Select(x => new Pair(x.Id, x.CustomerId))
+                    .ToListAsync(cancellationToken),
+                SubledgerDocuments.CustomerCreditNote => await database.CustomerCreditNotes.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && ids.Contains(x.Id))
+                    .Select(x => new Pair(x.Id, x.CustomerId))
+                    .ToListAsync(cancellationToken),
+                SubledgerDocuments.CustomerReceipt => await database.CustomerReceipts.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && ids.Contains(x.Id))
+                    .Select(x => new Pair(x.Id, x.CustomerId))
+                    .ToListAsync(cancellationToken),
+                _ => new List<Pair>()
+            };
+
+            foreach (var row in rows)
+            {
+                map[(group.Key, row.Id)] = row.PartnerId;
             }
         }
 
         return map;
-    }
-
-    private static async Task AddMapAsync(
-        IQueryable<Pair> query,
-        string sourceType,
-        Dictionary<(string Type, Guid Id), Guid> map,
-        CancellationToken cancellationToken)
-    {
-        var rows = await query.ToListAsync(cancellationToken);
-
-        foreach (var row in rows)
-        {
-            map[(sourceType, row.Id)] = row.PartnerId;
-        }
     }
 
     private async Task<Dictionary<Guid, decimal>> ApSubledgerAsync(
@@ -805,8 +742,7 @@ internal sealed class PeriodCloseService(
                 && x.InvoiceDate <= asOfDate)
             .GroupBy(x => x.SupplierId)
             .Select(group => new { PartnerId = group.Key, Amount = group.Sum(x => x.GrossAmount) })
-            .ToListAsync(cancellationToken);
-
+            .ToDictionaryAsync(x => x.PartnerId, x => x.Amount, cancellationToken);
         var payments = await database.SupplierPayments
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId
@@ -815,42 +751,23 @@ internal sealed class PeriodCloseService(
                 && x.PaymentDate <= asOfDate)
             .GroupBy(x => x.SupplierId)
             .Select(group => new { PartnerId = group.Key, Amount = group.Sum(x => x.Amount) })
-            .ToListAsync(cancellationToken);
-
+            .ToDictionaryAsync(x => x.PartnerId, x => x.Amount, cancellationToken);
         var notes = await database.SupplierNotes
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId
                 && x.LegalEntityId == legalEntityId
                 && x.Status == SubledgerStatuses.Posted
                 && x.NoteDate <= asOfDate)
-            .GroupBy(x => new { x.SupplierId, x.Kind })
-            .Select(group => new { group.Key.SupplierId, group.Key.Kind, Amount = group.Sum(x => x.GrossAmount) })
-            .ToListAsync(cancellationToken);
+            .GroupBy(x => x.SupplierId)
+            .Select(group => new
+            {
+                PartnerId = group.Key,
+                Amount = group.Sum(x => x.Kind == SupplierNoteKinds.Credit ? -x.GrossAmount : x.GrossAmount)
+            })
+            .ToDictionaryAsync(x => x.PartnerId, x => x.Amount, cancellationToken);
         var returns = await ApPurchaseReturnDebitsAsync(tenantId, legalEntityId, asOfDate, cancellationToken);
-        var balances = new Dictionary<Guid, decimal>();
 
-        foreach (var row in invoices)
-        {
-            balances[row.PartnerId] = balances.GetValueOrDefault(row.PartnerId) + row.Amount;
-        }
-
-        foreach (var row in payments)
-        {
-            balances[row.PartnerId] = balances.GetValueOrDefault(row.PartnerId) - row.Amount;
-        }
-
-        foreach (var row in notes)
-        {
-            var delta = row.Kind == SupplierNoteKinds.Credit ? -row.Amount : row.Amount;
-            balances[row.SupplierId] = balances.GetValueOrDefault(row.SupplierId) + delta;
-        }
-
-        foreach (var (partnerId, amount) in returns)
-        {
-            balances[partnerId] = balances.GetValueOrDefault(partnerId) - amount;
-        }
-
-        return balances;
+        return Net((invoices, 1), (payments, -1), (notes, 1), (returns, -1));
     }
 
     private async Task<Dictionary<Guid, decimal>> ArSubledgerAsync(
@@ -867,8 +784,7 @@ internal sealed class PeriodCloseService(
                 && x.InvoiceDate <= asOfDate)
             .GroupBy(x => x.CustomerId)
             .Select(group => new { PartnerId = group.Key, Amount = group.Sum(x => x.GrossAmount) })
-            .ToListAsync(cancellationToken);
-
+            .ToDictionaryAsync(x => x.PartnerId, x => x.Amount, cancellationToken);
         var creditNotes = await database.CustomerCreditNotes
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId
@@ -877,8 +793,7 @@ internal sealed class PeriodCloseService(
                 && x.CreditDate <= asOfDate)
             .GroupBy(x => x.CustomerId)
             .Select(group => new { PartnerId = group.Key, Amount = group.Sum(x => x.GrossAmount) })
-            .ToListAsync(cancellationToken);
-
+            .ToDictionaryAsync(x => x.PartnerId, x => x.Amount, cancellationToken);
         var receipts = await database.CustomerReceipts
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId
@@ -887,23 +802,21 @@ internal sealed class PeriodCloseService(
                 && x.ValueDate <= asOfDate)
             .GroupBy(x => x.CustomerId)
             .Select(group => new { PartnerId = group.Key, Amount = group.Sum(x => x.Amount) })
-            .ToListAsync(cancellationToken);
+            .ToDictionaryAsync(x => x.PartnerId, x => x.Amount, cancellationToken);
 
+        return Net((invoices, 1), (creditNotes, -1), (receipts, -1));
+    }
+
+    private static Dictionary<Guid, decimal> Net(params (IReadOnlyDictionary<Guid, decimal> Values, int Sign)[] parts)
+    {
         var balances = new Dictionary<Guid, decimal>();
 
-        foreach (var row in invoices)
+        foreach (var (values, sign) in parts)
         {
-            balances[row.PartnerId] = balances.GetValueOrDefault(row.PartnerId) + row.Amount;
-        }
-
-        foreach (var row in creditNotes)
-        {
-            balances[row.PartnerId] = balances.GetValueOrDefault(row.PartnerId) - row.Amount;
-        }
-
-        foreach (var row in receipts)
-        {
-            balances[row.PartnerId] = balances.GetValueOrDefault(row.PartnerId) - row.Amount;
+            foreach (var (partnerId, amount) in values)
+            {
+                balances[partnerId] = balances.GetValueOrDefault(partnerId) + sign * amount;
+            }
         }
 
         return balances;
@@ -987,6 +900,7 @@ internal sealed class PeriodCloseService(
         decimal Debit,
         decimal Credit,
         string SourceType,
+        string EventType,
         Guid SourceId,
         string? Dimensions);
 

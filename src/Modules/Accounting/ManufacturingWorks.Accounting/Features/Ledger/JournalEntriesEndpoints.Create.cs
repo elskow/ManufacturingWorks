@@ -1,4 +1,3 @@
-using System.Globalization;
 using ManufacturingWorks.Contracts;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
@@ -10,80 +9,50 @@ namespace ManufacturingWorks.Accounting;
 internal static partial class JournalEntriesEndpoints
 {
     internal static async Task<IResult> Create(
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ILegalEntityDirectory legalEntities,
-        IDocumentNumbering numbering,
-        IAuditTrail auditTrail,
-        IUserDirectory users,
-        IHttpContextAccessor httpContextAccessor,
-        ClaimsPrincipal principal,
-        HttpContext httpContext,
-        JournalEntryCreateRequest body,
-        CancellationToken cancellationToken)
+        AccountingDbContext database, IScopeAuthorizer scopeAuthorizer, ILegalEntityDirectory legalEntities,
+        IDocumentNumbering numbering, IAuditTrail auditTrail, IUserDirectory users,
+        IHttpContextAccessor httpContextAccessor, ClaimsPrincipal principal, HttpContext httpContext,
+        JournalEntryCreateRequest body, CancellationToken cancellationToken)
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
-        Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
-        await scopeAuthorizer.Demand(AccountingPermissions.JournalManage, body.LegalEntityId, cancellationToken);
+        var legalEntityId = AccountingRequest.RequireLegalEntityId(body.LegalEntityId);
+        await scopeAuthorizer.Demand(AccountingPermissions.JournalManage, legalEntityId, cancellationToken);
 
-        if (body.EntryDate == default)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "entryDate is required.",
-                new Dictionary<string, string> { ["entryDate"] = "Required." });
-        }
-
-        var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
-
-        if (!entity.IsActive)
-        {
-            throw new Rejection(RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
-        }
+        Subledger.EnsureDate(body.EntryDate, "entryDate");
+        await Subledger.RequireActiveEntityAsync(legalEntities, legalEntityId, cancellationToken);
 
         var currency = AccountingFormat.Currency(body.Currency, "currency");
-
-        var reason = (body.Reason ?? "").Trim();
-
-        if (reason.Length is 0 or > 512)
-        {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_REASON_REQUIRED,
-                "A manual journal requires a reason of at most 512 characters.",
-                new Dictionary<string, string> { ["reason"] = "Required, at most 512 characters." });
-        }
+        var reason = RequireReason(body.Reason, "A manual journal requires a reason of at most 512 characters.");
 
         if (body.Lines is not { Count: >= 2 })
         {
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_UNBALANCED,
                 "A journal entry requires at least two lines.",
-                new Dictionary<string, string> { ["lines"] = "At least two lines." });
+                "lines",
+                "At least two lines.");
         }
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
         var period = await AccountingPeriods.LockForDateAsync(
-            database,
-            tenantId,
-            body.LegalEntityId,
-            body.EntryDate,
-            cancellationToken);
+            database, tenantId, legalEntityId, body.EntryDate, cancellationToken);
 
         if (period is null || period.Status != "open")
         {
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PERIOD_CLOSED,
                 "No open fiscal period covers the entry date.",
-                new Dictionary<string, string> { ["entryDate"] = body.EntryDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
+                "entryDate",
+                body.EntryDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
         }
 
         var accounts = await database.Accounts
             .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.LegalEntityId == body.LegalEntityId)
+            .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId)
             .ToDictionaryAsync(x => x.Code, cancellationToken);
 
         var entryId = Guid.NewGuid();
@@ -100,7 +69,8 @@ internal static partial class JournalEntriesEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "A journal line may not be null.",
-                    new Dictionary<string, string> { [$"lines[{index}]"] = "Required." });
+                    $"lines[{index}]",
+                    "Required.");
             }
 
             var accountCode = (line.AccountCode ?? "").Trim().ToUpperInvariant();
@@ -110,7 +80,8 @@ internal static partial class JournalEntriesEndpoints
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_ACCOUNT_MISSING,
                     "No account matches the line account code in the legal entity chart of accounts.",
-                    new Dictionary<string, string> { [$"lines[{index}].accountCode"] = "A configured account code." });
+                    $"lines[{index}].accountCode",
+                    "A configured account code.");
             }
 
             if (!account.IsActive)
@@ -118,7 +89,8 @@ internal static partial class JournalEntriesEndpoints
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_ACCOUNT_INACTIVE,
                     $"Account {accountCode} is inactive.",
-                    new Dictionary<string, string> { [$"lines[{index}].accountCode"] = "Active." });
+                    $"lines[{index}].accountCode",
+                    "Active.");
             }
 
             if (ManualJournalAccounts.IsRestricted(account))
@@ -126,7 +98,8 @@ internal static partial class JournalEntriesEndpoints
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_MANUAL_JOURNAL_ACCOUNT_RESTRICTED,
                     $"Manual journals cannot post to control account {accountCode}.",
-                    new Dictionary<string, string> { [$"lines[{index}].accountCode"] = "A non-control account." });
+                    $"lines[{index}].accountCode",
+                    "A non-control account.");
             }
 
             var debit = line.Debit is null
@@ -151,7 +124,8 @@ internal static partial class JournalEntriesEndpoints
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_ENTRY_DIRECTION_INVALID,
                     "A line carries either a debit or a credit, never both and never neither.",
-                    new Dictionary<string, string> { [$"lines[{index}]"] = "Exactly one of debit or credit." });
+                    $"lines[{index}]",
+                    "Exactly one of debit or credit.");
             }
 
             var description = (line.Description ?? "").Trim();
@@ -161,7 +135,8 @@ internal static partial class JournalEntriesEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "A line description may not exceed 256 characters.",
-                    new Dictionary<string, string> { [$"lines[{index}].description"] = "At most 256 characters." });
+                    $"lines[{index}].description",
+                    "At most 256 characters.");
             }
 
             totalDebit += debit;
@@ -184,28 +159,17 @@ internal static partial class JournalEntriesEndpoints
 
         totalDebit = Amounts.RoundMoney(totalDebit);
         totalCredit = Amounts.RoundMoney(totalCredit);
-
-        if (totalDebit != totalCredit || totalDebit == 0)
-        {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_UNBALANCED,
-                "Total debits must equal total credits before a journal is stored.",
-                new Dictionary<string, string>
-                {
-                    ["totalDebit"] = totalDebit.ToString("0.0000", CultureInfo.InvariantCulture),
-                    ["totalCredit"] = totalCredit.ToString("0.0000", CultureInfo.InvariantCulture)
-                });
-        }
+        JournalWriter.EnsureBalanced(totalDebit, totalCredit, "Total debits must equal total credits before a journal is stored.");
 
         var number = (await FinancialNumbering.AllocateAsync(database, numbering,
-            new DocumentNumberRequest("Accounting", "journal_entry", body.LegalEntityId),
+            new DocumentNumberRequest("Accounting", "journal_entry", legalEntityId),
             cancellationToken)).Value;
 
         var entry = new JournalEntry
         {
             Id = entryId,
             TenantId = tenantId,
-            LegalEntityId = body.LegalEntityId,
+            LegalEntityId = legalEntityId,
             FiscalPeriodId = period.Id,
             Number = number,
             EntryDate = body.EntryDate,
@@ -231,8 +195,7 @@ internal static partial class JournalEntriesEndpoints
 
         try
         {
-            await database.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            await Subledger.SaveAndCommitAsync(database, transaction, cancellationToken);
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
         {
@@ -258,5 +221,4 @@ internal static partial class JournalEntriesEndpoints
 
         return Results.Created($"/api/v1/journal-entries/{entry.Id}", view);
     }
-
 }

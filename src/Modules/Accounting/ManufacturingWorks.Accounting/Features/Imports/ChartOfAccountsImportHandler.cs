@@ -39,26 +39,20 @@ public sealed class ChartOfAccountsImportHandler(
     public IReadOnlyList<string> RequiredColumns => ImportRequiredColumns;
 
     public async Task<IReadOnlyList<ImportIssue>> ValidateAsync(
-        ImportContext context,
-        IReadOnlyList<ImportRow> rows,
-        CancellationToken cancellationToken)
+        ImportContext context, IReadOnlyList<ImportRow> rows, CancellationToken cancellationToken)
     {
         var prepared = await PrepareAsync(context.TenantId, rows, cancellationToken);
         return prepared.Issues;
     }
 
     public async Task<int> ImportAsync(
-        ImportContext context,
-        IReadOnlyList<ImportRow> rows,
-        CancellationToken cancellationToken)
+        ImportContext context, IReadOnlyList<ImportRow> rows, CancellationToken cancellationToken)
     {
         var prepared = await PrepareAsync(context.TenantId, rows, cancellationToken);
 
         if (prepared.Issues.Count > 0)
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_IMPORT_VALIDATION_FAILED,
-                "The chart-of-accounts import has validation issues.");
+            throw new Rejection(RejectionCodes.PLATFORM_IMPORT_VALIDATION_FAILED, "The chart-of-accounts import has validation issues.");
         }
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -70,9 +64,7 @@ public sealed class ChartOfAccountsImportHandler(
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_ACCOUNT_CODE_DUPLICATE,
-                "An account code already exists for the legal entity.");
+            throw new Rejection(RejectionCodes.ACCOUNTING_ACCOUNT_CODE_DUPLICATE, "An account code already exists for the legal entity.");
         }
 
         await auditTrail.AppendMany(
@@ -98,9 +90,7 @@ public sealed class ChartOfAccountsImportHandler(
     }
 
     private async Task<(List<Account> Accounts, List<ImportIssue> Issues)> PrepareAsync(
-        Guid tenantId,
-        IReadOnlyList<ImportRow> rows,
-        CancellationToken cancellationToken)
+        Guid tenantId, IReadOnlyList<ImportRow> rows, CancellationToken cancellationToken)
     {
         var issues = new List<ImportIssue>();
         var candidates = new List<AccountCandidate>();
@@ -124,12 +114,7 @@ public sealed class ChartOfAccountsImportHandler(
         {
             if (!seen.Add((candidate.LegalEntityId, candidate.Code)))
             {
-                AddIssue(
-                    issues,
-                    candidate.Row,
-                    "code",
-                    RejectionCodes.ACCOUNTING_ACCOUNT_CODE_DUPLICATE,
-                    $"Account code {candidate.Code} repeats for this legal entity in the file.");
+                AddIssue(issues, candidate.Row, "code", RejectionCodes.ACCOUNTING_ACCOUNT_CODE_DUPLICATE, $"Account code {candidate.Code} repeats for this legal entity in the file.");
                 continue;
             }
 
@@ -144,14 +129,7 @@ public sealed class ChartOfAccountsImportHandler(
             try
             {
                 await scopeAuthorizer.Demand(AccountingPermissions.AccountManage, entityId, cancellationToken);
-                var entity = await legalEntities.GetForTenant(tenantId, entityId, cancellationToken);
-
-                if (!entity.IsActive)
-                {
-                    throw new Rejection(
-                        RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE,
-                        "The legal entity is inactive.");
-                }
+                await Subledger.RequireActiveEntityForTenantAsync(legalEntities, tenantId, entityId, cancellationToken);
             }
             catch (Rejection rejection)
             {
@@ -163,11 +141,8 @@ public sealed class ChartOfAccountsImportHandler(
         var codes = unique.Select(candidate => candidate.Code).Distinct(StringComparer.Ordinal).ToArray();
         var existing = activeEntityIds.Length == 0 || codes.Length == 0
             ? new HashSet<(Guid LegalEntityId, string Code)>()
-            : (await database.Accounts
-                .AsNoTracking()
-                .Where(x => x.TenantId == tenantId
-                    && activeEntityIds.Contains(x.LegalEntityId)
-                    && codes.Contains(x.Code))
+            : (await database.Accounts.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && activeEntityIds.Contains(x.LegalEntityId) && codes.Contains(x.Code))
                 .Select(x => new { x.LegalEntityId, x.Code })
                 .ToListAsync(cancellationToken))
                 .Select(x => (x.LegalEntityId, x.Code))
@@ -186,12 +161,7 @@ public sealed class ChartOfAccountsImportHandler(
 
             if (existing.Contains((candidate.LegalEntityId, candidate.Code)))
             {
-                AddIssue(
-                    issues,
-                    candidate.Row,
-                    "code",
-                    RejectionCodes.ACCOUNTING_ACCOUNT_CODE_DUPLICATE,
-                    $"Account code {candidate.Code} already exists for this legal entity.");
+                AddIssue(issues, candidate.Row, "code", RejectionCodes.ACCOUNTING_ACCOUNT_CODE_DUPLICATE, $"Account code {candidate.Code} already exists for this legal entity.");
                 continue;
             }
 
@@ -224,10 +194,7 @@ public sealed class ChartOfAccountsImportHandler(
 
         if (!AccountTypes.All.Contains(type))
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_ACCOUNT_TYPE_INVALID,
-                "The account type must be asset, liability, equity, revenue, or expense.",
-                new Dictionary<string, string> { ["type"] = "One of asset, liability, equity, revenue, expense." });
+            throw new Rejection(RejectionCodes.ACCOUNTING_ACCOUNT_TYPE_INVALID, "The account type must be asset, liability, equity, revenue, or expense.", "type", "One of asset, liability, equity, revenue, expense.");
         }
 
         var normalBalance = ImportParsing.RequiredText(row.Value("normalBalance"), "normalBalance", 8)
@@ -235,10 +202,7 @@ public sealed class ChartOfAccountsImportHandler(
 
         if (!NormalBalances.All.Contains(normalBalance))
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_NORMAL_BALANCE_INVALID,
-                "The normal balance must be debit or credit.",
-                new Dictionary<string, string> { ["normalBalance"] = "debit or credit." });
+            throw new Rejection(RejectionCodes.ACCOUNTING_NORMAL_BALANCE_INVALID, "The normal balance must be debit or credit.", "normalBalance", "debit or credit.");
         }
 
         var expectedNormalBalance = type is AccountTypes.Asset or AccountTypes.Expense
@@ -247,23 +211,14 @@ public sealed class ChartOfAccountsImportHandler(
 
         if (!string.Equals(normalBalance, expectedNormalBalance, StringComparison.Ordinal))
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_NORMAL_BALANCE_INVALID,
-                $"An {type} account requires a {expectedNormalBalance} normal balance.",
-                new Dictionary<string, string> { ["normalBalance"] = expectedNormalBalance });
+            throw new Rejection(RejectionCodes.ACCOUNTING_NORMAL_BALANCE_INVALID, $"An {type} account requires a {expectedNormalBalance} normal balance.", "normalBalance", expectedNormalBalance);
         }
 
         var controlRole = ImportParsing.OptionalText(row.Value("controlRole"), "controlRole", 32)?.ToLowerInvariant();
 
         if (controlRole is not null && !ControlKinds.All.Contains(controlRole))
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_CONTROL_ROLE_INVALID,
-                "The control role is not a configured control kind.",
-                new Dictionary<string, string>
-                {
-                    ["controlRole"] = "inventory, wip, production_variance, ap, ar, tax, tax_output, tax_input, revenue, expense, gr_ir, bank, or fx_gain_loss."
-                });
+            throw new Rejection(RejectionCodes.ACCOUNTING_CONTROL_ROLE_INVALID, "The control role is not a configured control kind.", "controlRole", "inventory, wip, production_variance, ap, ar, tax, tax_output, tax_input, revenue, expense, gr_ir, bank, or fx_gain_loss.");
         }
 
         return new AccountCandidate(
@@ -277,25 +232,14 @@ public sealed class ChartOfAccountsImportHandler(
     }
 
     private static void AddIssue(
-        List<ImportIssue> issues,
-        ImportRow row,
-        Rejection rejection,
-        string fallbackField)
+        List<ImportIssue> issues, ImportRow row, Rejection rejection, string fallbackField)
     {
         var field = rejection.Fields?.Keys.FirstOrDefault();
-        issues.Add(new ImportIssue(
-            row.RowNumber,
-            string.IsNullOrWhiteSpace(field) ? fallbackField : field,
-            rejection.Code,
-            rejection.Message));
+        AddIssue(issues, row, string.IsNullOrWhiteSpace(field) ? fallbackField : field, rejection.Code, rejection.Message);
     }
 
     private static void AddIssue(
-        List<ImportIssue> issues,
-        ImportRow row,
-        string field,
-        string code,
-        string message) =>
+        List<ImportIssue> issues, ImportRow row, string field, string code, string message) =>
         issues.Add(new ImportIssue(row.RowNumber, field, code, message));
 
     private sealed record AccountCandidate(

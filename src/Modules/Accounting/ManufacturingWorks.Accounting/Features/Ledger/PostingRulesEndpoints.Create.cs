@@ -9,28 +9,18 @@ namespace ManufacturingWorks.Accounting;
 internal static partial class PostingRulesEndpoints
 {
     internal static async Task<IResult> Create(
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ILegalEntityDirectory legalEntities,
-        IAuditTrail auditTrail,
-        ClaimsPrincipal principal,
-        HttpContext httpContext,
-        PostingRuleCreateRequest body,
-        CancellationToken cancellationToken)
+        AccountingDbContext database, IScopeAuthorizer scopeAuthorizer, ILegalEntityDirectory legalEntities,
+        IAuditTrail auditTrail, ClaimsPrincipal principal, HttpContext httpContext,
+        PostingRuleCreateRequest body, CancellationToken cancellationToken)
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
-        Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
-        await scopeAuthorizer.Demand(AccountingPermissions.AccountManage, body.LegalEntityId, cancellationToken);
+        var legalEntityId = AccountingRequest.RequireLegalEntityId(body.LegalEntityId);
+        await scopeAuthorizer.Demand(AccountingPermissions.AccountManage, legalEntityId, cancellationToken);
 
-        var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
-
-        if (!entity.IsActive)
-        {
-            throw new Rejection(RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
-        }
+        await Subledger.RequireActiveEntityAsync(legalEntities, legalEntityId, cancellationToken);
 
         var eventType = (body.SourceEventType ?? "").Trim();
 
@@ -39,7 +29,8 @@ internal static partial class PostingRulesEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "sourceEventType is required and may not exceed 64 characters.",
-                new Dictionary<string, string> { ["sourceEventType"] = "Required, at most 64 characters." });
+                "sourceEventType",
+                "Required, at most 64 characters.");
         }
 
         if (!PostingEventCatalog.Contains(eventType))
@@ -47,27 +38,28 @@ internal static partial class PostingRulesEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "sourceEventType is not a registered posting event.",
-                new Dictionary<string, string> { ["sourceEventType"] = "Choose a registered posting event." });
+                "sourceEventType",
+                "Choose a registered posting event.");
         }
 
         var debit = await ResolveAccountAsync(
             database,
             tenantId,
-            body.LegalEntityId,
+            legalEntityId,
             body.DebitAccountCode,
             "debitAccountCode",
             cancellationToken);
         var credit = await ResolveAccountAsync(
             database,
             tenantId,
-            body.LegalEntityId,
+            legalEntityId,
             body.CreditAccountCode,
             "creditAccountCode",
             cancellationToken);
         var control = await ResolveControlAccountAsync(
             database,
             tenantId,
-            body.LegalEntityId,
+            legalEntityId,
             body.ControlAccountCode,
             cancellationToken);
 
@@ -76,7 +68,7 @@ internal static partial class PostingRulesEndpoints
         var active = await LockActiveRuleAsync(
             database,
             tenantId,
-            body.LegalEntityId,
+            legalEntityId,
             eventType,
             cancellationToken);
 
@@ -98,7 +90,7 @@ internal static partial class PostingRulesEndpoints
             TenantId = tenantId,
             RuleId = ruleId,
             Version = version,
-            LegalEntityId = body.LegalEntityId,
+            LegalEntityId = legalEntityId,
             EventType = eventType,
             DebitAccountId = debit.Id,
             CreditAccountId = credit.Id,
@@ -111,8 +103,7 @@ internal static partial class PostingRulesEndpoints
 
         try
         {
-            await database.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            await Subledger.SaveAndCommitAsync(database, transaction, cancellationToken);
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
         {

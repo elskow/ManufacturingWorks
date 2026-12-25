@@ -48,12 +48,11 @@ internal static class PaymentSettlement
                     "The payment instruction no longer matches its customer invoice.");
             }
 
-            var entity = await legalEntities.GetForTenant(intent.TenantId, intent.LegalEntityId, cancellationToken);
-
-            if (!entity.IsActive)
-            {
-                throw new Rejection(RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
-            }
+            var entity = await Subledger.RequireActiveEntityForTenantAsync(
+                legalEntities,
+                intent.TenantId,
+                intent.LegalEntityId,
+                cancellationToken);
 
             var zone = TimeZoneInfo.TryFindSystemTimeZoneById(entity.TimeZone, out var foundZone)
                 ? foundZone
@@ -85,42 +84,22 @@ internal static class PaymentSettlement
                 var createKey = $"payment:{intent.Id:N}:receipt";
                 httpContext.Request.Headers["Idempotency-Key"] = createKey;
                 var createResult = await CustomerReceiptsEndpoints.Create(
-                    database,
-                    scopeAuthorizer,
-                    legalEntities,
-                    partners,
-                    numbering,
-                    auditTrail,
-                    httpContext.User,
-                    httpContext.Request,
-                    httpContext,
+                    database, scopeAuthorizer, legalEntities, partners, numbering, auditTrail,
+                    httpContext.User, httpContext.Request, httpContext,
                     new CustomerReceiptCreateRequest(
-                        intent.CustomerId,
-                        intent.LegalEntityId,
-                        intent.BankAccountCode,
-                        valueDate,
+                        intent.CustomerId, intent.LegalEntityId, intent.BankAccountCode, valueDate,
                         intent.Currency,
                         new MoneyPayload(
-                            intent.Amount.ToString("0.0000", CultureInfo.InvariantCulture),
-                            intent.Currency),
+                            intent.Amount.ToString("0.0000", CultureInfo.InvariantCulture), intent.Currency),
                         allocations),
                     cancellationToken);
                 var created = ResultValue<CustomerReceiptView>(createResult);
                 httpContext.Request.Headers["Idempotency-Key"] = createKey + ":post";
                 httpContext.Request.Headers.IfMatch = $"\"{created.Version}\"";
                 var postResult = await CustomerReceiptsEndpoints.Post(
-                    created.Id,
-                    database,
-                    scopeAuthorizer,
-                    legalEntities,
-                    fxRates,
-                    numbering,
-                    auditTrail,
-                    httpContextAccessor,
-                    httpContext.User,
-                    httpContext.Request,
-                    httpContext,
-                    cancellationToken);
+                    created.Id, database, scopeAuthorizer, legalEntities, fxRates, numbering,
+                    auditTrail, httpContextAccessor, httpContext.User, httpContext.Request,
+                    httpContext, cancellationToken);
                 receipt = ResultValue<CustomerReceiptView>(postResult);
             }
             finally
@@ -158,34 +137,31 @@ internal static class PaymentSettlement
                 Version = intent.Version + 1
             };
             database.Entry(intent).CurrentValues.SetValues(updated);
-            var eventId = Guid.NewGuid();
-            OutboxWriter<OutboxMessage>.Add(
+            Subledger.Publish(
                 database,
-                OutboxWriter<OutboxMessage>.Create(
-                    intent.TenantId,
+                intent.TenantId,
+                "PaymentInstructionPaid",
+                eventId => new
+                {
                     eventId,
-                    "PaymentInstructionPaid",
-                    new
-                    {
-                        eventId,
-                        tenantId = intent.TenantId,
-                        legalEntityId = intent.LegalEntityId,
-                        paymentInstructionId = intent.Id,
-                        documentNumber = intent.Number,
-                        reference = intent.Reference,
-                        customerInvoiceId = intent.CustomerInvoiceId,
-                        customerId = intent.CustomerId,
-                        customerReceiptId = receipt.Id,
-                        receiptNumber = receipt.DocumentNumber,
-                        provider = providerCode,
-                        method = intent.Method,
-                        currencyCode = intent.Currency,
-                        amount = intent.Amount,
-                        paidAt,
-                        occurredAt = now
-                    },
-                    now,
-                    httpContext.TraceIdentifier));
+                    tenantId = intent.TenantId,
+                    legalEntityId = intent.LegalEntityId,
+                    paymentInstructionId = intent.Id,
+                    documentNumber = intent.Number,
+                    reference = intent.Reference,
+                    customerInvoiceId = intent.CustomerInvoiceId,
+                    customerId = intent.CustomerId,
+                    customerReceiptId = receipt.Id,
+                    receiptNumber = receipt.DocumentNumber,
+                    provider = providerCode,
+                    method = intent.Method,
+                    currencyCode = intent.Currency,
+                    amount = intent.Amount,
+                    paidAt,
+                    occurredAt = now
+                },
+                now,
+                httpContext.TraceIdentifier);
 
             try
             {
@@ -265,21 +241,18 @@ internal static class PaymentSettlement
         return Ack(intent.Id, intent.CustomerReceiptId);
     }
 
-    private static ClaimsPrincipal CallbackPrincipal(string provider, Guid tenantId, Guid legalEntityId)
-    {
-        var claims = new List<Claim>
-        {
-            new(SessionClaims.UserId, Guid.Empty.ToString()),
-            new(SessionClaims.TenantId, tenantId.ToString()),
-            new(SessionClaims.ServiceAccountId, Guid.Empty.ToString()),
-            new(SessionClaims.AllowedLegalEntityId, legalEntityId.ToString()),
-            new(SessionClaims.Actor, provider),
-            new(SessionClaims.Permission, AccountingPermissions.SubledgerManage),
-            new(SessionClaims.Permission, AccountingPermissions.LedgerPost)
-        };
-
-        return new ClaimsPrincipal(new ClaimsIdentity(claims, "payment-callback"));
-    }
+    private static ClaimsPrincipal CallbackPrincipal(string provider, Guid tenantId, Guid legalEntityId) =>
+        new(new ClaimsIdentity(
+            [
+                new Claim(SessionClaims.UserId, Guid.Empty.ToString()),
+                new Claim(SessionClaims.TenantId, tenantId.ToString()),
+                new Claim(SessionClaims.ServiceAccountId, Guid.Empty.ToString()),
+                new Claim(SessionClaims.AllowedLegalEntityId, legalEntityId.ToString()),
+                new Claim(SessionClaims.Actor, provider),
+                new Claim(SessionClaims.Permission, AccountingPermissions.SubledgerManage),
+                new Claim(SessionClaims.Permission, AccountingPermissions.LedgerPost)
+            ],
+            "payment-callback"));
 
     private static T ResultValue<T>(IResult result) =>
         result is IValueHttpResult { Value: T value }

@@ -16,26 +16,11 @@ internal sealed class PurchaseReturnCrediting(
         PurchaseReturnCreditRequest request,
         CancellationToken cancellationToken)
     {
-        var replay = await database.JournalEntries
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                x => x.TenantId == request.TenantId
-                    && (x.IdempotencyKey == request.IdempotencyKey
-                        || (x.SourceType == SubledgerDocuments.PurchaseReturn
-                            && x.SourceId == request.PurchaseReturnId)),
-                cancellationToken);
+        var replay = await FindReplayAsync(database, request, cancellationToken);
 
         if (replay is not null)
         {
-            if (replay.SourceType != SubledgerDocuments.PurchaseReturn
-                || replay.SourceId != request.PurchaseReturnId)
-            {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_IDEMPOTENCY_KEY_REUSED,
-                    "The Idempotency-Key already posted another source document.",
-                    new Dictionary<string, string> { ["Idempotency-Key"] = "Already used." });
-            }
-
+            EnsureReplaySource(replay, request.PurchaseReturnId);
             return new PurchaseReturnCreditResult(replay.Id, replay.Number);
         }
 
@@ -43,26 +28,11 @@ internal sealed class PurchaseReturnCrediting(
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
-        var concurrentReplay = await database.JournalEntries
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                x => x.TenantId == request.TenantId
-                    && (x.IdempotencyKey == request.IdempotencyKey
-                        || (x.SourceType == SubledgerDocuments.PurchaseReturn
-                            && x.SourceId == request.PurchaseReturnId)),
-                cancellationToken);
+        var concurrentReplay = await FindReplayAsync(database, request, cancellationToken);
 
         if (concurrentReplay is not null)
         {
-            if (concurrentReplay.SourceType != SubledgerDocuments.PurchaseReturn
-                || concurrentReplay.SourceId != request.PurchaseReturnId)
-            {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_IDEMPOTENCY_KEY_REUSED,
-                    "The Idempotency-Key already posted another source document.",
-                    new Dictionary<string, string> { ["Idempotency-Key"] = "Already used." });
-            }
-
+            EnsureReplaySource(concurrentReplay, request.PurchaseReturnId);
             await transaction.CommitAsync(cancellationToken);
             return new PurchaseReturnCreditResult(concurrentReplay.Id, concurrentReplay.Number);
         }
@@ -126,50 +96,28 @@ internal sealed class PurchaseReturnCrediting(
 
         if (resolvedTaxCode is not null)
         {
-            var routes = await TaxTransactions.ResolveRoutesAsync(
-                database,
-                request.TenantId,
-                request.LegalEntityId,
-                "input",
-                [resolvedTaxCode.Code],
-                cancellationToken);
+            var routes = await TaxTransactions.ResolveRoutesAsync(database, request.TenantId, request.LegalEntityId, "input", [resolvedTaxCode.Code], cancellationToken);
             taxRoute = routes[resolvedTaxCode.Code];
         }
 
         var roles = new List<string> { ControlRoles.Inventory };
         roles.Add(invoice is not null ? ControlRoles.Ap : ControlRoles.GrIr);
 
-        var accounts = await Subledger.ControlAccountsAsync(
-            database,
-            request.TenantId,
-            request.LegalEntityId,
-            roles,
-            cancellationToken);
+        var accounts = await Subledger.ControlAccountsAsync(database, request.TenantId, request.LegalEntityId, roles, cancellationToken);
 
         var lines = new List<JournalLineInput>();
 
         if (invoice is not null)
         {
-            lines.Add(new JournalLineInput(
-                accounts[ControlRoles.Ap].Id,
-                gross,
-                0m,
-                $"{request.Reason} AP reduction",
-                new Dictionary<string, string> { [JournalDimensions.PartnerId] = request.SupplierId.ToString() }));
+            lines.Add(new JournalLineInput(accounts[ControlRoles.Ap].Id, gross, 0m, $"{request.Reason} AP reduction", new Dictionary<string, string> { [JournalDimensions.PartnerId] = request.SupplierId.ToString() }));
         }
         else
         {
-            lines.Add(Subledger.Debit(
-                accounts[ControlRoles.GrIr],
-                gross,
-                $"{request.Reason} GR/IR reversal"));
+            lines.Add(Subledger.Debit(accounts[ControlRoles.GrIr], gross, $"{request.Reason} GR/IR reversal"));
         }
 
         var inventoryValue = Amounts.RoundMoney(request.InventoryValue ?? net);
-        lines.Add(Subledger.Credit(
-            accounts[ControlRoles.Inventory],
-            inventoryValue,
-            $"{request.Reason} inventory reversal"));
+        lines.Add(Subledger.Credit(accounts[ControlRoles.Inventory], inventoryValue, $"{request.Reason} inventory reversal"));
 
         var inventoryVariance = Amounts.RoundMoney(inventoryValue - net);
 
@@ -186,27 +134,13 @@ internal sealed class PurchaseReturnCrediting(
                 ?? accounts[ControlRoles.Expense].Id;
             var dimensions = new Dictionary<string, string> { [JournalDimensions.PartnerId] = request.SupplierId.ToString() };
             lines.Add(inventoryVariance > 0m
-                ? new JournalLineInput(
-                    varianceAccount,
-                    inventoryVariance,
-                    0m,
-                    $"{request.Reason} purchase price variance loss",
-                    dimensions)
-                : new JournalLineInput(
-                    varianceAccount,
-                    0m,
-                    -inventoryVariance,
-                    $"{request.Reason} purchase price variance gain",
-                    dimensions));
+                ? new JournalLineInput(varianceAccount, inventoryVariance, 0m, $"{request.Reason} purchase price variance loss", dimensions)
+                : new JournalLineInput(varianceAccount, 0m, -inventoryVariance, $"{request.Reason} purchase price variance gain", dimensions));
         }
 
         if (tax > 0m)
         {
-            lines.Add(new JournalLineInput(
-                taxRoute!.AccountId,
-                0m,
-                tax,
-                $"{request.Reason} input tax reversal"));
+            lines.Add(new JournalLineInput(taxRoute!.AccountId, 0m, tax, $"{request.Reason} input tax reversal"));
         }
 
         var entity = await legalEntities.Get(request.LegalEntityId, cancellationToken);
@@ -216,22 +150,9 @@ internal sealed class PurchaseReturnCrediting(
             database,
             numbering,
             new SubledgerPosting(
-                request.TenantId,
-                request.LegalEntityId,
-                request.CreditDate,
-                request.Currency,
-                $"Purchase return {request.PurchaseReturnId}",
-                new JournalSource(
-                    "Accounting",
-                    SubledgerDocuments.PurchaseReturn,
-                    request.PurchaseReturnId,
-                    SubledgerEvents.PurchaseReturnCredited),
-                lines,
-                request.IdempotencyKey,
-                request.ActorUserId,
-                request.CorrelationId,
-                now,
-                Fx: fx),
+                request.TenantId, request.LegalEntityId, request.CreditDate, request.Currency, $"Purchase return {request.PurchaseReturnId}",
+                new JournalSource("Accounting", SubledgerDocuments.PurchaseReturn, request.PurchaseReturnId, SubledgerEvents.PurchaseReturnCredited),
+                lines, request.IdempotencyKey, request.ActorUserId, request.CorrelationId, now, Fx: fx),
             cancellationToken);
 
         if (resolvedTaxCode is not null)
@@ -243,60 +164,33 @@ internal sealed class PurchaseReturnCrediting(
                 journal.Entry.Id,
                 request.CreditDate,
                 [new TaxTransactionDraft(
-                    resolvedTaxCode.Code,
-                    resolvedTaxCode.Rate,
-                    resolvedTaxCode.Recoverable,
-                    "input",
-                    -net,
-                    -tax,
-                    invoiceLine?.Id ?? request.PurchaseReturnId,
-                    1,
-                    SubledgerDocuments.PurchaseReturn,
-                    request.PurchaseReturnId,
-                    journal.Entry.Number,
-                    taxRoute?.AccountId ?? resolvedTaxCode.AccountId,
-                    resolvedTaxCode.Jurisdiction,
-                    resolvedTaxCode.ReportCode)],
+                    resolvedTaxCode.Code, resolvedTaxCode.Rate, resolvedTaxCode.Recoverable, "input",
+                    -net, -tax, invoiceLine?.Id ?? request.PurchaseReturnId, 1,
+                    SubledgerDocuments.PurchaseReturn, request.PurchaseReturnId, journal.Entry.Number,
+                    taxRoute?.AccountId ?? resolvedTaxCode.AccountId, resolvedTaxCode.Jurisdiction, resolvedTaxCode.ReportCode)],
                 now);
         }
 
         if (invoice is not null)
         {
-            var locked = await Subledger.LockSupplierInvoiceAsync(
-                database,
-                request.TenantId,
-                invoice.Id,
-                cancellationToken)
+            var locked = await Subledger.LockSupplierInvoiceAsync(database, request.TenantId, invoice.Id, cancellationToken)
                 ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No supplier invoice matches the identifier.");
 
             var nextOpen = Math.Max(0m, Amounts.RoundMoney(locked.OpenAmount - gross));
-            var updated = locked with
-            {
-                OpenAmount = nextOpen,
-                Status = Subledger.InvoiceStatus(locked.GrossAmount, nextOpen),
-                Version = locked.Version + 1
-            };
+            var updated = locked with { OpenAmount = nextOpen, Status = Subledger.InvoiceStatus(locked.GrossAmount, nextOpen), Version = locked.Version + 1 };
 
             database.Entry(locked).CurrentValues.SetValues(updated);
         }
 
         try
         {
-            await database.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            await Subledger.SaveAndCommitAsync(database, transaction, cancellationToken);
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
         {
             await transaction.RollbackAsync(cancellationToken);
 
-            var raced = await database.JournalEntries
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    x => x.TenantId == request.TenantId
-                        && (x.IdempotencyKey == request.IdempotencyKey
-                            || (x.SourceType == SubledgerDocuments.PurchaseReturn
-                                && x.SourceId == request.PurchaseReturnId)),
-                    cancellationToken);
+            var raced = await FindReplayAsync(database, request, cancellationToken);
 
             if (raced is not null)
             {
@@ -309,5 +203,27 @@ internal sealed class PurchaseReturnCrediting(
         await Subledger.AuditJournalAsync(auditTrail, journal.Entry, cancellationToken);
 
         return new PurchaseReturnCreditResult(journal.Entry.Id, journal.Entry.Number);
+    }
+
+    private static Task<JournalEntry?> FindReplayAsync(
+        AccountingDbContext database,
+        PurchaseReturnCreditRequest request,
+        CancellationToken cancellationToken) =>
+        database.JournalEntries
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == request.TenantId
+                    && (x.IdempotencyKey == request.IdempotencyKey
+                        || (x.SourceType == SubledgerDocuments.PurchaseReturn
+                            && x.SourceId == request.PurchaseReturnId)),
+                cancellationToken);
+
+    private static void EnsureReplaySource(JournalEntry journal, Guid purchaseReturnId)
+    {
+        if (journal.SourceType != SubledgerDocuments.PurchaseReturn
+            || journal.SourceId != purchaseReturnId)
+        {
+            throw new Rejection(RejectionCodes.ACCOUNTING_IDEMPOTENCY_KEY_REUSED, "The Idempotency-Key already posted another source document.", "Idempotency-Key", "Already used.");
+        }
     }
 }

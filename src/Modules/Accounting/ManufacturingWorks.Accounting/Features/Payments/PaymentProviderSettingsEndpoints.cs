@@ -9,58 +9,31 @@ using Microsoft.Extensions.Hosting;
 namespace ManufacturingWorks.Accounting;
 
 internal sealed record PaymentProviderCredentialFieldView(
-    string Key,
-    string Label,
-    string Description,
-    bool Secret,
-    bool Required,
-    int MaxLength,
-    bool Multiline);
+    string Key, string Label, string Description, bool Secret, bool Required, int MaxLength, bool Multiline);
 
-internal sealed record PaymentProviderCallbackView(
-    string Label,
-    string Path,
-    string Url,
-    string Description);
+internal sealed record PaymentProviderCallbackView(string Label, string Path, string Url, string Description);
 
 internal sealed record PaymentProviderBankView(string Code, string Label);
 
 internal sealed record PaymentProviderMethodView(
-    string Code,
-    string Label,
-    IReadOnlyList<PaymentProviderBankView> Banks);
+    string Code, string Label, IReadOnlyList<PaymentProviderBankView> Banks);
 
 internal sealed record PaymentProviderItemView(
-    string Code,
-    string Name,
-    string Description,
-    string CallbackPath,
-    string CallbackUrl,
+    string Code, string Name, string Description, string CallbackPath, string CallbackUrl,
     IReadOnlyList<PaymentProviderCallbackView> Callbacks,
     IReadOnlyList<PaymentProviderCredentialFieldView> CredentialFields,
     IReadOnlyList<PaymentProviderMethodView> Methods);
 
 internal sealed record PaymentProviderCatalogView(
-    string InstructionEnvironment,
-    IReadOnlyList<PaymentProviderItemView> Providers);
+    string InstructionEnvironment, IReadOnlyList<PaymentProviderItemView> Providers);
 
 internal sealed record PaymentProviderSettingRequest(
-    Guid LegalEntityId,
-    string? Provider,
-    string? Environment,
-    Dictionary<string, string>? Credentials,
-    bool? IsActive);
+    Guid LegalEntityId, string? Provider, string? Environment,
+    Dictionary<string, string>? Credentials, bool? IsActive);
 
 internal sealed record PaymentProviderSettingView(
-    Guid Id,
-    Guid LegalEntityId,
-    string Provider,
-    string Environment,
-    bool IsActive,
-    IReadOnlyList<string> ConfiguredFields,
-    int CredentialVersion,
-    DateTimeOffset UpdatedAt,
-    int Version);
+    Guid Id, Guid LegalEntityId, string Provider, string Environment, bool IsActive,
+    IReadOnlyList<string> ConfiguredFields, int CredentialVersion, DateTimeOffset UpdatedAt, int Version);
 
 internal static class PaymentProviderSettingsEndpoints
 {
@@ -71,48 +44,32 @@ internal static class PaymentProviderSettingsEndpoints
         HttpContext httpContext)
     {
         var publicBase = PublicBaseUrl(configuration, httpContext);
-        var providers = registry.All
-            .Select(adapter =>
-            {
-                var descriptor = adapter.Descriptor;
-                return new PaymentProviderItemView(
-                    descriptor.Code,
-                    descriptor.Name,
-                    descriptor.Description,
-                    descriptor.CallbackPath,
-                    publicBase + descriptor.CallbackPath,
-                    descriptor.CallbackList
-                        .Select(callback => new PaymentProviderCallbackView(
-                            callback.Label,
-                            callback.Path,
-                            publicBase + callback.Path,
-                            callback.Description))
-                        .ToList(),
-                    descriptor.CredentialFields
-                        .Select(field => new PaymentProviderCredentialFieldView(
-                            field.Key,
-                            field.Label,
-                            field.Description,
-                            field.Secret,
-                            field.Required,
-                            field.MaxLength,
-                            field.Multiline))
-                        .ToList(),
-                    descriptor.Methods
-                        .Select(method => new PaymentProviderMethodView(
-                            method.Code,
-                            method.Label,
-                            method.Banks
-                                .Select(bank => new PaymentProviderBankView(bank.Code, bank.Label))
-                                .ToList()))
-                        .ToList());
-            })
-            .ToList();
-
         return Results.Ok(new PaymentProviderCatalogView(
             PaymentIntegrationStore.InstructionEnvironment(hostEnvironment),
-            providers));
+            registry.All.Select(adapter => CatalogView(adapter.Descriptor, publicBase)).ToList()));
     }
+
+    private static PaymentProviderItemView CatalogView(PaymentProviderDescriptor descriptor, string publicBase) =>
+        new(
+            descriptor.Code,
+            descriptor.Name,
+            descriptor.Description,
+            descriptor.CallbackPath,
+            publicBase + descriptor.CallbackPath,
+            descriptor.CallbackList
+                .Select(callback => new PaymentProviderCallbackView(
+                    callback.Label, callback.Path, publicBase + callback.Path, callback.Description))
+                .ToList(),
+            descriptor.CredentialFields
+                .Select(field => new PaymentProviderCredentialFieldView(
+                    field.Key, field.Label, field.Description, field.Secret, field.Required, field.MaxLength, field.Multiline))
+                .ToList(),
+            descriptor.Methods
+                .Select(method => new PaymentProviderMethodView(
+                    method.Code,
+                    method.Label,
+                    method.Banks.Select(bank => new PaymentProviderBankView(bank.Code, bank.Label)).ToList()))
+                .ToList());
 
     internal static async Task<IResult> List(
         Guid? legalEntityId,
@@ -123,13 +80,7 @@ internal static class PaymentProviderSettingsEndpoints
         ClaimsPrincipal principal,
         CancellationToken cancellationToken)
     {
-        if (legalEntityId is not { } entityId || entityId == Guid.Empty)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "legalEntityId is required for payment provider settings.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
-        }
+        var entityId = AccountingRequest.RequireLegalEntityId(legalEntityId);
 
         var session = principal.Session();
         await scopeAuthorizer.Demand(AccountingPermissions.Read, entityId, cancellationToken);
@@ -162,32 +113,25 @@ internal static class PaymentProviderSettingsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A payment provider settings body is required.",
-                new Dictionary<string, string> { ["body"] = "Required." });
+                "body",
+                "Required.");
         }
 
-        Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
+        var legalEntityId = AccountingRequest.RequireLegalEntityId(body.LegalEntityId);
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
-        await scopeAuthorizer.Demand(AccountingPermissions.AccountManage, body.LegalEntityId, cancellationToken);
-        var entity = await legalEntities.GetForTenant(tenantId, body.LegalEntityId, cancellationToken);
-
-        if (!entity.IsActive)
-        {
-            throw new Rejection(RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
-        }
+        await scopeAuthorizer.Demand(AccountingPermissions.AccountManage, legalEntityId, cancellationToken);
+        _ = await Subledger.RequireActiveEntityForTenantAsync(legalEntities, tenantId, legalEntityId, cancellationToken);
 
         var adapter = registry.Require(body.Provider);
         var descriptor = adapter.Descriptor;
         var environment = PaymentEnvironments.Normalize(body.Environment);
-        var existing = await database.PaymentProviderSettings
-            .FirstOrDefaultAsync(
-                x => x.TenantId == tenantId
-                    && x.LegalEntityId == body.LegalEntityId
-                    && x.Provider == descriptor.Code
-                    && x.Environment == environment,
-                cancellationToken);
+        var existing = await database.PaymentProviderSettings.FirstOrDefaultAsync(
+            x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId
+                && x.Provider == descriptor.Code && x.Environment == environment,
+            cancellationToken);
 
         if (existing is not null)
         {
@@ -196,7 +140,7 @@ internal static class PaymentProviderSettingsEndpoints
 
         var existingCredentials = ReadExistingCredentials(existing, adapter, protector);
         var submittedValues = new Dictionary<string, string>(StringComparer.Ordinal);
-        var submitted = body.Credentials ?? [];
+        var submitted = body.Credentials ?? new Dictionary<string, string>(StringComparer.Ordinal);
 
         foreach (var pair in submitted)
         {
@@ -204,14 +148,14 @@ internal static class PaymentProviderSettingsEndpoints
                 ?? throw new Rejection(
                     RejectionCodes.ACCOUNTING_PAYMENT_PROVIDER_SETTING_INVALID,
                     "The payment provider credential field is not supported.",
-                    new Dictionary<string, string> { [$"credentials.{pair.Key}"] = "Unknown field." });
+                    $"credentials.{pair.Key}", "Unknown field.");
 
             if (!submittedValues.TryAdd(field.Key, pair.Value ?? ""))
             {
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_PAYMENT_PROVIDER_SETTING_INVALID,
                     "The payment provider credential field is duplicated.",
-                    new Dictionary<string, string> { [$"credentials.{field.Key}"] = "Duplicate field." });
+                    $"credentials.{field.Key}", "Duplicate field.");
             }
         }
 
@@ -219,17 +163,17 @@ internal static class PaymentProviderSettingsEndpoints
 
         foreach (var field in descriptor.CredentialFields)
         {
-            if (submittedValues.TryGetValue(field.Key, out var submittedValue)
-                && !string.IsNullOrWhiteSpace(submittedValue))
-            {
-                credentials[field.Key] = PaymentProviderCredentials.ValidateField(field, submittedValue);
-                continue;
-            }
+            var value = (submittedValues.TryGetValue(field.Key, out var submittedValue)
+                    && !string.IsNullOrWhiteSpace(submittedValue))
+                ? submittedValue
+                : (existingCredentials.TryGetValue(field.Key, out var existingValue)
+                    && !string.IsNullOrWhiteSpace(existingValue))
+                    ? existingValue
+                    : null;
 
-            if (existingCredentials.TryGetValue(field.Key, out var existingValue)
-                && !string.IsNullOrWhiteSpace(existingValue))
+            if (value is not null)
             {
-                credentials[field.Key] = PaymentProviderCredentials.ValidateField(field, existingValue);
+                credentials[field.Key] = PaymentProviderCredentials.ValidateField(field, value);
                 continue;
             }
 
@@ -238,7 +182,7 @@ internal static class PaymentProviderSettingsEndpoints
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_PAYMENT_PROVIDER_SETTING_INVALID,
                     $"{field.Label} is required.",
-                    new Dictionary<string, string> { [$"credentials.{field.Key}"] = "Required." });
+                    $"credentials.{field.Key}", "Required.");
             }
         }
 
@@ -263,7 +207,7 @@ internal static class PaymentProviderSettingsEndpoints
             {
                 Id = Guid.NewGuid(),
                 TenantId = tenantId,
-                LegalEntityId = body.LegalEntityId,
+                LegalEntityId = legalEntityId,
                 Provider = descriptor.Code,
                 Environment = environment,
                 CredentialsProtected = PaymentProviderCredentials.Protect(protector, credentials),
@@ -298,24 +242,16 @@ internal static class PaymentProviderSettingsEndpoints
 
         try
         {
-            await database.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            await Subledger.SaveAndCommitAsync(database, transaction, cancellationToken);
         }
-        catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
+        catch (Exception exception) when (exception is DbUpdateConcurrencyException
+            || (exception is DbUpdateException updateException && DatabaseErrors.IsUniqueViolation(updateException)))
         {
             await transaction.RollbackAsync(cancellationToken);
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 "The payment provider settings were changed by another request.",
-                new Dictionary<string, string> { ["legalEntityId"] = body.LegalEntityId.ToString() });
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            throw new Rejection(
-                RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
-                "The payment provider settings were changed by another request.",
-                new Dictionary<string, string> { ["legalEntityId"] = body.LegalEntityId.ToString() });
+                "legalEntityId", legalEntityId.ToString());
         }
 
         var view = View(updated, registry, protector);
@@ -323,13 +259,8 @@ internal static class PaymentProviderSettingsEndpoints
         await auditTrail.Append(
             new AuditEntry(
                 existing is null ? "accounting.payment_provider.created" : "accounting.payment_provider.updated",
-                nameof(PaymentProviderSetting),
-                updated.Id,
-                updated.LegalEntityId,
-                existingView,
-                view,
-                tenantId,
-                session.UserId),
+                nameof(PaymentProviderSetting), updated.Id, updated.LegalEntityId,
+                existingView, view, tenantId, session.UserId),
             cancellationToken);
 
         httpContext.SetVersionHeader(updated.Version);
@@ -339,24 +270,10 @@ internal static class PaymentProviderSettingsEndpoints
     private static Dictionary<string, string> ReadExistingCredentials(
         PaymentProviderSetting? setting,
         IPaymentProviderAdapter adapter,
-        PaymentSecretProtector protector)
-    {
-        if (setting is null)
-        {
-            return new Dictionary<string, string>(StringComparer.Ordinal);
-        }
-
-        try
-        {
-            return new Dictionary<string, string>(
-                PaymentProviderCredentials.Read(adapter, protector, setting),
-                StringComparer.Ordinal);
-        }
-        catch (Rejection)
-        {
-            return new Dictionary<string, string>(StringComparer.Ordinal);
-        }
-    }
+        PaymentSecretProtector protector) =>
+        setting is not null && PaymentProviderCredentials.TryRead(adapter, protector, setting) is { } credentials
+            ? new(credentials, StringComparer.Ordinal)
+            : new(StringComparer.Ordinal);
 
     private static bool CredentialsEqual(
         IReadOnlyDictionary<string, string> left,
@@ -368,38 +285,32 @@ internal static class PaymentProviderSettingsEndpoints
     private static PaymentProviderSettingView View(
         PaymentProviderSetting setting,
         PaymentProviderRegistry registry,
-        PaymentSecretProtector protector)
-    {
-        var adapter = registry.Find(setting.Provider);
-        IReadOnlyList<string> configuredFields = [];
-
-        if (adapter is not null)
-        {
-            try
-            {
-                var credentials = PaymentProviderCredentials.Read(adapter, protector, setting);
-                configuredFields = adapter.Descriptor.CredentialFields
-                    .Where(field => credentials.TryGetValue(field.Key, out var value)
-                        && !string.IsNullOrWhiteSpace(value))
-                    .Select(field => field.Key)
-                    .ToList();
-            }
-            catch (Rejection)
-            {
-                configuredFields = [];
-            }
-        }
-
-        return new PaymentProviderSettingView(
+        PaymentSecretProtector protector) =>
+        new(
             setting.Id,
             setting.LegalEntityId,
             setting.Provider,
             setting.Environment,
             setting.IsActive,
-            configuredFields,
+            ConfiguredFields(setting, registry, protector),
             setting.CredentialVersion,
             setting.UpdatedAt,
             setting.Version);
+
+    private static IReadOnlyList<string> ConfiguredFields(
+        PaymentProviderSetting setting,
+        PaymentProviderRegistry registry,
+        PaymentSecretProtector protector)
+    {
+        var adapter = registry.Find(setting.Provider);
+        return adapter is not null
+            && PaymentProviderCredentials.TryRead(adapter, protector, setting) is { } credentials
+            ? adapter.Descriptor.CredentialFields
+                .Where(field => credentials.TryGetValue(field.Key, out var value)
+                    && !string.IsNullOrWhiteSpace(value))
+                .Select(field => field.Key)
+                .ToList()
+            : [];
     }
 
     private static string PublicBaseUrl(IConfiguration configuration, HttpContext httpContext)
@@ -413,7 +324,6 @@ internal static class PaymentProviderSettingsEndpoints
             return configured.TrimEnd('/');
         }
 
-        var request = httpContext.Request;
-        return $"{request.Scheme}://{request.Host}".TrimEnd('/');
+        return $"{httpContext.Request.Scheme}://{httpContext.Request.Host}".TrimEnd('/');
     }
 }

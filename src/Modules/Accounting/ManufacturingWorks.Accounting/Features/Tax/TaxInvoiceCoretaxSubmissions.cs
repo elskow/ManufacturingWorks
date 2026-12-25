@@ -70,65 +70,53 @@ internal static class CoretaxSubmissionOutbox
         TaxInvoiceCoretaxSubmission submission,
         TaxInvoice invoice,
         DateTimeOffset now,
-        string correlationId)
-    {
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        string correlationId) =>
+        Subledger.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                submission.TenantId,
+            submission.TenantId,
+            RequestedType,
+            eventId => new
+            {
                 eventId,
-                RequestedType,
-                new
-                {
-                    eventId,
-                    tenantId = submission.TenantId,
-                    legalEntityId = submission.LegalEntityId,
-                    submissionId = submission.Id,
-                    taxInvoiceId = submission.TaxInvoiceId,
-                    taxInvoiceNumber = invoice.Number,
-                    provider = submission.Provider,
-                    status = submission.Status,
-                    payloadSchema = submission.PayloadSchema,
-                    requestedAt = submission.RequestedAt,
-                    occurredAt = now
-                },
-                now,
-                correlationId));
-    }
+                tenantId = submission.TenantId,
+                legalEntityId = submission.LegalEntityId,
+                submissionId = submission.Id,
+                taxInvoiceId = submission.TaxInvoiceId,
+                taxInvoiceNumber = invoice.Number,
+                provider = submission.Provider,
+                status = submission.Status,
+                payloadSchema = submission.PayloadSchema,
+                requestedAt = submission.RequestedAt,
+                occurredAt = now
+            },
+            now,
+            correlationId);
 
     internal static void AddCompleted(
         AccountingDbContext database,
         TaxInvoiceCoretaxSubmission submission,
         DateTimeOffset now,
-        string correlationId)
-    {
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        string correlationId) =>
+        Subledger.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                submission.TenantId,
+            submission.TenantId,
+            CompletedType,
+            eventId => new
+            {
                 eventId,
-                CompletedType,
-                new
-                {
-                    eventId,
-                    tenantId = submission.TenantId,
-                    legalEntityId = submission.LegalEntityId,
-                    submissionId = submission.Id,
-                    taxInvoiceId = submission.TaxInvoiceId,
-                    provider = submission.Provider,
-                    status = submission.Status,
-                    externalSubmissionId = submission.ExternalSubmissionId,
-                    message = submission.Message,
-                    completedAt = submission.CompletedAt,
-                    occurredAt = now
-                },
-                now,
-                correlationId));
-    }
+                tenantId = submission.TenantId,
+                legalEntityId = submission.LegalEntityId,
+                submissionId = submission.Id,
+                taxInvoiceId = submission.TaxInvoiceId,
+                provider = submission.Provider,
+                status = submission.Status,
+                externalSubmissionId = submission.ExternalSubmissionId,
+                message = submission.Message,
+                completedAt = submission.CompletedAt,
+                occurredAt = now
+            },
+            now,
+            correlationId);
 }
 
 internal static partial class TaxInvoicesEndpoints
@@ -140,17 +128,10 @@ internal static partial class TaxInvoicesEndpoints
     private static readonly JsonSerializerOptions CoretaxJson = new(JsonSerializerDefaults.Web);
 
     internal static async Task<IResult> RequestCoretaxSubmission(
-        Guid taxInvoiceId,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ILegalEntityDirectory legalEntities,
-        IItemCatalog itemCatalog,
-        IAuditTrail auditTrail,
-        IHttpContextAccessor httpContextAccessor,
-        ClaimsPrincipal principal,
-        HttpRequest request,
-        HttpContext httpContext,
-        CancellationToken cancellationToken)
+        Guid taxInvoiceId, AccountingDbContext database, IScopeAuthorizer scopeAuthorizer,
+        ILegalEntityDirectory legalEntities, IItemCatalog itemCatalog, IAuditTrail auditTrail,
+        IHttpContextAccessor httpContextAccessor, ClaimsPrincipal principal, HttpRequest request,
+        HttpContext httpContext, CancellationToken cancellationToken)
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
@@ -159,17 +140,9 @@ internal static partial class TaxInvoicesEndpoints
         var now = DateTimeOffset.UtcNow;
         var fingerprint = Subledger.RequestFingerprint(new { TaxInvoiceId = taxInvoiceId, Provider = CoretaxProvider });
 
-        var idempotent = await Subledger.FindIdempotencyAsync(
-            database,
-            tenantId,
-            idempotencyKey,
-            SubledgerOperations.TaxInvoiceCoretaxSubmission,
-            fingerprint,
-            cancellationToken);
-
-        if (idempotent is not null)
+        if (await ReplayIfIdempotentAsync(database, scopeAuthorizer, tenantId, idempotencyKey, fingerprint, httpContext, cancellationToken) is { } replay)
         {
-            return await ReplayAsync(database, scopeAuthorizer, tenantId, idempotent.DocumentId, httpContext, cancellationToken);
+            return replay;
         }
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -177,69 +150,35 @@ internal static partial class TaxInvoicesEndpoints
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No tax invoice matches the identifier.");
 
         await scopeAuthorizer.Demand(AccountingPermissions.TaxSubmit, invoice.LegalEntityId, cancellationToken);
-        var raced = await Subledger.FindIdempotencyAsync(
-            database,
-            tenantId,
-            idempotencyKey,
-            SubledgerOperations.TaxInvoiceCoretaxSubmission,
-            fingerprint,
-            cancellationToken);
-
-        if (raced is not null)
+        if (await ReplayIfIdempotentAsync(database, scopeAuthorizer, tenantId, idempotencyKey, fingerprint, httpContext, cancellationToken) is { } raced)
         {
-            return await ReplayAsync(database, scopeAuthorizer, tenantId, raced.DocumentId, httpContext, cancellationToken);
+            return raced;
         }
 
         var entity = await legalEntities.GetForTenant(tenantId, invoice.LegalEntityId, cancellationToken);
 
         if (!string.Equals(entity.CountryCode, "ID", StringComparison.OrdinalIgnoreCase))
         {
-            throw new Rejection(
-                TaxInvoiceRejectionCodes.EfakturSellerNotIndonesian,
-                "Coretax submission is available only for Indonesian legal entities.",
-                new Dictionary<string, string> { ["legalEntityId"] = invoice.LegalEntityId.ToString() });
+            throw new Rejection(TaxInvoiceRejectionCodes.EfakturSellerNotIndonesian, "Coretax submission is available only for Indonesian legal entities.", "legalEntityId", invoice.LegalEntityId.ToString());
         }
 
         if (!invoice.SellerIsVatRegistered)
         {
-            throw new Rejection(
-                TaxInvoiceRejectionCodes.SellerNotVatRegistered,
-                "The seller is not VAT registered (PKP) and cannot submit to Coretax.",
-                new Dictionary<string, string> { ["legalEntityId"] = invoice.LegalEntityId.ToString() });
+            throw new Rejection(TaxInvoiceRejectionCodes.SellerNotVatRegistered, "The seller is not VAT registered (PKP) and cannot submit to Coretax.", "legalEntityId", invoice.LegalEntityId.ToString());
         }
 
         if (invoice.Status != TaxInvoiceStatuses.Issued)
         {
-            throw new Rejection(
-                TaxInvoiceRejectionCodes.StatusInvalid,
-                "Only an issued tax invoice can be queued for Coretax submission.",
-                new Dictionary<string, string> { ["status"] = invoice.Status });
+            throw new Rejection(TaxInvoiceRejectionCodes.StatusInvalid, "Only an issued tax invoice can be queued for Coretax submission.", "status", invoice.Status);
         }
 
-        var active = await database.TaxInvoiceCoretaxSubmissions
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                x => x.TenantId == tenantId
-                    && x.TaxInvoiceId == taxInvoiceId
-                    && x.Provider == CoretaxProvider
-                    && (x.Status == CoretaxSubmissionStatuses.Pending
-                        || x.Status == CoretaxSubmissionStatuses.Submitted
-                        || x.Status == CoretaxSubmissionStatuses.Accepted),
-                cancellationToken);
+        var active = await ActiveSubmissionAsync(database, tenantId, taxInvoiceId, cancellationToken);
 
         if (active is not null)
-        {
             throw ActiveSubmission(active.Id, active.Status);
-        }
 
-        var lines = await database.TaxInvoiceLines
-            .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.TaxInvoiceId == invoice.Id)
-            .OrderBy(x => x.LineNo)
-            .ToListAsync(cancellationToken);
-        var itemIds = lines.Select(x => x.ItemId).Distinct().ToList();
-        var items = itemIds.Count == 0 ? [] : await itemCatalog.GetMany(tenantId, itemIds, cancellationToken);
-        var itemCodes = items.ToDictionary(x => x.ItemId, x => x.Code);
+        var lines = await InvoiceLinesAsync(database, tenantId, invoice.Id, cancellationToken);
+        var itemCodes = await ItemCodesAsync(itemCatalog, tenantId, lines, cancellationToken);
         var payload = BuildEfakturView(invoice, lines, itemCodes);
         var submission = new TaxInvoiceCoretaxSubmission
         {
@@ -270,40 +209,18 @@ internal static partial class TaxInvoicesEndpoints
 
         try
         {
-            await database.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            throw new Rejection(RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT, "The tax invoice changed while the request was processed.");
+            await Subledger.CommitAsync(database, transaction, "The tax invoice changed while the request was processed.", cancellationToken);
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
         {
             await transaction.RollbackAsync(cancellationToken);
 
-            var replayed = await Subledger.FindIdempotencyAsync(
-                database,
-                tenantId,
-                idempotencyKey,
-                SubledgerOperations.TaxInvoiceCoretaxSubmission,
-                fingerprint,
-                cancellationToken);
-
-            if (replayed is not null)
+            if (await ReplayIfIdempotentAsync(database, scopeAuthorizer, tenantId, idempotencyKey, fingerprint, httpContext, cancellationToken) is { } replayed)
             {
-                return await ReplayAsync(database, scopeAuthorizer, tenantId, replayed.DocumentId, httpContext, cancellationToken);
+                return replayed;
             }
 
-            var nowActive = await database.TaxInvoiceCoretaxSubmissions
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    x => x.TenantId == tenantId
-                        && x.TaxInvoiceId == taxInvoiceId
-                        && x.Provider == CoretaxProvider
-                        && (x.Status == CoretaxSubmissionStatuses.Pending
-                            || x.Status == CoretaxSubmissionStatuses.Submitted
-                            || x.Status == CoretaxSubmissionStatuses.Accepted),
-                    cancellationToken);
+            var nowActive = await ActiveSubmissionAsync(database, tenantId, taxInvoiceId, cancellationToken);
 
             throw nowActive is null
                 ? new Rejection(RejectionCodes.ACCOUNTING_POSTING_CONFLICT, "The Coretax submission was requested concurrently under another identity.")
@@ -334,67 +251,35 @@ internal static partial class TaxInvoicesEndpoints
     }
 
     internal static async Task<IResult> ListCoretaxSubmissions(
-        Guid taxInvoiceId,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ClaimsPrincipal principal,
-        HttpRequest request,
-        string? status,
-        CancellationToken cancellationToken)
+        Guid taxInvoiceId, AccountingDbContext database, IScopeAuthorizer scopeAuthorizer,
+        ClaimsPrincipal principal, HttpRequest request, string? status, CancellationToken cancellationToken)
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
-        var invoice = await database.TaxInvoices
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == taxInvoiceId, cancellationToken)
-            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No tax invoice matches the identifier.");
-
-        await scopeAuthorizer.Demand(AccountingPermissions.Read, invoice.LegalEntityId, cancellationToken);
+        await RequireReadableInvoiceAsync(database, scopeAuthorizer, tenantId, taxInvoiceId, cancellationToken);
         var limit = request.Limit();
         var cursor = request.Cursor();
-        var query = database.TaxInvoiceCoretaxSubmissions
-            .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.TaxInvoiceId == taxInvoiceId);
-
-        if (!string.IsNullOrWhiteSpace(status))
-        {
-            var normalizedStatus = Status(status);
-            query = query.Where(x => x.Status == normalizedStatus);
-        }
+        var query = WithStatus(
+            database.TaxInvoiceCoretaxSubmissions.AsNoTracking().Where(x => x.TenantId == tenantId && x.TaxInvoiceId == taxInvoiceId),
+            status);
 
         if (cursor is { } after)
         {
             query = query.Where(x => x.Id > after);
         }
 
-        var (items, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id), limit, cancellationToken);
-        var page = new PageMetaView(hasMore && items.Count > 0 ? CursorCodec.Encode(items[^1].Id) : null, hasMore);
-
-        return Results.Ok(new PageView<CoretaxSubmissionView>(items.Select(View).ToList(), page));
+        return await CoretaxSubmissionPageAsync(query, limit, cancellationToken);
     }
 
     internal static async Task<IResult> GetCoretaxSubmission(
-        Guid taxInvoiceId,
-        Guid submissionId,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ClaimsPrincipal principal,
-        HttpContext http,
-        CancellationToken cancellationToken)
+        Guid taxInvoiceId, Guid submissionId, AccountingDbContext database, IScopeAuthorizer scopeAuthorizer,
+        ClaimsPrincipal principal, HttpContext http, CancellationToken cancellationToken)
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
-        var invoice = await database.TaxInvoices
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == taxInvoiceId, cancellationToken)
-            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No tax invoice matches the identifier.");
-
-        await scopeAuthorizer.Demand(AccountingPermissions.Read, invoice.LegalEntityId, cancellationToken);
-        var submission = await database.TaxInvoiceCoretaxSubmissions
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                x => x.TenantId == tenantId && x.TaxInvoiceId == taxInvoiceId && x.Id == submissionId,
-                cancellationToken)
+        await RequireReadableInvoiceAsync(database, scopeAuthorizer, tenantId, taxInvoiceId, cancellationToken);
+        var submission = await database.TaxInvoiceCoretaxSubmissions.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.TaxInvoiceId == taxInvoiceId && x.Id == submissionId, cancellationToken)
             ?? throw SubmissionNotFound();
 
         http.SetVersionHeader(submission.Version);
@@ -402,32 +287,16 @@ internal static partial class TaxInvoicesEndpoints
     }
 
     internal static async Task<IResult> CancelCoretaxSubmission(
-        Guid taxInvoiceId,
-        Guid submissionId,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        IAuditTrail auditTrail,
-        IHttpContextAccessor httpContextAccessor,
-        ClaimsPrincipal principal,
-        HttpRequest request,
-        HttpContext httpContext,
-        CancellationToken cancellationToken)
+        Guid taxInvoiceId, Guid submissionId, AccountingDbContext database, IScopeAuthorizer scopeAuthorizer,
+        IAuditTrail auditTrail, IHttpContextAccessor httpContextAccessor, ClaimsPrincipal principal,
+        HttpRequest request, HttpContext httpContext, CancellationToken cancellationToken)
     {
-        var session = principal.Session();
-        var tenantId = session.RequiredTenantId;
-        var submission = await database.TaxInvoiceCoretaxSubmissions
-            .FirstOrDefaultAsync(
-                x => x.TenantId == tenantId && x.TaxInvoiceId == taxInvoiceId && x.Id == submissionId,
-                cancellationToken)
-            ?? throw SubmissionNotFound();
-
-        await scopeAuthorizer.Demand(AccountingPermissions.TaxSubmit, submission.LegalEntityId, cancellationToken);
+        var tenantId = principal.Session().RequiredTenantId;
+        var submission = await RequireSubmissionAsync(database, scopeAuthorizer, tenantId, submissionId, taxInvoiceId, true, cancellationToken);
         var version = request.RequireVersion(submission.Version);
 
         if (submission.Status is not (CoretaxSubmissionStatuses.Pending or CoretaxSubmissionStatuses.Submitted))
-        {
             throw StatusInvalid(submission.Status, "Only a pending or submitted Coretax submission can be cancelled.");
-        }
 
         var now = DateTimeOffset.UtcNow;
         var correlationId = AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext);
@@ -439,70 +308,31 @@ internal static partial class TaxInvoicesEndpoints
             Version = version + 1
         };
 
-        database.Entry(submission).CurrentValues.SetValues(updated);
         CoretaxSubmissionOutbox.AddCompleted(database, updated, now, correlationId);
-
-        try
-        {
-            await database.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            throw new Rejection(RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT, "The Coretax submission changed while the request was processed.");
-        }
-
-        await auditTrail.Append(
-            new AuditEntry(
-                "accounting.tax_invoice.coretax_submission_cancelled",
-                nameof(TaxInvoiceCoretaxSubmission),
-                updated.Id,
-                updated.LegalEntityId,
-                new { submission.Status },
-                new { updated.Status, updated.Message, updated.CompletedAt }),
-            cancellationToken);
-
-        httpContext.SetVersionHeader(updated.Version);
+        await CommitSubmissionAsync(
+            database, auditTrail, submission, updated, "accounting.tax_invoice.coretax_submission_cancelled",
+            new { submission.Status }, new { updated.Status, updated.Message, updated.CompletedAt }, httpContext, cancellationToken);
         return Results.Ok(View(updated));
     }
 
     internal static async Task<IResult> ListIntegrationCoretaxSubmissions(
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ClaimsPrincipal principal,
-        HttpRequest request,
-        string? status,
-        Guid? legalEntityId,
-        CancellationToken cancellationToken)
+        AccountingDbContext database, IScopeAuthorizer scopeAuthorizer, ClaimsPrincipal principal,
+        HttpRequest request, string? status, Guid? legalEntityId, CancellationToken cancellationToken)
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
         session.Demand(AccountingPermissions.TaxSubmit);
         var limit = request.Limit();
         var cursor = request.Cursor();
-        var query = database.TaxInvoiceCoretaxSubmissions
-            .AsNoTracking()
-            .Where(x => x.TenantId == tenantId);
-
-        if (!string.IsNullOrWhiteSpace(status))
-        {
-            var normalizedStatus = Status(status);
-            query = query.Where(x => x.Status == normalizedStatus);
-        }
+        var query = WithStatus(database.TaxInvoiceCoretaxSubmissions.AsNoTracking().Where(x => x.TenantId == tenantId), status);
 
         if (legalEntityId is { } entityId)
         {
             query = query.Where(x => x.LegalEntityId == entityId);
         }
 
-        var candidateEntities = await query
-            .Select(x => x.LegalEntityId)
-            .Distinct()
-            .OrderBy(x => x)
-            .ToListAsync(cancellationToken);
-        var allowedEntities = await scopeAuthorizer.AllowedLegalEntityIds(
-            AccountingPermissions.TaxSubmit,
-            candidateEntities,
-            cancellationToken);
+        var candidateEntities = await query.Select(x => x.LegalEntityId).Distinct().OrderBy(x => x).ToListAsync(cancellationToken);
+        var allowedEntities = await scopeAuthorizer.AllowedLegalEntityIds(AccountingPermissions.TaxSubmit, candidateEntities, cancellationToken);
         query = query.Where(x => allowedEntities.Contains(x.LegalEntityId));
 
         if (cursor is { } after)
@@ -510,54 +340,31 @@ internal static partial class TaxInvoicesEndpoints
             query = query.Where(x => x.Id > after);
         }
 
-        var (items, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id), limit, cancellationToken);
-        var page = new PageMetaView(hasMore && items.Count > 0 ? CursorCodec.Encode(items[^1].Id) : null, hasMore);
-
-        return Results.Ok(new PageView<CoretaxSubmissionView>(items.Select(View).ToList(), page));
+        return await CoretaxSubmissionPageAsync(query, limit, cancellationToken);
     }
 
     internal static async Task<IResult> GetIntegrationCoretaxSubmission(
-        Guid submissionId,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ClaimsPrincipal principal,
-        HttpContext http,
-        CancellationToken cancellationToken)
+        Guid submissionId, AccountingDbContext database, IScopeAuthorizer scopeAuthorizer,
+        ClaimsPrincipal principal, HttpContext http, CancellationToken cancellationToken)
     {
         var tenantId = principal.Session().RequiredTenantId;
-        var submission = await database.TaxInvoiceCoretaxSubmissions
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == submissionId, cancellationToken)
-            ?? throw SubmissionNotFound();
-
-        await scopeAuthorizer.Demand(AccountingPermissions.TaxSubmit, submission.LegalEntityId, cancellationToken);
+        var submission = await RequireSubmissionAsync(database, scopeAuthorizer, tenantId, submissionId, null, false, cancellationToken);
         http.SetVersionHeader(submission.Version);
         return Results.Ok(Detail(submission));
     }
 
     internal static async Task<IResult> ClaimCoretaxSubmission(
-        Guid submissionId,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        IAuditTrail auditTrail,
-        ClaimsPrincipal principal,
-        HttpRequest request,
-        HttpContext httpContext,
+        Guid submissionId, AccountingDbContext database, IScopeAuthorizer scopeAuthorizer,
+        IAuditTrail auditTrail, ClaimsPrincipal principal, HttpRequest request, HttpContext httpContext,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
-        var submission = await database.TaxInvoiceCoretaxSubmissions
-            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == submissionId, cancellationToken)
-            ?? throw SubmissionNotFound();
-
-        await scopeAuthorizer.Demand(AccountingPermissions.TaxSubmit, submission.LegalEntityId, cancellationToken);
+        var submission = await RequireSubmissionAsync(database, scopeAuthorizer, tenantId, submissionId, null, true, cancellationToken);
         var version = request.RequireVersion(submission.Version);
 
         if (submission.Status != CoretaxSubmissionStatuses.Pending)
-        {
             throw StatusInvalid(submission.Status, "Only a pending Coretax submission can be claimed.");
-        }
 
         var now = DateTimeOffset.UtcNow;
         var updated = submission with
@@ -569,63 +376,30 @@ internal static partial class TaxInvoicesEndpoints
             Version = version + 1
         };
 
-        database.Entry(submission).CurrentValues.SetValues(updated);
-
-        try
-        {
-            await database.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            throw new Rejection(RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT, "The Coretax submission changed while the request was processed.");
-        }
-
-        await auditTrail.Append(
-            new AuditEntry(
-                "accounting.tax_invoice.coretax_submission_claimed",
-                nameof(TaxInvoiceCoretaxSubmission),
-                updated.Id,
-                updated.LegalEntityId,
-                new { submission.Status, submission.AttemptCount },
-                new { updated.Status, updated.AttemptCount, updated.ClaimedAt, updated.ClaimedByActorId }),
-            cancellationToken);
-
-        httpContext.SetVersionHeader(updated.Version);
+        await CommitSubmissionAsync(
+            database, auditTrail, submission, updated, "accounting.tax_invoice.coretax_submission_claimed",
+            new { submission.Status, submission.AttemptCount },
+            new { updated.Status, updated.AttemptCount, updated.ClaimedAt, updated.ClaimedByActorId },
+            httpContext, cancellationToken);
         return Results.Ok(Detail(updated));
     }
 
     internal static async Task<IResult> CompleteCoretaxSubmission(
-        Guid submissionId,
-        CoretaxSubmissionResultRequest body,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        IAuditTrail auditTrail,
-        IHttpContextAccessor httpContextAccessor,
-        ClaimsPrincipal principal,
-        HttpRequest request,
-        HttpContext httpContext,
-        CancellationToken cancellationToken)
+        Guid submissionId, CoretaxSubmissionResultRequest body, AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer, IAuditTrail auditTrail, IHttpContextAccessor httpContextAccessor,
+        ClaimsPrincipal principal, HttpRequest request, HttpContext httpContext, CancellationToken cancellationToken)
     {
-        var session = principal.Session();
-        var tenantId = session.RequiredTenantId;
-        var submission = await database.TaxInvoiceCoretaxSubmissions
-            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == submissionId, cancellationToken)
-            ?? throw SubmissionNotFound();
-
-        await scopeAuthorizer.Demand(AccountingPermissions.TaxSubmit, submission.LegalEntityId, cancellationToken);
+        var tenantId = principal.Session().RequiredTenantId;
+        var submission = await RequireSubmissionAsync(database, scopeAuthorizer, tenantId, submissionId, null, true, cancellationToken);
         var result = ResultStatus(body.Status);
         var externalId = OptionalText(body.ExternalSubmissionId, "externalSubmissionId", MaxExternalSubmissionIdLength);
         var message = OptionalText(body.Message, "message", MaxMessageLength);
 
         if (result == CoretaxSubmissionStatuses.Accepted && externalId is null)
-        {
             throw InvalidResult("externalSubmissionId is required when Coretax accepts a submission.", "externalSubmissionId");
-        }
 
         if ((result is CoretaxSubmissionStatuses.Rejected or CoretaxSubmissionStatuses.Failed) && message is null)
-        {
             throw InvalidResult("message is required when Coretax rejects or fails a submission.", "message");
-        }
 
         var targetExternalId = externalId ?? submission.ExternalSubmissionId;
 
@@ -641,9 +415,7 @@ internal static partial class TaxInvoicesEndpoints
         var version = request.RequireVersion(submission.Version);
 
         if (submission.Status != CoretaxSubmissionStatuses.Submitted)
-        {
             throw StatusInvalid(submission.Status, "Only a submitted Coretax submission can be completed.");
-        }
 
         var now = DateTimeOffset.UtcNow;
         var correlationId = AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext);
@@ -656,9 +428,80 @@ internal static partial class TaxInvoicesEndpoints
             Version = version + 1
         };
 
-        database.Entry(submission).CurrentValues.SetValues(updated);
         CoretaxSubmissionOutbox.AddCompleted(database, updated, now, correlationId);
+        await CommitSubmissionAsync(
+            database, auditTrail, submission, updated, "accounting.tax_invoice.coretax_submission_completed",
+            new { submission.Status },
+            new { updated.Status, updated.ExternalSubmissionId, updated.Message, updated.CompletedAt },
+            httpContext, cancellationToken);
+        return Results.Ok(View(updated));
+    }
 
+    private static async Task<IResult?> ReplayIfIdempotentAsync(
+        AccountingDbContext database, IScopeAuthorizer scopeAuthorizer, Guid tenantId,
+        string idempotencyKey, string fingerprint, HttpContext httpContext, CancellationToken cancellationToken)
+    {
+        var idempotent = await Subledger.FindIdempotencyAsync(
+            database, tenantId, idempotencyKey, SubledgerOperations.TaxInvoiceCoretaxSubmission, fingerprint, cancellationToken);
+
+        if (idempotent is null)
+        {
+            return null;
+        }
+
+        var submission = await RequireSubmissionAsync(database, scopeAuthorizer, tenantId, idempotent.DocumentId, null, false, cancellationToken);
+        httpContext.SetVersionHeader(submission.Version);
+        return Results.Ok(View(submission));
+    }
+
+    private static Task<TaxInvoiceCoretaxSubmission?> ActiveSubmissionAsync(
+        AccountingDbContext database, Guid tenantId, Guid taxInvoiceId, CancellationToken cancellationToken) =>
+        database.TaxInvoiceCoretaxSubmissions.AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.TaxInvoiceId == taxInvoiceId && x.Provider == CoretaxProvider
+                    && (x.Status == CoretaxSubmissionStatuses.Pending || x.Status == CoretaxSubmissionStatuses.Submitted
+                        || x.Status == CoretaxSubmissionStatuses.Accepted),
+                cancellationToken);
+
+    private static async Task<TaxInvoiceCoretaxSubmission> RequireSubmissionAsync(
+        AccountingDbContext database, IScopeAuthorizer scopeAuthorizer, Guid tenantId,
+        Guid submissionId, Guid? taxInvoiceId, bool tracking, CancellationToken cancellationToken)
+    {
+        IQueryable<TaxInvoiceCoretaxSubmission> query = tracking
+            ? database.TaxInvoiceCoretaxSubmissions
+            : database.TaxInvoiceCoretaxSubmissions.AsNoTracking();
+
+        var submission = await query
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.Id == submissionId && (taxInvoiceId == null || x.TaxInvoiceId == taxInvoiceId),
+                cancellationToken)
+            ?? throw SubmissionNotFound();
+
+        await scopeAuthorizer.Demand(AccountingPermissions.TaxSubmit, submission.LegalEntityId, cancellationToken);
+        return submission;
+    }
+
+    private static async Task CommitSubmissionAsync(
+        AccountingDbContext database,
+        IAuditTrail auditTrail,
+        TaxInvoiceCoretaxSubmission submission,
+        TaxInvoiceCoretaxSubmission updated,
+        string action,
+        object before,
+        object after,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        database.Entry(submission).CurrentValues.SetValues(updated);
+        await SaveSubmissionAsync(database, cancellationToken);
+        await auditTrail.Append(
+            new AuditEntry(action, nameof(TaxInvoiceCoretaxSubmission), updated.Id, updated.LegalEntityId, before, after),
+            cancellationToken);
+        httpContext.SetVersionHeader(updated.Version);
+    }
+
+    private static async Task SaveSubmissionAsync(AccountingDbContext database, CancellationToken cancellationToken)
+    {
         try
         {
             await database.SaveChangesAsync(cancellationToken);
@@ -667,55 +510,21 @@ internal static partial class TaxInvoicesEndpoints
         {
             throw new Rejection(RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT, "The Coretax submission changed while the request was processed.");
         }
-
-        await auditTrail.Append(
-            new AuditEntry(
-                "accounting.tax_invoice.coretax_submission_completed",
-                nameof(TaxInvoiceCoretaxSubmission),
-                updated.Id,
-                updated.LegalEntityId,
-                new { submission.Status },
-                new { updated.Status, updated.ExternalSubmissionId, updated.Message, updated.CompletedAt }),
-            cancellationToken);
-
-        httpContext.SetVersionHeader(updated.Version);
-        return Results.Ok(View(updated));
     }
 
-    private static async Task<IResult> ReplayAsync(
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        Guid tenantId,
-        Guid submissionId,
-        HttpContext httpContext,
-        CancellationToken cancellationToken)
+    private static async Task<IResult> CoretaxSubmissionPageAsync(
+        IQueryable<TaxInvoiceCoretaxSubmission> query, int limit, CancellationToken cancellationToken)
     {
-        var submission = await database.TaxInvoiceCoretaxSubmissions
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == submissionId, cancellationToken)
-            ?? throw SubmissionNotFound();
-
-        await scopeAuthorizer.Demand(AccountingPermissions.TaxSubmit, submission.LegalEntityId, cancellationToken);
-        httpContext.SetVersionHeader(submission.Version);
-        return Results.Ok(View(submission));
+        var (items, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id), limit, cancellationToken);
+        var page = Paging.Meta(items, hasMore, x => x.Id);
+        return Results.Ok(new PageView<CoretaxSubmissionView>(items.Select(View).ToList(), page));
     }
 
     private static CoretaxSubmissionView View(TaxInvoiceCoretaxSubmission submission) => new(
-        submission.Id,
-        submission.LegalEntityId,
-        submission.TaxInvoiceId,
-        submission.Provider,
-        submission.Status,
-        submission.PayloadSchema,
-        submission.ExternalSubmissionId,
-        submission.Message,
-        submission.RequestedByActorId,
-        submission.RequestedAt,
-        submission.ClaimedAt,
-        submission.ClaimedByActorId,
-        submission.CompletedAt,
-        submission.AttemptCount,
-        submission.Version);
+        submission.Id, submission.LegalEntityId, submission.TaxInvoiceId, submission.Provider, submission.Status,
+        submission.PayloadSchema, submission.ExternalSubmissionId, submission.Message, submission.RequestedByActorId,
+        submission.RequestedAt, submission.ClaimedAt, submission.ClaimedByActorId, submission.CompletedAt,
+        submission.AttemptCount, submission.Version);
 
     private static CoretaxSubmissionDetailView Detail(TaxInvoiceCoretaxSubmission submission)
     {
@@ -727,16 +536,25 @@ internal static partial class TaxInvoicesEndpoints
         return new CoretaxSubmissionDetailView(View(submission), payload);
     }
 
+    private static IQueryable<TaxInvoiceCoretaxSubmission> WithStatus(
+        IQueryable<TaxInvoiceCoretaxSubmission> query, string? status)
+    {
+        if (string.IsNullOrWhiteSpace(status))
+        {
+            return query;
+        }
+
+        var normalized = Status(status);
+        return query.Where(x => x.Status == normalized);
+    }
+
     private static string Status(string? value)
     {
         var normalized = (value ?? "").Trim().ToLowerInvariant();
 
         if (!CoretaxSubmissionStatuses.All.Contains(normalized))
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_CORETAX_SUBMISSION_INVALID,
-                "Unknown Coretax submission status.",
-                new Dictionary<string, string> { ["status"] = "Use pending, submitted, accepted, rejected, failed, or cancelled." });
+            throw new Rejection(RejectionCodes.ACCOUNTING_CORETAX_SUBMISSION_INVALID, "Unknown Coretax submission status.", "status", "Use pending, submitted, accepted, rejected, failed, or cancelled.");
         }
 
         return normalized;
@@ -748,10 +566,7 @@ internal static partial class TaxInvoicesEndpoints
 
         if (normalized is not (CoretaxSubmissionStatuses.Accepted or CoretaxSubmissionStatuses.Rejected or CoretaxSubmissionStatuses.Failed))
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_CORETAX_SUBMISSION_INVALID,
-                "The Coretax result status must be accepted, rejected, or failed.",
-                new Dictionary<string, string> { ["status"] = "accepted, rejected, or failed." });
+            throw new Rejection(RejectionCodes.ACCOUNTING_CORETAX_SUBMISSION_INVALID, "The Coretax result status must be accepted, rejected, or failed.", "status", "accepted, rejected, or failed.");
         }
 
         return normalized;
@@ -768,29 +583,20 @@ internal static partial class TaxInvoicesEndpoints
 
         if (normalized.Length > maxLength)
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_CORETAX_SUBMISSION_INVALID,
-                $"{field} may not exceed {maxLength} characters.",
-                new Dictionary<string, string> { [field] = $"At most {maxLength} characters." });
+            throw new Rejection(RejectionCodes.ACCOUNTING_CORETAX_SUBMISSION_INVALID, $"{field} may not exceed {maxLength} characters.", field, $"At most {maxLength} characters.");
         }
 
         return normalized;
     }
 
     private static Rejection InvalidResult(string message, string field) =>
-        new(
-            RejectionCodes.ACCOUNTING_CORETAX_SUBMISSION_INVALID,
-            message,
-            new Dictionary<string, string> { [field] = "Required." });
+        new(RejectionCodes.ACCOUNTING_CORETAX_SUBMISSION_INVALID, message, field, "Required.");
 
     private static Rejection SubmissionNotFound() =>
         new(RejectionCodes.ACCOUNTING_CORETAX_SUBMISSION_NOT_FOUND, "No Coretax submission matches the identifier.");
 
     private static Rejection StatusInvalid(string status, string message) =>
-        new(
-            RejectionCodes.ACCOUNTING_CORETAX_SUBMISSION_STATUS_INVALID,
-            message,
-            new Dictionary<string, string> { ["status"] = status });
+        new(RejectionCodes.ACCOUNTING_CORETAX_SUBMISSION_STATUS_INVALID, message, "status", status);
 
     private static Rejection ActiveSubmission(Guid submissionId, string status) =>
         new(

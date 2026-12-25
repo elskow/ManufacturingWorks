@@ -9,15 +9,9 @@ namespace ManufacturingWorks.Accounting;
 internal static partial class FiscalPeriodsEndpoints
 {
     internal static async Task<IResult> Create(
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        PeriodCloseService closeService,
-        ILegalEntityDirectory legalEntities,
-        IAuditTrail auditTrail,
-        IHttpContextAccessor httpContextAccessor,
-        ClaimsPrincipal principal,
-        HttpContext httpContext,
-        FiscalPeriodCreateRequest body,
+        AccountingDbContext database, IScopeAuthorizer scopeAuthorizer, PeriodCloseService closeService,
+        ILegalEntityDirectory legalEntities, IAuditTrail auditTrail, IHttpContextAccessor httpContextAccessor,
+        ClaimsPrincipal principal, HttpContext httpContext, FiscalPeriodCreateRequest body,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -25,20 +19,15 @@ internal static partial class FiscalPeriodsEndpoints
         var now = DateTimeOffset.UtcNow;
         var correlationId = AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext);
 
-        Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
-        await scopeAuthorizer.Demand(AccountingPermissions.PeriodClose, body.LegalEntityId, cancellationToken);
+        var legalEntityId = AccountingRequest.RequireLegalEntityId(body.LegalEntityId);
+        await scopeAuthorizer.Demand(AccountingPermissions.PeriodClose, legalEntityId, cancellationToken);
 
         var (year, month) = ParseMonth(body.PeriodMonth);
         var requestedMonth = AccountingFormat.PeriodMonth(year, month);
-        var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
-
-        if (!entity.IsActive)
-        {
-            throw new Rejection(RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
-        }
+        var entity = await Subledger.RequireActiveEntityAsync(legalEntities, legalEntityId, cancellationToken);
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
-        var lockKey = $"{tenantId:N}:{body.LegalEntityId:N}";
+        var lockKey = $"{tenantId:N}:{legalEntityId:N}";
 
         await database.Database.ExecuteSqlInterpolatedAsync(
             $"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))",
@@ -47,7 +36,7 @@ internal static partial class FiscalPeriodsEndpoints
         var openPeriodId = await database.FiscalPeriods
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId
-                && x.LegalEntityId == body.LegalEntityId
+                && x.LegalEntityId == legalEntityId
                 && x.Status == "open")
             .OrderBy(x => x.Year)
             .ThenBy(x => x.Month)
@@ -64,7 +53,7 @@ internal static partial class FiscalPeriodsEndpoints
             anchor = await database.FiscalPeriods
                 .AsNoTracking()
                 .Where(x => x.TenantId == tenantId
-                    && x.LegalEntityId == body.LegalEntityId
+                    && x.LegalEntityId == legalEntityId
                     && x.Status == "closed"
                     && x.ClosedAt != null)
                 .OrderByDescending(x => x.Year)
@@ -87,7 +76,7 @@ internal static partial class FiscalPeriodsEndpoints
         var target = await database.FiscalPeriods
             .FirstOrDefaultAsync(
                 x => x.TenantId == tenantId
-                    && x.LegalEntityId == body.LegalEntityId
+                    && x.LegalEntityId == legalEntityId
                     && x.Year == year
                     && x.Month == month,
                 cancellationToken);
@@ -99,13 +88,14 @@ internal static partial class FiscalPeriodsEndpoints
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_PERIOD_OPEN_EXISTS,
                     "The fiscal period is already open.",
-                    new Dictionary<string, string> { ["periodMonth"] = requestedMonth });
+                    "periodMonth",
+                    requestedMonth);
             }
 
             var hasEntries = await database.JournalEntries
                 .AnyAsync(
                     x => x.TenantId == tenantId
-                        && x.LegalEntityId == body.LegalEntityId
+                        && x.LegalEntityId == legalEntityId
                         && x.FiscalPeriodId == target.Id,
                     cancellationToken);
 
@@ -114,7 +104,8 @@ internal static partial class FiscalPeriodsEndpoints
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_PERIOD_EXISTS,
                     "The fiscal period already has posted or closed activity.",
-                    new Dictionary<string, string> { ["periodMonth"] = requestedMonth });
+                    "periodMonth",
+                    requestedMonth);
             }
         }
 
@@ -135,8 +126,7 @@ internal static partial class FiscalPeriodsEndpoints
 
             if (!evaluation.View.CanClose)
             {
-                await database.SaveChangesAsync(cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
+                await Subledger.SaveAndCommitAsync(database, transaction, cancellationToken);
 
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_PERIOD_NOT_CLOSABLE,
@@ -172,19 +162,18 @@ internal static partial class FiscalPeriodsEndpoints
         }
         else
         {
-            var existingMonths = await database.FiscalPeriods
+            var existingMonths = (await database.FiscalPeriods
                 .AsNoTracking()
                 .Where(x => x.TenantId == tenantId
-                    && x.LegalEntityId == body.LegalEntityId
+                    && x.LegalEntityId == legalEntityId
                     && x.Year == year)
                 .Select(x => x.Month)
-                .ToListAsync(cancellationToken);
-            var existingMonthSet = existingMonths.ToHashSet();
+                .ToListAsync(cancellationToken)).ToHashSet();
             FiscalPeriod? newlyOpened = null;
 
             for (var candidate = 1; candidate <= 12; candidate++)
             {
-                if (existingMonthSet.Contains(candidate))
+                if (existingMonths.Contains(candidate))
                 {
                     continue;
                 }
@@ -193,7 +182,7 @@ internal static partial class FiscalPeriodsEndpoints
                 {
                     Id = Guid.NewGuid(),
                     TenantId = tenantId,
-                    LegalEntityId = body.LegalEntityId,
+                    LegalEntityId = legalEntityId,
                     Year = year,
                     Month = candidate,
                     Status = candidate == month ? "open" : "closed",
@@ -211,17 +200,17 @@ internal static partial class FiscalPeriodsEndpoints
             opened = newlyOpened ?? throw new Rejection(
                 RejectionCodes.ACCOUNTING_PERIOD_EXISTS,
                 "The fiscal period already exists for the legal entity.",
-                new Dictionary<string, string> { ["periodMonth"] = requestedMonth });
+                "periodMonth",
+                requestedMonth);
         }
 
         try
         {
-            await database.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            throw new Rejection(RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT, "The fiscal period changed while the request was processed.");
+            await Subledger.CommitAsync(
+                database,
+                transaction,
+                "The fiscal period changed while the request was processed.",
+                cancellationToken);
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
         {

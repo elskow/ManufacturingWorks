@@ -6,16 +6,8 @@ using Microsoft.EntityFrameworkCore;
 namespace ManufacturingWorks.Accounting;
 
 internal sealed record PayNowInstructionView(
-    string Schema,
-    string Boundary,
-    string InvoiceNumber,
-    string PayeeName,
-    string PayeeUen,
-    string Currency,
-    decimal Amount,
-    string BillReference,
-    string TransferType,
-    DateTimeOffset GeneratedAt);
+    string Schema, string Boundary, string InvoiceNumber, string PayeeName, string PayeeUen,
+    string Currency, decimal Amount, string BillReference, string TransferType, DateTimeOffset GeneratedAt);
 
 internal static class SingaporePaymentAdapters
 {
@@ -44,14 +36,17 @@ internal static class SingaporePaymentAdapters
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No customer invoice matches the identifier.");
 
         await scopeAuthorizer.Demand(AccountingPermissions.Read, invoice.LegalEntityId, cancellationToken);
-        var entity = await legalEntities.GetForTenant(tenantId, invoice.LegalEntityId, cancellationToken);
+        var entity = await Subledger.RequireActiveEntityForTenantAsync(
+            legalEntities,
+            tenantId,
+            invoice.LegalEntityId,
+            cancellationToken);
 
         if (!string.Equals(entity.CountryCode, "SG", StringComparison.OrdinalIgnoreCase))
         {
             throw new Rejection(
-                EntityRequired,
-                "PayNow instructions are available only for Singapore legal entities.",
-                new Dictionary<string, string> { ["legalEntityId"] = invoice.LegalEntityId.ToString() });
+                EntityRequired, "PayNow instructions are available only for Singapore legal entities.",
+                "legalEntityId", invoice.LegalEntityId.ToString());
         }
 
         var uen = entity.TaxRegistrationNumber?.Trim();
@@ -59,17 +54,15 @@ internal static class SingaporePaymentAdapters
         if (string.IsNullOrWhiteSpace(uen))
         {
             throw new Rejection(
-                UenRequired,
-                "The Singapore legal entity has no UEN registered.",
-                new Dictionary<string, string> { ["legalEntityId"] = invoice.LegalEntityId.ToString() });
+                UenRequired, "The Singapore legal entity has no UEN registered.",
+                "legalEntityId", invoice.LegalEntityId.ToString());
         }
 
         if (!string.Equals(invoice.Currency, "SGD", StringComparison.OrdinalIgnoreCase))
         {
             throw new Rejection(
-                CurrencyUnsupported,
-                "PayNow instructions support SGD invoices only.",
-                new Dictionary<string, string> { ["currency"] = "SGD required." });
+                CurrencyUnsupported, "PayNow instructions support SGD invoices only.",
+                "currency", "SGD required.");
         }
 
         if (invoice.Status is not (SubledgerStatuses.Posted or SubledgerStatuses.PartiallyPaid)
@@ -78,7 +71,7 @@ internal static class SingaporePaymentAdapters
             throw new Rejection(
                 InvoiceNotPayable,
                 "Only a posted or partially paid invoice with an open balance can produce a PayNow instruction.",
-                new Dictionary<string, string> { ["status"] = invoice.Status });
+                "status", invoice.Status);
         }
 
         var amount = Amounts.RoundMoney(invoice.OpenAmount);

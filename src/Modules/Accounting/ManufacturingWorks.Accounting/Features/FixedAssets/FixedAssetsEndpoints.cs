@@ -85,32 +85,20 @@ internal sealed record FixedAssetRetireRequest(string? Reason);
 internal static class FixedAssetsEndpoints
 {
     internal static async Task<IResult> Create(
-        FixedAssetCreateRequest request,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ILegalEntityDirectory legalEntities,
-        IAuditTrail auditTrail,
-        ClaimsPrincipal principal,
-        HttpContext http,
-        CancellationToken cancellationToken)
+        FixedAssetCreateRequest request, AccountingDbContext database, IScopeAuthorizer scopeAuthorizer,
+        ILegalEntityDirectory legalEntities, IAuditTrail auditTrail, ClaimsPrincipal principal,
+        HttpContext http, CancellationToken cancellationToken)
     {
         if (request is null)
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "A fixed asset requires a legal entity, code, name, dates, amounts, life, and accounts.");
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A fixed asset requires a legal entity, code, name, dates, amounts, life, and accounts.");
         }
 
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
 
         await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, request.LegalEntityId, cancellationToken);
-        var entity = await legalEntities.GetForTenant(tenantId, request.LegalEntityId, cancellationToken);
-
-        if (!entity.IsActive)
-        {
-            throw new Rejection(RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
-        }
+        var entity = await Subledger.RequireActiveEntityForTenantAsync(legalEntities, tenantId, request.LegalEntityId, cancellationToken);
 
         var code = Subledger.RequiredText(request.Code, "code", 32).ToUpperInvariant();
         var name = Subledger.RequiredText(request.Name, "name", 128);
@@ -118,43 +106,21 @@ internal static class FixedAssetsEndpoints
         var locationNote = string.IsNullOrWhiteSpace(request.LocationNote) ? null : Subledger.RequiredText(request.LocationNote, "locationNote", 256);
 
         if (request.PlacedInServiceDate < request.AcquisitionDate)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "The placed-in-service date may not precede the acquisition date.",
-                new Dictionary<string, string> { ["placedInServiceDate"] = "On or after acquisitionDate." });
-        }
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "The placed-in-service date may not precede the acquisition date.", "placedInServiceDate", "On or after acquisitionDate.");
 
-        var costAmount = AccountingFormat.ParseAmount(request.CostAmount, "costAmount");
-        Subledger.EnsureAmountCurrency(request.CostAmount, entity.BaseCurrency, "costAmount");
-        var salvageAmount = AccountingFormat.ParseAmount(request.SalvageAmount, "salvageAmount");
-        Subledger.EnsureAmountCurrency(request.SalvageAmount, entity.BaseCurrency, "salvageAmount");
+        var costAmount = ParseAmount(request.CostAmount, "costAmount", entity.BaseCurrency);
+        var salvageAmount = ParseAmount(request.SalvageAmount, "salvageAmount", entity.BaseCurrency);
 
         if (costAmount <= 0 || salvageAmount < 0 || salvageAmount > costAmount)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "Cost must be positive and salvage between zero and cost.",
-                new Dictionary<string, string> { ["costAmount"] = "Positive; salvageAmount no more than cost." });
-        }
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "Cost must be positive and salvage between zero and cost.", "costAmount", "Positive; salvageAmount no more than cost.");
 
         if (request.UsefulLifeMonths < 1)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "Useful life must be at least one month.",
-                new Dictionary<string, string> { ["usefulLifeMonths"] = "At least 1." });
-        }
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "Useful life must be at least one month.", "usefulLifeMonths", "At least 1.");
 
         var accountIds = new[] { request.AssetAccountId, request.AccumulatedDepreciationAccountId, request.DepreciationExpenseAccountId };
 
         if (accountIds.Distinct().Count() != 3 || accountIds.Any(x => x == Guid.Empty))
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "The asset, accumulated depreciation, and depreciation expense accounts must be three different accounts.",
-                new Dictionary<string, string> { ["assetAccountId"] = "Three distinct accounts." });
-        }
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "The asset, accumulated depreciation, and depreciation expense accounts must be three different accounts.", "assetAccountId", "Three distinct accounts.");
 
         await AccountsAsync(database, tenantId, request.LegalEntityId, accountIds, cancellationToken);
 
@@ -163,12 +129,7 @@ internal static class FixedAssetsEndpoints
             .AnyAsync(x => x.TenantId == tenantId && x.LegalEntityId == request.LegalEntityId && x.Code == code, cancellationToken);
 
         if (duplicate)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                $"Fixed asset code {code} already exists for the legal entity.",
-                new Dictionary<string, string> { ["code"] = code });
-        }
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, $"Fixed asset code {code} already exists for the legal entity.", "code", code);
 
         var asset = new FixedAsset
         {
@@ -181,8 +142,8 @@ internal static class FixedAssetsEndpoints
             Category = category,
             AcquisitionDate = request.AcquisitionDate,
             PlacedInServiceDate = request.PlacedInServiceDate,
-            CostAmount = Amounts.RoundMoney(costAmount),
-            SalvageAmount = Amounts.RoundMoney(salvageAmount),
+            CostAmount = costAmount,
+            SalvageAmount = salvageAmount,
             UsefulLifeMonths = request.UsefulLifeMonths,
             AssetAccountId = request.AssetAccountId,
             AccumulatedDepreciationAccountId = request.AccumulatedDepreciationAccountId,
@@ -202,9 +163,7 @@ internal static class FixedAssetsEndpoints
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
         {
             await transaction.RollbackAsync(cancellationToken);
-            throw new Rejection(
-                RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
-                "Another fixed asset with this code was created concurrently.");
+            throw new Rejection(RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT, "Another fixed asset with this code was created concurrently.");
         }
 
         await auditTrail.Append(
@@ -224,25 +183,14 @@ internal static class FixedAssetsEndpoints
     }
 
     internal static async Task<IResult> List(
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ILegalEntityDirectory legalEntities,
-        ClaimsPrincipal principal,
-        HttpRequest request,
-        Guid? legalEntityId,
-        string? status,
+        AccountingDbContext database, IScopeAuthorizer scopeAuthorizer, ILegalEntityDirectory legalEntities,
+        ClaimsPrincipal principal, HttpRequest request, Guid? legalEntityId, string? status,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
 
-        if (legalEntityId is not { } entityId || entityId == Guid.Empty)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "legalEntityId is required.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
-        }
+        var entityId = AccountingRequest.RequireLegalEntityId(legalEntityId);
 
         await scopeAuthorizer.Demand(AccountingPermissions.Read, entityId, cancellationToken);
 
@@ -263,64 +211,42 @@ internal static class FixedAssetsEndpoints
         }
 
         var (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id), request.Limit(), cancellationToken);
-        var currency = (await legalEntities.GetForTenant(tenantId, entityId, cancellationToken)).BaseCurrency;
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-            hasMore);
+        var currency = await BaseCurrencyAsync(legalEntities, tenantId, entityId, cancellationToken);
+        var page = Paging.Meta(rows, hasMore, x => x.Id);
 
         return Results.Ok(new PageView<FixedAssetView>(rows.Select(asset => View(asset, currency)).ToList(), page));
     }
 
     internal static async Task<IResult> Get(
-        Guid fixedAssetId,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ILegalEntityDirectory legalEntities,
-        ClaimsPrincipal principal,
-        HttpContext http,
+        Guid fixedAssetId, AccountingDbContext database, IScopeAuthorizer scopeAuthorizer,
+        ILegalEntityDirectory legalEntities, ClaimsPrincipal principal, HttpContext http,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
-        var asset = await database.FixedAssets
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == fixedAssetId, cancellationToken)
-            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No fixed asset matches the identifier.");
+        var asset = await RequireAssetAsync(database, tenantId, fixedAssetId, false, cancellationToken);
 
         await scopeAuthorizer.Demand(AccountingPermissions.Read, asset.LegalEntityId, cancellationToken);
 
         http.SetVersionHeader(asset.Version);
-        return Results.Ok(View(asset, (await legalEntities.GetForTenant(tenantId, asset.LegalEntityId, cancellationToken)).BaseCurrency));
+        return Results.Ok(View(asset, await BaseCurrencyAsync(legalEntities, tenantId, asset.LegalEntityId, cancellationToken)));
     }
 
     internal static async Task<IResult> RunDepreciation(
-        FixedAssetDepreciationRunRequest request,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ILegalEntityDirectory legalEntities,
-        IDocumentNumbering numbering,
-        IAuditTrail auditTrail,
-        ClaimsPrincipal principal,
-        HttpContext http,
-        CancellationToken cancellationToken)
+        FixedAssetDepreciationRunRequest request, AccountingDbContext database, IScopeAuthorizer scopeAuthorizer,
+        ILegalEntityDirectory legalEntities, IDocumentNumbering numbering, IAuditTrail auditTrail,
+        ClaimsPrincipal principal, HttpContext http, CancellationToken cancellationToken)
     {
         if (request is null || request.LegalEntityId == Guid.Empty)
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "A depreciation run requires a legal entity and an as-of date.");
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A depreciation run requires a legal entity and an as-of date.");
         }
 
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
 
         await scopeAuthorizer.Demand(AccountingPermissions.JournalPost, request.LegalEntityId, cancellationToken);
-        var entity = await legalEntities.GetForTenant(tenantId, request.LegalEntityId, cancellationToken);
-
-        if (!entity.IsActive)
-        {
-            throw new Rejection(RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
-        }
+        var entity = await Subledger.RequireActiveEntityForTenantAsync(legalEntities, tenantId, request.LegalEntityId, cancellationToken);
 
         var asOf = request.AsOfDate;
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -334,14 +260,7 @@ internal static class FixedAssetsEndpoints
             .SelectMany(x => new[] { x.DepreciationExpenseAccountId, x.AccumulatedDepreciationAccountId })
             .Distinct()
             .ToList();
-        var accounts = accountIds.Count == 0
-            ? new Dictionary<Guid, Account>()
-            : await database.Accounts
-                .AsNoTracking()
-                .Where(x => x.TenantId == tenantId
-                    && x.LegalEntityId == request.LegalEntityId
-                    && accountIds.Contains(x.Id))
-                .ToDictionaryAsync(x => x.Id, cancellationToken);
+        var accounts = await LoadAccountsAsync(database, tenantId, request.LegalEntityId, accountIds, cancellationToken);
 
         foreach (var asset in assets)
         {
@@ -433,42 +352,24 @@ internal static class FixedAssetsEndpoints
     }
 
     internal static async Task<IResult> Retire(
-        Guid fixedAssetId,
-        FixedAssetRetireRequest request,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ILegalEntityDirectory legalEntities,
-        IAuditTrail auditTrail,
-        ClaimsPrincipal principal,
-        HttpContext http,
-        CancellationToken cancellationToken)
+        Guid fixedAssetId, FixedAssetRetireRequest request, AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer, ILegalEntityDirectory legalEntities, IAuditTrail auditTrail,
+        ClaimsPrincipal principal, HttpContext http, CancellationToken cancellationToken)
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
-        var asset = await database.FixedAssets
-            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == fixedAssetId, cancellationToken)
-            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No fixed asset matches the identifier.");
+        var asset = await RequireAssetAsync(database, tenantId, fixedAssetId, true, cancellationToken);
 
         await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, asset.LegalEntityId, cancellationToken);
         http.Request.RequireVersion(asset.Version);
 
         if (!string.Equals(asset.Status, FixedAssetStatuses.Active, StringComparison.Ordinal))
-        {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_ASSET_NOT_ACTIVE,
-                $"A fixed asset in status {asset.Status} cannot be retired.",
-                new Dictionary<string, string> { ["status"] = asset.Status });
-        }
+            throw new Rejection(RejectionCodes.ACCOUNTING_ASSET_NOT_ACTIVE, $"A fixed asset in status {asset.Status} cannot be retired.", "status", asset.Status);
 
         var reason = (request?.Reason ?? "").Trim();
 
         if (reason.Length is 0 or > 512)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "retire requires a reason of at most 512 characters.",
-                new Dictionary<string, string> { ["reason"] = "Required, at most 512 characters." });
-        }
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "retire requires a reason of at most 512 characters.", "reason", "Required, at most 512 characters.");
 
         var updated = asset with
         {
@@ -489,33 +390,22 @@ internal static class FixedAssetsEndpoints
             cancellationToken);
 
         http.SetVersionHeader(updated.Version);
-        return Results.Ok(View(updated, (await legalEntities.GetForTenant(tenantId, asset.LegalEntityId, cancellationToken)).BaseCurrency));
+        return Results.Ok(View(updated, await BaseCurrencyAsync(legalEntities, tenantId, asset.LegalEntityId, cancellationToken)));
     }
 
     internal static async Task<IResult> Dispose(
-        Guid fixedAssetId,
-        FixedAssetDisposeRequest request,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ILegalEntityDirectory legalEntities,
-        IDocumentNumbering numbering,
-        IAuditTrail auditTrail,
-        ClaimsPrincipal principal,
-        HttpContext http,
-        CancellationToken cancellationToken)
+        Guid fixedAssetId, FixedAssetDisposeRequest request, AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer, ILegalEntityDirectory legalEntities, IDocumentNumbering numbering,
+        IAuditTrail auditTrail, ClaimsPrincipal principal, HttpContext http, CancellationToken cancellationToken)
     {
         if (request is null)
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "A disposal requires a date, proceeds amount, and proceeds account.");
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A disposal requires a date, proceeds amount, and proceeds account.");
         }
 
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
-        var asset = await database.FixedAssets
-            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == fixedAssetId, cancellationToken)
-            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No fixed asset matches the identifier.");
+        var asset = await RequireAssetAsync(database, tenantId, fixedAssetId, true, cancellationToken);
 
         await scopeAuthorizer.Demand(AccountingPermissions.JournalPost, asset.LegalEntityId, cancellationToken);
         http.Request.RequireVersion(asset.Version);
@@ -523,23 +413,12 @@ internal static class FixedAssetsEndpoints
 
         if (!string.Equals(asset.Status, FixedAssetStatuses.Active, StringComparison.Ordinal)
             && !string.Equals(asset.Status, FixedAssetStatuses.Retired, StringComparison.Ordinal))
-        {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_ASSET_NOT_ACTIVE,
-                $"A fixed asset in status {asset.Status} cannot be disposed.",
-                new Dictionary<string, string> { ["status"] = asset.Status });
-        }
+            throw new Rejection(RejectionCodes.ACCOUNTING_ASSET_NOT_ACTIVE, $"A fixed asset in status {asset.Status} cannot be disposed.", "status", asset.Status);
 
-        var proceeds = Amounts.RoundMoney(AccountingFormat.ParseAmount(request.ProceedsAmount, "proceedsAmount"));
-        Subledger.EnsureAmountCurrency(request.ProceedsAmount, entity.BaseCurrency, "proceedsAmount");
+        var proceeds = ParseAmount(request.ProceedsAmount, "proceedsAmount", entity.BaseCurrency);
 
         if (request.Date < asset.PlacedInServiceDate)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "The disposal date may not precede the placed-in-service date.",
-                new Dictionary<string, string> { ["date"] = "On or after placedInServiceDate." });
-        }
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "The disposal date may not precede the placed-in-service date.", "date", "On or after placedInServiceDate.");
 
         var accountsById = await AccountsAsync(
             database,
@@ -654,6 +533,38 @@ internal static class FixedAssetsEndpoints
         return Results.Ok(View(updated, entity.BaseCurrency));
     }
 
+    private static decimal ParseAmount(MoneyPayload? payload, string field, string baseCurrency)
+    {
+        var amount = AccountingFormat.ParseAmount(payload, field);
+        Subledger.EnsureAmountCurrency(payload, baseCurrency, field);
+        return amount;
+    }
+
+    private static async Task<FixedAsset> RequireAssetAsync(
+        AccountingDbContext database, Guid tenantId, Guid fixedAssetId, bool tracking, CancellationToken cancellationToken)
+    {
+        IQueryable<FixedAsset> query = tracking ? database.FixedAssets : database.FixedAssets.AsNoTracking();
+
+        return await query
+            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == fixedAssetId, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No fixed asset matches the identifier.");
+    }
+
+    private static async Task<Dictionary<Guid, Account>> LoadAccountsAsync(
+        AccountingDbContext database, Guid tenantId, Guid legalEntityId,
+        IReadOnlyCollection<Guid> accountIds, CancellationToken cancellationToken)
+    {
+        if (accountIds.Count == 0)
+        {
+            return [];
+        }
+
+        return await database.Accounts
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && accountIds.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, cancellationToken);
+    }
+
     private static async Task<Dictionary<Guid, Account>> AccountsAsync(
         AccountingDbContext database,
         Guid tenantId,
@@ -662,32 +573,23 @@ internal static class FixedAssetsEndpoints
         CancellationToken cancellationToken)
     {
         var ids = accountIds.Distinct().ToList();
-        var accounts = await database.Accounts
-            .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && ids.Contains(x.Id))
-            .ToDictionaryAsync(x => x.Id, cancellationToken);
+        var accounts = await LoadAccountsAsync(database, tenantId, legalEntityId, ids, cancellationToken);
 
         foreach (var accountId in ids)
         {
             if (!accounts.TryGetValue(accountId, out var account))
-            {
-                throw new Rejection(
-                    RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
-                    "No account matches the identifier in this legal entity.",
-                    new Dictionary<string, string> { ["accountId"] = accountId.ToString() });
-            }
+                throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No account matches the identifier in this legal entity.", "accountId", accountId.ToString());
 
             if (!account.IsActive)
-            {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_ACCOUNT_INACTIVE,
-                    $"Account {account.Code} is inactive.",
-                    new Dictionary<string, string> { ["accountId"] = accountId.ToString() });
-            }
+                throw new Rejection(RejectionCodes.ACCOUNTING_ACCOUNT_INACTIVE, $"Account {account.Code} is inactive.", "accountId", accountId.ToString());
         }
 
         return accounts;
     }
+
+    private static async Task<string> BaseCurrencyAsync(
+        ILegalEntityDirectory legalEntities, Guid tenantId, Guid legalEntityId, CancellationToken cancellationToken) =>
+        (await legalEntities.GetForTenant(tenantId, legalEntityId, cancellationToken)).BaseCurrency;
 
     private static FixedAssetView View(FixedAsset asset, string baseCurrency) => new(
         asset.Id,

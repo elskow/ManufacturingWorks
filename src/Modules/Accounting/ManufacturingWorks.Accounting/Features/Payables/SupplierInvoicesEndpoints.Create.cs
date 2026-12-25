@@ -50,7 +50,7 @@ internal static partial class SupplierInvoicesEndpoints
             return Results.Ok(await ViewAsync(database, existing, true, cancellationToken));
         }
 
-        Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
+        AccountingRequest.RequireLegalEntityId(body.LegalEntityId);
         await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, body.LegalEntityId, cancellationToken);
         Format.EnsureIdentifier(body.SupplierId, "supplierId");
         Subledger.EnsureDate(body.InvoiceDate, "invoiceDate");
@@ -58,20 +58,12 @@ internal static partial class SupplierInvoicesEndpoints
 
         if (body.DueDate < body.InvoiceDate)
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "dueDate may not precede invoiceDate.",
-                new Dictionary<string, string> { ["dueDate"] = "On or after invoiceDate." });
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "dueDate may not precede invoiceDate.", "dueDate", "On or after invoiceDate.");
         }
 
         var supplierInvoiceNumber = Subledger.RequiredText(body.SupplierInvoiceNumber, "supplierInvoiceNumber", 64);
 
-        var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
-
-        if (!entity.IsActive)
-        {
-            throw new Rejection(RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
-        }
+        await Subledger.RequireActiveEntityAsync(legalEntities, body.LegalEntityId, cancellationToken);
 
         var currency = AccountingFormat.Currency(body.Currency, "currency");
 
@@ -104,14 +96,9 @@ internal static partial class SupplierInvoicesEndpoints
             if (duplicate.GrossAmount != prepared.GrossAmount
                 || !string.Equals(duplicate.Currency, currency, StringComparison.Ordinal))
             {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_DUPLICATE_INVOICE,
+                throw new Rejection(RejectionCodes.ACCOUNTING_DUPLICATE_INVOICE,
                     "A supplier invoice with the same supplier and invoice number already exists with a different amount.",
-                    new Dictionary<string, string>
-                    {
-                        ["supplierInvoiceId"] = duplicate.Id.ToString(),
-                        ["documentNumber"] = duplicate.Number
-                    });
+                    new Dictionary<string, string> { ["supplierInvoiceId"] = duplicate.Id.ToString(), ["documentNumber"] = duplicate.Number });
             }
 
             await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, duplicate.LegalEntityId, cancellationToken);
@@ -120,56 +107,27 @@ internal static partial class SupplierInvoicesEndpoints
         }
 
         var invoiceId = Guid.NewGuid();
-        var number = await Subledger.NumberAsync(
-            database,
-            numbering,
-            SubledgerDocuments.SupplierInvoice,
-            body.LegalEntityId,
-            cancellationToken);
+        var number = await Subledger.NumberAsync(database, numbering, SubledgerDocuments.SupplierInvoice, body.LegalEntityId, cancellationToken);
 
         var invoice = new SupplierInvoice
         {
-            Id = invoiceId,
-            TenantId = tenantId,
-            LegalEntityId = body.LegalEntityId,
-            SupplierId = body.SupplierId,
-            Number = number,
-            SupplierInvoiceNumber = supplierInvoiceNumber,
-            PurchaseOrderId = body.PurchaseOrderId,
-            GoodsReceiptId = body.GoodsReceiptId,
-            MatchReferenceId = body.MatchReferenceId ?? body.GoodsReceiptId,
-            InvoiceDate = body.InvoiceDate,
-            DueDate = body.DueDate,
-            PaymentTermsCode = NormalizeOptional(body.PaymentTerms, "paymentTerms", 32),
-            Currency = currency,
-            Status = SubledgerStatuses.Draft,
-            NetAmount = prepared.NetAmount,
-            TaxAmount = prepared.TaxAmount,
-            GrossAmount = prepared.GrossAmount,
-            OpenAmount = 0m,
-            CorrectsInvoiceId = body.CorrectsInvoiceId,
-            OverrideReason = NormalizeOptional(body.OverrideReason, "overrideReason", 512),
-            CreatedByUserId = session.UserId,
-            CreatedAt = now,
-            Version = 1
+            Id = invoiceId, TenantId = tenantId, LegalEntityId = body.LegalEntityId, SupplierId = body.SupplierId,
+            Number = number, SupplierInvoiceNumber = supplierInvoiceNumber, PurchaseOrderId = body.PurchaseOrderId,
+            GoodsReceiptId = body.GoodsReceiptId, MatchReferenceId = body.MatchReferenceId ?? body.GoodsReceiptId,
+            InvoiceDate = body.InvoiceDate, DueDate = body.DueDate, PaymentTermsCode = OptionalText(body.PaymentTerms, "paymentTerms", 32),
+            Currency = currency, Status = SubledgerStatuses.Draft,
+            NetAmount = prepared.NetAmount, TaxAmount = prepared.TaxAmount, GrossAmount = prepared.GrossAmount,
+            OpenAmount = 0m, CorrectsInvoiceId = body.CorrectsInvoiceId,
+            OverrideReason = OptionalText(body.OverrideReason, "overrideReason", 512),
+            CreatedByUserId = session.UserId, CreatedAt = now, Version = 1
         };
 
         var lines = prepared.Lines.Select((line, index) => new SupplierInvoiceLine
         {
-            Id = Guid.NewGuid(),
-            TenantId = tenantId,
-            SupplierInvoiceId = invoiceId,
-            LineNo = index + 1,
-            ItemId = line.ItemId,
-            Description = line.Description,
-            Quantity = line.Quantity,
-            Uom = line.Uom,
-            UnitPrice = line.UnitPrice,
-            NetAmount = line.NetAmount,
-            TaxCode = line.TaxCode,
-            TaxRate = line.TaxRate,
-            TaxAmount = line.TaxAmount,
-            GrossAmount = line.GrossAmount,
+            Id = Guid.NewGuid(), TenantId = tenantId, SupplierInvoiceId = invoiceId, LineNo = index + 1,
+            ItemId = line.ItemId, Description = line.Description, Quantity = line.Quantity, Uom = line.Uom,
+            UnitPrice = line.UnitPrice, NetAmount = line.NetAmount, TaxCode = line.TaxCode,
+            TaxRate = line.TaxRate, TaxAmount = line.TaxAmount, GrossAmount = line.GrossAmount,
             AccountRole = line.AccountRole
         }).ToList();
 
@@ -177,31 +135,17 @@ internal static partial class SupplierInvoicesEndpoints
 
         database.SupplierInvoices.Add(invoice);
         database.SupplierInvoiceLines.AddRange(lines);
-        Subledger.AddIdempotencyKey(
-            database,
-            tenantId,
-            idempotencyKey,
-            SubledgerOperations.SupplierInvoiceCreate,
-            requestFingerprint,
-            invoiceId,
-            now);
+        Subledger.AddIdempotencyKey(database, tenantId, idempotencyKey, SubledgerOperations.SupplierInvoiceCreate, requestFingerprint, invoiceId, now);
 
         try
         {
-            await database.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            await Subledger.SaveAndCommitAsync(database, transaction, cancellationToken);
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
         {
             await transaction.RollbackAsync(cancellationToken);
 
-            var replayed = await Subledger.FindIdempotencyAsync(
-                database,
-                tenantId,
-                idempotencyKey,
-                SubledgerOperations.SupplierInvoiceCreate,
-                requestFingerprint,
-                cancellationToken);
+            var replayed = await Subledger.FindIdempotencyAsync(database, tenantId, idempotencyKey, SubledgerOperations.SupplierInvoiceCreate, requestFingerprint, cancellationToken);
 
             if (replayed is not null)
             {
@@ -234,18 +178,12 @@ internal static partial class SupplierInvoicesEndpoints
                 return Results.Ok(await ViewAsync(database, identity, true, cancellationToken));
             }
 
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_DUPLICATE_INVOICE,
-                "Another supplier invoice claimed the same supplier invoice number concurrently.");
+            throw new Rejection(RejectionCodes.ACCOUNTING_DUPLICATE_INVOICE, "Another supplier invoice claimed the same supplier invoice number concurrently.");
         }
 
         await auditTrail.Append(
             new AuditEntry(
-                "accounting.supplier_invoice.create",
-                "SupplierInvoice",
-                invoice.Id,
-                invoice.LegalEntityId,
-                null,
+                "accounting.supplier_invoice.create", "SupplierInvoice", invoice.Id, invoice.LegalEntityId, null,
                 new
                 {
                     invoice.Number,

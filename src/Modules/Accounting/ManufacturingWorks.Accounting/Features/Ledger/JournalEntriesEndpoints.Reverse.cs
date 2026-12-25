@@ -9,18 +9,10 @@ namespace ManufacturingWorks.Accounting;
 internal static partial class JournalEntriesEndpoints
 {
     internal static async Task<IResult> Reverse(
-        Guid journalEntryId,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ILegalEntityDirectory legalEntities,
-        IDocumentNumbering numbering,
-        IAuditTrail auditTrail,
-        IUserDirectory users,
-        IHttpContextAccessor httpContextAccessor,
-        ClaimsPrincipal principal,
-        HttpRequest request,
-        HttpContext httpContext,
-        JournalEntryReversalRequest body,
+        Guid journalEntryId, AccountingDbContext database, IScopeAuthorizer scopeAuthorizer,
+        ILegalEntityDirectory legalEntities, IDocumentNumbering numbering, IAuditTrail auditTrail,
+        IUserDirectory users, IHttpContextAccessor httpContextAccessor, ClaimsPrincipal principal,
+        HttpRequest request, HttpContext httpContext, JournalEntryReversalRequest body,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -28,29 +20,10 @@ internal static partial class JournalEntriesEndpoints
         var idempotencyKey = request.IdempotencyKey();
         var now = DateTimeOffset.UtcNow;
 
-        if (body.ReversalDate == default)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "reversalDate is required.",
-                new Dictionary<string, string> { ["reversalDate"] = "Required." });
-        }
+        Subledger.EnsureDate(body.ReversalDate, "reversalDate");
+        var reason = RequireReason(body.Reason, "A reversal requires a reason of at most 512 characters.");
 
-        var reason = (body.Reason ?? "").Trim();
-
-        if (reason.Length is 0 or > 512)
-        {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_REASON_REQUIRED,
-                "A reversal requires a reason of at most 512 characters.",
-                new Dictionary<string, string> { ["reason"] = "Required, at most 512 characters." });
-        }
-
-        var existingByKey = await database.JournalEntries
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                x => x.TenantId == tenantId && x.IdempotencyKey == idempotencyKey,
-                cancellationToken);
+        var existingByKey = await Subledger.FindJournalAsync(database, tenantId, idempotencyKey, cancellationToken);
 
         if (existingByKey is not null)
         {
@@ -59,7 +32,8 @@ internal static partial class JournalEntriesEndpoints
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_IDEMPOTENCY_KEY_REUSED,
                     "The Idempotency-Key already posted another journal entry.",
-                    new Dictionary<string, string> { ["Idempotency-Key"] = "Already used." });
+                    "Idempotency-Key",
+                    "Already used.");
             }
 
             await scopeAuthorizer.Demand(AccountingPermissions.JournalPost, existingByKey.LegalEntityId, cancellationToken);
@@ -99,23 +73,26 @@ internal static partial class JournalEntriesEndpoints
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_POSTED_IMMUTABLE,
                 "The journal entry is already reversed.",
-                new Dictionary<string, string> { ["reversalId"] = existingReversal.Id.ToString() });
+                "reversalId",
+                existingReversal.Id.ToString());
+        }
+
+        if (original.Status == JournalStatuses.Draft)
+        {
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_ENTRY_NOT_POSTED,
+                "Only a posted journal entry can be reversed.",
+                "status",
+                original.Status);
         }
 
         if (original.Status != JournalStatuses.Posted)
         {
-            if (original.Status == JournalStatuses.Draft)
-            {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_ENTRY_NOT_POSTED,
-                    "Only a posted journal entry can be reversed.",
-                    new Dictionary<string, string> { ["status"] = original.Status });
-            }
-
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_POSTED_IMMUTABLE,
                 "The journal entry is not in a reversible state.",
-                new Dictionary<string, string> { ["status"] = original.Status });
+                "status",
+                original.Status);
         }
 
         if (original.SourceModule != "Accounting" || original.SourceType != "manual_journal")
@@ -133,18 +110,15 @@ internal static partial class JournalEntriesEndpoints
         request.RequireVersion(original.Version);
 
         var period = await AccountingPeriods.LockForDateAsync(
-            database,
-            tenantId,
-            original.LegalEntityId,
-            body.ReversalDate,
-            cancellationToken);
+            database, tenantId, original.LegalEntityId, body.ReversalDate, cancellationToken);
 
         if (period is null || period.Status != "open")
         {
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PERIOD_CLOSED,
                 "No open fiscal period covers the reversal date.",
-                new Dictionary<string, string> { ["reversalDate"] = body.ReversalDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
+                "reversalDate",
+                body.ReversalDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         }
 
         var entity = await legalEntities.Get(original.LegalEntityId, cancellationToken);
@@ -207,51 +181,42 @@ internal static partial class JournalEntriesEndpoints
             Currency = line.Currency,
             Description = line.Description,
             Dimensions = line.Dimensions
-        }).ToList();
+        });
 
         database.JournalEntries.Add(reversal);
         database.JournalLines.AddRange(reversalLines);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        Subledger.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "JournalEntryReversed",
+            eventId => new
+            {
                 eventId,
-                "JournalEntryReversed",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    legalEntityId = original.LegalEntityId,
-                    journalEntryId = original.Id,
-                    documentNumber = original.Number,
-                    reversalEntryId = reversal.Id,
-                    reversalNumber = reversal.Number,
-                    postingRuleVersion = reversal.PostingRuleVersion,
-                    sourceDeliveryId = reversal.SourceDeliveryId,
-                    reason,
-                    reversalDate = body.ReversalDate,
-                    occurredAt = now
-                },
-                now,
-                AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
+                tenantId,
+                legalEntityId = original.LegalEntityId,
+                journalEntryId = original.Id,
+                documentNumber = original.Number,
+                reversalEntryId = reversal.Id,
+                reversalNumber = reversal.Number,
+                postingRuleVersion = reversal.PostingRuleVersion,
+                sourceDeliveryId = reversal.SourceDeliveryId,
+                reason,
+                reversalDate = body.ReversalDate,
+                occurredAt = now
+            },
+            now,
+            AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext));
 
         try
         {
-            await database.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            await Subledger.SaveAndCommitAsync(database, transaction, cancellationToken);
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
         {
             await transaction.RollbackAsync(cancellationToken);
 
-            var duplicate = await database.JournalEntries
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    x => x.TenantId == tenantId && x.IdempotencyKey == idempotencyKey,
-                    cancellationToken);
+            var duplicate = await Subledger.FindJournalAsync(database, tenantId, idempotencyKey, cancellationToken);
 
             if (duplicate is not null
                 && duplicate.LegalEntityId == original.LegalEntityId
@@ -264,7 +229,8 @@ internal static partial class JournalEntriesEndpoints
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_IDEMPOTENCY_KEY_REUSED,
                 "The Idempotency-Key already posted another journal entry.",
-                new Dictionary<string, string> { ["Idempotency-Key"] = "Already used." });
+                "Idempotency-Key",
+                "Already used.");
         }
 
         await auditTrail.Append(
@@ -280,5 +246,4 @@ internal static partial class JournalEntriesEndpoints
         httpContext.SetVersionHeader(reversal.Version);
         return Results.Ok(await JournalEntryViews.BuildOneAsync(database, users, reversal, cancellationToken));
     }
-
 }

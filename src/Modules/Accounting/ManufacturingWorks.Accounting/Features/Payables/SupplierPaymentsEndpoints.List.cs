@@ -18,16 +18,8 @@ internal static partial class SupplierPaymentsEndpoints
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
-        var limit = request.Limit();
-        var cursor = AccountingRequest.JournalCursorValue(request);
 
-        if (legalEntityId is not { } entity || entity == Guid.Empty)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "legalEntityId is required.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
-        }
+        var entity = AccountingRequest.RequireLegalEntityId(legalEntityId);
 
         await scopeAuthorizer.Demand(AccountingPermissions.Read, entity, cancellationToken);
 
@@ -40,22 +32,10 @@ internal static partial class SupplierPaymentsEndpoints
             query = query.Where(x => x.SupplierId == supplier);
         }
 
-        if (cursor is { } after)
-        {
-            query = query.Where(x =>
-                x.CreatedAt > after.CreatedAt
-                || (x.CreatedAt == after.CreatedAt && x.Id > after.Id));
-        }
-
-        var (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id),
-        limit,
-        cancellationToken);
-
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0
-                ? AccountingRequest.EncodeJournalCursor(rows[^1].CreatedAt, rows[^1].Id)
-                : null,
-            hasMore);
+        var (rows, page) = await SubledgerQueries.PageByCreatedAtAsync(
+            query,
+            request,
+            cancellationToken);
 
         var allocations = await AllocationsAsync(
             database,

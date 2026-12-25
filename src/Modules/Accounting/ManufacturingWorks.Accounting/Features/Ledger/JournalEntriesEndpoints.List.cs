@@ -29,9 +29,7 @@ internal static partial class JournalEntriesEndpoints
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
-        var limit = request.Limit();
-        var cursor = AccountingRequest.JournalCursorValue(request);
-        var entity = RequireLegalEntity(legalEntityId);
+        var entity = AccountingRequest.RequireLegalEntityId(legalEntityId);
 
         await scopeAuthorizer.Demand(AccountingPermissions.Read, entity, cancellationToken);
 
@@ -44,22 +42,7 @@ internal static partial class JournalEntriesEndpoints
             sourceDocumentId,
             sourceDeliveryId);
 
-        if (cursor is { } after)
-        {
-            query = query.Where(x =>
-                x.CreatedAt > after.CreatedAt
-                || (x.CreatedAt == after.CreatedAt && x.Id > after.Id));
-        }
-
-        var (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id),
-            limit,
-            cancellationToken);
-
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0
-                ? AccountingRequest.EncodeJournalCursor(rows[^1].CreatedAt, rows[^1].Id)
-                : null,
-            hasMore);
+        var (rows, page) = await SubledgerQueries.PageByCreatedAtAsync(query, request, cancellationToken);
 
         var views = await JournalEntryViews.BuildManyAsync(database, users, rows, cancellationToken);
 
@@ -83,7 +66,7 @@ internal static partial class JournalEntriesEndpoints
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
-        var entity = RequireLegalEntity(legalEntityId);
+        var entity = AccountingRequest.RequireLegalEntityId(legalEntityId);
         await scopeAuthorizer.Demand(AccountingPermissions.Read, entity, cancellationToken);
 
         var normalized = string.IsNullOrWhiteSpace(format) ? "json" : format.Trim().ToLowerInvariant();
@@ -93,7 +76,8 @@ internal static partial class JournalEntriesEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "format must be json or csv.",
-                new Dictionary<string, string> { ["format"] = "json or csv." });
+                "format",
+                "json or csv.");
         }
 
         var query = FilteredQuery(
@@ -122,19 +106,6 @@ internal static partial class JournalEntriesEndpoints
             CsvFormat.FileName("general-ledger", "csv", DateTimeOffset.UtcNow));
     }
 
-    private static Guid RequireLegalEntity(Guid? legalEntityId)
-    {
-        if (legalEntityId is not { } entity || entity == Guid.Empty)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "legalEntityId is required.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
-        }
-
-        return entity;
-    }
-
     private static IQueryable<JournalEntry> FilteredQuery(
         AccountingDbContext database,
         Guid tenantId,
@@ -160,7 +131,8 @@ internal static partial class JournalEntriesEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "status is not a journal status.",
-                    new Dictionary<string, string> { ["status"] = "draft or posted." });
+                    "status",
+                    "draft or posted.");
             }
 
             query = query.Where(x => x.Status == status);

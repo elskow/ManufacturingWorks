@@ -30,10 +30,7 @@ internal static class TaxInvoiceWriter
     {
         if (entity.IsVatRegistered is not true)
         {
-            throw new Rejection(
-                TaxInvoiceRejectionCodes.SellerNotVatRegistered,
-                "The legal entity is not registered for VAT and cannot issue a tax invoice.",
-                new Dictionary<string, string> { ["legalEntityId"] = invoice.LegalEntityId.ToString() });
+            throw new Rejection(TaxInvoiceRejectionCodes.SellerNotVatRegistered, "The legal entity is not registered for VAT and cannot issue a tax invoice.", "legalEntityId", invoice.LegalEntityId.ToString());
         }
 
         var partner = await partners.Get(tenantId, invoice.CustomerId, cancellationToken);
@@ -64,10 +61,7 @@ internal static class TaxInvoiceWriter
 
         if (resolvedIssueDate == default)
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "issueDate is required.",
-                new Dictionary<string, string> { ["issueDate"] = "Required." });
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "issueDate is required.", "issueDate", "Required.");
         }
 
         var number = await Subledger.NumberAsync(
@@ -140,10 +134,7 @@ internal static class TaxInvoiceWriter
 
         if (code.Length > 16)
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "transactionCode may not exceed 16 characters.",
-                new Dictionary<string, string> { ["transactionCode"] = "At most 16 characters." });
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "transactionCode may not exceed 16 characters.", "transactionCode", "At most 16 characters.");
         }
 
         return code;

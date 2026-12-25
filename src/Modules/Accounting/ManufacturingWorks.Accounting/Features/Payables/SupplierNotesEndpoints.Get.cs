@@ -42,16 +42,8 @@ internal static partial class SupplierNotesEndpoints
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
-        var limit = request.Limit();
-        var cursor = AccountingRequest.JournalCursorValue(request);
 
-        if (legalEntityId is not { } entity || entity == Guid.Empty)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "legalEntityId is required.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
-        }
+        var entity = AccountingRequest.RequireLegalEntityId(legalEntityId);
 
         await scopeAuthorizer.Demand(AccountingPermissions.Read, entity, cancellationToken);
 
@@ -66,17 +58,7 @@ internal static partial class SupplierNotesEndpoints
 
         if (!string.IsNullOrWhiteSpace(kind))
         {
-            var normalized = kind.Trim().ToLowerInvariant();
-
-            if (normalized is not SupplierNoteKinds.Credit and not SupplierNoteKinds.Debit)
-            {
-                throw new Rejection(
-                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                    "kind must be credit or debit.",
-                    new Dictionary<string, string> { ["kind"] = "credit or debit." });
-            }
-
-            query = query.Where(x => x.Kind == normalized);
+            query = query.Where(x => x.Kind == SupplierNotes.NormalizeKind(kind));
         }
 
         if (correctsInvoiceId is { } invoice && invoice != Guid.Empty)
@@ -84,23 +66,10 @@ internal static partial class SupplierNotesEndpoints
             query = query.Where(x => x.CorrectsInvoiceId == invoice);
         }
 
-        if (cursor is { } after)
-        {
-            query = query.Where(x =>
-                x.CreatedAt > after.CreatedAt
-                || (x.CreatedAt == after.CreatedAt && x.Id > after.Id));
-        }
-
-        var (rows, hasMore) = await Paging.PageAsync(
-            query.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id),
-            limit,
+        var (rows, page) = await SubledgerQueries.PageByCreatedAtAsync(
+            query,
+            request,
             cancellationToken);
-
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0
-                ? AccountingRequest.EncodeJournalCursor(rows[^1].CreatedAt, rows[^1].Id)
-                : null,
-            hasMore);
 
         var lines = await SupplierNotes.LinesAsync(
             database,

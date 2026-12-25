@@ -23,13 +23,7 @@ internal static partial class TaxInvoicesEndpoints
         var limit = request.Limit();
         var cursor = AccountingRequest.JournalCursorValue(request);
 
-        if (legalEntityId is not { } entity || entity == Guid.Empty)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "legalEntityId is required.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
-        }
+        var entity = AccountingRequest.RequireLegalEntityId(legalEntityId);
 
         await scopeAuthorizer.Demand(AccountingPermissions.Read, entity, cancellationToken);
 
@@ -47,18 +41,12 @@ internal static partial class TaxInvoicesEndpoints
             query = query.Where(x => x.CustomerInvoiceId == invoice);
         }
 
-        if (!string.IsNullOrWhiteSpace(status))
+        if (AccountingRequest.ValidateOptionalStatus(
+                status,
+                TaxInvoiceStatuses.All,
+                "status is not a tax invoice status.",
+                "issued, cancelled, or replaced.") is { } normalized)
         {
-            var normalized = status.Trim();
-
-            if (!TaxInvoiceStatuses.All.Contains(normalized))
-            {
-                throw new Rejection(
-                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                    "status is not a tax invoice status.",
-                    new Dictionary<string, string> { ["status"] = "issued, cancelled, or replaced." });
-            }
-
             query = query.Where(x => x.Status == normalized);
         }
 
@@ -74,11 +62,7 @@ internal static partial class TaxInvoicesEndpoints
             limit,
             cancellationToken);
 
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0
-                ? AccountingRequest.EncodeJournalCursor(rows[^1].IssuedAt, rows[^1].Id)
-                : null,
-            hasMore);
+        var page = AccountingRequest.JournalPageMeta(rows, hasMore, x => x.IssuedAt, x => x.Id);
 
         var lines = await LinesAsync(
             database,

@@ -8,12 +8,8 @@ namespace ManufacturingWorks.Accounting;
 internal static partial class PostingRulesEndpoints
 {
     internal static async Task<IResult> Versions(
-        Guid postingRuleId,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ClaimsPrincipal principal,
-        Guid? legalEntityId,
-        CancellationToken cancellationToken)
+        Guid postingRuleId, AccountingDbContext database, IScopeAuthorizer scopeAuthorizer,
+        ClaimsPrincipal principal, Guid? legalEntityId, CancellationToken cancellationToken)
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
@@ -33,20 +29,7 @@ internal static partial class PostingRulesEndpoints
 
         await scopeAuthorizer.Demand(AccountingPermissions.Read, rows[0].LegalEntityId, cancellationToken);
 
-        var accountIds = rows
-            .SelectMany(rule => new[] { rule.DebitAccountId, rule.CreditAccountId, rule.ControlAccountId })
-            .Where(id => id is not null)
-            .Select(id => id!.Value)
-            .Distinct()
-            .ToList();
-        var accountCodes = accountIds.Count == 0
-            ? new Dictionary<Guid, string>()
-            : await database.Accounts
-                .AsNoTracking()
-                .Where(x => x.TenantId == tenantId
-                    && x.LegalEntityId == rows[0].LegalEntityId
-                    && accountIds.Contains(x.Id))
-                .ToDictionaryAsync(x => x.Id, x => x.Code, cancellationToken);
+        var accountCodes = await AccountCodesAsync(database, tenantId, rows[0].LegalEntityId, rows, cancellationToken);
 
         var views = rows.Select(rule => new PostingRuleHistoryVersionView(
             rule.Id,

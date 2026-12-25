@@ -8,17 +8,10 @@ namespace ManufacturingWorks.Accounting;
 internal static partial class PostingRulesEndpoints
 {
     internal static async Task<IResult> CreateVersion(
-        Guid postingRuleId,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ILegalEntityDirectory legalEntities,
-        IAuditTrail auditTrail,
-        ClaimsPrincipal principal,
-        HttpRequest request,
-        HttpContext httpContext,
-        PostingRuleVersionCreateRequest body,
-        Guid? legalEntityId,
-        CancellationToken cancellationToken)
+        Guid postingRuleId, AccountingDbContext database, IScopeAuthorizer scopeAuthorizer,
+        ILegalEntityDirectory legalEntities, IAuditTrail auditTrail, ClaimsPrincipal principal,
+        HttpRequest request, HttpContext httpContext, PostingRuleVersionCreateRequest body,
+        Guid? legalEntityId, CancellationToken cancellationToken)
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
@@ -50,12 +43,7 @@ internal static partial class PostingRulesEndpoints
 
         request.RequireVersion(active.Version);
 
-        var entity = await legalEntities.Get(active.LegalEntityId, cancellationToken);
-
-        if (!entity.IsActive)
-        {
-            throw new Rejection(RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
-        }
+        await Subledger.RequireActiveEntityAsync(legalEntities, active.LegalEntityId, cancellationToken);
 
         var debit = await ResolveAccountAsync(
             database,
@@ -103,8 +91,7 @@ internal static partial class PostingRulesEndpoints
 
         try
         {
-            await database.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            await Subledger.SaveAndCommitAsync(database, transaction, cancellationToken);
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
         {

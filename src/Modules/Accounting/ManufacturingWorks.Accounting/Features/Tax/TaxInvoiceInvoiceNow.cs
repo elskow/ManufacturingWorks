@@ -5,7 +5,6 @@ using System.Xml.Linq;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Accounting;
 
@@ -57,14 +56,9 @@ internal static partial class TaxInvoicesEndpoints
     internal const string InvoiceNowBoundary = "export-only; deliver through your InvoiceNow access point; no automatic submission";
 
     internal static async Task<IResult> InvoiceNow(
-        Guid taxInvoiceId,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ILegalEntityDirectory legalEntities,
-        IItemCatalog itemCatalog,
-        ClaimsPrincipal principal,
-        string? format,
-        CancellationToken cancellationToken)
+        Guid taxInvoiceId, AccountingDbContext database, IScopeAuthorizer scopeAuthorizer,
+        ILegalEntityDirectory legalEntities, IItemCatalog itemCatalog, ClaimsPrincipal principal,
+        string? format, CancellationToken cancellationToken)
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
@@ -72,57 +66,29 @@ internal static partial class TaxInvoicesEndpoints
 
         if (normalizedFormat is not ("json" or "xml"))
         {
-            throw new Rejection(
-                TaxInvoiceRejectionCodes.ExportFormatInvalid,
-                "format must be json or xml.",
-                new Dictionary<string, string> { ["format"] = "json or xml." });
+            throw new Rejection(TaxInvoiceRejectionCodes.ExportFormatInvalid, "format must be json or xml.", "format", "json or xml.");
         }
 
-        var invoice = await database.TaxInvoices
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                x => x.TenantId == tenantId && x.Id == taxInvoiceId,
-                cancellationToken)
-            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No tax invoice matches the identifier.");
-
-        await scopeAuthorizer.Demand(AccountingPermissions.Read, invoice.LegalEntityId, cancellationToken);
-
+        var invoice = await RequireReadableInvoiceAsync(database, scopeAuthorizer, tenantId, taxInvoiceId, cancellationToken);
         var entity = await legalEntities.GetForTenant(tenantId, invoice.LegalEntityId, cancellationToken);
 
         if (!string.Equals(entity.CountryCode, "SG", StringComparison.OrdinalIgnoreCase))
         {
-            throw new Rejection(
-                TaxInvoiceRejectionCodes.InvoiceNowSellerNotSingapore,
-                "InvoiceNow export is available only for Singapore legal entities.",
-                new Dictionary<string, string> { ["legalEntityId"] = invoice.LegalEntityId.ToString() });
+            throw new Rejection(TaxInvoiceRejectionCodes.InvoiceNowSellerNotSingapore, "InvoiceNow export is available only for Singapore legal entities.", "legalEntityId", invoice.LegalEntityId.ToString());
         }
 
         if (!invoice.SellerIsVatRegistered)
         {
-            throw new Rejection(
-                TaxInvoiceRejectionCodes.InvoiceNowSellerNotGstRegistered,
-                "The seller is not GST registered and cannot export an InvoiceNow GST invoice.",
-                new Dictionary<string, string> { ["legalEntityId"] = invoice.LegalEntityId.ToString() });
+            throw new Rejection(TaxInvoiceRejectionCodes.InvoiceNowSellerNotGstRegistered, "The seller is not GST registered and cannot export an InvoiceNow GST invoice.", "legalEntityId", invoice.LegalEntityId.ToString());
         }
 
         if (invoice.Status != TaxInvoiceStatuses.Issued)
         {
-            throw new Rejection(
-                TaxInvoiceRejectionCodes.StatusInvalid,
-                "Only an issued tax invoice can be prepared for InvoiceNow export.",
-                new Dictionary<string, string> { ["status"] = invoice.Status });
+            throw new Rejection(TaxInvoiceRejectionCodes.StatusInvalid, "Only an issued tax invoice can be prepared for InvoiceNow export.", "status", invoice.Status);
         }
 
-        var lines = await database.TaxInvoiceLines
-            .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.TaxInvoiceId == invoice.Id)
-            .OrderBy(x => x.LineNo)
-            .ToListAsync(cancellationToken);
-        var itemIds = lines.Select(x => x.ItemId).Distinct().ToList();
-        var items = itemIds.Count == 0
-            ? []
-            : await itemCatalog.GetMany(tenantId, itemIds, cancellationToken);
-        var itemCodes = items.ToDictionary(x => x.ItemId, x => x.Code);
+        var lines = await InvoiceLinesAsync(database, tenantId, invoice.Id, cancellationToken);
+        var itemCodes = await ItemCodesAsync(itemCatalog, tenantId, lines, cancellationToken);
         var view = BuildInvoiceNow(invoice, lines, itemCodes);
 
         return normalizedFormat == "xml"
@@ -131,47 +97,22 @@ internal static partial class TaxInvoicesEndpoints
     }
 
     private static InvoiceNowExportView BuildInvoiceNow(
-        TaxInvoice invoice,
-        IReadOnlyList<TaxInvoiceLine> lines,
-        IReadOnlyDictionary<Guid, string> itemCodes)
-    {
-        return new InvoiceNowExportView(
-            InvoiceNowSchema,
-            InvoiceNowBoundary,
-            invoice.Status,
-            invoice.Number,
-            invoice.CustomerInvoiceNumber,
-            invoice.IssueDate,
-            invoice.Currency,
+        TaxInvoice invoice, IReadOnlyList<TaxInvoiceLine> lines, IReadOnlyDictionary<Guid, string> itemCodes) =>
+        new(
+            InvoiceNowSchema, InvoiceNowBoundary, invoice.Status, invoice.Number, invoice.CustomerInvoiceNumber,
+            invoice.IssueDate, invoice.Currency,
             new InvoiceNowPartyView(
-                invoice.SellerLegalEntityName,
-                invoice.SellerTaxRegistrationNumber,
-                invoice.SellerTaxRegistrationType,
-                invoice.SellerRegisteredAddress,
-                invoice.SellerIsVatRegistered),
+                invoice.SellerLegalEntityName, invoice.SellerTaxRegistrationNumber, invoice.SellerTaxRegistrationType,
+                invoice.SellerRegisteredAddress, invoice.SellerIsVatRegistered),
             new InvoiceNowPartyView(
-                invoice.BuyerName ?? "",
-                invoice.BuyerTaxRegistrationNumber,
-                invoice.BuyerTaxRegistrationType,
-                null,
-                !string.IsNullOrWhiteSpace(invoice.BuyerTaxRegistrationNumber)),
-            invoice.NetAmount,
-            invoice.TaxAmount,
-            invoice.GrossAmount,
+                invoice.BuyerName ?? "", invoice.BuyerTaxRegistrationNumber, invoice.BuyerTaxRegistrationType,
+                null, !string.IsNullOrWhiteSpace(invoice.BuyerTaxRegistrationNumber)),
+            invoice.NetAmount, invoice.TaxAmount, invoice.GrossAmount,
             lines.Select(line => new InvoiceNowLineView(
-                line.LineNo,
-                itemCodes.GetValueOrDefault(line.ItemId),
-                line.ItemId,
+                line.LineNo, itemCodes.GetValueOrDefault(line.ItemId), line.ItemId,
                 line.Description ?? itemCodes.GetValueOrDefault(line.ItemId) ?? line.ItemId.ToString(),
-                line.Quantity,
-                line.Uom,
-                line.UnitPrice,
-                line.TaxCode,
-                line.TaxRate,
-                line.NetAmount,
-                line.TaxAmount,
-                line.GrossAmount)).ToList());
-    }
+                line.Quantity, line.Uom, line.UnitPrice, line.TaxCode, line.TaxRate,
+                line.NetAmount, line.TaxAmount, line.GrossAmount)).ToList());
 
     private static string BuildInvoiceNowXml(InvoiceNowExportView invoice)
     {

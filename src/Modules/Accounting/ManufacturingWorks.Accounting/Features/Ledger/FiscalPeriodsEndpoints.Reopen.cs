@@ -8,18 +8,10 @@ namespace ManufacturingWorks.Accounting;
 internal static partial class FiscalPeriodsEndpoints
 {
     internal static async Task<IResult> Reopen(
-        Guid fiscalPeriodId,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        PeriodCloseService closeService,
-        ILegalEntityDirectory legalEntities,
-        IAuditTrail auditTrail,
-        IHttpContextAccessor httpContextAccessor,
-        ClaimsPrincipal principal,
-        HttpRequest request,
-        HttpContext httpContext,
-        FiscalPeriodReopenRequest? body,
-        CancellationToken cancellationToken)
+        Guid fiscalPeriodId, AccountingDbContext database, IScopeAuthorizer scopeAuthorizer,
+        PeriodCloseService closeService, ILegalEntityDirectory legalEntities, IAuditTrail auditTrail,
+        IHttpContextAccessor httpContextAccessor, ClaimsPrincipal principal, HttpRequest request,
+        HttpContext httpContext, FiscalPeriodReopenRequest? body, CancellationToken cancellationToken)
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
@@ -37,12 +29,13 @@ internal static partial class FiscalPeriodsEndpoints
 
         var reason = (body?.Reason ?? "").Trim();
 
-        if (reason.Length is < 1 or > 512)
+        if (reason.Length is 0 or > 512)
         {
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_REASON_REQUIRED,
                 "A reopen reason of 1 to 512 characters is required.",
-                new Dictionary<string, string> { ["reason"] = "Required (1-512 characters)." });
+                "reason",
+                "Required (1-512 characters).");
         }
 
         if (period.Status != "closed")
@@ -50,7 +43,8 @@ internal static partial class FiscalPeriodsEndpoints
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PERIOD_REOPEN_UNSUPPORTED,
                 "Only a closed fiscal period can be reopened.",
-                new Dictionary<string, string> { ["status"] = period.Status });
+                "status",
+                period.Status);
         }
 
         if (period.ClosedAt is null)
@@ -58,7 +52,8 @@ internal static partial class FiscalPeriodsEndpoints
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PERIOD_REOPEN_UNSUPPORTED,
                 "The fiscal period has not been closed yet; open it as the next period instead.",
-                new Dictionary<string, string> { ["periodMonth"] = AccountingFormat.PeriodMonth(period.Year, period.Month) });
+                "periodMonth",
+                AccountingFormat.PeriodMonth(period.Year, period.Month));
         }
 
         var openPeriodId = await database.FiscalPeriods
@@ -105,8 +100,7 @@ internal static partial class FiscalPeriodsEndpoints
 
             if (!evaluation.View.CanClose)
             {
-                await database.SaveChangesAsync(cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
+                await Subledger.SaveAndCommitAsync(database, transaction, cancellationToken);
 
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_PERIOD_NOT_CLOSABLE,
@@ -163,40 +157,32 @@ internal static partial class FiscalPeriodsEndpoints
 
         database.Entry(period).CurrentValues.SetValues(reopened);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        Subledger.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "PeriodReopened",
+            eventId => new
+            {
                 eventId,
-                "PeriodReopened",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    legalEntityId = period.LegalEntityId,
-                    periodId = period.Id,
-                    periodMonth = AccountingFormat.PeriodMonth(period.Year, period.Month),
-                    year = period.Year,
-                    month = period.Month,
-                    reopenedBy = session.UserId,
-                    reopenedAt = now,
-                    reason,
-                    occurredAt = now
-                },
-                now,
-                correlationId));
+                tenantId,
+                legalEntityId = period.LegalEntityId,
+                periodId = period.Id,
+                periodMonth = AccountingFormat.PeriodMonth(period.Year, period.Month),
+                year = period.Year,
+                month = period.Month,
+                reopenedBy = session.UserId,
+                reopenedAt = now,
+                reason,
+                occurredAt = now
+            },
+            now,
+            correlationId);
 
-        try
-        {
-            await database.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            throw new Rejection(RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT, "The fiscal period changed while the request was processed.");
-        }
+        await Subledger.CommitAsync(
+            database,
+            transaction,
+            "The fiscal period changed while the request was processed.",
+            cancellationToken);
 
         if (closedOpenPeriod is not null)
         {

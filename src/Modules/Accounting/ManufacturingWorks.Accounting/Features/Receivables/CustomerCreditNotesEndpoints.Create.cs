@@ -43,7 +43,7 @@ internal static partial class CustomerCreditNotesEndpoints
             return replayed;
         }
 
-        Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
+        AccountingRequest.RequireLegalEntityId(body.LegalEntityId);
         await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, body.LegalEntityId, cancellationToken);
 
         var outcome = await CustomerCreditNoteWriter.CreateAsync(

@@ -7,24 +7,14 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Accounting;
 
-internal sealed record JournalEntryUpdateRequest(
-    string? Description,
-    string? Reason,
-    DateOnly? EntryDate);
+internal sealed record JournalEntryUpdateRequest(string? Description, string? Reason, DateOnly? EntryDate);
 
 internal static partial class JournalEntriesEndpoints
 {
     internal static async Task<IResult> Update(
-        Guid journalEntryId,
-        JournalEntryUpdateRequest body,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        IAuditTrail auditTrail,
-        IUserDirectory users,
-        ClaimsPrincipal principal,
-        HttpRequest request,
-        HttpContext httpContext,
-        CancellationToken cancellationToken)
+        Guid journalEntryId, JournalEntryUpdateRequest body, AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer, IAuditTrail auditTrail, IUserDirectory users,
+        ClaimsPrincipal principal, HttpRequest request, HttpContext httpContext, CancellationToken cancellationToken)
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
@@ -60,7 +50,8 @@ internal static partial class JournalEntriesEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "description may not be empty.",
-                    new Dictionary<string, string> { ["description"] = "Required." });
+                    "description",
+                    "Required.");
             }
         }
 
@@ -68,17 +59,9 @@ internal static partial class JournalEntriesEndpoints
 
         if (body.Reason is not null)
         {
-            var trimmed = body.Reason.Trim();
-
-            if (trimmed.Length is 0 or > 512)
-            {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_REASON_REQUIRED,
-                    "A journal entry reason is required and may not exceed 512 characters.",
-                    new Dictionary<string, string> { ["reason"] = "Required, at most 512 characters." });
-            }
-
-            reason = trimmed;
+            reason = RequireReason(
+                body.Reason,
+                "A journal entry reason is required and may not exceed 512 characters.");
         }
 
         var entryDate = entry.EntryDate;
@@ -98,7 +81,8 @@ internal static partial class JournalEntriesEndpoints
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_PERIOD_CLOSED,
                     "No open fiscal period covers the entry date.",
-                    new Dictionary<string, string> { ["entryDate"] = requestedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
+                    "entryDate",
+                    requestedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
             }
 
             entryDate = requestedDate;
@@ -125,15 +109,11 @@ internal static partial class JournalEntriesEndpoints
 
         database.Entry(entry).CurrentValues.SetValues(updated);
 
-        try
-        {
-            await database.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            throw new Rejection(RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT, "The journal entry changed while the request was processed.");
-        }
+        await Subledger.CommitAsync(
+            database,
+            transaction,
+            "The journal entry changed while the request was processed.",
+            cancellationToken);
 
         await auditTrail.Append(
             new AuditEntry(

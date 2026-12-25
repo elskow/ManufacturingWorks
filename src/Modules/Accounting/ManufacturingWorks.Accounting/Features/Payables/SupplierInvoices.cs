@@ -79,10 +79,7 @@ internal static partial class SupplierInvoicesEndpoints
     {
         if (bodyLines is not { Count: > 0 })
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "A supplier invoice requires at least one line.",
-                new Dictionary<string, string> { ["lines"] = "At least one line." });
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A supplier invoice requires at least one line.", "lines", "At least one line.");
         }
 
         var taxCodes = await Subledger.TaxCodesAsync(
@@ -99,29 +96,16 @@ internal static partial class SupplierInvoicesEndpoints
 
         for (var index = 0; index < bodyLines.Count; index++)
         {
-            var line = bodyLines[index] ?? throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "A supplier invoice line may not be null.",
-                new Dictionary<string, string> { [$"lines[{index}]"] = "Required." });
+            var line = bodyLines[index]
+                ?? throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A supplier invoice line may not be null.", $"lines[{index}]", "Required.");
 
             Format.EnsureIdentifier(line.ItemId, $"lines[{index}].itemId");
 
-            if (line.Quantity is not { } requestedQuantity || requestedQuantity <= 0m)
-            {
-                throw new Rejection(
-                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                    "A line quantity must be greater than zero.",
-                    new Dictionary<string, string> { [$"lines[{index}].quantity"] = "Greater than zero." });
-            }
-
-            var quantity = Amounts.RoundQuantity(requestedQuantity);
+            var quantity = Amounts.RoundQuantity(line.Quantity ?? 0m);
 
             if (quantity <= 0m)
             {
-                throw new Rejection(
-                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                    "A line quantity must be greater than zero.",
-                    new Dictionary<string, string> { [$"lines[{index}].quantity"] = "Greater than zero." });
+                throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A line quantity must be greater than zero.", $"lines[{index}].quantity", "Greater than zero.");
             }
 
             var uom = Subledger.RequiredText(line.Uom, $"lines[{index}].uom", 16);
@@ -136,31 +120,18 @@ internal static partial class SupplierInvoicesEndpoints
             taxTotal += tax;
 
             lines.Add(new PreparedSupplierLine(
-                line.ItemId,
-                NormalizeOptional(line.Description, $"lines[{index}].description", 256),
-                quantity,
-                uom,
-                unitPrice,
-                net,
-                taxCode.Code,
-                taxCode.Rate,
-                tax,
-                grossLine,
-                role));
+                line.ItemId, OptionalText(line.Description, $"lines[{index}].description", 256),
+                quantity, uom, unitPrice, net, taxCode.Code, taxCode.Rate, tax, grossLine, role));
         }
 
-        netTotal = Amounts.RoundMoney(netTotal);
-        taxTotal = Amounts.RoundMoney(taxTotal);
-        var gross = Amounts.RoundMoney(netTotal + taxTotal);
+        var (roundedNet, roundedTax, gross) = Subledger.RoundTotals(netTotal, taxTotal);
 
         if (gross <= 0m)
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_AMOUNT_SIGN_INVALID,
-                "A supplier invoice requires a positive total.");
+            throw new Rejection(RejectionCodes.ACCOUNTING_AMOUNT_SIGN_INVALID, "A supplier invoice requires a positive total.");
         }
 
-        return new PreparedSupplierInvoice(lines, netTotal, taxTotal, gross);
+        return new PreparedSupplierInvoice(lines, roundedNet, roundedTax, gross);
     }
 
     private static string NormalizeTaxCode(string? value)
@@ -169,10 +140,7 @@ internal static partial class SupplierInvoicesEndpoints
 
         if (code.Length == 0)
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_TAX_CODE_MISSING,
-                "A tax code is required on every invoice line.",
-                new Dictionary<string, string> { ["taxCode"] = "Required." });
+            throw new Rejection(RejectionCodes.ACCOUNTING_TAX_CODE_MISSING, "A tax code is required on every invoice line.", "taxCode", "Required.");
         }
 
         return code;
@@ -186,10 +154,7 @@ internal static partial class SupplierInvoicesEndpoints
 
         if (role is not ControlRoles.Expense and not ControlRoles.GrIr)
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "A supplier invoice line account role must be expense or gr_ir.",
-                new Dictionary<string, string> { [$"lines[{index}].accountRole"] = "expense or gr_ir." });
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A supplier invoice line account role must be expense or gr_ir.", $"lines[{index}].accountRole", "expense or gr_ir.");
         }
 
         return role;
@@ -202,7 +167,7 @@ internal static partial class SupplierInvoicesEndpoints
                 ? ControlRoles.GrIr
                 : ControlRoles.Expense;
 
-    private static string? NormalizeOptional(string? value, string field, int maxLength)
+    internal static string? OptionalText(string? value, string field, int maxLength)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
@@ -213,10 +178,7 @@ internal static partial class SupplierInvoicesEndpoints
 
         if (text.Length > maxLength)
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                $"{field} may not exceed {maxLength} characters.",
-                new Dictionary<string, string> { [field] = $"At most {maxLength} characters." });
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, $"{field} may not exceed {maxLength} characters.", field, $"At most {maxLength} characters.");
         }
 
         return text;
@@ -259,41 +221,17 @@ internal static partial class SupplierInvoicesEndpoints
         SupplierInvoice invoice,
         IReadOnlyList<SupplierInvoiceLine> lines,
         bool duplicate) => new(
-        invoice.Id,
-        invoice.Number,
-        invoice.SupplierId,
-        invoice.SupplierInvoiceNumber,
-        invoice.LegalEntityId,
-        invoice.PurchaseOrderId,
-        invoice.GoodsReceiptId,
-        invoice.MatchReferenceId,
-        invoice.InvoiceDate,
-        invoice.DueDate,
-        invoice.PaymentTermsCode,
-        invoice.Currency,
-        invoice.Status,
-        Format.Money(invoice.NetAmount, invoice.Currency),
-        Format.Money(invoice.TaxAmount, invoice.Currency),
-        Format.Money(invoice.GrossAmount, invoice.Currency),
-        Format.Money(invoice.OpenAmount, invoice.Currency),
-        invoice.CorrectsInvoiceId,
-        duplicate,
-        invoice.JournalEntryId,
-        invoice.PostedAt,
-        invoice.Version,
+        invoice.Id, invoice.Number, invoice.SupplierId, invoice.SupplierInvoiceNumber, invoice.LegalEntityId,
+        invoice.PurchaseOrderId, invoice.GoodsReceiptId, invoice.MatchReferenceId,
+        invoice.InvoiceDate, invoice.DueDate, invoice.PaymentTermsCode, invoice.Currency, invoice.Status,
+        Format.Money(invoice.NetAmount, invoice.Currency), Format.Money(invoice.TaxAmount, invoice.Currency),
+        Format.Money(invoice.GrossAmount, invoice.Currency), Format.Money(invoice.OpenAmount, invoice.Currency),
+        invoice.CorrectsInvoiceId, duplicate, invoice.JournalEntryId, invoice.PostedAt, invoice.Version,
         lines.Select(line => new SupplierInvoiceLineView(
-            line.Id,
-            line.ItemId,
-            line.Description,
-            line.Quantity,
-            line.Uom,
-            Format.Money(line.UnitPrice, invoice.Currency),
-            line.TaxCode,
-            line.TaxRate,
-            Format.Money(line.NetAmount, invoice.Currency),
-            Format.Money(line.TaxAmount, invoice.Currency),
-            Format.Money(line.GrossAmount, invoice.Currency),
-            EffectiveAccountRole(line.AccountRole, invoice))).ToList());
+            line.Id, line.ItemId, line.Description, line.Quantity, line.Uom,
+            Format.Money(line.UnitPrice, invoice.Currency), line.TaxCode, line.TaxRate,
+            Format.Money(line.NetAmount, invoice.Currency), Format.Money(line.TaxAmount, invoice.Currency),
+            Format.Money(line.GrossAmount, invoice.Currency), EffectiveAccountRole(line.AccountRole, invoice))).ToList());
 
     private sealed record PreparedSupplierInvoice(
         IReadOnlyList<PreparedSupplierLine> Lines,

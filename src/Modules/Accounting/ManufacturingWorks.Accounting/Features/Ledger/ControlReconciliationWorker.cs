@@ -68,8 +68,7 @@ internal sealed class ControlReconciliationWorker(
                     Guid.NewGuid().ToString("N"),
                     DateTimeOffset.UtcNow,
                     cancellationToken);
-                await database.SaveChangesAsync(cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
+                await Subledger.SaveAndCommitAsync(database, transaction, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {

@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using Microsoft.AspNetCore.Http;
@@ -27,8 +26,8 @@ internal static class PaymentCallbackEndpoint
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
-        var rawBody = await ReadCallbackBodyAsync(httpContext.Request, cancellationToken);
-        using var document = ParseCallbackBody(rawBody);
+        var rawBody = await PaymentJson.ReadBodyAsync(httpContext.Request, cancellationToken);
+        using var document = PaymentJson.ParseCallbackBody(rawBody);
         var body = document.RootElement;
         var routeProvider = httpContext.Request.RouteValues["provider"]?.ToString() ?? PaymentProviders.Midtrans;
         var adapter = registry.Require(routeProvider);
@@ -52,7 +51,7 @@ internal static class PaymentCallbackEndpoint
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PAYMENT_PROVIDER_ENVIRONMENT_UNSUPPORTED,
                 "Sandbox payment callbacks are disabled in production.",
-                new Dictionary<string, string> { ["environment"] = intent.Environment });
+                "environment", intent.Environment);
         }
 
         var setting = await database.PaymentProviderSettings
@@ -70,32 +69,30 @@ internal static class PaymentCallbackEndpoint
         var verificationSecrets = new List<string>();
         Rejection? credentialFailure = null;
 
-        if (!string.IsNullOrWhiteSpace(intent.CallbackSecretProtected))
+        void AddSecret(Func<string> read)
         {
             try
             {
-                verificationSecrets.Add(protector.Unprotect(intent.CallbackSecretProtected));
+                var secret = read();
+
+                if (!verificationSecrets.Contains(secret, StringComparer.Ordinal))
+                {
+                    verificationSecrets.Add(secret);
+                }
             }
             catch (Rejection exception)
             {
-                credentialFailure = exception;
+                credentialFailure ??= exception;
             }
         }
 
-        try
+        if (!string.IsNullOrWhiteSpace(intent.CallbackSecretProtected))
         {
-            var currentCredentials = PaymentProviderCredentials.Read(adapter, protector, setting);
-            var currentSecret = adapter.CallbackSecret(currentCredentials);
+            AddSecret(() => protector.Unprotect(intent.CallbackSecretProtected!));
+        }
 
-            if (!verificationSecrets.Contains(currentSecret, StringComparer.Ordinal))
-            {
-                verificationSecrets.Add(currentSecret);
-            }
-        }
-        catch (Rejection exception)
-        {
-            credentialFailure ??= exception;
-        }
+        AddSecret(() =>
+            adapter.CallbackSecret(PaymentProviderCredentials.Read(adapter, protector, setting)));
 
         if (verificationSecrets.Count == 0)
         {
@@ -108,7 +105,7 @@ internal static class PaymentCallbackEndpoint
             header => header.Key,
             header => header.Value.ToString(),
             StringComparer.OrdinalIgnoreCase);
-        var requestPath = (httpContext.Request.PathBase.Value ?? "") + (httpContext.Request.Path.Value ?? "/");
+        var requestPath = PaymentJson.RequestPath(httpContext.Request);
 
         if (!verificationSecrets.Any(secret => adapter.VerifyCallback(
                 new PaymentCallbackVerification(body, rawBody, headers, requestPath, secret))))
@@ -158,27 +155,5 @@ internal static class PaymentCallbackEndpoint
             providerCode,
             cancellationToken);
         return Results.Ok(acknowledgement);
-    }
-
-    private static async Task<byte[]> ReadCallbackBodyAsync(HttpRequest request, CancellationToken cancellationToken)
-    {
-        using var buffer = new MemoryStream();
-        await request.Body.CopyToAsync(buffer, cancellationToken);
-        return buffer.ToArray();
-    }
-
-    private static JsonDocument ParseCallbackBody(byte[] rawBody)
-    {
-        try
-        {
-            return JsonDocument.Parse(rawBody);
-        }
-        catch (JsonException)
-        {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_PAYMENT_CALLBACK_INVALID,
-                "The payment notification body is not valid JSON.",
-                new Dictionary<string, string> { ["body"] = "Invalid." });
-        }
     }
 }

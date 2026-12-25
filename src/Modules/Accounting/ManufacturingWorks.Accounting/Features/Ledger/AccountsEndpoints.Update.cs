@@ -8,14 +8,8 @@ namespace ManufacturingWorks.Accounting;
 internal static partial class AccountsEndpoints
 {
     internal static async Task<IResult> Update(
-        Guid accountId,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        IAuditTrail auditTrail,
-        ClaimsPrincipal principal,
-        HttpRequest request,
-        HttpContext httpContext,
-        AccountUpdateRequest body,
+        Guid accountId, AccountingDbContext database, IScopeAuthorizer scopeAuthorizer, IAuditTrail auditTrail,
+        ClaimsPrincipal principal, HttpRequest request, HttpContext httpContext, AccountUpdateRequest body,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -34,7 +28,8 @@ internal static partial class AccountsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "active is required.",
-                new Dictionary<string, string> { ["active"] = "Required." });
+                "active",
+                "Required.");
         }
 
         var name = account.Name;
@@ -48,7 +43,8 @@ internal static partial class AccountsEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "An account name may not exceed 128 characters.",
-                    new Dictionary<string, string> { ["name"] = "At most 128 characters." });
+                    "name",
+                    "At most 128 characters.");
             }
         }
 
@@ -63,50 +59,30 @@ internal static partial class AccountsEndpoints
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_CONTROL_ROLE_INVALID,
                     "The control role is not a configured control kind.",
-                    new Dictionary<string, string> { ["controlRole"] = "inventory, wip, production_variance, ap, ar, tax, tax_output, tax_input, revenue, expense, gr_ir, bank, or fx_gain_loss." });
+                    "controlRole",
+                    ControlRoleDescription);
             }
         }
 
-        if (account.IsControl && !string.Equals(controlKind, account.ControlKind, StringComparison.Ordinal))
-        {
-            var referenced = await database.PostingRules
+        if (account.IsControl
+            && (!string.Equals(controlKind, account.ControlKind, StringComparison.Ordinal) || (!active && account.IsActive))
+            && await database.PostingRules
                 .AnyAsync(
                     x => x.TenantId == tenantId
                         && x.LegalEntityId == account.LegalEntityId
                         && x.IsActive
                         && x.ControlAccountId == accountId,
-                    cancellationToken);
-
-            if (referenced)
-            {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_CONTROL_ACCOUNT_IN_USE,
-                    "An active posting rule references the account as its control account.",
-                    new Dictionary<string, string> { ["accountId"] = accountId.ToString() });
-            }
+                    cancellationToken))
+        {
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_CONTROL_ACCOUNT_IN_USE,
+                "An active posting rule references the account as its control account.",
+                "accountId",
+                accountId.ToString());
         }
 
         if (!active && account.IsActive)
         {
-            if (account.IsControl)
-            {
-                var referenced = await database.PostingRules
-                    .AnyAsync(
-                        x => x.TenantId == tenantId
-                        && x.LegalEntityId == account.LegalEntityId
-                        && x.IsActive
-                        && x.ControlAccountId == accountId,
-                        cancellationToken);
-
-                if (referenced)
-                {
-                    throw new Rejection(
-                        RejectionCodes.ACCOUNTING_CONTROL_ACCOUNT_IN_USE,
-                        "An active posting rule references the account as its control account.",
-                        new Dictionary<string, string> { ["accountId"] = accountId.ToString() });
-                }
-            }
-
             var used = await (
                     from line in database.JournalLines
                     join entry in database.JournalEntries on line.JournalEntryId equals entry.Id
@@ -123,7 +99,8 @@ internal static partial class AccountsEndpoints
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_ACCOUNT_IN_USE,
                     "The account carries lines on posted entries and cannot be deactivated.",
-                    new Dictionary<string, string> { ["accountId"] = accountId.ToString() });
+                    "accountId",
+                    accountId.ToString());
             }
         }
 

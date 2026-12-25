@@ -50,17 +50,12 @@ internal static partial class CustomerReceiptsEndpoints
             return Results.Ok(await ViewAsync(database, existing, cancellationToken));
         }
 
-        Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
+        AccountingRequest.RequireLegalEntityId(body.LegalEntityId);
         await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, body.LegalEntityId, cancellationToken);
         Format.EnsureIdentifier(body.CustomerId, "customerId");
         Subledger.EnsureDate(body.ValueDate, "valueDate");
 
-        var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
-
-        if (!entity.IsActive)
-        {
-            throw new Rejection(RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
-        }
+        await Subledger.RequireActiveEntityAsync(legalEntities, body.LegalEntityId, cancellationToken);
 
         var currency = AccountingFormat.Currency(body.Currency, "currency");
 
@@ -77,9 +72,7 @@ internal static partial class CustomerReceiptsEndpoints
 
         if (amount <= 0m)
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_AMOUNT_SIGN_INVALID,
-                "A customer receipt requires a positive amount.");
+            throw new Rejection(RejectionCodes.ACCOUNTING_AMOUNT_SIGN_INVALID, "A customer receipt requires a positive amount.");
         }
 
         var allocations = ParseAllocations(body.Allocations, amount, currency);
@@ -100,60 +93,33 @@ internal static partial class CustomerReceiptsEndpoints
 
         var receipt = new CustomerReceipt
         {
-            Id = receiptId,
-            TenantId = tenantId,
-            LegalEntityId = body.LegalEntityId,
-            CustomerId = body.CustomerId,
-            Number = number,
-            BankAccountCode = bankAccountCode,
-            ValueDate = body.ValueDate,
-            Currency = currency,
-            Amount = amount,
-            UnappliedAmount = unapplied,
-            Status = SubledgerStatuses.Draft,
-            CreatedByUserId = session.UserId,
-            CreatedAt = now,
-            Version = 1
+            Id = receiptId, TenantId = tenantId, LegalEntityId = body.LegalEntityId, CustomerId = body.CustomerId,
+            Number = number, BankAccountCode = bankAccountCode, ValueDate = body.ValueDate,
+            Currency = currency, Amount = amount, UnappliedAmount = unapplied,
+            Status = SubledgerStatuses.Draft, CreatedByUserId = session.UserId, CreatedAt = now, Version = 1
         };
 
         var rows = allocations.Select(allocation => new CustomerReceiptAllocation
         {
-            Id = Guid.NewGuid(),
-            TenantId = tenantId,
-            CustomerReceiptId = receiptId,
-            CustomerInvoiceId = allocation.InvoiceId,
-            Amount = allocation.Amount
+            Id = Guid.NewGuid(), TenantId = tenantId, CustomerReceiptId = receiptId,
+            CustomerInvoiceId = allocation.InvoiceId, Amount = allocation.Amount
         }).ToList();
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
         database.CustomerReceipts.Add(receipt);
         database.CustomerReceiptAllocations.AddRange(rows);
-        Subledger.AddIdempotencyKey(
-            database,
-            tenantId,
-            idempotencyKey,
-            SubledgerOperations.CustomerReceiptCreate,
-            requestFingerprint,
-            receiptId,
-            now);
+        Subledger.AddIdempotencyKey(database, tenantId, idempotencyKey, SubledgerOperations.CustomerReceiptCreate, requestFingerprint, receiptId, now);
 
         try
         {
-            await database.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            await Subledger.SaveAndCommitAsync(database, transaction, cancellationToken);
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
         {
             await transaction.RollbackAsync(cancellationToken);
 
-            var replayed = await Subledger.FindIdempotencyAsync(
-                database,
-                tenantId,
-                idempotencyKey,
-                SubledgerOperations.CustomerReceiptCreate,
-                requestFingerprint,
-                cancellationToken);
+            var replayed = await Subledger.FindIdempotencyAsync(database, tenantId, idempotencyKey, SubledgerOperations.CustomerReceiptCreate, requestFingerprint, cancellationToken);
 
             if (replayed is not null)
             {
@@ -171,18 +137,12 @@ internal static partial class CustomerReceiptsEndpoints
                 }
             }
 
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_POSTING_CONFLICT,
-                "The customer receipt was created concurrently under another identity.");
+            throw new Rejection(RejectionCodes.ACCOUNTING_POSTING_CONFLICT, "The customer receipt was created concurrently under another identity.");
         }
 
         await auditTrail.Append(
             new AuditEntry(
-                "accounting.customer_receipt.create",
-                "CustomerReceipt",
-                receipt.Id,
-                receipt.LegalEntityId,
-                null,
+                "accounting.customer_receipt.create", "CustomerReceipt", receipt.Id, receipt.LegalEntityId, null,
                 new
                 {
                     receipt.Number,

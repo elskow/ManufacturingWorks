@@ -67,7 +67,7 @@ internal static class JournalEntryViews
 
         foreach (var entry in entries)
         {
-            var entryLines = byEntry.GetValueOrDefault(entry.Id) ?? [];
+            var entryLines = byEntry.GetValueOrDefault(entry.Id) ?? new List<JournalLine>();
             var totalDebit = Amounts.RoundMoney(entryLines.Sum(x => x.Debit));
             var totalCredit = Amounts.RoundMoney(entryLines.Sum(x => x.Credit));
             var sourceNumber = entry.SourceType == "manual_journal"
@@ -130,104 +130,46 @@ internal static class JournalEntryViews
         {
             var ids = group.Select(entry => entry.SourceId).Distinct().ToList();
 
-            switch (group.Key)
+            List<SourceNumber> rows = group.Key switch
             {
-                case SubledgerDocuments.SupplierInvoice:
-                    await AddSourceNumbersAsync(
-                        database.SupplierInvoices.AsNoTracking()
-                            .Where(x => x.TenantId == tenantId
-                                && legalEntityIds.Contains(x.LegalEntityId)
-                                && ids.Contains(x.Id))
-                            .Select(x => new SourceNumber(x.Id, x.Number)),
-                        group.Key,
-                        numbers,
-                        cancellationToken);
-                    break;
-                case SubledgerDocuments.SupplierCreditNote:
-                case SubledgerDocuments.SupplierDebitNote:
-                    await AddSourceNumbersAsync(
-                        database.SupplierNotes.AsNoTracking()
-                            .Where(x => x.TenantId == tenantId
-                                && legalEntityIds.Contains(x.LegalEntityId)
-                                && ids.Contains(x.Id))
-                            .Select(x => new SourceNumber(x.Id, x.Number)),
-                        group.Key,
-                        numbers,
-                        cancellationToken);
-                    break;
-                case SubledgerDocuments.SupplierPayment:
-                    await AddSourceNumbersAsync(
-                        database.SupplierPayments.AsNoTracking()
-                            .Where(x => x.TenantId == tenantId
-                                && legalEntityIds.Contains(x.LegalEntityId)
-                                && ids.Contains(x.Id))
-                            .Select(x => new SourceNumber(x.Id, x.Number)),
-                        group.Key,
-                        numbers,
-                        cancellationToken);
-                    break;
-                case SubledgerDocuments.CustomerInvoice:
-                    await AddSourceNumbersAsync(
-                        database.CustomerInvoices.AsNoTracking()
-                            .Where(x => x.TenantId == tenantId
-                                && legalEntityIds.Contains(x.LegalEntityId)
-                                && ids.Contains(x.Id))
-                            .Select(x => new SourceNumber(x.Id, x.Number)),
-                        group.Key,
-                        numbers,
-                        cancellationToken);
-                    break;
-                case SubledgerDocuments.CustomerReceipt:
-                    await AddSourceNumbersAsync(
-                        database.CustomerReceipts.AsNoTracking()
-                            .Where(x => x.TenantId == tenantId
-                                && legalEntityIds.Contains(x.LegalEntityId)
-                                && ids.Contains(x.Id))
-                            .Select(x => new SourceNumber(x.Id, x.Number)),
-                        group.Key,
-                        numbers,
-                        cancellationToken);
-                    break;
-                case SubledgerDocuments.CustomerCreditNote:
-                    await AddSourceNumbersAsync(
-                        database.CustomerCreditNotes.AsNoTracking()
-                            .Where(x => x.TenantId == tenantId
-                                && legalEntityIds.Contains(x.LegalEntityId)
-                                && ids.Contains(x.Id))
-                            .Select(x => new SourceNumber(x.Id, x.Number)),
-                        group.Key,
-                        numbers,
-                        cancellationToken);
-                    break;
-                case "journal_entry":
-                    await AddSourceNumbersAsync(
-                        database.JournalEntries.AsNoTracking()
-                            .Where(x => x.TenantId == tenantId
-                                && legalEntityIds.Contains(x.LegalEntityId)
-                                && ids.Contains(x.Id))
-                            .Select(x => new SourceNumber(x.Id, x.Number)),
-                        group.Key,
-                        numbers,
-                        cancellationToken);
-                    break;
+                SubledgerDocuments.SupplierInvoice => await database.SupplierInvoices.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && legalEntityIds.Contains(x.LegalEntityId) && ids.Contains(x.Id))
+                    .Select(x => new SourceNumber(x.Id, x.Number))
+                    .ToListAsync(cancellationToken),
+                SubledgerDocuments.SupplierCreditNote or SubledgerDocuments.SupplierDebitNote => await database.SupplierNotes.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && legalEntityIds.Contains(x.LegalEntityId) && ids.Contains(x.Id))
+                    .Select(x => new SourceNumber(x.Id, x.Number))
+                    .ToListAsync(cancellationToken),
+                SubledgerDocuments.SupplierPayment => await database.SupplierPayments.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && legalEntityIds.Contains(x.LegalEntityId) && ids.Contains(x.Id))
+                    .Select(x => new SourceNumber(x.Id, x.Number))
+                    .ToListAsync(cancellationToken),
+                SubledgerDocuments.CustomerInvoice => await database.CustomerInvoices.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && legalEntityIds.Contains(x.LegalEntityId) && ids.Contains(x.Id))
+                    .Select(x => new SourceNumber(x.Id, x.Number))
+                    .ToListAsync(cancellationToken),
+                SubledgerDocuments.CustomerReceipt => await database.CustomerReceipts.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && legalEntityIds.Contains(x.LegalEntityId) && ids.Contains(x.Id))
+                    .Select(x => new SourceNumber(x.Id, x.Number))
+                    .ToListAsync(cancellationToken),
+                SubledgerDocuments.CustomerCreditNote => await database.CustomerCreditNotes.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && legalEntityIds.Contains(x.LegalEntityId) && ids.Contains(x.Id))
+                    .Select(x => new SourceNumber(x.Id, x.Number))
+                    .ToListAsync(cancellationToken),
+                "journal_entry" => await database.JournalEntries.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && legalEntityIds.Contains(x.LegalEntityId) && ids.Contains(x.Id))
+                    .Select(x => new SourceNumber(x.Id, x.Number))
+                    .ToListAsync(cancellationToken),
+                _ => new List<SourceNumber>()
+            };
+
+            foreach (var row in rows)
+            {
+                numbers[(group.Key, row.Id)] = row.Number;
             }
         }
 
         return numbers;
-    }
-
-    private static async Task AddSourceNumbersAsync(
-        IQueryable<SourceNumber> query,
-        string sourceType,
-        Dictionary<(string Type, Guid Id), string> numbers,
-        CancellationToken cancellationToken)
-    {
-        var rows = await query.ToListAsync(cancellationToken);
-
-        foreach (var row in rows)
-        {
-            numbers[(sourceType, row.Id)] = row.Number;
-        }
     }
 
     private sealed record SourceNumber(Guid Id, string Number);

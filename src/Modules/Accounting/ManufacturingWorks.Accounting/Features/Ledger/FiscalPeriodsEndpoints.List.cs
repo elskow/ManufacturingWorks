@@ -8,27 +8,14 @@ namespace ManufacturingWorks.Accounting;
 internal static partial class FiscalPeriodsEndpoints
 {
     internal static async Task<IResult> List(
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ClaimsPrincipal principal,
-        HttpRequest request,
-        Guid? legalEntityId,
-        DateOnly? from,
-        DateOnly? to,
-        CancellationToken cancellationToken)
+        AccountingDbContext database, IScopeAuthorizer scopeAuthorizer, ClaimsPrincipal principal,
+        HttpRequest request, Guid? legalEntityId, DateOnly? from, DateOnly? to, CancellationToken cancellationToken)
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
         var limit = request.Limit();
         var cursor = AccountingRequest.PeriodCursorValue(request);
-
-        if (legalEntityId is not { } entity || entity == Guid.Empty)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "legalEntityId is required.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
-        }
+        var entity = AccountingRequest.RequireLegalEntityId(legalEntityId);
 
         await scopeAuthorizer.Demand(AccountingPermissions.Read, entity, cancellationToken);
 

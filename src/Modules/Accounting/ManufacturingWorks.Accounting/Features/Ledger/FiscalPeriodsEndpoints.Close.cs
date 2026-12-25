@@ -8,17 +8,10 @@ namespace ManufacturingWorks.Accounting;
 internal static partial class FiscalPeriodsEndpoints
 {
     internal static async Task<IResult> Close(
-        Guid fiscalPeriodId,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        PeriodCloseService closeService,
-        ILegalEntityDirectory legalEntities,
-        IAuditTrail auditTrail,
-        IHttpContextAccessor httpContextAccessor,
-        ClaimsPrincipal principal,
-        HttpRequest request,
-        HttpContext httpContext,
-        CancellationToken cancellationToken)
+        Guid fiscalPeriodId, AccountingDbContext database, IScopeAuthorizer scopeAuthorizer,
+        PeriodCloseService closeService, ILegalEntityDirectory legalEntities, IAuditTrail auditTrail,
+        IHttpContextAccessor httpContextAccessor, ClaimsPrincipal principal, HttpRequest request,
+        HttpContext httpContext, CancellationToken cancellationToken)
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
@@ -39,7 +32,8 @@ internal static partial class FiscalPeriodsEndpoints
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PERIOD_NOT_CLOSABLE,
                 "The fiscal period is already closed.",
-                new Dictionary<string, string> { ["status"] = period.Status });
+                "status",
+                period.Status);
         }
 
         var entity = await legalEntities.GetForTenant(tenantId, period.LegalEntityId, cancellationToken);
@@ -56,8 +50,7 @@ internal static partial class FiscalPeriodsEndpoints
 
         if (!evaluation.View.CanClose)
         {
-            await database.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            await Subledger.SaveAndCommitAsync(database, transaction, cancellationToken);
 
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PERIOD_NOT_CLOSABLE,
@@ -76,15 +69,11 @@ internal static partial class FiscalPeriodsEndpoints
         database.Entry(period).CurrentValues.SetValues(closed);
         AddPeriodClosedOutbox(database, closed, session.UserId, now, correlationId);
 
-        try
-        {
-            await database.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            throw new Rejection(RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT, "The fiscal period changed while the request was processed.");
-        }
+        await Subledger.CommitAsync(
+            database,
+            transaction,
+            "The fiscal period changed while the request was processed.",
+            cancellationToken);
 
         await auditTrail.Append(
             new AuditEntry(

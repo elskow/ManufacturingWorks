@@ -8,13 +8,8 @@ namespace ManufacturingWorks.Accounting;
 internal static partial class JournalEntriesEndpoints
 {
     internal static async Task<IResult> Get(
-        Guid journalEntryId,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        IUserDirectory users,
-        ClaimsPrincipal principal,
-        HttpContext httpContext,
-        CancellationToken cancellationToken)
+        Guid journalEntryId, AccountingDbContext database, IScopeAuthorizer scopeAuthorizer,
+        IUserDirectory users, ClaimsPrincipal principal, HttpContext httpContext, CancellationToken cancellationToken)
     {
         var session = principal.Session();
 

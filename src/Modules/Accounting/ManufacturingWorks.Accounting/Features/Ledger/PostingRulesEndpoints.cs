@@ -5,16 +5,11 @@ using Microsoft.EntityFrameworkCore;
 namespace ManufacturingWorks.Accounting;
 
 internal sealed record PostingRuleCreateRequest(
-    Guid LegalEntityId,
-    string? SourceEventType,
-    string? DebitAccountCode,
-    string? CreditAccountCode,
-    string? ControlAccountCode);
+    Guid LegalEntityId, string? SourceEventType, string? DebitAccountCode,
+    string? CreditAccountCode, string? ControlAccountCode);
 
 internal sealed record PostingRuleVersionCreateRequest(
-    string? DebitAccountCode,
-    string? CreditAccountCode,
-    string? ControlAccountCode);
+    string? DebitAccountCode, string? CreditAccountCode, string? ControlAccountCode);
 
 internal static partial class PostingRulesEndpoints
 {
@@ -33,7 +28,8 @@ internal static partial class PostingRulesEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 $"{field} is required and may not exceed 32 characters.",
-                new Dictionary<string, string> { [field] = "Required, at most 32 characters." });
+                field,
+                "Required, at most 32 characters.");
         }
 
         var account = await database.Accounts
@@ -44,14 +40,16 @@ internal static partial class PostingRulesEndpoints
             ?? throw new Rejection(
                 RejectionCodes.ACCOUNTING_ACCOUNT_MISSING,
                 $"No account matches {field} in the legal entity chart of accounts.",
-                new Dictionary<string, string> { [field] = normalized });
+                field,
+                normalized);
 
         if (!account.IsActive)
         {
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_ACCOUNT_INACTIVE,
                 $"Account {account.Code} is inactive.",
-                new Dictionary<string, string> { [field] = account.Code });
+                field,
+                account.Code);
         }
 
         return account;
@@ -76,7 +74,8 @@ internal static partial class PostingRulesEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "controlAccountCode may not exceed 32 characters.",
-                new Dictionary<string, string> { ["controlAccountCode"] = "At most 32 characters." });
+                "controlAccountCode",
+                "At most 32 characters.");
         }
 
         var account = await database.Accounts
@@ -90,7 +89,8 @@ internal static partial class PostingRulesEndpoints
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_CONTROL_ACCOUNT_MISSING,
                 "No active control account matches controlAccountCode in the legal entity chart of accounts.",
-                new Dictionary<string, string> { ["controlAccountCode"] = normalized });
+                "controlAccountCode",
+                normalized);
         }
 
         return account;
@@ -131,6 +131,29 @@ internal static partial class PostingRulesEndpoints
                 """)
             .AsTracking()
             .FirstOrDefaultAsync(cancellationToken);
+
+    private static Task<Dictionary<Guid, string>> AccountCodesAsync(
+        AccountingDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        IEnumerable<PostingRule> rules,
+        CancellationToken cancellationToken)
+    {
+        var accountIds = rules
+            .SelectMany(rule => new[] { rule.DebitAccountId, rule.CreditAccountId, rule.ControlAccountId })
+            .OfType<Guid>()
+            .Distinct()
+            .ToList();
+
+        return accountIds.Count == 0
+            ? Task.FromResult(new Dictionary<Guid, string>())
+            : database.Accounts
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId
+                    && x.LegalEntityId == legalEntityId
+                    && accountIds.Contains(x.Id))
+                .ToDictionaryAsync(x => x.Id, x => x.Code, cancellationToken);
+    }
 
     private static PostingRuleView View(PostingRule rule, IReadOnlyDictionary<Guid, string> accountCodes) => new(
         rule.RuleId,

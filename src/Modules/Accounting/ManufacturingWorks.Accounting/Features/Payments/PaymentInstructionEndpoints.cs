@@ -8,33 +8,14 @@ using Microsoft.Extensions.Hosting;
 namespace ManufacturingWorks.Accounting;
 
 internal sealed record PaymentInstructionCreateRequest(
-    string? Provider,
-    string? Method,
-    string? BankCode,
-    string? BankAccountCode);
+    string? Provider, string? Method, string? BankCode, string? BankAccountCode);
 
 internal sealed record PaymentInstructionView(
-    Guid Id,
-    string DocumentNumber,
-    string Reference,
-    Guid CustomerInvoiceId,
-    Guid CustomerId,
-    Guid LegalEntityId,
-    string Provider,
-    string Environment,
-    int CredentialVersion,
-    string Method,
-    string? BankCode,
-    string BankAccountCode,
-    string Currency,
-    MoneyView Amount,
-    string Status,
-    string? RedirectUrl,
-    string? VirtualAccountNumber,
-    Guid? CustomerReceiptId,
-    DateTimeOffset? PaidAt,
-    DateTimeOffset CreatedAt,
-    int Version);
+    Guid Id, string DocumentNumber, string Reference, Guid CustomerInvoiceId, Guid CustomerId,
+    Guid LegalEntityId, string Provider, string Environment, int CredentialVersion, string Method,
+    string? BankCode, string BankAccountCode, string Currency, MoneyView Amount, string Status,
+    string? RedirectUrl, string? VirtualAccountNumber, Guid? CustomerReceiptId,
+    DateTimeOffset? PaidAt, DateTimeOffset CreatedAt, int Version);
 
 internal static class PaymentInstructionEndpoints
 {
@@ -56,23 +37,14 @@ internal static class PaymentInstructionEndpoints
     {
         if (body is null)
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "A payment instruction body is required.",
-                new Dictionary<string, string> { ["body"] = "Required." });
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A payment instruction body is required.", "body", "Required.");
         }
 
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
         var idempotencyKey = request.IdempotencyKey();
         var fingerprint = Subledger.RequestFingerprint(new { customerInvoiceId, body });
-        var replay = await Subledger.FindIdempotencyAsync(
-            database,
-            tenantId,
-            idempotencyKey,
-            SubledgerOperations.PaymentInstructionCreate,
-            fingerprint,
-            cancellationToken);
+        var replay = await FindReplayAsync(database, tenantId, idempotencyKey, fingerprint, cancellationToken);
 
         if (replay is not null)
         {
@@ -87,19 +59,15 @@ internal static class PaymentInstructionEndpoints
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No customer invoice matches the identifier.");
 
         await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, invoice.LegalEntityId, cancellationToken);
-        var entity = await legalEntities.GetForTenant(tenantId, invoice.LegalEntityId, cancellationToken);
-
-        if (!entity.IsActive)
-        {
-            throw new Rejection(RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
-        }
+        var entity = await Subledger.RequireActiveEntityForTenantAsync(
+            legalEntities, tenantId, invoice.LegalEntityId, cancellationToken);
 
         if (!string.Equals(entity.CountryCode, "ID", StringComparison.OrdinalIgnoreCase))
         {
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PAYMENT_JURISDICTION_UNSUPPORTED,
                 "Online QRIS and virtual account payments are available only for Indonesian legal entities.",
-                new Dictionary<string, string> { ["legalEntityId"] = invoice.LegalEntityId.ToString() });
+                "legalEntityId", invoice.LegalEntityId.ToString());
         }
 
         if (!string.Equals(invoice.Currency, "IDR", StringComparison.OrdinalIgnoreCase))
@@ -107,7 +75,7 @@ internal static class PaymentInstructionEndpoints
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PAYMENT_CURRENCY_UNSUPPORTED,
                 "Online QRIS and virtual account payments support IDR customer invoices only.",
-                new Dictionary<string, string> { ["currency"] = invoice.Currency });
+                "currency", invoice.Currency);
         }
 
         var amount = Amounts.RoundMoney(invoice.OpenAmount);
@@ -118,7 +86,7 @@ internal static class PaymentInstructionEndpoints
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PAYMENT_INVOICE_NOT_PAYABLE,
                 "Only a posted or partially paid invoice with an open balance can receive a payment instruction.",
-                new Dictionary<string, string> { ["status"] = invoice.Status });
+                "status", invoice.Status);
         }
 
         if (amount != decimal.Truncate(amount))
@@ -126,7 +94,7 @@ internal static class PaymentInstructionEndpoints
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PAYMENT_AMOUNT_UNSUPPORTED,
                 "QRIS and virtual account payments require a whole-rupiah amount.",
-                new Dictionary<string, string> { ["amount"] = amount.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture) });
+                "amount", amount.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture));
         }
 
         var provider = registry.Require(body.Provider);
@@ -136,10 +104,7 @@ internal static class PaymentInstructionEndpoints
             ?? throw new Rejection(
                 RejectionCodes.ACCOUNTING_PAYMENT_METHOD_UNSUPPORTED,
                 $"{descriptor.Name} does not support the {method} payment method.",
-                new Dictionary<string, string>
-                {
-                    ["method"] = $"Supported: {string.Join(", ", descriptor.Methods.Select(x => x.Code))}."
-                });
+                "method", $"Supported: {string.Join(", ", descriptor.Methods.Select(x => x.Code))}.");
         var bankCode = method == PaymentMethods.VirtualAccount
             ? (body.BankCode ?? "").Trim().ToLowerInvariant()
             : null;
@@ -149,7 +114,7 @@ internal static class PaymentInstructionEndpoints
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PAYMENT_METHOD_UNSUPPORTED,
                 "A virtual account payment requires a bankCode.",
-                new Dictionary<string, string> { ["bankCode"] = "Required for va." });
+                "bankCode", "Required for va.");
         }
 
         if (method == PaymentMethods.VirtualAccount
@@ -158,10 +123,7 @@ internal static class PaymentInstructionEndpoints
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PAYMENT_METHOD_UNSUPPORTED,
                 $"{descriptor.Name} does not support the virtual account bank code.",
-                new Dictionary<string, string>
-                {
-                    ["bankCode"] = $"Supported: {string.Join(", ", methodDescriptor.Banks.Select(x => x.Code))}."
-                });
+                "bankCode", $"Supported: {string.Join(", ", methodDescriptor.Banks.Select(x => x.Code))}.");
         }
 
         if (method == PaymentMethods.Qris && !string.IsNullOrWhiteSpace(body.BankCode))
@@ -169,19 +131,13 @@ internal static class PaymentInstructionEndpoints
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PAYMENT_METHOD_UNSUPPORTED,
                 "A QRIS payment instruction does not accept a bankCode.",
-                new Dictionary<string, string> { ["bankCode"] = "Omit for qris." });
+                "bankCode", "Omit for qris.");
         }
 
         var bankAccountCode = Subledger.RequiredText(body.BankAccountCode, "bankAccountCode", 32);
         var configured = await PaymentIntegrationStore.RequireActiveAsync(
-            database,
-            registry,
-            protector,
-            hostEnvironment,
-            tenantId,
-            invoice.LegalEntityId,
-            descriptor.Code,
-            cancellationToken);
+            database, registry, protector, hostEnvironment,
+            tenantId, invoice.LegalEntityId, descriptor.Code, cancellationToken);
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
         var lockKey = $"payment-instruction:{tenantId:N}:{idempotencyKey}";
@@ -189,13 +145,7 @@ internal static class PaymentInstructionEndpoints
             $"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))",
             cancellationToken);
 
-        var existingReplay = await Subledger.FindIdempotencyAsync(
-            database,
-            tenantId,
-            idempotencyKey,
-            SubledgerOperations.PaymentInstructionCreate,
-            fingerprint,
-            cancellationToken);
+        var existingReplay = await FindReplayAsync(database, tenantId, idempotencyKey, fingerprint, cancellationToken);
 
         if (existingReplay is not null)
         {
@@ -207,13 +157,8 @@ internal static class PaymentInstructionEndpoints
         var reference = $"MW{Guid.NewGuid():N}";
         var charge = await configured.Adapter.CreateChargeAsync(
             new PaymentChargeRequest(
-                configured.Setting.Environment,
-                reference,
-                amount,
-                invoice.Currency,
-                invoice.Number,
-                method,
-                bankCode),
+                configured.Setting.Environment, reference, amount,
+                invoice.Currency, invoice.Number, method, bankCode),
             configured.Credentials,
             cancellationToken);
         var now = DateTimeOffset.UtcNow;
@@ -245,55 +190,43 @@ internal static class PaymentInstructionEndpoints
 
         database.PaymentInstructions.Add(instruction);
         Subledger.AddIdempotencyKey(
+            database, tenantId, idempotencyKey, SubledgerOperations.PaymentInstructionCreate,
+            fingerprint, instruction.Id, now);
+        Subledger.Publish(
             database,
             tenantId,
-            idempotencyKey,
-            SubledgerOperations.PaymentInstructionCreate,
-            fingerprint,
-            instruction.Id,
-            now);
-        var eventId = Guid.NewGuid();
-        OutboxWriter<OutboxMessage>.Add(
-            database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            "PaymentInstructionCreated",
+            eventId => new
+            {
                 eventId,
-                "PaymentInstructionCreated",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    legalEntityId = instruction.LegalEntityId,
-                    paymentInstructionId = instruction.Id,
-                    documentNumber = instruction.Number,
-                    reference = instruction.Reference,
-                    customerInvoiceId = instruction.CustomerInvoiceId,
-                    customerId = instruction.CustomerId,
-                    provider = instruction.Provider,
-                    method = instruction.Method,
-                    currencyCode = instruction.Currency,
-                    amount = instruction.Amount,
-                    status = instruction.Status,
-                    occurredAt = now
-                },
-                now,
-                httpContext.TraceIdentifier));
+                tenantId,
+                legalEntityId = instruction.LegalEntityId,
+                paymentInstructionId = instruction.Id,
+                documentNumber = instruction.Number,
+                reference = instruction.Reference,
+                customerInvoiceId = instruction.CustomerInvoiceId,
+                customerId = instruction.CustomerId,
+                provider = instruction.Provider,
+                method = instruction.Method,
+                currencyCode = instruction.Currency,
+                amount = instruction.Amount,
+                status = instruction.Status,
+                occurredAt = now
+            },
+            now,
+            httpContext.TraceIdentifier);
 
         try
         {
-            await database.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            await Subledger.CommitAsync(
+                database, transaction,
+                "The payment instruction was created concurrently under another identity.",
+                cancellationToken);
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
         {
             await transaction.RollbackAsync(cancellationToken);
-            var concurrent = await Subledger.FindIdempotencyAsync(
-                database,
-                tenantId,
-                idempotencyKey,
-                SubledgerOperations.PaymentInstructionCreate,
-                fingerprint,
-                cancellationToken);
+            var concurrent = await FindReplayAsync(database, tenantId, idempotencyKey, fingerprint, cancellationToken);
 
             if (concurrent is not null)
             {
@@ -307,20 +240,13 @@ internal static class PaymentInstructionEndpoints
 
         await auditTrail.Append(
             new AuditEntry(
-                "accounting.payment_instruction.created",
-                nameof(PaymentInstruction),
-                instruction.Id,
-                instruction.LegalEntityId,
-                null,
-                View(instruction),
-                tenantId,
-                session.UserId),
+                "accounting.payment_instruction.created", nameof(PaymentInstruction),
+                instruction.Id, instruction.LegalEntityId, null, View(instruction),
+                tenantId, session.UserId),
             cancellationToken);
 
         httpContext.SetVersionHeader(instruction.Version);
-        return Results.Created(
-            $"/api/v1/payment-instructions/{instruction.Id}",
-            View(instruction));
+        return Results.Created($"/api/v1/payment-instructions/{instruction.Id}", View(instruction));
     }
 
     internal static async Task<IResult> Get(
@@ -332,17 +258,38 @@ internal static class PaymentInstructionEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        var instruction = await database.PaymentInstructions
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                x => x.TenantId == session.RequiredTenantId && x.Id == paymentInstructionId,
-                cancellationToken)
-            ?? throw new Rejection(RejectionCodes.ACCOUNTING_PAYMENT_INSTRUCTION_NOT_FOUND, "No payment instruction matches the identifier.");
+        var instruction = await RequireInstructionAsync(
+            database,
+            session.RequiredTenantId,
+            paymentInstructionId,
+            "No payment instruction matches the identifier.",
+            cancellationToken);
 
         await scopeAuthorizer.Demand(AccountingPermissions.Read, instruction.LegalEntityId, cancellationToken);
         httpContext.SetVersionHeader(instruction.Version);
         return Results.Ok(View(instruction));
     }
+
+    private static Task<IdempotencyKey?> FindReplayAsync(
+        AccountingDbContext database,
+        Guid tenantId,
+        string idempotencyKey,
+        string fingerprint,
+        CancellationToken cancellationToken) =>
+        Subledger.FindIdempotencyAsync(
+            database, tenantId, idempotencyKey,
+            SubledgerOperations.PaymentInstructionCreate, fingerprint, cancellationToken);
+
+    private static async Task<PaymentInstruction> RequireInstructionAsync(
+        AccountingDbContext database,
+        Guid tenantId,
+        Guid instructionId,
+        string missingDetail,
+        CancellationToken cancellationToken) =>
+        await database.PaymentInstructions
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == instructionId, cancellationToken)
+        ?? throw new Rejection(RejectionCodes.ACCOUNTING_PAYMENT_INSTRUCTION_NOT_FOUND, missingDetail);
 
     internal static async Task<IResult> List(
         Guid? legalEntityId,
@@ -353,13 +300,7 @@ internal static class PaymentInstructionEndpoints
         HttpRequest request,
         CancellationToken cancellationToken)
     {
-        if (legalEntityId is not { } entityId || entityId == Guid.Empty)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "legalEntityId is required for payment instructions.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
-        }
+        var entityId = AccountingRequest.RequireLegalEntityId(legalEntityId);
 
         var session = principal.Session();
         await scopeAuthorizer.Demand(AccountingPermissions.Read, entityId, cancellationToken);
@@ -385,11 +326,7 @@ internal static class PaymentInstructionEndpoints
             query.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id),
             limit,
             cancellationToken);
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0
-                ? AccountingRequest.EncodeJournalCursor(rows[^1].CreatedAt, rows[^1].Id)
-                : null,
-            hasMore);
+        var page = AccountingRequest.JournalPageMeta(rows, hasMore, x => x.CreatedAt, x => x.Id);
 
         return Results.Ok(new PageView<PaymentInstructionView>(rows.Select(View).ToList(), page));
     }
@@ -402,12 +339,12 @@ internal static class PaymentInstructionEndpoints
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
-        var instruction = await database.PaymentInstructions
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                x => x.TenantId == tenantId && x.Id == instructionId,
-                cancellationToken)
-            ?? throw new Rejection(RejectionCodes.ACCOUNTING_PAYMENT_INSTRUCTION_NOT_FOUND, "The payment instruction no longer exists.");
+        var instruction = await RequireInstructionAsync(
+            database,
+            tenantId,
+            instructionId,
+            "The payment instruction no longer exists.",
+            cancellationToken);
 
         await scopeAuthorizer.Demand(AccountingPermissions.Read, instruction.LegalEntityId, cancellationToken);
         httpContext.SetVersionHeader(instruction.Version);

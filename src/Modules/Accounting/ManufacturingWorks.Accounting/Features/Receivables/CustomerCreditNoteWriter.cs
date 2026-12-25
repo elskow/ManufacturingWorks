@@ -45,25 +45,17 @@ internal static class CustomerCreditNoteWriter
             return replay;
         }
 
-        Format.EnsureIdentifier(command.LegalEntityId, "legalEntityId");
+        AccountingRequest.RequireLegalEntityId(command.LegalEntityId);
         Format.EnsureIdentifier(command.CustomerId, "customerId");
 
         if (command.CorrectsInvoiceId == Guid.Empty)
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_NOTE_SOURCE_REQUIRED,
-                "A customer credit note requires the corrected invoice.",
-                new Dictionary<string, string> { ["correctsInvoiceId"] = "Required." });
+            throw new Rejection(RejectionCodes.ACCOUNTING_NOTE_SOURCE_REQUIRED, "A customer credit note requires the corrected invoice.", "correctsInvoiceId", "Required.");
         }
 
         Subledger.EnsureDate(command.CreditDate, "creditDate");
 
-        var entity = await legalEntities.Get(command.LegalEntityId, cancellationToken);
-
-        if (!entity.IsActive)
-        {
-            throw new Rejection(RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
-        }
+        var entity = await Subledger.RequireActiveEntityAsync(legalEntities, command.LegalEntityId, cancellationToken);
 
         var currency = AccountingFormat.Currency(command.Currency, "currency");
         var fx = await Subledger.ResolveFxAsync(fxRates, tenantId, currency, entity.BaseCurrency, command.CreditDate, cancellationToken);
@@ -89,11 +81,7 @@ internal static class CustomerCreditNoteWriter
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
-        var invoice = await Subledger.LockCustomerInvoiceAsync(
-            database,
-            tenantId,
-            command.CorrectsInvoiceId,
-            cancellationToken);
+        var invoice = await Subledger.LockCustomerInvoiceAsync(database, tenantId, command.CorrectsInvoiceId, cancellationToken);
 
         var raced = await ReplayAsync(database, tenantId, command, cancellationToken);
 
@@ -108,92 +96,41 @@ internal static class CustomerCreditNoteWriter
             || invoice.LegalEntityId != command.LegalEntityId
             || !string.Equals(invoice.Currency, currency, StringComparison.Ordinal))
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_CREDIT_NOTE_INVOICE_INVALID,
+            throw new Rejection(RejectionCodes.ACCOUNTING_CREDIT_NOTE_INVOICE_INVALID,
                 "The corrected invoice must be posted, partially paid, or paid and match the credit note customer, legal entity, and currency.",
-                new Dictionary<string, string> { ["correctsInvoiceId"] = command.CorrectsInvoiceId.ToString() });
+                "correctsInvoiceId", command.CorrectsInvoiceId.ToString());
         }
 
         var remaining = Amounts.RoundMoney(invoice.GrossAmount - invoice.CreditedAmount);
 
         if (prepared.GrossAmount > remaining)
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_CREDIT_NOTE_EXCEEDS_INVOICE,
+            throw new Rejection(RejectionCodes.ACCOUNTING_CREDIT_NOTE_EXCEEDS_INVOICE,
                 "The credit note gross amount exceeds the invoice gross amount less the amount already credited.",
-                new Dictionary<string, string>
-                {
-                    ["remainingCreditableAmount"] = remaining.ToString("0.0000", CultureInfo.InvariantCulture)
-                });
+                "remainingCreditableAmount", remaining.ToString("0.0000", CultureInfo.InvariantCulture));
         }
 
-        var number = await Subledger.NumberAsync(
-            database,
-            numbering,
-            SubledgerDocuments.CustomerCreditNote,
-            command.LegalEntityId,
-            cancellationToken);
-
-        var taxRoutes = await TaxTransactions.ResolveRoutesAsync(
-            database,
-            tenantId,
-            command.LegalEntityId,
-            "output",
-            prepared.Lines.Select(x => x.TaxCode),
-            cancellationToken);
+        var number = await Subledger.NumberAsync(database, numbering, SubledgerDocuments.CustomerCreditNote, command.LegalEntityId, cancellationToken);
+        var taxRoutes = await TaxTransactions.ResolveRoutesAsync(database, tenantId, command.LegalEntityId, "output", prepared.Lines.Select(x => x.TaxCode), cancellationToken);
         var journal = await CustomerCreditNotePosting.PostJournalAsync(
-            database,
-            numbering,
-            tenantId,
-            command.LegalEntityId,
-            creditNoteId,
-            number,
-            invoice.Number,
-            command.CreditDate,
-            currency,
-            prepared,
-            taxRoutes,
-            actorUserId,
-            correlationId,
-            now,
-            cancellationToken,
-            fx);
+            database, numbering, tenantId, command.LegalEntityId, creditNoteId, number, invoice.Number,
+            command.CreditDate, currency, prepared, taxRoutes, actorUserId, correlationId, now, cancellationToken, fx);
 
         var creditNote = new CustomerCreditNote
         {
-            Id = creditNoteId,
-            TenantId = tenantId,
-            LegalEntityId = command.LegalEntityId,
-            CustomerId = command.CustomerId,
-            Number = number,
-            CorrectsInvoiceId = invoice.Id,
-            CreditDate = command.CreditDate,
-            Currency = currency,
-            Reason = reason,
-            Status = SubledgerStatuses.Posted,
-            NetAmount = prepared.NetAmount,
-            TaxAmount = prepared.TaxAmount,
-            GrossAmount = prepared.GrossAmount,
-            JournalEntryId = journal.Entry.Id,
-            PostedAt = now,
-            PostedByUserId = actorUserId,
-            CreatedByUserId = actorUserId,
-            CreatedAt = now,
-            Version = 1
+            Id = creditNoteId, TenantId = tenantId, LegalEntityId = command.LegalEntityId, CustomerId = command.CustomerId,
+            Number = number, CorrectsInvoiceId = invoice.Id, CreditDate = command.CreditDate,
+            Currency = currency, Reason = reason, Status = SubledgerStatuses.Posted,
+            NetAmount = prepared.NetAmount, TaxAmount = prepared.TaxAmount, GrossAmount = prepared.GrossAmount,
+            JournalEntryId = journal.Entry.Id, PostedAt = now, PostedByUserId = actorUserId,
+            CreatedByUserId = actorUserId, CreatedAt = now, Version = 1
         };
 
         var lines = CustomerCreditNotePosting.Lines(creditNoteId, tenantId, prepared);
 
         database.CustomerCreditNotes.Add(creditNote);
         database.CustomerCreditNoteLines.AddRange(lines);
-        Subledger.AddIdempotencyKey(
-            database,
-            tenantId,
-            command.IdempotencyKey,
-            SubledgerOperations.CustomerCreditNoteCreate,
-            command.RequestFingerprint,
-            creditNoteId,
-            now);
+        Subledger.AddIdempotencyKey(database, tenantId, command.IdempotencyKey, SubledgerOperations.CustomerCreditNoteCreate, command.RequestFingerprint, creditNoteId, now);
 
         TaxTransactions.AddRange(
             database,
@@ -208,20 +145,10 @@ internal static class CustomerCreditNoteWriter
                 var preparedLine = prepared.Lines[line.LineNo - 1];
 
                 return new TaxTransactionDraft(
-                    taxCode,
-                    preparedLine.TaxRate,
-                    route.TaxCode?.Recoverable ?? false,
-                    "output",
-                    -line.NetAmount,
-                    -line.TaxAmount,
-                    line.Id,
-                    line.LineNo,
-                    SubledgerDocuments.CustomerCreditNote,
-                    creditNoteId,
-                    number,
-                    route.AccountId,
-                    route.TaxCode?.Jurisdiction ?? "",
-                    route.TaxCode?.ReportCode ?? "");
+                    taxCode, preparedLine.TaxRate, route.TaxCode?.Recoverable ?? false, "output",
+                    -line.NetAmount, -line.TaxAmount, line.Id, line.LineNo,
+                    SubledgerDocuments.CustomerCreditNote, creditNoteId, number,
+                    route.AccountId, route.TaxCode?.Jurisdiction ?? "", route.TaxCode?.ReportCode ?? "");
             }).ToList(),
             now);
 
@@ -229,50 +156,37 @@ internal static class CustomerCreditNoteWriter
         var creditedInvoice = invoice with
         {
             CreditedAmount = Amounts.RoundMoney(invoice.CreditedAmount + prepared.GrossAmount),
-            OpenAmount = nextOpen,
-            Status = Subledger.InvoiceStatus(invoice.GrossAmount, nextOpen),
-            Version = invoice.Version + 1
+            OpenAmount = nextOpen, Status = Subledger.InvoiceStatus(invoice.GrossAmount, nextOpen), Version = invoice.Version + 1
         };
 
         database.Entry(invoice).CurrentValues.SetValues(creditedInvoice);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        Subledger.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "CustomerCreditNotePosted",
+            eventId => new
+            {
                 eventId,
-                "CustomerCreditNotePosted",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    legalEntityId = creditNote.LegalEntityId,
-                    customerCreditNoteId = creditNote.Id,
-                    customerId = creditNote.CustomerId,
-                    correctsInvoiceId = creditNote.CorrectsInvoiceId,
-                    documentNumber = creditNote.Number,
-                    netAmount = creditNote.NetAmount,
-                    taxAmount = creditNote.TaxAmount,
-                    grossAmount = creditNote.GrossAmount,
-                    currencyCode = creditNote.Currency,
-                    invoiceStatus = creditedInvoice.Status,
-                    occurredAt = now
-                },
-                now,
-                correlationId));
+                tenantId,
+                legalEntityId = creditNote.LegalEntityId,
+                customerCreditNoteId = creditNote.Id,
+                customerId = creditNote.CustomerId,
+                correctsInvoiceId = creditNote.CorrectsInvoiceId,
+                documentNumber = creditNote.Number,
+                netAmount = creditNote.NetAmount,
+                taxAmount = creditNote.TaxAmount,
+                grossAmount = creditNote.GrossAmount,
+                currencyCode = creditNote.Currency,
+                invoiceStatus = creditedInvoice.Status,
+                occurredAt = now
+            },
+            now,
+            correlationId);
 
         try
         {
-            await database.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
-                "The corrected customer invoice changed while the credit note was processed.");
+            await Subledger.CommitAsync(database, transaction, "The corrected customer invoice changed while the credit note was processed.", cancellationToken);
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
         {
@@ -285,20 +199,14 @@ internal static class CustomerCreditNoteWriter
                 return claimed;
             }
 
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_POSTING_CONFLICT,
-                "The customer credit note was posted concurrently under another identity.");
+            throw new Rejection(RejectionCodes.ACCOUNTING_POSTING_CONFLICT, "The customer credit note was posted concurrently under another identity.");
         }
 
         await Subledger.AuditJournalAsync(auditTrail, journal.Entry, cancellationToken);
 
         await auditTrail.Append(
             new AuditEntry(
-                "accounting.customer_credit_note.post",
-                "CustomerCreditNote",
-                creditNote.Id,
-                creditNote.LegalEntityId,
-                null,
+                "accounting.customer_credit_note.post", "CustomerCreditNote", creditNote.Id, creditNote.LegalEntityId, null,
                 new
                 {
                     creditNote.Number,

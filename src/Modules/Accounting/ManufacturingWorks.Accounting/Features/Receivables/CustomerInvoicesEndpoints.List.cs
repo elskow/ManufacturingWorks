@@ -19,16 +19,8 @@ internal static partial class CustomerInvoicesEndpoints
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
-        var limit = request.Limit();
-        var cursor = AccountingRequest.JournalCursorValue(request);
 
-        if (legalEntityId is not { } entity || entity == Guid.Empty)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "legalEntityId is required.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
-        }
+        var entity = AccountingRequest.RequireLegalEntityId(legalEntityId);
 
         await scopeAuthorizer.Demand(AccountingPermissions.Read, entity, cancellationToken);
 
@@ -41,38 +33,19 @@ internal static partial class CustomerInvoicesEndpoints
             query = query.Where(x => x.CustomerId == customer);
         }
 
-        if (!string.IsNullOrWhiteSpace(status))
+        if (AccountingRequest.ValidateOptionalStatus(
+            status,
+            SubledgerStatuses.Invoice,
+            "status is not a customer invoice status.",
+            "draft, posted, partially_paid, or paid.") is { } normalized)
         {
-            var normalized = status.Trim();
-
-            if (!SubledgerStatuses.Invoice.Contains(normalized))
-            {
-                throw new Rejection(
-                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                    "status is not a customer invoice status.",
-                    new Dictionary<string, string> { ["status"] = "draft, posted, partially_paid, or paid." });
-            }
-
             query = query.Where(x => x.Status == normalized);
         }
 
-        if (cursor is { } after)
-        {
-            query = query.Where(x =>
-                x.CreatedAt > after.CreatedAt
-                || (x.CreatedAt == after.CreatedAt && x.Id > after.Id));
-        }
-
-        var (rows, hasMore) = await Paging.PageAsync(
-            query.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id),
-            limit,
+        var (rows, page) = await SubledgerQueries.PageByCreatedAtAsync(
+            query,
+            request,
             cancellationToken);
-
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0
-                ? AccountingRequest.EncodeJournalCursor(rows[^1].CreatedAt, rows[^1].Id)
-                : null,
-            hasMore);
 
         var lines = await CustomerInvoicePosting.LinesAsync(
             database,

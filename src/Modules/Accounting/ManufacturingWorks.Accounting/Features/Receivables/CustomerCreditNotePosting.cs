@@ -15,10 +15,7 @@ internal static class CustomerCreditNotePosting
     {
         if (requestLines is not { Count: > 0 })
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "A customer credit note requires at least one line.",
-                new Dictionary<string, string> { ["lines"] = "At least one line." });
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A customer credit note requires at least one line.", "lines", "At least one line.");
         }
 
         var taxCodes = await Subledger.TaxCodesAsync(
@@ -35,35 +32,19 @@ internal static class CustomerCreditNotePosting
 
         for (var index = 0; index < requestLines.Count; index++)
         {
-            var line = requestLines[index] ?? throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "A customer credit note line may not be null.",
-                new Dictionary<string, string> { [$"lines[{index}]"] = "Required." });
+            var line = requestLines[index]
+                ?? throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A customer credit note line may not be null.", $"lines[{index}]", "Required.");
 
-            if (line.Quantity is not { } quantity || quantity <= 0m)
-            {
-                throw new Rejection(
-                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                    "A credit note line requires a quantity greater than zero.",
-                    new Dictionary<string, string> { [$"lines[{index}].quantity"] = "Greater than zero." });
-            }
-
-            quantity = Amounts.RoundQuantity(quantity);
+            var quantity = Amounts.RoundQuantity(line.Quantity ?? 0m);
 
             if (quantity <= 0m)
             {
-                throw new Rejection(
-                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                    "A credit note line requires a quantity greater than zero.",
-                    new Dictionary<string, string> { [$"lines[{index}].quantity"] = "Greater than zero." });
+                throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A credit note line requires a quantity greater than zero.", $"lines[{index}].quantity", "Greater than zero.");
             }
 
             if (line.UnitPrice is null)
             {
-                throw new Rejection(
-                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                    "A credit note line requires a unit price.",
-                    new Dictionary<string, string> { [$"lines[{index}].unitPrice"] = "Required." });
+                throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A credit note line requires a unit price.", $"lines[{index}].unitPrice", "Required.");
             }
 
             Subledger.EnsureAmountCurrency(line.UnitPrice, currency, $"lines[{index}].unitPrice");
@@ -73,10 +54,7 @@ internal static class CustomerCreditNotePosting
 
             if (code.Length == 0)
             {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_TAX_CODE_MISSING,
-                    "A tax code is required on every credit note line.",
-                    new Dictionary<string, string> { [$"lines[{index}].taxCode"] = "Required." });
+                throw new Rejection(RejectionCodes.ACCOUNTING_TAX_CODE_MISSING, "A tax code is required on every credit note line.", $"lines[{index}].taxCode", "Required.");
             }
 
             var taxCode = taxCodes[code];
@@ -84,40 +62,26 @@ internal static class CustomerCreditNotePosting
 
             if (net <= 0m)
             {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_AMOUNT_SIGN_INVALID,
-                    "A credit note line requires a positive net amount.",
-                    new Dictionary<string, string> { [$"lines[{index}].unitPrice"] = "Positive net amount." });
+                throw new Rejection(RejectionCodes.ACCOUNTING_AMOUNT_SIGN_INVALID, "A credit note line requires a positive net amount.", $"lines[{index}].unitPrice", "Positive net amount.");
             }
 
             netTotal += net;
             taxTotal += tax;
 
             prepared.Add(new PreparedCustomerCreditNoteLine(
-                NormalizeItemId(line.ItemId),
-                Subledger.RequiredText(line.Description, $"lines[{index}].description", 256),
-                quantity,
-                OptionalText(line.Uom, $"lines[{index}].uom", 16),
-                unitPrice,
-                taxCode.Code,
-                taxCode.Rate,
-                net,
-                tax,
-                lineGross));
+                NormalizeItemId(line.ItemId), Subledger.RequiredText(line.Description, $"lines[{index}].description", 256),
+                quantity, CustomerInvoicePosting.Optional(line.Uom, $"lines[{index}].uom", 16),
+                unitPrice, taxCode.Code, taxCode.Rate, net, tax, lineGross));
         }
 
-        netTotal = Amounts.RoundMoney(netTotal);
-        taxTotal = Amounts.RoundMoney(taxTotal);
-        var gross = Amounts.RoundMoney(netTotal + taxTotal);
+        var (roundedNet, roundedTax, gross) = Subledger.RoundTotals(netTotal, taxTotal);
 
         if (gross <= 0m)
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_AMOUNT_SIGN_INVALID,
-                "A customer credit note requires a positive total.");
+            throw new Rejection(RejectionCodes.ACCOUNTING_AMOUNT_SIGN_INVALID, "A customer credit note requires a positive total.");
         }
 
-        return new PreparedCustomerCreditNote(prepared, netTotal, taxTotal, gross);
+        return new PreparedCustomerCreditNote(prepared, roundedNet, roundedTax, gross);
     }
 
     internal static List<CustomerCreditNoteLine> Lines(
@@ -126,19 +90,10 @@ internal static class CustomerCreditNotePosting
         PreparedCustomerCreditNote prepared) =>
         prepared.Lines.Select((line, index) => new CustomerCreditNoteLine
         {
-            Id = Guid.NewGuid(),
-            TenantId = tenantId,
-            CreditNoteId = creditNoteId,
-            LineNo = index + 1,
-            ItemId = line.ItemId,
-            Description = line.Description,
-            Quantity = line.Quantity,
-            Uom = line.Uom,
-            UnitPrice = line.UnitPrice,
-            TaxCode = line.TaxCode,
-            NetAmount = line.NetAmount,
-            TaxAmount = line.TaxAmount,
-            GrossAmount = line.GrossAmount
+            Id = Guid.NewGuid(), TenantId = tenantId, CreditNoteId = creditNoteId, LineNo = index + 1,
+            ItemId = line.ItemId, Description = line.Description, Quantity = line.Quantity, Uom = line.Uom,
+            UnitPrice = line.UnitPrice, TaxCode = line.TaxCode,
+            NetAmount = line.NetAmount, TaxAmount = line.TaxAmount, GrossAmount = line.GrossAmount
         }).ToList();
 
     internal static async Task<JournalPosting> PostJournalAsync(
@@ -179,11 +134,7 @@ internal static class CustomerCreditNotePosting
         foreach (var line in prepared.Lines.Where(x => x.TaxAmount > 0m))
         {
             var route = taxRoutes[TaxTransactions.NormalizeCode(line.TaxCode)];
-            journalLines.Add(new JournalLineInput(
-                route.AccountId,
-                line.TaxAmount,
-                0m,
-                $"{number} output tax reversal {line.TaxCode}"));
+            journalLines.Add(new JournalLineInput(route.AccountId, line.TaxAmount, 0m, $"{number} output tax reversal {line.TaxCode}"));
         }
 
         journalLines.Add(Subledger.Credit(
@@ -192,25 +143,9 @@ internal static class CustomerCreditNotePosting
             $"{number} {invoiceNumber}"));
 
         return await JournalWriter.CreateAsync(
-            database,
-            numbering,
-            tenantId,
-            legalEntityId,
-            creditDate,
-            currency,
-            $"Customer credit note {number}",
-            new JournalSource(
-                "Accounting",
-                SubledgerDocuments.CustomerCreditNote,
-                creditNoteId,
-                SubledgerEvents.CustomerCreditNotePosted),
-            journalLines,
-            $"accounting:customer_credit_note:{creditNoteId}",
-            userId,
-            correlationId,
-            now,
-            cancellationToken,
-            fx);
+            database, numbering, tenantId, legalEntityId, creditDate, currency, $"Customer credit note {number}",
+            new JournalSource("Accounting", SubledgerDocuments.CustomerCreditNote, creditNoteId, SubledgerEvents.CustomerCreditNotePosted),
+            journalLines, $"accounting:customer_credit_note:{creditNoteId}", userId, correlationId, now, cancellationToken, fx);
     }
 
     internal static async Task<Dictionary<Guid, List<CustomerCreditNoteLine>>> LinesAsync(
@@ -238,24 +173,4 @@ internal static class CustomerCreditNotePosting
 
     internal static Guid? NormalizeItemId(Guid? itemId) =>
         itemId is { } value && value != Guid.Empty ? value : null;
-
-    private static string? OptionalText(string? value, string field, int maxLength)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return null;
-        }
-
-        var text = value.Trim();
-
-        if (text.Length > maxLength)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                $"{field} may not exceed {maxLength} characters.",
-                new Dictionary<string, string> { [field] = $"At most {maxLength} characters." });
-        }
-
-        return text;
-    }
 }

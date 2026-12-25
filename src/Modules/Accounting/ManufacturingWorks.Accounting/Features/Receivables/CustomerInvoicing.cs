@@ -35,9 +35,7 @@ public sealed class CustomerInvoicing(
 
         if (idempotencyKey.Length is 0 or > 200)
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "IdempotencyKey is required and may not exceed 200 characters.");
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "IdempotencyKey is required and may not exceed 200 characters.");
         }
 
         var requestFingerprint = Subledger.RequestFingerprint(new
@@ -75,19 +73,14 @@ public sealed class CustomerInvoicing(
             return Result(existing);
         }
 
-        Format.EnsureIdentifier(request.LegalEntityId, "legalEntityId");
+        AccountingRequest.RequireLegalEntityId(request.LegalEntityId);
         Format.EnsureIdentifier(request.CustomerId, "customerId");
         Format.EnsureIdentifier(request.DeliveryId, "deliveryId");
         Subledger.EnsureDate(request.InvoiceDate, "invoiceDate");
 
         var deliveryNumber = Subledger.RequiredText(request.DeliveryNumber, "deliveryNumber", 64);
 
-        var entity = await legalEntities.Get(request.LegalEntityId, cancellationToken);
-
-        if (!entity.IsActive)
-        {
-            throw new Rejection(RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
-        }
+        var entity = await Subledger.RequireActiveEntityAsync(legalEntities, request.LegalEntityId, cancellationToken);
 
         var currency = AccountingFormat.Currency(request.Currency, "currency");
         var fx = await Subledger.ResolveFxAsync(fxRates, tenantId, currency, entity.BaseCurrency, request.InvoiceDate, cancellationToken);
@@ -113,10 +106,7 @@ public sealed class CustomerInvoicing(
 
             if (paymentTerm is null || !paymentTerm.IsActive)
             {
-                throw new Rejection(
-                    RejectionCodes.MASTERDATA_PAYMENT_TERM_UNKNOWN,
-                    $"No active payment term {termsCode} is configured for the tenant.",
-                    new Dictionary<string, string> { ["paymentTermsCode"] = termsCode });
+                throw new Rejection(RejectionCodes.MASTERDATA_PAYMENT_TERM_UNKNOWN, $"No active payment term {termsCode} is configured for the tenant.", "paymentTermsCode", termsCode);
             }
         }
 
@@ -125,10 +115,7 @@ public sealed class CustomerInvoicing(
 
         if (request.Lines is not { Count: > 0 })
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "A customer invoice requires at least one line.",
-                new Dictionary<string, string> { ["lines"] = "At least one line." });
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A customer invoice requires at least one line.", "lines", "At least one line.");
         }
 
         var inputs = new List<CustomerInvoiceLineInput>(request.Lines.Count);
@@ -137,19 +124,10 @@ public sealed class CustomerInvoicing(
         {
             if (line is null)
             {
-                throw new Rejection(
-                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                    "A customer invoice line may not be null.",
-                    new Dictionary<string, string> { ["lines"] = "No null line." });
+                throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A customer invoice line may not be null.", "lines", "No null line.");
             }
 
-            inputs.Add(new CustomerInvoiceLineInput(
-                line.ItemId,
-                line.Quantity,
-                line.Uom,
-                line.UnitPrice,
-                line.TaxCode ?? "",
-                line.Description));
+            inputs.Add(new CustomerInvoiceLineInput(line.ItemId, line.Quantity, line.Uom, line.UnitPrice, line.TaxCode ?? "", line.Description));
         }
 
         var prepared = await CustomerInvoicePosting.PrepareAsync(
@@ -169,46 +147,24 @@ public sealed class CustomerInvoicing(
         {
             if (duplicate.Status == SubledgerStatuses.Draft)
             {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_DUPLICATE_INVOICE,
-                    "A draft customer invoice already exists for the delivery.",
-                    new Dictionary<string, string> { ["customerInvoiceId"] = duplicate.Id.ToString() });
+                throw new Rejection(RejectionCodes.ACCOUNTING_DUPLICATE_INVOICE, "A draft customer invoice already exists for the delivery.", "customerInvoiceId", duplicate.Id.ToString());
             }
 
             return Result(duplicate);
         }
 
         var invoiceId = Guid.NewGuid();
-        var number = await Subledger.NumberAsync(
-            database,
-            numbering,
-            SubledgerDocuments.CustomerInvoice,
-            request.LegalEntityId,
-            cancellationToken);
+        var number = await Subledger.NumberAsync(database, numbering, SubledgerDocuments.CustomerInvoice, request.LegalEntityId, cancellationToken);
         var now = DateTimeOffset.UtcNow;
 
         var invoice = new CustomerInvoice
         {
-            Id = invoiceId,
-            TenantId = tenantId,
-            LegalEntityId = request.LegalEntityId,
-            CustomerId = request.CustomerId,
-            Number = number,
-            DeliveryId = request.DeliveryId,
-            DeliveryNumber = deliveryNumber,
-            InvoiceDate = request.InvoiceDate,
-            DueDate = dueDate,
-            PaymentTermsCode = paymentTerm?.Code ?? termsCode,
-            TaxRegistration = taxRegistration,
-            Currency = currency,
-            Status = SubledgerStatuses.Draft,
-            NetAmount = prepared.NetAmount,
-            TaxAmount = prepared.TaxAmount,
-            GrossAmount = prepared.GrossAmount,
-            OpenAmount = 0m,
-            CreatedByUserId = actorUserId,
-            CreatedAt = now,
-            Version = 1
+            Id = invoiceId, TenantId = tenantId, LegalEntityId = request.LegalEntityId, CustomerId = request.CustomerId,
+            Number = number, DeliveryId = request.DeliveryId, DeliveryNumber = deliveryNumber,
+            InvoiceDate = request.InvoiceDate, DueDate = dueDate, PaymentTermsCode = paymentTerm?.Code ?? termsCode,
+            TaxRegistration = taxRegistration, Currency = currency, Status = SubledgerStatuses.Draft,
+            NetAmount = prepared.NetAmount, TaxAmount = prepared.TaxAmount, GrossAmount = prepared.GrossAmount,
+            OpenAmount = 0m, CreatedByUserId = actorUserId, CreatedAt = now, Version = 1
         };
 
         var lines = CustomerInvoicePosting.Lines(invoiceId, tenantId, prepared);
@@ -217,44 +173,22 @@ public sealed class CustomerInvoicing(
 
         database.CustomerInvoices.Add(invoice);
         database.CustomerInvoiceLines.AddRange(lines);
-        Subledger.AddIdempotencyKey(
-            database,
-            tenantId,
-            idempotencyKey,
-            SubledgerOperations.CustomerInvoiceRequest,
-            requestFingerprint,
-            invoiceId,
-            invoice.CreatedAt);
+        Subledger.AddIdempotencyKey(database, tenantId, idempotencyKey, SubledgerOperations.CustomerInvoiceRequest, requestFingerprint, invoiceId, invoice.CreatedAt);
 
         var result = await CustomerInvoicePosting.PostLockedAsync(
-            database,
-            numbering,
-            invoice,
-            lines,
-            tenantId,
-            actorUserId,
+            database, numbering, invoice, lines, tenantId, actorUserId,
             httpContextAccessor.HttpContext?.TraceIdentifier ?? Guid.NewGuid().ToString("N"),
-            idempotencyKey,
-            now,
-            cancellationToken,
-            fx: fx);
+            idempotencyKey, now, cancellationToken, fx: fx);
 
         try
         {
-            await database.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            await Subledger.SaveAndCommitAsync(database, transaction, cancellationToken);
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
         {
             await transaction.RollbackAsync(cancellationToken);
 
-            var replayed = await Subledger.FindIdempotencyAsync(
-                database,
-                tenantId,
-                idempotencyKey,
-                SubledgerOperations.CustomerInvoiceRequest,
-                requestFingerprint,
-                cancellationToken);
+            var replayed = await Subledger.FindIdempotencyAsync(database, tenantId, idempotencyKey, SubledgerOperations.CustomerInvoiceRequest, requestFingerprint, cancellationToken);
 
             if (replayed is not null)
             {
@@ -281,19 +215,14 @@ public sealed class CustomerInvoicing(
                 return Result(identity);
             }
 
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_DUPLICATE_INVOICE,
-                "Another customer invoice claimed the same delivery concurrently.");
+            throw new Rejection(RejectionCodes.ACCOUNTING_DUPLICATE_INVOICE, "Another customer invoice claimed the same delivery concurrently.");
         }
 
         await Subledger.AuditJournalAsync(auditTrail, result.Journal.Entry, cancellationToken);
 
         await auditTrail.Append(
             new AuditEntry(
-                "accounting.customer_invoice.post",
-                "CustomerInvoice",
-                result.Invoice.Id,
-                result.Invoice.LegalEntityId,
+                "accounting.customer_invoice.post", "CustomerInvoice", result.Invoice.Id, result.Invoice.LegalEntityId,
                 new { status = SubledgerStatuses.Draft },
                 new
                 {
@@ -309,11 +238,6 @@ public sealed class CustomerInvoicing(
         return Result(result.Invoice);
     }
 
-    private static ContractCustomerInvoiceResult Result(CustomerInvoice invoice) => new(
-        invoice.Id,
-        invoice.Number,
-        invoice.NetAmount,
-        invoice.TaxAmount,
-        invoice.GrossAmount,
-        invoice.Currency);
+    private static ContractCustomerInvoiceResult Result(CustomerInvoice invoice) =>
+        new(invoice.Id, invoice.Number, invoice.NetAmount, invoice.TaxAmount, invoice.GrossAmount, invoice.Currency);
 }

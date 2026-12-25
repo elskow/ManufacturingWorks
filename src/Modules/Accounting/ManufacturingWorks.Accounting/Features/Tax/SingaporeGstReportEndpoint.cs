@@ -40,33 +40,18 @@ internal static class SingaporeGstReportEndpoint
     internal const string NotSingapore = "ACCOUNTING_SG_GST_ENTITY_REQUIRED";
 
     internal static async Task<IResult> Get(
-        Guid? legalEntityId,
-        DateOnly? periodFrom,
-        DateOnly? periodTo,
-        string? format,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ILegalEntityDirectory legalEntities,
-        ClaimsPrincipal principal,
-        CancellationToken cancellationToken)
+        Guid? legalEntityId, DateOnly? periodFrom, DateOnly? periodTo, string? format,
+        AccountingDbContext database, IScopeAuthorizer scopeAuthorizer, ILegalEntityDirectory legalEntities,
+        ClaimsPrincipal principal, CancellationToken cancellationToken)
     {
         var normalizedFormat = string.IsNullOrWhiteSpace(format) ? "json" : format.Trim().ToLowerInvariant();
 
         if (normalizedFormat is not ("json" or "csv"))
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "format must be json or csv.",
-                new Dictionary<string, string> { ["format"] = "json or csv." });
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "format must be json or csv.", "format", "json or csv.");
         }
 
-        if (legalEntityId is not { } entityId || entityId == Guid.Empty)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "legalEntityId is required.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
-        }
+        var entityId = AccountingRequest.RequireLegalEntityId(legalEntityId);
 
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
@@ -75,13 +60,10 @@ internal static class SingaporeGstReportEndpoint
 
         if (!string.Equals(entity.CountryCode, "SG", StringComparison.OrdinalIgnoreCase))
         {
-            throw new Rejection(
-                NotSingapore,
-                "Singapore GST reporting is available only for Singapore legal entities.",
-                new Dictionary<string, string> { ["legalEntityId"] = entityId.ToString() });
+            throw new Rejection(NotSingapore, "Singapore GST reporting is available only for Singapore legal entities.", "legalEntityId", entityId.ToString());
         }
 
-        var (start, end) = AccountingReportPeriod.Require(legalEntityId, periodFrom, periodTo);
+        var (start, end) = AccountingReportPeriod.Require(entityId, periodFrom, periodTo);
         var report = await BuildAsync(database, tenantId, entity, start, end, cancellationToken);
 
         if (normalizedFormat == "json")
@@ -96,12 +78,8 @@ internal static class SingaporeGstReportEndpoint
     }
 
     private static async Task<SingaporeGstReportView> BuildAsync(
-        AccountingDbContext database,
-        Guid tenantId,
-        LegalEntitySnapshot entity,
-        DateOnly start,
-        DateOnly end,
-        CancellationToken cancellationToken)
+        AccountingDbContext database, Guid tenantId, LegalEntitySnapshot entity,
+        DateOnly start, DateOnly end, CancellationToken cancellationToken)
     {
         var mapped = await TaxReportQueries.LoadPostedAmountsAsync(
             database,
@@ -180,30 +158,24 @@ internal static class SingaporeGstReportEndpoint
     {
         var metadata = new List<IReadOnlyList<string?>>
         {
-            new[] { "Schema", report.Schema },
-            new[] { "Boundary", report.Boundary },
+            new[] { "Schema", report.Schema }, new[] { "Boundary", report.Boundary },
             new[] { "LegalEntityId", report.Scope.LegalEntityIds.FirstOrDefault().ToString() },
             new[] { "PeriodFrom", report.PeriodFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) },
             new[] { "PeriodTo", report.PeriodTo.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) },
-            new[] { "Currency", report.Scope.Currency },
-            new[] { "RegistrationNumber", report.RegistrationNumber },
+            new[] { "Currency", report.Scope.Currency }, new[] { "RegistrationNumber", report.RegistrationNumber },
             new[] { "StandardRatedSupplies", report.StandardRatedSupplies.Amount },
             new[] { "ZeroRatedSupplies", report.ZeroRatedSupplies.Amount },
             new[] { "ExemptSupplies", report.ExemptSupplies.Amount },
             new[] { "TaxablePurchases", report.TaxablePurchases.Amount },
-            new[] { "OutputTax", report.OutputTax.Amount },
-            new[] { "InputTax", report.InputTax.Amount },
+            new[] { "OutputTax", report.OutputTax.Amount }, new[] { "InputTax", report.InputTax.Amount },
             new[] { "NetGstPayable", report.NetGstPayable.Amount }
         };
         var headers = new[] { "TaxCode", "Rate", "Direction", "Recoverable", "ReportCode", "TaxableAmount", "TaxAmount", "Count" };
         var rows = report.Lines
             .Select(line => (IReadOnlyList<string?>)new[]
             {
-                line.TaxCode,
-                line.Rate.ToString(CultureInfo.InvariantCulture),
-                line.Direction,
-                line.Recoverable ? "true" : "false",
-                line.ReportCode,
+                line.TaxCode, line.Rate.ToString(CultureInfo.InvariantCulture), line.Direction,
+                line.Recoverable ? "true" : "false", line.ReportCode,
                 line.TaxableAmount.ToString(CultureInfo.InvariantCulture),
                 line.TaxAmount.ToString(CultureInfo.InvariantCulture),
                 line.Count.ToString(CultureInfo.InvariantCulture)

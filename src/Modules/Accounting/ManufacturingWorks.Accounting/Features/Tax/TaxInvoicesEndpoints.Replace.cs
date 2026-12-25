@@ -9,64 +9,23 @@ namespace ManufacturingWorks.Accounting;
 internal static partial class TaxInvoicesEndpoints
 {
     internal static async Task<IResult> Replace(
-        Guid taxInvoiceId,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ILegalEntityDirectory legalEntities,
-        IBusinessPartnerDirectory partners,
-        ICustomerCreditSettings customerCreditSettings,
-        ITaxRegistrationDirectory taxRegistrations,
-        IDocumentNumbering numbering,
-        IAuditTrail auditTrail,
-        IHttpContextAccessor httpContextAccessor,
-        ClaimsPrincipal principal,
-        HttpRequest request,
-        HttpContext httpContext,
-        TaxInvoiceReplaceRequest? body,
-        CancellationToken cancellationToken)
+        Guid taxInvoiceId, AccountingDbContext database, IScopeAuthorizer scopeAuthorizer,
+        ILegalEntityDirectory legalEntities, IBusinessPartnerDirectory partners, ICustomerCreditSettings customerCreditSettings,
+        ITaxRegistrationDirectory taxRegistrations, IDocumentNumbering numbering, IAuditTrail auditTrail,
+        IHttpContextAccessor httpContextAccessor, ClaimsPrincipal principal, HttpRequest request,
+        HttpContext httpContext, TaxInvoiceReplaceRequest? body, CancellationToken cancellationToken)
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
         var idempotencyKey = request.IdempotencyKey();
         var correlationId = AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext);
         var now = DateTimeOffset.UtcNow;
-        var requestFingerprint = Subledger.RequestFingerprint(new
+        var requestFingerprint = Subledger.RequestFingerprint(new { TaxInvoiceId = taxInvoiceId, Reason = body?.Reason, TransactionCode = body?.TransactionCode, IssueDate = body?.IssueDate });
+
+        if (await ReplayReplaceAsync(
+            database, scopeAuthorizer, tenantId, idempotencyKey, requestFingerprint, taxInvoiceId, httpContext, true, cancellationToken) is { } replay)
         {
-            TaxInvoiceId = taxInvoiceId,
-            Reason = body?.Reason,
-            TransactionCode = body?.TransactionCode,
-            IssueDate = body?.IssueDate
-        });
-
-        var idempotent = await Subledger.FindIdempotencyAsync(
-            database,
-            tenantId,
-            idempotencyKey,
-            SubledgerOperations.TaxInvoiceReplace,
-            requestFingerprint,
-            cancellationToken);
-
-        if (idempotent is not null)
-        {
-            var existing = await database.TaxInvoices
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    x => x.TenantId == tenantId && x.Id == idempotent.DocumentId,
-                    cancellationToken)
-                ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No tax invoice matches the idempotency key.");
-
-            if (existing.ReplacesTaxInvoiceId != taxInvoiceId)
-            {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_IDEMPOTENCY_KEY_REUSED,
-                    "The Idempotency-Key was used to replace another tax invoice.",
-                    new Dictionary<string, string> { ["Idempotency-Key"] = "Already used." });
-            }
-
-            await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, existing.LegalEntityId, cancellationToken);
-
-            httpContext.SetVersionHeader(existing.Version);
-            return Results.Ok(await ViewAsync(database, existing, cancellationToken));
+            return replay;
         }
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -76,43 +35,17 @@ internal static partial class TaxInvoicesEndpoints
 
         await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, original.LegalEntityId, cancellationToken);
 
-        var raced = await Subledger.FindIdempotencyAsync(
-            database,
-            tenantId,
-            idempotencyKey,
-            SubledgerOperations.TaxInvoiceReplace,
-            requestFingerprint,
-            cancellationToken);
-
-        if (raced is not null)
+        if (await ReplayReplaceAsync(
+            database, scopeAuthorizer, tenantId, idempotencyKey, requestFingerprint, taxInvoiceId, httpContext, true, cancellationToken) is { } raced)
         {
-            var existing = await database.TaxInvoices
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    x => x.TenantId == tenantId && x.Id == raced.DocumentId,
-                    cancellationToken)
-                ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No tax invoice matches the idempotency key.");
-
-            if (existing.ReplacesTaxInvoiceId != taxInvoiceId)
-            {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_IDEMPOTENCY_KEY_REUSED,
-                    "The Idempotency-Key was used to replace another tax invoice.",
-                    new Dictionary<string, string> { ["Idempotency-Key"] = "Already used." });
-            }
-
-            httpContext.SetVersionHeader(existing.Version);
-            return Results.Ok(await ViewAsync(database, existing, cancellationToken));
+            return raced;
         }
 
         request.RequireVersion(original.Version);
 
         if (original.Status != TaxInvoiceStatuses.Issued)
         {
-            throw new Rejection(
-                TaxInvoiceRejectionCodes.StatusInvalid,
-                "Only an issued tax invoice can be replaced.",
-                new Dictionary<string, string> { ["status"] = original.Status });
+            throw new Rejection(TaxInvoiceRejectionCodes.StatusInvalid, "Only an issued tax invoice can be replaced.", "status", original.Status);
         }
 
         var reason = RequireReason(body?.Reason);
@@ -125,38 +58,18 @@ internal static partial class TaxInvoicesEndpoints
 
         if (sourceInvoice.Status is not (SubledgerStatuses.Posted or SubledgerStatuses.PartiallyPaid or SubledgerStatuses.Paid))
         {
-            throw new Rejection(
-                TaxInvoiceRejectionCodes.InvoiceInvalid,
-                "A tax invoice can be replaced only for a posted, partially paid, or paid customer invoice.",
-                new Dictionary<string, string> { ["status"] = sourceInvoice.Status });
+            throw new Rejection(TaxInvoiceRejectionCodes.InvoiceInvalid, "A tax invoice can be replaced only for a posted, partially paid, or paid customer invoice.", "status", sourceInvoice.Status);
         }
 
-        var entity = await legalEntities.GetForTenant(tenantId, original.LegalEntityId, cancellationToken);
-
-        if (!entity.IsActive)
-        {
-            throw new Rejection(RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
-        }
+        var entity = await Subledger.RequireActiveEntityForTenantAsync(legalEntities, tenantId, original.LegalEntityId, cancellationToken);
 
         var transactionCode = body?.TransactionCode is { } suppliedCode && !string.IsNullOrWhiteSpace(suppliedCode)
             ? suppliedCode.Trim()
             : original.TransactionCode;
         var build = await TaxInvoiceWriter.BuildAsync(
-            database,
-            partners,
-            customerCreditSettings,
-            taxRegistrations,
-            numbering,
-            tenantId,
-            session.UserId,
-            now,
-            sourceInvoice,
-            entity,
-            transactionCode,
-            body?.IssueDate ?? original.IssueDate,
-            original.Id,
-            reason,
-            cancellationToken);
+            database, partners, customerCreditSettings, taxRegistrations, numbering, tenantId,
+            session.UserId, now, sourceInvoice, entity, transactionCode, body?.IssueDate ?? original.IssueDate,
+            original.Id, reason, cancellationToken);
 
         var replacement = build.Invoice;
         var updatedOriginal = original with
@@ -186,7 +99,7 @@ internal static partial class TaxInvoicesEndpoints
                 now);
             AddIssuedOutbox(database, replacement, now, correlationId);
             await database.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            await Subledger.CommitAsync(database, transaction, "The tax invoice changed while the request was processed.", cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -196,41 +109,13 @@ internal static partial class TaxInvoicesEndpoints
         {
             await transaction.RollbackAsync(cancellationToken);
 
-            var replayed = await Subledger.FindIdempotencyAsync(
-                database,
-                tenantId,
-                idempotencyKey,
-                SubledgerOperations.TaxInvoiceReplace,
-                requestFingerprint,
-                cancellationToken);
-
-            if (replayed is not null)
+            if (await ReplayReplaceAsync(
+                database, scopeAuthorizer, tenantId, idempotencyKey, requestFingerprint, taxInvoiceId, httpContext, false, cancellationToken) is { } replayed)
             {
-                var existing = await database.TaxInvoices
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(
-                        x => x.TenantId == tenantId && x.Id == replayed.DocumentId,
-                        cancellationToken);
-
-                if (existing is not null)
-                {
-                    if (existing.ReplacesTaxInvoiceId != taxInvoiceId)
-                    {
-                        throw new Rejection(
-                            RejectionCodes.ACCOUNTING_IDEMPOTENCY_KEY_REUSED,
-                            "The Idempotency-Key was used to replace another tax invoice.",
-                            new Dictionary<string, string> { ["Idempotency-Key"] = "Already used." });
-                    }
-
-                    await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, existing.LegalEntityId, cancellationToken);
-                    httpContext.SetVersionHeader(existing.Version);
-                    return Results.Ok(await ViewAsync(database, existing, cancellationToken));
-                }
+                return replayed;
             }
 
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_POSTING_CONFLICT,
-                "The tax invoice replacement was processed concurrently under another identity.");
+            throw new Rejection(RejectionCodes.ACCOUNTING_POSTING_CONFLICT, "The tax invoice replacement was processed concurrently under another identity.");
         }
 
         await auditTrail.Append(
@@ -242,14 +127,9 @@ internal static partial class TaxInvoicesEndpoints
                 new { replacedTaxInvoiceId = original.Id, originalNumber = original.Number, originalStatus = original.Status },
                 new
                 {
-                    replacement.Number,
-                    replacement.CustomerInvoiceId,
-                    replacement.IssueDate,
-                    replacement.TransactionCode,
-                    replacement.Status,
-                    replacement.ReplacesTaxInvoiceId,
-                    replacement.ReplacementReason,
-                    originalNumber = updatedOriginal.Number,
+                    replacement.Number, replacement.CustomerInvoiceId, replacement.IssueDate,
+                    replacement.TransactionCode, replacement.Status, replacement.ReplacesTaxInvoiceId,
+                    replacement.ReplacementReason, originalNumber = updatedOriginal.Number,
                     originalStatus = updatedOriginal.Status
                 }),
             cancellationToken);

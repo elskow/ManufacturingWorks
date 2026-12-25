@@ -51,12 +51,8 @@ internal static class TaxTransactions
         (value ?? "").Trim().ToUpperInvariant();
 
     internal static async Task<Dictionary<string, TaxAccountRoute>> ResolveRoutesAsync(
-        AccountingDbContext database,
-        Guid tenantId,
-        Guid legalEntityId,
-        string direction,
-        IEnumerable<string?> codes,
-        CancellationToken cancellationToken)
+        AccountingDbContext database, Guid tenantId, Guid legalEntityId, string direction,
+        IEnumerable<string?> codes, CancellationToken cancellationToken)
     {
         var normalized = codes
             .Where(code => !string.IsNullOrWhiteSpace(code))
@@ -106,7 +102,8 @@ internal static class TaxTransactions
                     controlRole is null
                         ? $"No active routing account is configured for tax code {code}."
                         : $"No active {ControlRoles.Describe(controlRole)} control account is configured for tax code {code}.",
-                    new Dictionary<string, string> { ["taxCode"] = code });
+                    "taxCode",
+                    code);
 
             routes[code] = new TaxAccountRoute(taxCode, accountId);
         }
@@ -115,11 +112,8 @@ internal static class TaxTransactions
     }
 
     internal static async Task<Dictionary<string, TaxCode>> LoadTaxCodesAsync(
-        AccountingDbContext database,
-        Guid tenantId,
-        Guid legalEntityId,
-        IEnumerable<string?> codes,
-        CancellationToken cancellationToken)
+        AccountingDbContext database, Guid tenantId, Guid legalEntityId,
+        IEnumerable<string?> codes, CancellationToken cancellationToken)
     {
         var normalized = codes
             .Where(code => !string.IsNullOrWhiteSpace(code))
@@ -141,13 +135,8 @@ internal static class TaxTransactions
     }
 
     internal static void AddRange(
-        AccountingDbContext database,
-        Guid tenantId,
-        Guid legalEntityId,
-        Guid journalEntryId,
-        DateOnly entryDate,
-        IReadOnlyList<TaxTransactionDraft> drafts,
-        DateTimeOffset now)
+        AccountingDbContext database, Guid tenantId, Guid legalEntityId, Guid journalEntryId,
+        DateOnly entryDate, IReadOnlyList<TaxTransactionDraft> drafts, DateTimeOffset now)
     {
         foreach (var draft in drafts)
         {

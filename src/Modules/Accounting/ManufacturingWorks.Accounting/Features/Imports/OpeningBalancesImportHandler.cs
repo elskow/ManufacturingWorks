@@ -43,26 +43,20 @@ public sealed class OpeningBalancesImportHandler(
     public IReadOnlyList<string> RequiredColumns => ImportRequiredColumns;
 
     public async Task<IReadOnlyList<ImportIssue>> ValidateAsync(
-        ImportContext context,
-        IReadOnlyList<ImportRow> rows,
-        CancellationToken cancellationToken)
+        ImportContext context, IReadOnlyList<ImportRow> rows, CancellationToken cancellationToken)
     {
         var prepared = await PrepareAsync(context.TenantId, rows, cancellationToken);
         return prepared.Issues;
     }
 
     public async Task<int> ImportAsync(
-        ImportContext context,
-        IReadOnlyList<ImportRow> rows,
-        CancellationToken cancellationToken)
+        ImportContext context, IReadOnlyList<ImportRow> rows, CancellationToken cancellationToken)
     {
         var prepared = await PrepareAsync(context.TenantId, rows, cancellationToken);
 
         if (prepared.Issues.Count > 0)
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_IMPORT_VALIDATION_FAILED,
-                "The opening-balances import has validation issues.");
+            throw new Rejection(RejectionCodes.PLATFORM_IMPORT_VALIDATION_FAILED, "The opening-balances import has validation issues.");
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -121,29 +115,22 @@ public sealed class OpeningBalancesImportHandler(
     }
 
     private async Task<PreparedImport> PrepareAsync(
-        Guid tenantId,
-        IReadOnlyList<ImportRow> rows,
-        CancellationToken cancellationToken)
+        Guid tenantId, IReadOnlyList<ImportRow> rows, CancellationToken cancellationToken)
     {
         var issues = new List<ImportIssue>();
         var issueRows = new HashSet<int>();
         var parsed = new List<BalanceRow>();
 
-        void AddRowIssue(ImportRow row, Rejection rejection, string fallbackField)
-        {
-            var field = rejection.Fields?.Keys.FirstOrDefault();
-            issues.Add(new ImportIssue(
-                row.RowNumber,
-                string.IsNullOrWhiteSpace(field) ? fallbackField : field,
-                rejection.Code,
-                rejection.Message));
-            issueRows.Add(row.RowNumber);
-        }
-
         void AddFieldIssue(ImportRow row, string field, string code, string message)
         {
             issues.Add(new ImportIssue(row.RowNumber, field, code, message));
             issueRows.Add(row.RowNumber);
+        }
+
+        void AddRowIssue(ImportRow row, Rejection rejection, string fallbackField)
+        {
+            var field = rejection.Fields?.Keys.FirstOrDefault();
+            AddFieldIssue(row, string.IsNullOrWhiteSpace(field) ? fallbackField : field, rejection.Code, rejection.Message);
         }
 
         foreach (var row in rows)
@@ -166,16 +153,7 @@ public sealed class OpeningBalancesImportHandler(
             try
             {
                 await scopeAuthorizer.Demand(AccountingPermissions.JournalPost, entityId, cancellationToken);
-                var entity = await legalEntities.GetForTenant(tenantId, entityId, cancellationToken);
-
-                if (!entity.IsActive)
-                {
-                    throw new Rejection(
-                        RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE,
-                        "The legal entity is inactive.");
-                }
-
-                entities[entityId] = entity;
+                entities[entityId] = await Subledger.RequireActiveEntityForTenantAsync(legalEntities, tenantId, entityId, cancellationToken);
             }
             catch (Rejection rejection)
             {
@@ -214,31 +192,19 @@ public sealed class OpeningBalancesImportHandler(
         {
             if (!accounts.TryGetValue((row.LegalEntityId, row.AccountCode), out var account))
             {
-                AddFieldIssue(
-                    row.Row,
-                    "accountCode",
-                    RejectionCodes.ACCOUNTING_ACCOUNT_MISSING,
-                    $"No account {row.AccountCode} exists for the legal entity.");
+                AddFieldIssue(row.Row, "accountCode", RejectionCodes.ACCOUNTING_ACCOUNT_MISSING, $"No account {row.AccountCode} exists for the legal entity.");
                 continue;
             }
 
             if (!account.IsActive)
             {
-                AddFieldIssue(
-                    row.Row,
-                    "accountCode",
-                    RejectionCodes.ACCOUNTING_ACCOUNT_INACTIVE,
-                    $"Account {row.AccountCode} is inactive.");
+                AddFieldIssue(row.Row, "accountCode", RejectionCodes.ACCOUNTING_ACCOUNT_INACTIVE, $"Account {row.AccountCode} is inactive.");
                 continue;
             }
 
             if (ManualJournalAccounts.IsRestricted(account))
             {
-                AddFieldIssue(
-                    row.Row,
-                    "accountCode",
-                    RejectionCodes.ACCOUNTING_MANUAL_JOURNAL_ACCOUNT_RESTRICTED,
-                    $"Opening balances cannot post directly to control account {row.AccountCode}.");
+                AddFieldIssue(row.Row, "accountCode", RejectionCodes.ACCOUNTING_MANUAL_JOURNAL_ACCOUNT_RESTRICTED, $"Opening balances cannot post directly to control account {row.AccountCode}.");
                 continue;
             }
 
@@ -260,11 +226,7 @@ public sealed class OpeningBalancesImportHandler(
             {
                 foreach (var row in groupRows.Where(row => !issueRows.Contains(row.Row.RowNumber)))
                 {
-                    AddFieldIssue(
-                        row.Row,
-                        "entryDate",
-                        RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                        "The opening-balance entry group has invalid rows and cannot be imported.");
+                    AddFieldIssue(row.Row, "entryDate", RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "The opening-balance entry group has invalid rows and cannot be imported.");
                 }
 
                 continue;
@@ -277,11 +239,7 @@ public sealed class OpeningBalancesImportHandler(
             {
                 foreach (var row in groupRows)
                 {
-                    AddFieldIssue(
-                        row.Row,
-                        "entryDate",
-                        RejectionCodes.ACCOUNTING_UNBALANCED,
-                        $"Opening balances for {row.EntryDate:yyyy-MM-dd} must have at least two lines with equal debits and credits; debit {totalDebit:0.0000}, credit {totalCredit:0.0000}.");
+                    AddFieldIssue(row.Row, "entryDate", RejectionCodes.ACCOUNTING_UNBALANCED, $"Opening balances for {row.EntryDate:yyyy-MM-dd} must have at least two lines with equal debits and credits; debit {totalDebit:0.0000}, credit {totalCredit:0.0000}.");
                 }
 
                 continue;
@@ -311,10 +269,7 @@ public sealed class OpeningBalancesImportHandler(
 
         if ((debit > 0m && credit > 0m) || (debit == 0m && credit == 0m))
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_ENTRY_DIRECTION_INVALID,
-                "An opening balance line carries either a debit or a credit, never both and never neither.",
-                new Dictionary<string, string> { ["debit"] = "Exactly one of debit or credit." });
+            throw new Rejection(RejectionCodes.ACCOUNTING_ENTRY_DIRECTION_INVALID, "An opening balance line carries either a debit or a credit, never both and never neither.", "debit", "Exactly one of debit or credit.");
         }
 
         var description = ImportParsing.OptionalText(row.Value("description"), "description", 256);
@@ -332,10 +287,7 @@ public sealed class OpeningBalancesImportHandler(
 
         if (amount < 0m)
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_AMOUNT_SIGN_INVALID,
-                "An opening balance amount may not be negative.",
-                new Dictionary<string, string> { [field] = "Non-negative." });
+            throw new Rejection(RejectionCodes.ACCOUNTING_AMOUNT_SIGN_INVALID, "An opening balance amount may not be negative.", field, "Non-negative.");
         }
 
         return amount;

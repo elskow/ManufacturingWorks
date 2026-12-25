@@ -12,13 +12,8 @@ internal static class TaxReportsEndpoints
     private static readonly string[] ReportMetadata = ["Report", "Tax report"];
 
     internal static async Task<IResult> Get(
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ILegalEntityDirectory legalEntities,
-        ClaimsPrincipal principal,
-        Guid? legalEntityId,
-        DateOnly? periodFrom,
-        DateOnly? periodTo,
+        AccountingDbContext database, IScopeAuthorizer scopeAuthorizer, ILegalEntityDirectory legalEntities,
+        ClaimsPrincipal principal, Guid? legalEntityId, DateOnly? periodFrom, DateOnly? periodTo,
         CancellationToken cancellationToken)
     {
         var report = await BuildAsync(
@@ -34,24 +29,15 @@ internal static class TaxReportsEndpoints
     }
 
     internal static async Task<IResult> Export(
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ILegalEntityDirectory legalEntities,
-        ClaimsPrincipal principal,
-        Guid? legalEntityId,
-        DateOnly? periodFrom,
-        DateOnly? periodTo,
-        string? format,
-        CancellationToken cancellationToken)
+        AccountingDbContext database, IScopeAuthorizer scopeAuthorizer, ILegalEntityDirectory legalEntities,
+        ClaimsPrincipal principal, Guid? legalEntityId, DateOnly? periodFrom, DateOnly? periodTo,
+        string? format, CancellationToken cancellationToken)
     {
         var normalized = string.IsNullOrWhiteSpace(format) ? "json" : format.Trim().ToLowerInvariant();
 
         if (normalized is not ("json" or "csv"))
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "format must be json or csv.",
-                new Dictionary<string, string> { ["format"] = "json or csv." });
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "format must be json or csv.", "format", "json or csv.");
         }
 
         var report = await BuildAsync(
@@ -77,29 +63,18 @@ internal static class TaxReportsEndpoints
     }
 
     private static async Task<TaxReportView> BuildAsync(
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ILegalEntityDirectory legalEntities,
-        ClaimsPrincipal principal,
-        Guid? legalEntityId,
-        DateOnly? periodFrom,
-        DateOnly? periodTo,
+        AccountingDbContext database, IScopeAuthorizer scopeAuthorizer, ILegalEntityDirectory legalEntities,
+        ClaimsPrincipal principal, Guid? legalEntityId, DateOnly? periodFrom, DateOnly? periodTo,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
 
-        if (legalEntityId is not { } entity || entity == Guid.Empty)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "legalEntityId is required.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
-        }
+        var entity = AccountingRequest.RequireLegalEntityId(legalEntityId);
 
         await scopeAuthorizer.Demand(AccountingPermissions.Read, entity, cancellationToken);
 
-        var (start, end) = AccountingReportPeriod.Require(legalEntityId, periodFrom, periodTo);
+        var (start, end) = AccountingReportPeriod.Require(entity, periodFrom, periodTo);
         var legalEntity = await legalEntities.GetForTenant(tenantId, entity, cancellationToken);
         var baseCurrency = legalEntity.BaseCurrency;
         var now = DateTimeOffset.UtcNow;
@@ -152,16 +127,9 @@ internal static class TaxReportsEndpoints
             .ToList();
 
         var lines = groups.Select(line => new TaxReportLineView(
-            line.TaxCode,
-            line.Rate,
-            line.Direction,
-            Format.Money(line.Net, baseCurrency),
-            Format.Money(line.Tax, baseCurrency),
-            Format.Money(Amounts.RoundMoney(line.Net + line.Tax), baseCurrency),
-            line.Recoverable,
-            line.Count,
-            line.Jurisdiction,
-            line.ReportCode)).ToList();
+            line.TaxCode, line.Rate, line.Direction, Format.Money(line.Net, baseCurrency),
+            Format.Money(line.Tax, baseCurrency), Format.Money(Amounts.RoundMoney(line.Net + line.Tax), baseCurrency),
+            line.Recoverable, line.Count, line.Jurisdiction, line.ReportCode)).ToList();
 
         var totalNet = Amounts.RoundMoney(groups.Sum(x => x.Net));
         var totalTax = Amounts.RoundMoney(groups.Sum(x => x.Tax));
@@ -198,12 +166,9 @@ internal static class TaxReportsEndpoints
             new[] { "LegalEntityId", report.Scope.LegalEntityIds.FirstOrDefault().ToString() },
             new[] { "PeriodFrom", report.PeriodFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) },
             new[] { "PeriodTo", report.PeriodTo.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) },
-            new[] { "Currency", report.Scope.Currency },
-            new[] { "Jurisdiction", report.Jurisdiction },
-            new[] { "TotalNet", report.TotalNet.Amount },
-            new[] { "TotalTax", report.TotalTax.Amount },
-            new[] { "TotalGross", report.TotalGross.Amount },
-            new[] { "WithholdingTax", report.WithholdingTax.Amount },
+            new[] { "Currency", report.Scope.Currency }, new[] { "Jurisdiction", report.Jurisdiction },
+            new[] { "TotalNet", report.TotalNet.Amount }, new[] { "TotalTax", report.TotalTax.Amount },
+            new[] { "TotalGross", report.TotalGross.Amount }, new[] { "WithholdingTax", report.WithholdingTax.Amount },
             new[] { "NetPayable", report.NetPayable.Amount }
         };
         var rows = report.Lines
@@ -223,16 +188,8 @@ internal static class TaxReportsEndpoints
             .ToList();
         var headers = new[]
         {
-            "TaxCode",
-            "Rate",
-            "Direction",
-            "Recoverable",
-            "Jurisdiction",
-            "ReportCode",
-            "NetAmount",
-            "TaxAmount",
-            "GrossAmount",
-            "LineCount"
+            "TaxCode", "Rate", "Direction", "Recoverable", "Jurisdiction", "ReportCode",
+            "NetAmount", "TaxAmount", "GrossAmount", "LineCount"
         };
         var builder = new StringBuilder(CsvFormat.Build(["Field", "Value"], metadata));
         builder.Append('\n');

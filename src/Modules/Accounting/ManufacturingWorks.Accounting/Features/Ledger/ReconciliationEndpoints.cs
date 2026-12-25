@@ -20,13 +20,7 @@ internal static class ReconciliationEndpoints
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
 
-        if (legalEntityId is not { } entityId || entityId == Guid.Empty)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "legalEntityId is required.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
-        }
+        var entityId = AccountingRequest.RequireLegalEntityId(legalEntityId);
 
         await scopeAuthorizer.Demand(AccountingPermissions.Read, entityId, cancellationToken);
 
@@ -35,7 +29,8 @@ internal static class ReconciliationEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "periodMonth is required.",
-                new Dictionary<string, string> { ["periodMonth"] = "Required." });
+                "periodMonth",
+                "Required.");
         }
 
         var (year, month) = FiscalPeriodsEndpoints.ParseMonth(periodMonth);
@@ -51,7 +46,8 @@ internal static class ReconciliationEndpoints
             ?? throw new Rejection(
                 RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                 "No fiscal period matches the period month.",
-                new Dictionary<string, string> { ["periodMonth"] = AccountingFormat.PeriodMonth(year, month) });
+                "periodMonth",
+                AccountingFormat.PeriodMonth(year, month));
 
         var report = await closeService.ReconcileAsync(tenantId, entity, period, cancellationToken);
         return Results.Ok(closeService.BuildReconciliationView(period, report));

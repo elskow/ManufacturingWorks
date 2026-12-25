@@ -11,23 +11,11 @@ namespace ManufacturingWorks.Accounting;
 internal sealed record FxRevaluationRunRequest(Guid LegalEntityId, DateOnly AsOfDate);
 
 internal sealed record FxRevaluationLineView(
-    string DocumentType,
-    Guid DocumentId,
-    string DocumentNumber,
-    string Currency,
-    string OpenAmount,
-    string BookedRate,
-    string ClosingRate,
-    string CarryingBefore,
-    string RevaluedAmount,
-    string Difference);
+    string DocumentType, Guid DocumentId, string DocumentNumber, string Currency, string OpenAmount,
+    string BookedRate, string ClosingRate, string CarryingBefore, string RevaluedAmount, string Difference);
 
 internal sealed record FxRevaluationRunView(
-    Guid LegalEntityId,
-    string AsOfDate,
-    string BaseCurrency,
-    Guid? JournalEntryId,
-    string? JournalNumber,
+    Guid LegalEntityId, string AsOfDate, string BaseCurrency, Guid? JournalEntryId, string? JournalNumber,
     IReadOnlyList<FxRevaluationLineView> Lines);
 
 internal static class FxRevaluationsEndpoints
@@ -36,15 +24,9 @@ internal static class FxRevaluationsEndpoints
     internal const string EventType = "fx_revalued";
 
     internal static async Task<IResult> Run(
-        FxRevaluationRunRequest request,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        ILegalEntityDirectory legalEntities,
-        IExchangeRateReader fxRates,
-        IDocumentNumbering numbering,
-        IAuditTrail auditTrail,
-        IHttpContextAccessor httpContextAccessor,
-        ClaimsPrincipal principal,
+        FxRevaluationRunRequest request, AccountingDbContext database, IScopeAuthorizer scopeAuthorizer,
+        ILegalEntityDirectory legalEntities, IExchangeRateReader fxRates, IDocumentNumbering numbering,
+        IAuditTrail auditTrail, IHttpContextAccessor httpContextAccessor, ClaimsPrincipal principal,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -53,13 +35,7 @@ internal static class FxRevaluationsEndpoints
 
         await scopeAuthorizer.Demand(AccountingPermissions.JournalPost, legalEntityId, cancellationToken);
 
-        var entity = await legalEntities.Get(legalEntityId, cancellationToken);
-
-        if (!entity.IsActive)
-        {
-            throw new Rejection(RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
-        }
-
+        var entity = await Subledger.RequireActiveEntityAsync(legalEntities, legalEntityId, cancellationToken);
         var asOf = request.AsOfDate;
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
@@ -80,7 +56,9 @@ internal static class FxRevaluationsEndpoints
                 && x.Currency != entity.BaseCurrency)
             .ToListAsync(cancellationToken);
 
-        var journalIds = supplierInvoices.Where(x => x.JournalEntryId is not null).Select(x => x.JournalEntryId!.Value)
+        var journalIds = supplierInvoices
+            .Where(x => x.JournalEntryId is not null)
+            .Select(x => x.JournalEntryId!.Value)
             .Concat(customerInvoices.Where(x => x.JournalEntryId is not null).Select(x => x.JournalEntryId!.Value))
             .Distinct()
             .ToList();
@@ -101,7 +79,8 @@ internal static class FxRevaluationsEndpoints
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
                 $"The carrying exchange rate of a {currency} document is unavailable.",
-                new Dictionary<string, string> { ["currency"] = currency });
+                "currency",
+                currency);
         }
 
         var closingRates = new Dictionary<string, decimal>();
@@ -120,7 +99,8 @@ internal static class FxRevaluationsEndpoints
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
                     $"No {currency}->{entity.BaseCurrency} exchange rate is effective on or before {asOf:yyyy-MM-dd} for revaluation.",
-                    new Dictionary<string, string> { ["asOfDate"] = asOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
+                    "asOfDate",
+                    asOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
             }
 
             closingRates[currency] = rate.Value;
@@ -138,27 +118,26 @@ internal static class FxRevaluationsEndpoints
                     && documentIds.Contains(x.DocumentId))
                 .ToDictionaryAsync(x => (x.DocumentType, x.DocumentId), cancellationToken);
 
-        var supplierPaidSince = await LoadSupplierPaidSinceAsync(
+        var supplierPaidSince = await LoadSettledSinceAsync(
             supplierInvoices
                 .Select(x => snapshots.TryGetValue((SubledgerDocuments.SupplierInvoice, x.Id), out var snapshot)
                     ? (InvoiceId: x.Id, Since: snapshot.AsOfDate)
                     : default)
-                .Where(x => x.InvoiceId != Guid.Empty)
-                .ToList());
-        var customerReceivedSince = await LoadCustomerReceivedSinceAsync(
+                .Where(x => x.InvoiceId != Guid.Empty),
+            supplier: true);
+        var customerReceivedSince = await LoadSettledSinceAsync(
             customerInvoices
                 .Select(x => snapshots.TryGetValue((SubledgerDocuments.CustomerInvoice, x.Id), out var snapshot)
                     ? (InvoiceId: x.Id, Since: snapshot.AsOfDate)
                     : default)
-                .Where(x => x.InvoiceId != Guid.Empty)
-                .ToList());
+                .Where(x => x.InvoiceId != Guid.Empty),
+            supplier: false);
 
         var rows = new List<FxRevaluationLineView>();
         var journalLines = new List<JournalLineInput>();
         var computed = new List<(FxRevaluationCarrying? Existing, FxRevaluationCarrying Next)>();
         Account? fxAccount = null;
-        Account? apAccount = null;
-        Account? arAccount = null;
+        var controlAccounts = new Dictionary<string, Account>();
 
         async Task<Account> FxAccountAsync()
         {
@@ -166,93 +145,103 @@ internal static class FxRevaluationsEndpoints
             return fxAccount;
         }
 
-        foreach (var invoice in supplierInvoices)
+        async Task<Account> ControlAccountAsync(string role)
         {
-            var booked = BookedRate(invoice.JournalEntryId, invoice.Currency);
-            var closing = await ClosingRateAsync(invoice.Currency);
-            snapshots.TryGetValue((SubledgerDocuments.SupplierInvoice, invoice.Id), out var snapshot);
-            var carryingBefore = snapshot is null
-                ? Amounts.ConvertCurrency(invoice.OpenAmount, booked)
-                : Amounts.RoundMoney(snapshot.CarryingBase - Amounts.ConvertCurrency(supplierPaidSince.GetValueOrDefault(invoice.Id), booked));
-            var target = Amounts.ConvertCurrency(invoice.OpenAmount, closing);
-            var difference = Amounts.RoundMoney(target - carryingBefore);
-            rows.Add(Line(SubledgerDocuments.SupplierInvoice, invoice.Id, invoice.Number, invoice.Currency, invoice.OpenAmount, booked, closing, carryingBefore, target, difference));
-
-            if (difference != 0)
+            if (!controlAccounts.TryGetValue(role, out var account))
             {
-                var account = await FxAccountAsync();
-                var ap = await ApAccountAsync();
-
-                if (difference > 0)
-                {
-                    journalLines.Add(Subledger.Debit(account, difference, $"FX revaluation loss {invoice.Number}"));
-                    journalLines.Add(Subledger.Credit(ap, difference, $"FX revaluation {invoice.Number}"));
-                }
-                else
-                {
-                    journalLines.Add(Subledger.Debit(ap, -difference, $"FX revaluation {invoice.Number}"));
-                    journalLines.Add(Subledger.Credit(account, -difference, $"FX revaluation gain {invoice.Number}"));
-                }
+                var accounts = await Subledger.ControlAccountsAsync(database, tenantId, legalEntityId, [role], cancellationToken);
+                account = accounts[role];
+                controlAccounts[role] = account;
             }
 
-            computed.Add((snapshot, new FxRevaluationCarrying
-            {
-                Id = snapshot?.Id ?? Guid.NewGuid(),
-                TenantId = tenantId,
-                LegalEntityId = legalEntityId,
-                DocumentType = SubledgerDocuments.SupplierInvoice,
-                DocumentId = invoice.Id,
-                Currency = invoice.Currency,
-                OpenAmount = invoice.OpenAmount,
-                CarryingBase = target,
-                AsOfDate = asOf,
-                JournalEntryId = snapshot?.JournalEntryId
-            }));
+            return account;
         }
 
-        foreach (var invoice in customerInvoices)
+        async Task ProcessInvoicesAsync(
+            IEnumerable<(string DocumentType, Guid Id, string Number, string Currency, decimal OpenAmount, Guid? JournalEntryId)> invoices,
+            IReadOnlyDictionary<Guid, decimal> settledSince,
+            string controlRole,
+            bool controlDebitedOnGain)
         {
-            var booked = BookedRate(invoice.JournalEntryId, invoice.Currency);
-            var closing = await ClosingRateAsync(invoice.Currency);
-            snapshots.TryGetValue((SubledgerDocuments.CustomerInvoice, invoice.Id), out var snapshot);
-            var carryingBefore = snapshot is null
-                ? Amounts.ConvertCurrency(invoice.OpenAmount, booked)
-                : Amounts.RoundMoney(snapshot.CarryingBase - Amounts.ConvertCurrency(customerReceivedSince.GetValueOrDefault(invoice.Id), booked));
-            var target = Amounts.ConvertCurrency(invoice.OpenAmount, closing);
-            var difference = Amounts.RoundMoney(target - carryingBefore);
-            rows.Add(Line(SubledgerDocuments.CustomerInvoice, invoice.Id, invoice.Number, invoice.Currency, invoice.OpenAmount, booked, closing, carryingBefore, target, difference));
-
-            if (difference != 0)
+            foreach (var invoice in invoices)
             {
-                var account = await FxAccountAsync();
-                var ar = await ArAccountAsync();
+                var booked = BookedRate(invoice.JournalEntryId, invoice.Currency);
+                var closing = await ClosingRateAsync(invoice.Currency);
+                snapshots.TryGetValue((invoice.DocumentType, invoice.Id), out var snapshot);
+                var carryingBefore = snapshot is null
+                    ? Amounts.ConvertCurrency(invoice.OpenAmount, booked)
+                    : Amounts.RoundMoney(snapshot.CarryingBase - Amounts.ConvertCurrency(settledSince.GetValueOrDefault(invoice.Id), booked));
+                var target = Amounts.ConvertCurrency(invoice.OpenAmount, closing);
+                var difference = Amounts.RoundMoney(target - carryingBefore);
+                rows.Add(Line(
+                    invoice.DocumentType,
+                    invoice.Id,
+                    invoice.Number,
+                    invoice.Currency,
+                    invoice.OpenAmount,
+                    booked,
+                    closing,
+                    carryingBefore,
+                    target,
+                    difference));
 
-                if (difference > 0)
+                if (difference != 0)
                 {
-                    journalLines.Add(Subledger.Debit(ar, difference, $"FX revaluation {invoice.Number}"));
-                    journalLines.Add(Subledger.Credit(account, difference, $"FX revaluation gain {invoice.Number}"));
+                    var account = await FxAccountAsync();
+                    var control = await ControlAccountAsync(controlRole);
+                    var amount = Math.Abs(difference);
+                    var positive = difference > 0;
+
+                    if (positive == controlDebitedOnGain)
+                    {
+                        journalLines.Add(Subledger.Debit(control, amount, $"FX revaluation {invoice.Number}"));
+                        journalLines.Add(Subledger.Credit(account, amount, $"FX revaluation gain {invoice.Number}"));
+                    }
+                    else
+                    {
+                        journalLines.Add(Subledger.Debit(account, amount, $"FX revaluation loss {invoice.Number}"));
+                        journalLines.Add(Subledger.Credit(control, amount, $"FX revaluation {invoice.Number}"));
+                    }
                 }
-                else
+
+                computed.Add((snapshot, new FxRevaluationCarrying
                 {
-                    journalLines.Add(Subledger.Debit(account, -difference, $"FX revaluation loss {invoice.Number}"));
-                    journalLines.Add(Subledger.Credit(ar, -difference, $"FX revaluation {invoice.Number}"));
-                }
+                    Id = snapshot?.Id ?? Guid.NewGuid(),
+                    TenantId = tenantId,
+                    LegalEntityId = legalEntityId,
+                    DocumentType = invoice.DocumentType,
+                    DocumentId = invoice.Id,
+                    Currency = invoice.Currency,
+                    OpenAmount = invoice.OpenAmount,
+                    CarryingBase = target,
+                    AsOfDate = asOf,
+                    JournalEntryId = snapshot?.JournalEntryId
+                }));
             }
-
-            computed.Add((snapshot, new FxRevaluationCarrying
-            {
-                Id = snapshot?.Id ?? Guid.NewGuid(),
-                TenantId = tenantId,
-                LegalEntityId = legalEntityId,
-                DocumentType = SubledgerDocuments.CustomerInvoice,
-                DocumentId = invoice.Id,
-                Currency = invoice.Currency,
-                OpenAmount = invoice.OpenAmount,
-                CarryingBase = target,
-                AsOfDate = asOf,
-                JournalEntryId = snapshot?.JournalEntryId
-            }));
         }
+
+        await ProcessInvoicesAsync(
+            supplierInvoices.Select(x => (
+                DocumentType: SubledgerDocuments.SupplierInvoice,
+                Id: x.Id,
+                Number: x.Number,
+                Currency: x.Currency,
+                OpenAmount: x.OpenAmount,
+                JournalEntryId: x.JournalEntryId)),
+            supplierPaidSince,
+            ControlRoles.Ap,
+            false);
+        await ProcessInvoicesAsync(
+            customerInvoices.Select(x => (
+                DocumentType: SubledgerDocuments.CustomerInvoice,
+                Id: x.Id,
+                Number: x.Number,
+                Currency: x.Currency,
+                OpenAmount: x.OpenAmount,
+                JournalEntryId: x.JournalEntryId)),
+            customerReceivedSince,
+            ControlRoles.Ar,
+            true);
 
         Guid? journalEntryId = null;
         string? journalNumber = null;
@@ -294,8 +283,7 @@ internal static class FxRevaluationsEndpoints
             }
         }
 
-        await database.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        await Subledger.SaveAndCommitAsync(database, transaction, cancellationToken);
 
         await auditTrail.Append(
             new AuditEntry(
@@ -315,29 +303,9 @@ internal static class FxRevaluationsEndpoints
             journalNumber,
             rows));
 
-        async Task<Account> ApAccountAsync()
-        {
-            if (apAccount is null)
-            {
-                var accounts = await Subledger.ControlAccountsAsync(database, tenantId, legalEntityId, [ControlRoles.Ap], cancellationToken);
-                apAccount = accounts[ControlRoles.Ap];
-            }
-
-            return apAccount;
-        }
-
-        async Task<Account> ArAccountAsync()
-        {
-            if (arAccount is null)
-            {
-                var accounts = await Subledger.ControlAccountsAsync(database, tenantId, legalEntityId, [ControlRoles.Ar], cancellationToken);
-                arAccount = accounts[ControlRoles.Ar];
-            }
-
-            return arAccount;
-        }
-
-        async Task<Dictionary<Guid, decimal>> LoadSupplierPaidSinceAsync(List<(Guid InvoiceId, DateOnly Since)> targets)
+        async Task<Dictionary<Guid, decimal>> LoadSettledSinceAsync(
+            IEnumerable<(Guid InvoiceId, DateOnly Since)> targets,
+            bool supplier)
         {
             var totals = new Dictionary<Guid, decimal>();
 
@@ -345,50 +313,35 @@ internal static class FxRevaluationsEndpoints
             {
                 var invoiceIds = group.Select(x => x.InvoiceId).ToList();
                 var threshold = new DateTimeOffset(group.Key.ToDateTime(TimeOnly.MaxValue), TimeSpan.Zero);
-                var groupedRows = await (
-                    from allocation in database.SupplierPaymentAllocations.AsNoTracking()
-                    join payment in database.SupplierPayments.AsNoTracking() on allocation.SupplierPaymentId equals payment.Id
-                    where allocation.TenantId == tenantId
-                        && invoiceIds.Contains(allocation.SupplierInvoiceId)
-                        && payment.Status == SubledgerStatuses.Posted
-                        && payment.PostedAt != null
-                        && payment.PostedAt > threshold
-                    group allocation by allocation.SupplierInvoiceId into grouped
-                    select new { InvoiceId = grouped.Key, Amount = grouped.Sum(x => x.Amount) })
-                    .ToListAsync(cancellationToken);
+                var groupedRows = supplier
+                    ? await (
+                            from allocation in database.SupplierPaymentAllocations.AsNoTracking()
+                            join payment in database.SupplierPayments.AsNoTracking()
+                                on allocation.SupplierPaymentId equals payment.Id
+                            where allocation.TenantId == tenantId
+                                && invoiceIds.Contains(allocation.SupplierInvoiceId)
+                                && payment.Status == SubledgerStatuses.Posted
+                                && payment.PostedAt != null
+                                && payment.PostedAt > threshold
+                            group allocation by allocation.SupplierInvoiceId into grouped
+                            select new { InvoiceId = grouped.Key, Amount = grouped.Sum(x => x.Amount) })
+                        .ToDictionaryAsync(x => x.InvoiceId, x => Amounts.RoundMoney(x.Amount), cancellationToken)
+                    : await (
+                            from allocation in database.CustomerReceiptAllocations.AsNoTracking()
+                            join receipt in database.CustomerReceipts.AsNoTracking()
+                                on allocation.CustomerReceiptId equals receipt.Id
+                            where allocation.TenantId == tenantId
+                                && invoiceIds.Contains(allocation.CustomerInvoiceId)
+                                && receipt.Status == SubledgerStatuses.Posted
+                                && receipt.PostedAt != null
+                                && receipt.PostedAt > threshold
+                            group allocation by allocation.CustomerInvoiceId into grouped
+                            select new { InvoiceId = grouped.Key, Amount = grouped.Sum(x => x.Amount) })
+                        .ToDictionaryAsync(x => x.InvoiceId, x => Amounts.RoundMoney(x.Amount), cancellationToken);
 
                 foreach (var row in groupedRows)
                 {
-                    totals[row.InvoiceId] = Amounts.RoundMoney(row.Amount);
-                }
-            }
-
-            return totals;
-        }
-
-        async Task<Dictionary<Guid, decimal>> LoadCustomerReceivedSinceAsync(List<(Guid InvoiceId, DateOnly Since)> targets)
-        {
-            var totals = new Dictionary<Guid, decimal>();
-
-            foreach (var group in targets.GroupBy(x => x.Since))
-            {
-                var invoiceIds = group.Select(x => x.InvoiceId).ToList();
-                var threshold = new DateTimeOffset(group.Key.ToDateTime(TimeOnly.MaxValue), TimeSpan.Zero);
-                var groupedRows = await (
-                    from allocation in database.CustomerReceiptAllocations.AsNoTracking()
-                    join receipt in database.CustomerReceipts.AsNoTracking() on allocation.CustomerReceiptId equals receipt.Id
-                    where allocation.TenantId == tenantId
-                        && invoiceIds.Contains(allocation.CustomerInvoiceId)
-                        && receipt.Status == SubledgerStatuses.Posted
-                        && receipt.PostedAt != null
-                        && receipt.PostedAt > threshold
-                    group allocation by allocation.CustomerInvoiceId into grouped
-                    select new { InvoiceId = grouped.Key, Amount = grouped.Sum(x => x.Amount) })
-                    .ToListAsync(cancellationToken);
-
-                foreach (var row in groupedRows)
-                {
-                    totals[row.InvoiceId] = Amounts.RoundMoney(row.Amount);
+                    totals[row.Key] = row.Value;
                 }
             }
 
@@ -406,17 +359,18 @@ internal static class FxRevaluationsEndpoints
         decimal closingRate,
         decimal carryingBefore,
         decimal target,
-        decimal difference) => new(
-        documentType,
-        documentId,
-        number,
-        currency,
-        openAmount.ToString("0.0000", CultureInfo.InvariantCulture),
-        bookedRate.ToString("0.00000000", CultureInfo.InvariantCulture),
-        closingRate.ToString("0.00000000", CultureInfo.InvariantCulture),
-        carryingBefore.ToString("0.0000", CultureInfo.InvariantCulture),
-        target.ToString("0.0000", CultureInfo.InvariantCulture),
-        difference.ToString("0.0000", CultureInfo.InvariantCulture));
+        decimal difference) =>
+        new(
+            documentType,
+            documentId,
+            number,
+            currency,
+            openAmount.ToString("0.0000", CultureInfo.InvariantCulture),
+            bookedRate.ToString("0.00000000", CultureInfo.InvariantCulture),
+            closingRate.ToString("0.00000000", CultureInfo.InvariantCulture),
+            carryingBefore.ToString("0.0000", CultureInfo.InvariantCulture),
+            target.ToString("0.0000", CultureInfo.InvariantCulture),
+            difference.ToString("0.0000", CultureInfo.InvariantCulture));
 
     private static Guid DeterministicId(Guid legalEntityId, DateOnly asOf)
     {

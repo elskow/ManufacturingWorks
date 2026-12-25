@@ -51,17 +51,12 @@ internal static partial class CustomerReceiptsEndpoints
 
         for (var index = 0; index < bodyAllocations.Count; index++)
         {
-            var allocation = bodyAllocations[index] ?? throw new Rejection(
-                RejectionCodes.ACCOUNTING_ALLOCATION_INVALID,
-                "An allocation may not be null.",
-                new Dictionary<string, string> { [$"allocations[{index}]"] = "Required." });
+            var allocation = bodyAllocations[index]
+                ?? throw new Rejection(RejectionCodes.ACCOUNTING_ALLOCATION_INVALID, "An allocation may not be null.", $"allocations[{index}]", "Required.");
 
             if (allocation.CustomerInvoiceId == Guid.Empty || !seen.Add(allocation.CustomerInvoiceId))
             {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_ALLOCATION_INVALID,
-                    "Allocations reference distinct customer invoices.",
-                    new Dictionary<string, string> { [$"allocations[{index}].customerInvoiceId"] = "Distinct and required." });
+                throw new Rejection(RejectionCodes.ACCOUNTING_ALLOCATION_INVALID, "Allocations reference distinct customer invoices.", $"allocations[{index}].customerInvoiceId", "Distinct and required.");
             }
 
             var amount = AccountingFormat.ParseAmount(allocation.Amount, $"allocations[{index}].amount");
@@ -69,10 +64,7 @@ internal static partial class CustomerReceiptsEndpoints
 
             if (amount <= 0m)
             {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_ALLOCATION_INVALID,
-                    "An allocation requires a positive amount.",
-                    new Dictionary<string, string> { [$"allocations[{index}].amount"] = "Greater than zero." });
+                throw new Rejection(RejectionCodes.ACCOUNTING_ALLOCATION_INVALID, "An allocation requires a positive amount.", $"allocations[{index}].amount", "Greater than zero.");
             }
 
             total += amount;
@@ -83,17 +75,37 @@ internal static partial class CustomerReceiptsEndpoints
 
         if (total > receiptAmount)
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_ALLOCATION_INVALID,
-                "The allocations exceed the receipt amount.",
-                new Dictionary<string, string>
-                {
-                    ["amount"] = receiptAmount.ToString("0.0000", CultureInfo.InvariantCulture),
-                    ["allocated"] = total.ToString("0.0000", CultureInfo.InvariantCulture)
-                });
+            throw new Rejection(RejectionCodes.ACCOUNTING_ALLOCATION_INVALID, "The allocations exceed the receipt amount.",
+                new Dictionary<string, string> { ["amount"] = receiptAmount.ToString("0.0000", CultureInfo.InvariantCulture), ["allocated"] = total.ToString("0.0000", CultureInfo.InvariantCulture) });
         }
 
         return allocations;
+    }
+
+    private static void ValidateAllocation(
+        CustomerInvoice invoice,
+        Guid legalEntityId,
+        Guid customerId,
+        string currency,
+        decimal amount)
+    {
+        if (invoice.LegalEntityId != legalEntityId
+            || invoice.CustomerId != customerId
+            || invoice.Currency != currency)
+        {
+            throw new Rejection(RejectionCodes.ACCOUNTING_ALLOCATION_INVALID, "An allocation references an invoice of another customer, legal entity, or currency.", "customerInvoiceId", invoice.Id.ToString());
+        }
+
+        if (invoice.Status == SubledgerStatuses.Draft)
+        {
+            throw new Rejection(RejectionCodes.ACCOUNTING_ALLOCATION_INVALID, "An allocation references a draft customer invoice.", "customerInvoiceId", invoice.Id.ToString());
+        }
+
+        if (amount > invoice.OpenAmount)
+        {
+            throw new Rejection(RejectionCodes.ACCOUNTING_ALLOCATION_EXCEEDS_OPEN, "An allocation exceeds the customer invoice open amount.",
+                new Dictionary<string, string> { ["customerInvoiceId"] = invoice.Id.ToString(), ["openAmount"] = invoice.OpenAmount.ToString("0.0000", CultureInfo.InvariantCulture) });
+        }
     }
 
     private static async Task ValidateInvoicesAsync(
@@ -126,35 +138,7 @@ internal static partial class CustomerReceiptsEndpoints
                 throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No customer invoice matches an allocation.");
             }
 
-            if (invoice.LegalEntityId != legalEntityId
-                || invoice.CustomerId != customerId
-                || invoice.Currency != currency)
-            {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_ALLOCATION_INVALID,
-                    "An allocation references an invoice of another customer, legal entity, or currency.",
-                    new Dictionary<string, string> { ["customerInvoiceId"] = invoice.Id.ToString() });
-            }
-
-            if (invoice.Status == SubledgerStatuses.Draft)
-            {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_ALLOCATION_INVALID,
-                    "An allocation references a draft customer invoice.",
-                    new Dictionary<string, string> { ["customerInvoiceId"] = invoice.Id.ToString() });
-            }
-
-            if (allocation.Amount > invoice.OpenAmount)
-            {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_ALLOCATION_EXCEEDS_OPEN,
-                    "An allocation exceeds the customer invoice open amount.",
-                    new Dictionary<string, string>
-                    {
-                        ["customerInvoiceId"] = invoice.Id.ToString(),
-                        ["openAmount"] = invoice.OpenAmount.ToString("0.0000", CultureInfo.InvariantCulture)
-                    });
-            }
+            ValidateAllocation(invoice, legalEntityId, customerId, currency, allocation.Amount);
         }
     }
 
@@ -198,14 +182,9 @@ internal static partial class CustomerReceiptsEndpoints
         receipt.LegalEntityId,
         receipt.BankAccountCode,
         receipt.ValueDate,
-        receipt.Currency,
-        receipt.Status,
-        Format.Money(receipt.Amount, receipt.Currency),
-        Format.Money(receipt.UnappliedAmount, receipt.Currency),
-        receipt.JournalEntryId,
-        receipt.PostedAt,
-        receipt.Version,
+        receipt.Currency, receipt.Status,
+        Format.Money(receipt.Amount, receipt.Currency), Format.Money(receipt.UnappliedAmount, receipt.Currency),
+        receipt.JournalEntryId, receipt.PostedAt, receipt.Version,
         allocations.Select(allocation => new CustomerReceiptAllocationView(
-            allocation.CustomerInvoiceId,
-            Format.Money(allocation.Amount, receipt.Currency))).ToList());
+            allocation.CustomerInvoiceId, Format.Money(allocation.Amount, receipt.Currency))).ToList());
 }

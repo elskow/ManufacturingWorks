@@ -34,10 +34,7 @@ internal static partial class TaxInvoicesEndpoints
 
         if (invoice.Status != TaxInvoiceStatuses.Issued)
         {
-            throw new Rejection(
-                TaxInvoiceRejectionCodes.StatusInvalid,
-                "Only an issued tax invoice can be cancelled.",
-                new Dictionary<string, string> { ["status"] = invoice.Status });
+            throw new Rejection(TaxInvoiceRejectionCodes.StatusInvalid, "Only an issued tax invoice can be cancelled.", "status", invoice.Status);
         }
 
         var reason = RequireReason(body?.Reason);
@@ -53,15 +50,7 @@ internal static partial class TaxInvoicesEndpoints
         database.Entry(invoice).CurrentValues.SetValues(updated);
         AddCancelledOutbox(database, updated, now, correlationId);
 
-        try
-        {
-            await database.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            throw new Rejection(RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT, "The tax invoice changed while the request was processed.");
-        }
+        await Subledger.CommitAsync(database, transaction, "The tax invoice changed while the request was processed.", cancellationToken);
 
         await auditTrail.Append(
             new AuditEntry(

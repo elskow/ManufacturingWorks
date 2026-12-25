@@ -66,11 +66,7 @@ public sealed class CreditExposureReader(
                     throw new Rejection(
                         RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
                         "Credit exposure could not convert an open customer invoice through its posted journal entry.",
-                        new Dictionary<string, string>
-                        {
-                            ["journalEntryId"] = invoice.JournalEntryId?.ToString() ?? "",
-                            ["currency"] = baseCurrency
-                        });
+                        new Dictionary<string, string> { ["journalEntryId"] = invoice.JournalEntryId?.ToString() ?? "", ["currency"] = baseCurrency });
                 }
 
                 rate = journal.ExchangeRate;

@@ -22,7 +22,8 @@ internal static partial class FiscalPeriodsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "periodMonth must use the YYYY-MM format.",
-                new Dictionary<string, string> { ["periodMonth"] = "YYYY-MM." });
+                "periodMonth",
+                "YYYY-MM.");
         }
 
         return (year, month);
@@ -59,28 +60,24 @@ internal static partial class FiscalPeriodsEndpoints
         DateTimeOffset now,
         string correlationId)
     {
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        Subledger.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                period.TenantId,
+            period.TenantId,
+            "PeriodClosed",
+            eventId => new
+            {
                 eventId,
-                "PeriodClosed",
-                new
-                {
-                    eventId,
-                    tenantId = period.TenantId,
-                    legalEntityId = period.LegalEntityId,
-                    periodId = period.Id,
-                    periodMonth = AccountingFormat.PeriodMonth(period.Year, period.Month),
-                    year = period.Year,
-                    month = period.Month,
-                    closedBy = actorUserId,
-                    closedAt = period.ClosedAt ?? now,
-                    occurredAt = now
-                },
-                now,
-                correlationId));
+                tenantId = period.TenantId,
+                legalEntityId = period.LegalEntityId,
+                periodId = period.Id,
+                periodMonth = AccountingFormat.PeriodMonth(period.Year, period.Month),
+                year = period.Year,
+                month = period.Month,
+                closedBy = actorUserId,
+                closedAt = period.ClosedAt ?? now,
+                occurredAt = now
+            },
+            now,
+            correlationId);
     }
 }

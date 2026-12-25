@@ -10,14 +10,8 @@ internal sealed record TaxReportAmount(
 internal static class TaxReportQueries
 {
     internal static async Task<List<TaxReportAmount>> LoadPostedAmountsAsync(
-        AccountingDbContext database,
-        Guid tenantId,
-        Guid legalEntityId,
-        string baseCurrency,
-        DateOnly start,
-        DateOnly end,
-        bool rejectUnresolvedJournals,
-        string conversionFailureMessage,
+        AccountingDbContext database, Guid tenantId, Guid legalEntityId, string baseCurrency,
+        DateOnly start, DateOnly end, bool rejectUnresolvedJournals, string conversionFailureMessage,
         CancellationToken cancellationToken)
     {
         var transactions = await database.TaxTransactions
@@ -43,10 +37,7 @@ internal static class TaxReportQueries
             {
                 if (rejectUnresolvedJournals)
                 {
-                    throw new Rejection(
-                        RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
-                        "A tax transaction links to a journal entry that is not available for the legal entity.",
-                        new Dictionary<string, string> { ["journalEntryId"] = transaction.JournalEntryId.ToString() });
+                    throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "A tax transaction links to a journal entry that is not available for the legal entity.", "journalEntryId", transaction.JournalEntryId.ToString());
                 }
 
                 continue;
@@ -56,10 +47,7 @@ internal static class TaxReportQueries
             {
                 if (rejectUnresolvedJournals)
                 {
-                    throw new Rejection(
-                        RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
-                        "A tax transaction links to a journal entry of another legal entity.",
-                        new Dictionary<string, string> { ["journalEntryId"] = journal.Id.ToString() });
+                    throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "A tax transaction links to a journal entry of another legal entity.", "journalEntryId", journal.Id.ToString());
                 }
 
                 continue;
@@ -79,10 +67,7 @@ internal static class TaxReportQueries
 
             if (rate <= 0m)
             {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
-                    conversionFailureMessage,
-                    new Dictionary<string, string> { ["journalEntryId"] = journal.Id.ToString() });
+                throw new Rejection(RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED, conversionFailureMessage, "journalEntryId", journal.Id.ToString());
             }
 
             mapped.Add(new TaxReportAmount(

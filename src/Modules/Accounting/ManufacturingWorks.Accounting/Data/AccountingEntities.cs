@@ -54,7 +54,7 @@ public sealed record FiscalPeriod
     public int Version { get; init; }
 }
 
-public sealed record JournalEntry
+public sealed record JournalEntry : ITimestampedDocument
 {
     public const int DescriptionMaxLength = 512;
 
@@ -161,7 +161,7 @@ public sealed record TaxTransaction
     public DateTimeOffset CreatedAt { get; init; }
 }
 
-public sealed record SupplierNote
+public sealed record SupplierNote : ITimestampedDocument
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
@@ -218,7 +218,7 @@ public sealed record FxRevaluationCarrying
     public Guid? JournalEntryId { get; init; }
 }
 
-public sealed record SupplierInvoice
+public sealed record SupplierInvoice : ITimestampedDocument
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
@@ -267,7 +267,7 @@ public sealed record SupplierInvoiceLine
     public string AccountRole { get; init; } = "";
 }
 
-public sealed record CustomerInvoice
+public sealed record CustomerInvoice : ITimestampedDocument
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
@@ -314,7 +314,7 @@ public sealed record CustomerInvoiceLine
     public decimal GrossAmount { get; init; }
 }
 
-public sealed record CustomerCreditNote
+public sealed record CustomerCreditNote : ITimestampedDocument
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
@@ -432,7 +432,7 @@ public sealed record TaxInvoiceCoretaxSubmission
     public int Version { get; init; }
 }
 
-public sealed record SupplierPayment
+public sealed record SupplierPayment : ITimestampedDocument
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
@@ -466,7 +466,7 @@ public sealed record SupplierPaymentAllocation
     public decimal Amount { get; init; }
 }
 
-public sealed record CustomerReceipt
+public sealed record CustomerReceipt : ITimestampedDocument
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
@@ -543,7 +543,7 @@ public sealed record PaymentInstruction
     public int Version { get; init; }
 }
 
-public sealed record BankStatement
+public sealed record BankStatement : ITimestampedDocument
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }

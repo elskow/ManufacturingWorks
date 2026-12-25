@@ -106,10 +106,7 @@ internal sealed class CustomerReturnCrediting(
 
             if (requested <= 0m)
             {
-                throw new Rejection(
-                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                    "A return credit line requires a quantity greater than zero.",
-                    new Dictionary<string, string> { ["quantity"] = "Greater than zero." });
+                throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A return credit line requires a quantity greater than zero.", "quantity", "Greater than zero.");
             }
 
             var candidates = invoiceLines
@@ -150,20 +147,14 @@ internal sealed class CustomerReturnCrediting(
                 var description = BuildDescription(sourceDescription, invoiceLine.LineNo, duplicateItemLines);
 
                 lines.Add(new CustomerCreditNoteLineRequest(
-                    line.ItemId,
-                    take,
-                    string.IsNullOrWhiteSpace(line.Uom) ? invoiceLine.Uom : line.Uom,
-                    new MoneyPayload(
-                        invoiceLine.UnitPrice.ToString("0.0000", CultureInfo.InvariantCulture),
-                        invoice.Currency),
-                    invoiceLine.TaxCode,
-                    description));
+                    line.ItemId, take, string.IsNullOrWhiteSpace(line.Uom) ? invoiceLine.Uom : line.Uom,
+                    new MoneyPayload(invoiceLine.UnitPrice.ToString("0.0000", CultureInfo.InvariantCulture), invoice.Currency),
+                    invoiceLine.TaxCode, description));
             }
 
             if (pending > 0m)
             {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_CREDIT_NOTE_EXCEEDS_INVOICE,
+                throw new Rejection(RejectionCodes.ACCOUNTING_CREDIT_NOTE_EXCEEDS_INVOICE,
                     "The return quantity exceeds the remaining creditable quantity on the invoice lines for the item.",
                     new Dictionary<string, string>
                     {
@@ -180,26 +171,11 @@ internal sealed class CustomerReturnCrediting(
         }
 
         var outcome = await CustomerCreditNoteWriter.CreateAsync(
-            database,
-            legalEntities,
-            fxRates,
-            partners,
-            numbering,
-            auditTrail,
-            request.TenantId,
-            request.ActorUserId,
-            request.CorrelationId,
-            DateTimeOffset.UtcNow,
+            database, legalEntities, fxRates, partners, numbering, auditTrail,
+            request.TenantId, request.ActorUserId, request.CorrelationId, DateTimeOffset.UtcNow,
             new CustomerCreditNoteCommand(
-                request.LegalEntityId,
-                request.CustomerId,
-                invoice.Id,
-                request.CreditDate,
-                invoice.Currency,
-                request.Reason,
-                lines,
-                request.IdempotencyKey,
-                requestFingerprint),
+                request.LegalEntityId, request.CustomerId, invoice.Id, request.CreditDate, invoice.Currency,
+                request.Reason, lines, request.IdempotencyKey, requestFingerprint),
             cancellationToken);
 
         return new CustomerReturnCreditResult(outcome.CreditNote.Id, outcome.CreditNote.Number);

@@ -102,10 +102,7 @@ internal static partial class CustomerCreditNotesEndpoints
 
         if (!Matches(stored, rows, body))
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_IDEMPOTENCY_KEY_REUSED,
-                "The Idempotency-Key was already used by a different customer credit note.",
-                new Dictionary<string, string> { ["Idempotency-Key"] = "Already used with different content." });
+            throw new Rejection(RejectionCodes.ACCOUNTING_IDEMPOTENCY_KEY_REUSED, "The Idempotency-Key was already used by a different customer credit note.", "Idempotency-Key", "Already used with different content.");
         }
 
         return Results.Ok(View(stored, rows));
@@ -116,11 +113,7 @@ internal static partial class CustomerCreditNotesEndpoints
         CustomerCreditNote note,
         CancellationToken cancellationToken)
     {
-        var lines = await CustomerCreditNotePosting.LinesAsync(
-            database,
-            note.TenantId,
-            [note.Id],
-            cancellationToken);
+        var lines = await CustomerCreditNotePosting.LinesAsync(database, note.TenantId, [note.Id], cancellationToken);
 
         return View(note, lines.GetValueOrDefault(note.Id) ?? []);
     }
@@ -128,31 +121,14 @@ internal static partial class CustomerCreditNotesEndpoints
     private static CustomerCreditNoteView View(
         CustomerCreditNote note,
         IReadOnlyList<CustomerCreditNoteLine> lines) => new(
-        note.Id,
-        note.Number,
-        note.LegalEntityId,
-        note.CustomerId,
-        note.CorrectsInvoiceId,
-        note.CreditDate,
-        note.Currency,
-        note.Reason,
-        note.Status,
-        Format.Money(note.NetAmount, note.Currency),
-        Format.Money(note.TaxAmount, note.Currency),
-        Format.Money(note.GrossAmount, note.Currency),
-        note.JournalEntryId,
-        note.PostedAt,
-        note.Version,
+        note.Id, note.Number, note.LegalEntityId, note.CustomerId, note.CorrectsInvoiceId, note.CreditDate,
+        note.Currency, note.Reason, note.Status,
+        Format.Money(note.NetAmount, note.Currency), Format.Money(note.TaxAmount, note.Currency), Format.Money(note.GrossAmount, note.Currency),
+        note.JournalEntryId, note.PostedAt, note.Version,
         lines.Select(line => new CustomerCreditNoteLineView(
-            line.Id,
-            line.ItemId,
-            line.Description,
-            line.Quantity,
-            line.Uom,
-            line.UnitPrice is { } unitPrice ? Format.Money(unitPrice, note.Currency) : null,
-            line.TaxCode,
-            Format.Money(line.NetAmount, note.Currency),
-            Format.Money(line.TaxAmount, note.Currency),
+            line.Id, line.ItemId, line.Description, line.Quantity, line.Uom,
+            line.UnitPrice is { } unitPrice ? Format.Money(unitPrice, note.Currency) : null, line.TaxCode,
+            Format.Money(line.NetAmount, note.Currency), Format.Money(line.TaxAmount, note.Currency),
             Format.Money(line.GrossAmount, note.Currency))).ToList());
 
     private static bool Matches(

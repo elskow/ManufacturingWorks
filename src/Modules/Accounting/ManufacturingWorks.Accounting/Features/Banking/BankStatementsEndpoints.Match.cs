@@ -8,15 +8,9 @@ namespace ManufacturingWorks.Accounting;
 internal static partial class BankStatementsEndpoints
 {
     internal static async Task<IResult> Match(
-        Guid bankStatementId,
-        AccountingDbContext database,
-        IScopeAuthorizer scopeAuthorizer,
-        IAuditTrail auditTrail,
-        ClaimsPrincipal principal,
-        HttpRequest request,
-        HttpContext httpContext,
-        BankStatementMatchRequest? body,
-        CancellationToken cancellationToken)
+        Guid bankStatementId, AccountingDbContext database, IScopeAuthorizer scopeAuthorizer,
+        IAuditTrail auditTrail, ClaimsPrincipal principal, HttpRequest request, HttpContext httpContext,
+        BankStatementMatchRequest? body, CancellationToken cancellationToken)
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
@@ -30,23 +24,15 @@ internal static partial class BankStatementsEndpoints
 
         if (statement.Status == SubledgerStatuses.Closed)
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_BANK_STATEMENT_CLOSED,
-                "A closed bank statement cannot be matched again.",
-                new Dictionary<string, string> { ["status"] = statement.Status });
+            throw new Rejection(RejectionCodes.ACCOUNTING_BANK_STATEMENT_CLOSED, "A closed bank statement cannot be matched again.", "status", statement.Status);
         }
 
         request.RequireVersion(statement.Version);
 
-        var lines = await database.BankStatementLines
-            .Where(x => x.TenantId == tenantId && x.BankStatementId == statement.Id)
-            .OrderBy(x => x.LineNo)
-            .ToListAsync(cancellationToken);
+        var lines = await StatementLinesAsync(database, tenantId, statement.Id, cancellationToken);
 
         if (lines.Count == 0)
-        {
             throw new Rejection(RejectionCodes.ACCOUNTING_BANK_STATEMENT_OPEN_LINES, "The bank statement carries no lines.");
-        }
 
         var taken = new HashSet<(string Type, Guid Id)>();
 
@@ -88,31 +74,9 @@ internal static partial class BankStatementsEndpoints
         database.Entry(statement).CurrentValues.SetValues(updated);
 
         var now = DateTimeOffset.UtcNow;
-        var eventId = Guid.NewGuid();
+        AddMatchedOutbox(database, tenantId, statement, lines, matchedTotal, difference, now, httpContext.TraceIdentifier);
 
-        OutboxWriter<OutboxMessage>.Add(
-            database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
-                eventId,
-                "BankStatementMatched",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    legalEntityId = statement.LegalEntityId,
-                    bankStatementId = statement.Id,
-                    matchedLineCount = lines.Count(x => x.MatchedDocumentId is not null),
-                    unmatchedLineCount = lines.Count(x => x.MatchedDocumentId is null),
-                    matchedTotal,
-                    difference,
-                    occurredAt = now
-                },
-                now,
-                httpContext.TraceIdentifier));
-
-        await database.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        await Subledger.SaveAndCommitAsync(database, transaction, cancellationToken);
 
         await auditTrail.Append(
             new AuditEntry(

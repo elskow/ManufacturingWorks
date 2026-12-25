@@ -14,44 +14,21 @@ internal sealed class DokuPaymentAdapter(DokuCheckoutClient client) : IPaymentPr
         "DOKU Checkout hosted payment page for QRIS and virtual accounts.",
         "/api/v1/integration/payments/doku/notification",
         [
-            new(
-                "clientId",
-                "Client ID",
+            PaymentProviderDefinition.Field(
+                "clientId", "Client ID",
                 "DOKU Back Office Client ID used in request headers and callback verification.",
-                false,
-                true,
-                128,
-                false),
-            new(
-                "secretKey",
-                "Secret key",
+                false, true, 128),
+            PaymentProviderDefinition.Field(
+                "secretKey", "Secret key",
                 "DOKU Back Office secret key used for HMAC-SHA256 request signatures and callback verification.",
-                true,
-                true,
-                256,
-                true)
+                true, true, 256, allowColon: true)
         ],
         [
-            new(PaymentMethods.Qris, "QRIS", []),
-            new(
-                PaymentMethods.VirtualAccount,
-                "Virtual account",
-                [
-                    new("bca", "BCA"),
-                    new("bni", "BNI"),
-                    new("bri", "BRI"),
-                    new("bsi", "BSI"),
-                    new("cimb", "CIMB"),
-                    new("danamon", "Danamon"),
-                    new("mandiri", "Mandiri"),
-                    new("permata", "Permata"),
-                    new("btn", "BTN"),
-                    new("bnc", "BNC"),
-                    new("bss", "BSS"),
-                    new("bjb", "BJB"),
-                    new("sinarmas", "Sinarmas"),
-                    new("doku", "DOKU")
-                ])
+            PaymentProviderDefinition.Qris(),
+            PaymentProviderDefinition.VirtualAccount(
+                ("bca", "BCA"), ("bni", "BNI"), ("bri", "BRI"), ("bsi", "BSI"), ("cimb", "CIMB"),
+                ("danamon", "Danamon"), ("mandiri", "Mandiri"), ("permata", "Permata"), ("btn", "BTN"),
+                ("bnc", "BNC"), ("bss", "BSS"), ("bjb", "BJB"), ("sinarmas", "Sinarmas"), ("doku", "DOKU"))
         ]);
 
     public PaymentProviderDescriptor Descriptor => ProviderDescriptor;
@@ -69,55 +46,40 @@ internal sealed class DokuPaymentAdapter(DokuCheckoutClient client) : IPaymentPr
     public Task<PaymentChargeResult> CreateChargeAsync(
         PaymentChargeRequest request,
         IReadOnlyDictionary<string, string> credentials,
-        CancellationToken cancellationToken)
-    {
-        var clientId = PaymentProviderCredentials.Require(credentials, PaymentProviders.Doku, "clientId");
-        var secretKey = PaymentProviderCredentials.Require(credentials, PaymentProviders.Doku, "secretKey");
-        return client.CreateCheckoutAsync(request, clientId, secretKey, cancellationToken);
-    }
+        CancellationToken cancellationToken) =>
+        client.CreateCheckoutAsync(
+            request,
+            PaymentProviderCredentials.Require(credentials, PaymentProviders.Doku, "clientId"),
+            PaymentProviderCredentials.Require(credentials, PaymentProviders.Doku, "secretKey"),
+            cancellationToken);
 
     public PaymentCallbackEvent ParseCallback(JsonElement body)
     {
-        if (body.ValueKind != JsonValueKind.Object)
-        {
-            throw PaymentJson.CallbackInvalid("A payment notification JSON object is required.", "body");
-        }
-
+        PaymentJson.RequireObject(body);
         var order = PaymentJson.RequiredObject(body, "order");
         var transaction = PaymentJson.RequiredObject(body, "transaction");
         var reference = PaymentJson.RequiredString(order, "invoice_number", 64);
         var amount = PaymentJson.RequiredAmount(order, "amount");
         var status = PaymentJson.RequiredString(transaction, "status", 32).ToUpperInvariant();
 
-        if (status != "SUCCESS")
-        {
-            return new PaymentCallbackEvent(reference, amount, null, null, null, null, null);
-        }
-
-        var transactionId = PaymentJson.OptionalString(transaction, "original_request_id");
-
-        if (transactionId is { Length: > 128 })
-        {
-            transactionId = transactionId[..128];
-        }
-
-        var paidAt = PaymentJson.ParseDate(PaymentJson.OptionalString(transaction, "date"));
-        return new PaymentCallbackEvent(
-            reference,
-            amount,
-            null,
-            transactionId,
-            PaymentInstructionStatuses.Paid,
-            paidAt,
-            null);
+        return status == "SUCCESS"
+            ? new PaymentCallbackEvent(
+                reference,
+                amount,
+                null,
+                PaymentJson.Truncate(PaymentJson.OptionalString(transaction, "original_request_id"), 128),
+                PaymentInstructionStatuses.Paid,
+                PaymentJson.ParseDate(PaymentJson.OptionalString(transaction, "date")),
+                null)
+            : new PaymentCallbackEvent(reference, amount, null, null, null, null, null);
     }
 
     public bool VerifyCallback(PaymentCallbackVerification verification)
     {
-        var clientId = Header(verification.Headers, "Client-Id");
-        var requestId = Header(verification.Headers, "Request-Id");
-        var timestamp = Header(verification.Headers, "Request-Timestamp");
-        var signature = Header(verification.Headers, "Signature");
+        var clientId = PaymentJson.Header(verification.Headers, "Client-Id");
+        var requestId = PaymentJson.Header(verification.Headers, "Request-Id");
+        var timestamp = PaymentJson.Header(verification.Headers, "Request-Timestamp");
+        var signature = PaymentJson.Header(verification.Headers, "Signature");
 
         if (clientId is null || requestId is null || timestamp is null || signature is null)
         {
@@ -126,28 +88,35 @@ internal sealed class DokuPaymentAdapter(DokuCheckoutClient client) : IPaymentPr
 
         var separator = verification.CallbackSecret.IndexOf('\n');
 
-        if (separator <= 0)
-        {
-            return false;
-        }
-
-        var storedClientId = verification.CallbackSecret[..separator];
-        var secretKey = verification.CallbackSecret[(separator + 1)..];
-
-        if (!PaymentJson.FixedTimeEquals(storedClientId, clientId))
+        if (separator <= 0
+            || !PaymentJson.FixedTimeEquals(verification.CallbackSecret[..separator], clientId))
         {
             return false;
         }
 
         var digest = Convert.ToBase64String(SHA256.HashData(verification.RawBody));
-        var signing = $"Client-Id:{clientId}\nRequest-Id:{requestId}\nRequest-Timestamp:{timestamp}\nRequest-Target:{verification.RequestPath}\nDigest:{digest}";
-        var expected = "HMACSHA256=" + Convert.ToBase64String(
-            HMACSHA256.HashData(Encoding.UTF8.GetBytes(secretKey), Encoding.UTF8.GetBytes(signing)));
+        var expected = Signature(
+            clientId,
+            requestId,
+            timestamp,
+            verification.RequestPath,
+            digest,
+            verification.CallbackSecret[(separator + 1)..]);
         return PaymentJson.FixedTimeEquals(expected, signature);
     }
 
-    private static string? Header(IReadOnlyDictionary<string, string> headers, string name) =>
-        headers.TryGetValue(name, out var value) ? value : null;
+    internal static string Signature(
+        string clientId,
+        string requestId,
+        string timestamp,
+        string path,
+        string digest,
+        string secretKey) =>
+        "HMACSHA256=" + Convert.ToBase64String(
+            HMACSHA256.HashData(
+                Encoding.UTF8.GetBytes(secretKey),
+                Encoding.UTF8.GetBytes(
+                    $"Client-Id:{clientId}\nRequest-Id:{requestId}\nRequest-Timestamp:{timestamp}\nRequest-Target:{path}\nDigest:{digest}")));
 }
 
 internal sealed class DokuCheckoutClient(HttpClient http)
@@ -167,7 +136,7 @@ internal sealed class DokuCheckoutClient(HttpClient http)
             : SandboxEndpoint;
         var amount = decimal.Truncate(request.Amount);
         var methodCode = PaymentMethodCode(request.Method, request.BankCode);
-        var payload = new
+        var body = JsonSerializer.SerializeToUtf8Bytes(new
         {
             order = new
             {
@@ -180,54 +149,25 @@ internal sealed class DokuCheckoutClient(HttpClient http)
                 payment_due_date = 60,
                 payment_method_types = new[] { methodCode }
             }
-        };
-        var body = JsonSerializer.SerializeToUtf8Bytes(payload);
+        });
         var requestId = Guid.NewGuid().ToString();
         var timestamp = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
         var digest = Convert.ToBase64String(SHA256.HashData(body));
-        var signing = $"Client-Id:{clientId}\nRequest-Id:{requestId}\nRequest-Timestamp:{timestamp}\nRequest-Target:{PaymentPath}\nDigest:{digest}";
-        var signature = "HMACSHA256=" + Convert.ToBase64String(
-            HMACSHA256.HashData(Encoding.UTF8.GetBytes(secretKey), Encoding.UTF8.GetBytes(signing)));
-
-        using var message = new HttpRequestMessage(HttpMethod.Post, endpoint);
+        var signature = DokuPaymentAdapter.Signature(clientId, requestId, timestamp, PaymentPath, digest, secretKey);
+        var content = new ByteArrayContent(body);
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        using var message = PaymentJson.PostJsonRequest(endpoint, content);
         message.Headers.TryAddWithoutValidation("Client-Id", clientId);
         message.Headers.TryAddWithoutValidation("Request-Id", requestId);
         message.Headers.TryAddWithoutValidation("Request-Timestamp", timestamp);
         message.Headers.TryAddWithoutValidation("Signature", signature);
-        message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        var content = new ByteArrayContent(body);
-        content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-        message.Content = content;
 
-        HttpResponseMessage response;
-
-        try
-        {
-            response = await http.SendAsync(message, cancellationToken);
-        }
-        catch (HttpRequestException)
-        {
-            throw PaymentJson.ProviderUnavailable(PaymentProviders.Doku);
-        }
-        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            throw PaymentJson.ProviderUnavailable(PaymentProviders.Doku);
-        }
-
-        using (response)
-        {
-            var text = await response.Content.ReadAsStringAsync(cancellationToken);
-
-            if (!response.IsSuccessStatusCode)
+        return await PaymentJson.SendJsonAsync(
+            http,
+            message,
+            PaymentProviders.Doku,
+            root =>
             {
-                throw PaymentJson.ProviderUnavailable(PaymentProviders.Doku);
-            }
-
-            try
-            {
-                using var document = JsonDocument.Parse(text);
-                var root = document.RootElement;
-
                 if (root.ValueKind != JsonValueKind.Object
                     || !root.TryGetProperty("response", out var responseElement)
                     || responseElement.ValueKind != JsonValueKind.Object)
@@ -255,34 +195,17 @@ internal sealed class DokuCheckoutClient(HttpClient http)
                     throw PaymentJson.ProviderUnavailable(PaymentProviders.Doku);
                 }
 
-                var tokenId = paymentElement.TryGetProperty("token_id", out var tokenElement)
-                    && tokenElement.ValueKind == JsonValueKind.String
-                    ? tokenElement.GetString()?.Trim()
-                    : null;
-                var redirectUrl = paymentElement.TryGetProperty("url", out var urlElement)
-                    && urlElement.ValueKind == JsonValueKind.String
-                    ? urlElement.GetString()?.Trim()
-                    : null;
-
-                if (string.IsNullOrWhiteSpace(tokenId)
-                    || tokenId.Length > 256
-                    || tokenId.Any(char.IsControl)
-                    || string.IsNullOrWhiteSpace(redirectUrl)
-                    || redirectUrl.Length > 2048
-                    || !Uri.TryCreate(redirectUrl, UriKind.Absolute, out var redirect)
-                    || redirect.Scheme != Uri.UriSchemeHttps
-                    || !AllowedHosts(request.Environment).Contains(redirect.Host, StringComparer.OrdinalIgnoreCase))
-                {
-                    throw PaymentJson.ProviderUnavailable(PaymentProviders.Doku);
-                }
-
+                var tokenId = PaymentJson.RequireReference(
+                    PaymentJson.OptionalString(paymentElement, "token_id"),
+                    PaymentProviders.Doku,
+                    rejectControlCharacters: true);
+                var redirectUrl = PaymentJson.RequireRedirectUrl(
+                    PaymentJson.OptionalString(paymentElement, "url"),
+                    AllowedHosts(request.Environment),
+                    PaymentProviders.Doku);
                 return new PaymentChargeResult(tokenId, redirectUrl);
-            }
-            catch (JsonException)
-            {
-                throw PaymentJson.ProviderUnavailable(PaymentProviders.Doku);
-            }
-        }
+            },
+            cancellationToken);
     }
 
     private static string PaymentMethodCode(string method, string? bankCode)
@@ -308,13 +231,7 @@ internal sealed class DokuCheckoutClient(HttpClient http)
             "bjb" => "VIRTUAL_ACCOUNT_BJB",
             "sinarmas" => "VIRTUAL_ACCOUNT_Sinarmas",
             "doku" => "VIRTUAL_ACCOUNT_DOKU",
-            _ => throw new Rejection(
-                RejectionCodes.ACCOUNTING_PAYMENT_METHOD_UNSUPPORTED,
-                "The virtual account bank code is not supported by the provider adapter.",
-                new Dictionary<string, string>
-                {
-                    ["bankCode"] = "Supported: bca, bni, bri, bsi, cimb, danamon, mandiri, permata, btn, bnc, bss, bjb, sinarmas, doku."
-                })
+            _ => throw PaymentMethods.UnsupportedBankCode("bca, bni, bri, bsi, cimb, danamon, mandiri, permata, btn, bnc, bss, bjb, sinarmas, doku")
         };
     }
 

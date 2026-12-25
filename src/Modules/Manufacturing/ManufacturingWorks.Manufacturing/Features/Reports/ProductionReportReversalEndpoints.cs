@@ -78,7 +78,8 @@ internal static class ProductionReportReversalEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_ORDER_STATE_INVALID,
                 "A closed production order does not accept report reversals.",
-                new Dictionary<string, string> { ["status"] = order.Status });
+                "status",
+                order.Status);
         }
 
         var report = await database.ProductionReports
@@ -140,7 +141,8 @@ internal static class ProductionReportReversalEndpoints
                 throw new Rejection(
                     RejectionCodes.INVENTORY_ITEM_NOT_STOCK_MANAGED,
                     $"The item {item.Code} is not stock-managed for this legal entity.",
-                    new Dictionary<string, string> { [$"{field}.itemId"] = item.ItemId.ToString() });
+                    $"{field}.itemId",
+                    item.ItemId.ToString());
             }
 
             await ProductionStockResolution.ResolveLocationAsync(
@@ -328,67 +330,61 @@ internal static class ProductionReportReversalEndpoints
         };
 
         database.ProductionReportReversals.Add(reversal);
-        database.IdempotencyKeys.Add(new IdempotencyKey
-        {
-            Id = Guid.NewGuid(),
-            TenantId = tenantId,
-            Operation = "production_report_reverse",
-            Key = idempotencyKey,
-            ResourceId = reversal.Id,
-            RequestFingerprint = fingerprint,
-            CreatedAt = now
-        });
-
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingIdempotency.Record(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "production_report_reverse",
+            idempotencyKey,
+            reversal.Id,
+            now,
+            fingerprint);
+
+        ManufacturingOutbox.Publish(
+            database,
+            tenantId,
+            "ProductionReportReversed",
+            eventId => new
+            {
                 eventId,
-                "ProductionReportReversed",
-                new
+                tenantId,
+                occurredAt = now,
+                legalEntityId = order.LegalEntityId,
+                productionOrderId = order.Id,
+                orderNumber = order.OrderNumber,
+                reportId = report.Id,
+                reportNumber = report.ReportNumber,
+                reportType = report.ReportType,
+                reversalId = reversal.Id,
+                reason,
+                movementReference,
+                outputMovementReference = outputMovement?.DocumentNumber,
+                consumptionMovementReference = returnMovement?.DocumentNumber,
+                orderStatus = updatedOrder.Status,
+                orderVersion = updatedOrder.Version,
+                reopened = reopen,
+                outputs = outputs.Select(x => new
                 {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    legalEntityId = order.LegalEntityId,
-                    productionOrderId = order.Id,
-                    orderNumber = order.OrderNumber,
-                    reportId = report.Id,
-                    reportNumber = report.ReportNumber,
-                    reportType = report.ReportType,
-                    reversalId = reversal.Id,
-                    reason,
-                    movementReference,
-                    outputMovementReference = outputMovement?.DocumentNumber,
-                    consumptionMovementReference = returnMovement?.DocumentNumber,
-                    orderStatus = updatedOrder.Status,
-                    orderVersion = updatedOrder.Version,
-                    reopened = reopen,
-                    outputs = outputs.Select(x => new
-                    {
-                        x.ItemId,
-                        x.LotId,
-                        x.SerialId,
-                        x.Quantity,
-                        x.Uom
-                    }),
-                    consumptions = consumptions.Select(x => new
-                    {
-                        x.MaterialLineId,
-                        x.ItemId,
-                        x.LotId,
-                        x.SerialId,
-                        x.Quantity,
-                        x.Uom,
-                        movementQuantity = x.MovementQuantity > 0m
-                            ? x.MovementQuantity
-                            : materialIssueReport ? x.Quantity : 0m
-                    })
-                },
-                now,
-                correlationId));
+                    x.ItemId,
+                    x.LotId,
+                    x.SerialId,
+                    x.Quantity,
+                    x.Uom
+                }),
+                consumptions = consumptions.Select(x => new
+                {
+                    x.MaterialLineId,
+                    x.ItemId,
+                    x.LotId,
+                    x.SerialId,
+                    x.Quantity,
+                    x.Uom,
+                    movementQuantity = x.MovementQuantity > 0m
+                        ? x.MovementQuantity
+                        : materialIssueReport ? x.Quantity : 0m
+                })
+            },
+            now,
+            correlationId);
 
         try
         {
@@ -546,7 +542,8 @@ internal static class ProductionReportReversalEndpoints
             throw new Rejection(
                 RejectionCodes.INVENTORY_LOT_REQUIRED,
                 $"The item {item.Code} requires a lot.",
-                new Dictionary<string, string> { [$"{field}.lotId"] = "Required for a lot-tracked item." });
+                $"{field}.lotId",
+                "Required for a lot-tracked item.");
         }
 
         if (lotId is { } resolvedLotId)
@@ -555,13 +552,15 @@ internal static class ProductionReportReversalEndpoints
                 ?? throw new Rejection(
                     RejectionCodes.INVENTORY_LOT_NOT_FOUND,
                     "No lot matches the identifier.",
-                    new Dictionary<string, string> { [$"{field}.lotId"] = resolvedLotId.ToString() });
+                    $"{field}.lotId",
+                    resolvedLotId.ToString());
             if (lot.ItemId != item.ItemId)
             {
                 throw new Rejection(
                     RejectionCodes.INVENTORY_LOT_ITEM_MISMATCH,
                     "The lot belongs to another item.",
-                    new Dictionary<string, string> { [$"{field}.lotId"] = lot.Id.ToString() });
+                    $"{field}.lotId",
+                    lot.Id.ToString());
             }
 
             if (item.Tracking.ExpiryRequired && (lot.ExpiresAt is null || lot.ExpiresAt < now))
@@ -569,7 +568,8 @@ internal static class ProductionReportReversalEndpoints
                 throw new Rejection(
                     RejectionCodes.INVENTORY_LOT_EXPIRED,
                     "The lot carries no valid expiry for an expiry-controlled item.",
-                    new Dictionary<string, string> { [$"{field}.lotId"] = lot.Id.ToString() });
+                    $"{field}.lotId",
+                    lot.Id.ToString());
             }
         }
 
@@ -580,7 +580,8 @@ internal static class ProductionReportReversalEndpoints
                 throw new Rejection(
                     RejectionCodes.INVENTORY_SERIAL_REQUIRED,
                     $"The item {item.Code} requires a serial number.",
-                    new Dictionary<string, string> { [$"{field}.serialId"] = "Required for a serial-tracked item." });
+                    $"{field}.serialId",
+                    "Required for a serial-tracked item.");
             }
 
             if (quantity != 1m)
@@ -588,20 +589,23 @@ internal static class ProductionReportReversalEndpoints
                 throw new Rejection(
                     RejectionCodes.INVENTORY_SERIAL_QUANTITY_INVALID,
                     "A serial-tracked line carries a quantity of exactly one.",
-                    new Dictionary<string, string> { [$"{field}.quantity"] = Amounts.RoundQuantity(quantity).ToString(System.Globalization.CultureInfo.InvariantCulture) });
+                    $"{field}.quantity",
+                    Amounts.RoundQuantity(quantity).ToString(System.Globalization.CultureInfo.InvariantCulture));
             }
 
             var serial = await tracking.FindSerial(serialId.Value, cancellationToken)
                 ?? throw new Rejection(
                     RejectionCodes.INVENTORY_SERIAL_NOT_FOUND,
                     "No serial number matches the identifier.",
-                    new Dictionary<string, string> { [$"{field}.serialId"] = serialId.Value.ToString() });
+                    $"{field}.serialId",
+                    serialId.Value.ToString());
             if (serial.ItemId != item.ItemId)
             {
                 throw new Rejection(
                     RejectionCodes.INVENTORY_SERIAL_ITEM_MISMATCH,
                     "The serial number belongs to another item.",
-                    new Dictionary<string, string> { [$"{field}.serialId"] = serial.Id.ToString() });
+                    $"{field}.serialId",
+                    serial.Id.ToString());
             }
 
             if (lotId is { } linkedLotId && serial.LotId is { } serialLotId && serialLotId != linkedLotId)
@@ -609,7 +613,8 @@ internal static class ProductionReportReversalEndpoints
                 throw new Rejection(
                     RejectionCodes.INVENTORY_SERIAL_LOT_MISMATCH,
                     "The serial number belongs to another lot.",
-                    new Dictionary<string, string> { [$"{field}.serialId"] = serial.Id.ToString() });
+                    $"{field}.serialId",
+                    serial.Id.ToString());
             }
         }
     }
@@ -618,11 +623,13 @@ internal static class ProductionReportReversalEndpoints
         new(
             RejectionCodes.MANUFACTURING_REPORT_ALREADY_REVERSED,
             "The production report has already been reversed.",
-            new Dictionary<string, string> { ["originalReportId"] = reportId.ToString() });
+            "originalReportId",
+            reportId.ToString());
 
     private static Rejection NotAllowed(Guid reportId) =>
         new(
             RejectionCodes.MANUFACTURING_REPORT_REVERSAL_NOT_ALLOWED,
             "The production report lacks the recorded warehouse, location, or movement details required for reversal.",
-            new Dictionary<string, string> { ["originalReportId"] = reportId.ToString() });
+            "originalReportId",
+            reportId.ToString());
 }

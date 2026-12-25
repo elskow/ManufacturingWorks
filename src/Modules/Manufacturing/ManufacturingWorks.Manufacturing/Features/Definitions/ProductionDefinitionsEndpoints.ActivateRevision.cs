@@ -26,7 +26,8 @@ internal static partial class ProductionDefinitionsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A revision is required.",
-                new Dictionary<string, string> { ["revisionId"] = "Required." });
+                "revisionId",
+                "Required.");
         }
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -60,7 +61,8 @@ internal static partial class ProductionDefinitionsEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_REVISION_ALREADY_ACTIVE,
                 "The revision is already the active revision of the definition.",
-                new Dictionary<string, string> { ["revisionId"] = revision.Id.ToString() });
+                "revisionId",
+                revision.Id.ToString());
         }
 
         var activeRevisions = await database.ProductionDefinitionRevisions
@@ -100,27 +102,23 @@ internal static partial class ProductionDefinitionsEndpoints
 
         database.Entry(definition).CurrentValues.SetValues(updatedDefinition);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "ProductionDefinitionRevisionActivated",
+            eventId => new
+            {
                 eventId,
-                "ProductionDefinitionRevisionActivated",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    definitionId = definition.Id,
-                    revisionId = revision.Id,
-                    revisionCode = revision.RevisionCode,
-                    previousRevisionId = definition.ActiveRevisionId,
-                    definitionVersion = updatedDefinition.Version
-                },
-                now,
-                ManufacturingRequestContext.CorrelationId(context)));
+                tenantId,
+                occurredAt = now,
+                definitionId = definition.Id,
+                revisionId = revision.Id,
+                revisionCode = revision.RevisionCode,
+                previousRevisionId = definition.ActiveRevisionId,
+                definitionVersion = updatedDefinition.Version
+            },
+            now,
+            ManufacturingRequestContext.CorrelationId(context));
 
         try
         {
@@ -132,7 +130,8 @@ internal static partial class ProductionDefinitionsEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_REVISION_CONFLICT,
                 "Another revision became active for this definition.",
-                new Dictionary<string, string> { ["revisionId"] = revision.Id.ToString() });
+                "revisionId",
+                revision.Id.ToString());
         }
 
         await auditTrail.Append(

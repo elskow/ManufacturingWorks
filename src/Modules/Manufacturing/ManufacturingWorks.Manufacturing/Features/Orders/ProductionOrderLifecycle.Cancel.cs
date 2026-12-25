@@ -54,7 +54,8 @@ internal static partial class ProductionOrderLifecycle
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_CANCELLATION_NOT_PERMITTED,
                 "A production order cannot be cancelled after consumption or output.",
-                new Dictionary<string, string> { ["productionOrderId"] = order.Id.ToString() });
+                "productionOrderId",
+                order.Id.ToString());
         }
 
         if (order.Status is ProductionOrderStatuses.Completed or ProductionOrderStatuses.Closed)
@@ -62,7 +63,8 @@ internal static partial class ProductionOrderLifecycle
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_ORDER_STATE_INVALID,
                 $"A production order in {order.Status} cannot be cancelled.",
-                new Dictionary<string, string> { ["status"] = order.Status });
+                "status",
+                order.Status);
         }
 
         var activeReservations = await reservations.GetActiveByDemand(
@@ -89,28 +91,24 @@ internal static partial class ProductionOrderLifecycle
 
         database.Entry(order).CurrentValues.SetValues(updated);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "ProductionOrderCancelled",
+            eventId => new
+            {
                 eventId,
-                "ProductionOrderCancelled",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    productionOrderId = order.Id,
-                    orderNumber = order.OrderNumber,
-                    legalEntityId = order.LegalEntityId,
-                    cancellationReason = reason,
-                    releasedReservationIds,
-                    version = updated.Version
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                productionOrderId = order.Id,
+                orderNumber = order.OrderNumber,
+                legalEntityId = order.LegalEntityId,
+                cancellationReason = reason,
+                releasedReservationIds,
+                version = updated.Version
+            },
+            now,
+            correlationId);
 
         try
         {

@@ -49,7 +49,8 @@ internal static class WorkCenterCalendarEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "dayOfWeek is 1 (Monday) through 7 (Sunday).",
-                    new Dictionary<string, string> { ["days.dayOfWeek"] = "1 to 7." });
+                    "days.dayOfWeek",
+                    "1 to 7.");
             }
 
             EnsureCapacity(day.CapacityMinutes, "days.capacityMinutes");
@@ -59,7 +60,8 @@ internal static class WorkCenterCalendarEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "Each weekday appears once in a calendar.",
-                    new Dictionary<string, string> { ["days.dayOfWeek"] = day.DayOfWeek.ToString() });
+                    "days.dayOfWeek",
+                    day.DayOfWeek.ToString());
             }
         }
 
@@ -74,7 +76,8 @@ internal static class WorkCenterCalendarEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "Each exception date appears once in a calendar.",
-                    new Dictionary<string, string> { ["exceptions.date"] = exception.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
+                    "exceptions.date",
+                    exception.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
             }
         }
 
@@ -467,7 +470,8 @@ internal static class WorkCenterCalendarEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "legalEntityId is required.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+                "legalEntityId",
+                "Required.");
         }
 
         await scopeAuthorizer.Demand(ManufacturingPermissions.Read, entityId, cancellationToken);
@@ -603,26 +607,23 @@ internal static class WorkCenterCalendarEndpoints
         DateTimeOffset now,
         HttpContext context)
     {
-        var eventId = Guid.NewGuid();
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "WorkCenterCalendarUpdated",
+            eventId => new
+            {
                 eventId,
-                "WorkCenterCalendarUpdated",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    workCenterId,
-                    change,
-                    key,
-                    value,
-                    version = workCenterVersion
-                },
-                now,
-                ManufacturingRequestContext.CorrelationId(context)));
+                tenantId,
+                occurredAt = now,
+                workCenterId,
+                change,
+                key,
+                value,
+                version = workCenterVersion
+            },
+            now,
+            ManufacturingRequestContext.CorrelationId(context));
     }
 
     private static async Task<WorkCenterCalendarView> CalendarViewAsync(
@@ -655,7 +656,8 @@ internal static class WorkCenterCalendarEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "dayOfWeek is 1 (Monday) through 7 (Sunday).",
-                new Dictionary<string, string> { ["dayOfWeek"] = "1 to 7." });
+                "dayOfWeek",
+                "1 to 7.");
         }
     }
 
@@ -666,7 +668,8 @@ internal static class WorkCenterCalendarEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "Capacity minutes are between zero and a week of minutes.",
-                new Dictionary<string, string> { [field] = "0 to 10080." });
+                field,
+                "0 to 10080.");
         }
     }
 
@@ -680,7 +683,8 @@ internal static class WorkCenterCalendarEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 $"The date range must be forward and at most {maximumDays} days.",
-                new Dictionary<string, string> { ["to"] = $"Within {maximumDays} days of from." });
+                "to",
+                $"Within {maximumDays} days of from.");
         }
 
         return (fromDate, toDate);

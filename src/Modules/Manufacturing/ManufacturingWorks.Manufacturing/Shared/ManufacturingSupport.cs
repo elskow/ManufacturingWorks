@@ -293,8 +293,54 @@ internal static class ManufacturingIdempotency
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_IDEMPOTENCY_KEY_REUSED,
                 "The idempotency key is already bound to a different request.",
-                new Dictionary<string, string> { ["Idempotency-Key"] = "Reused with a different request." });
+                "Idempotency-Key",
+                "Reused with a different request.");
         }
+    }
+
+    internal static void Record(
+        ManufacturingDbContext database,
+        Guid tenantId,
+        string operation,
+        string key,
+        Guid resourceId,
+        DateTimeOffset now,
+        string? fingerprint = null) =>
+        database.IdempotencyKeys.Add(new IdempotencyKey
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            Operation = operation,
+            Key = key,
+            ResourceId = resourceId,
+            RequestFingerprint = fingerprint ?? "",
+            CreatedAt = now
+        });
+}
+
+internal static class ManufacturingOutbox
+{
+    internal static Guid Publish(
+        ManufacturingDbContext database,
+        Guid tenantId,
+        string eventType,
+        Func<Guid, object> payload,
+        DateTimeOffset now,
+        string correlationId)
+    {
+        var eventId = Guid.NewGuid();
+
+        OutboxWriter<OutboxMessage>.Add(
+            database,
+            OutboxWriter<OutboxMessage>.Create(
+                tenantId,
+                eventId,
+                eventType,
+                payload(eventId),
+                now,
+                correlationId));
+
+        return eventId;
     }
 }
 

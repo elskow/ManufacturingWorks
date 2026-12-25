@@ -14,7 +14,8 @@ internal static partial class ProductionDefinitionsEndpoints
             _ => throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The production model must be process or discrete.",
-                new Dictionary<string, string> { ["productionModel"] = "process or discrete." })
+                "productionModel",
+                "process or discrete.")
         };
     }
 }

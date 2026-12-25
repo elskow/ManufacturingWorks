@@ -56,7 +56,8 @@ internal static partial class ProductionOrderLifecycle
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_ORDER_STATE_INVALID,
                 $"A production order in {order.Status} cannot be released.",
-                new Dictionary<string, string> { ["status"] = order.Status });
+                "status",
+                order.Status);
         }
 
         var revision = await ProductionDefinitionQueries.LockRevisionAsync(
@@ -68,7 +69,8 @@ internal static partial class ProductionOrderLifecycle
             ?? throw new Rejection(
                 RejectionCodes.MANUFACTURING_RELEASE_VALIDATION_FAILED,
                 "The pinned definition revision does not exist.",
-                new Dictionary<string, string> { ["revision"] = "Not found." });
+                "revision",
+                "Not found.");
 
         var routingRevisionId = order.RoutingRevisionId ?? order.DefinitionRevisionId;
         var routingRevision = routingRevisionId == revision.Id
@@ -546,10 +548,8 @@ internal static partial class ProductionOrderLifecycle
                         throw new Rejection(
                             RejectionCodes.MANUFACTURING_RELEASE_VALIDATION_FAILED,
                             "Release validation failed: material warehouse or default storage location is missing.",
-                            new Dictionary<string, string>(StringComparer.Ordinal)
-                            {
-                                [$"{field}.warehouseId"] = "No warehouse or default storage location is available."
-                            });
+                            $"{field}.warehouseId",
+                            "No warehouse or default storage location is available.");
                     }
 
                     if (fallback.DefaultStorageLocationId is not { } defaultLocation)
@@ -557,10 +557,8 @@ internal static partial class ProductionOrderLifecycle
                         throw new Rejection(
                             RejectionCodes.MANUFACTURING_RELEASE_VALIDATION_FAILED,
                             "Release validation failed: material warehouse or default storage location is missing.",
-                            new Dictionary<string, string>(StringComparer.Ordinal)
-                            {
-                                [$"{field}.storageLocationId"] = "No default storage location is available."
-                            });
+                            $"{field}.storageLocationId",
+                            "No default storage location is available.");
                     }
 
                     warehouseId = fallback.WarehouseId;
@@ -781,15 +779,11 @@ internal static partial class ProductionOrderLifecycle
             }
             database.ProductionOrderOperations.AddRange(operations);
 
-            var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
-            database,
-            OutboxWriter<OutboxMessage>.Create(
+            ManufacturingOutbox.Publish(
+                database,
                 tenantId,
-                eventId,
                 "ProductionOrderReleased",
-                new
+                eventId => new
                 {
                     eventId,
                     tenantId,
@@ -827,7 +821,7 @@ internal static partial class ProductionOrderLifecycle
                     })
                 },
                 now,
-                correlationId));
+                correlationId);
 
             await database.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);

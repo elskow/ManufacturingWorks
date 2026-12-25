@@ -33,11 +33,12 @@ internal static partial class ProductionOrderLifecycle
         var correlationId = ManufacturingRequestContext.CorrelationId(httpContextAccessor.HttpContext);
         var idempotencyKey = request.IdempotencyKey();
 
-        var replay = await database.IdempotencyKeys
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                x => x.TenantId == tenantId && x.Operation == "production_close" && x.Key == idempotencyKey,
-                cancellationToken);
+        var replay = await ManufacturingIdempotency.FindAsync(
+            database,
+            tenantId,
+            "production_close",
+            idempotencyKey,
+            cancellationToken);
 
         if (replay is not null)
         {
@@ -46,7 +47,8 @@ internal static partial class ProductionOrderLifecycle
                 throw new Rejection(
                     RejectionCodes.MANUFACTURING_IDEMPOTENCY_KEY_REUSED,
                     "The idempotency key belongs to another production order.",
-                    new Dictionary<string, string> { ["Idempotency-Key"] = "Reused for another resource." });
+                    "Idempotency-Key",
+                    "Reused for another resource.");
             }
 
             var replayOrder = await ProductionOrderQueries.FindAsync(database, tenantId, replay.ResourceId, cancellationToken);
@@ -80,7 +82,8 @@ internal static partial class ProductionOrderLifecycle
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_ORDER_STATE_INVALID,
                 $"A production order in {order.Status} cannot be closed.",
-                new Dictionary<string, string> { ["status"] = order.Status });
+                "status",
+                order.Status);
         }
 
         var operations = await ProductionOrderQueries.LockOperationsAsync(database, tenantId, order.Id, cancellationToken);
@@ -236,71 +239,61 @@ internal static partial class ProductionOrderLifecycle
 
         database.Entry(order).CurrentValues.SetValues(updated);
 
-        database.IdempotencyKeys.Add(new IdempotencyKey
-        {
-            Id = Guid.NewGuid(),
-            TenantId = tenantId,
-            Operation = "production_close",
-            Key = idempotencyKey,
-            ResourceId = order.Id,
-            CreatedAt = now
-        });
-
-        var costEventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingIdempotency.Record(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
-                costEventId,
-                "ProductionCostFactsReady",
-                new
-                {
-                    eventId = costEventId,
-                    tenantId,
-                    occurredAt = now,
-                    legalEntityId = order.LegalEntityId,
-                    productionOrderId = order.Id,
-                    orderNumber = order.OrderNumber,
-                    orderVersion = order.Version,
-                    idempotencyKey = accountingIdempotencyKey,
-                    materialValue,
-                    laborValue,
-                    machineValue,
-                    overheadValue,
-                    wipValue,
-                    outputValue,
-                    varianceValue,
-                    currency = order.Currency,
-                    postingReference
-                },
-                now,
-                correlationId));
+            tenantId,
+            "production_close",
+            idempotencyKey,
+            order.Id,
+            now);
 
-        var closedEventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
+            tenantId,
+            "ProductionCostFactsReady",
+            eventId => new
+            {
+                eventId,
                 tenantId,
-                closedEventId,
-                "ProductionOrderClosed",
-                new
-                {
-                    eventId = closedEventId,
-                    tenantId,
-                    occurredAt = now,
-                    productionOrderId = order.Id,
-                    orderNumber = order.OrderNumber,
-                    legalEntityId = order.LegalEntityId,
-                    wipValue,
-                    varianceValue,
-                    currency = order.Currency,
-                    postingReference,
-                    version = updated.Version
-                },
-                now,
-                correlationId));
+                occurredAt = now,
+                legalEntityId = order.LegalEntityId,
+                productionOrderId = order.Id,
+                orderNumber = order.OrderNumber,
+                orderVersion = order.Version,
+                idempotencyKey = accountingIdempotencyKey,
+                materialValue,
+                laborValue,
+                machineValue,
+                overheadValue,
+                wipValue,
+                outputValue,
+                varianceValue,
+                currency = order.Currency,
+                postingReference
+            },
+            now,
+            correlationId);
+
+        ManufacturingOutbox.Publish(
+            database,
+            tenantId,
+            "ProductionOrderClosed",
+            eventId => new
+            {
+                eventId,
+                tenantId,
+                occurredAt = now,
+                productionOrderId = order.Id,
+                orderNumber = order.OrderNumber,
+                legalEntityId = order.LegalEntityId,
+                wipValue,
+                varianceValue,
+                currency = order.Currency,
+                postingReference,
+                version = updated.Version
+            },
+            now,
+            correlationId);
 
         try
         {
@@ -311,11 +304,12 @@ internal static partial class ProductionOrderLifecycle
         {
             await transaction.RollbackAsync(cancellationToken);
 
-            var existing = await database.IdempotencyKeys
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    x => x.TenantId == tenantId && x.Operation == "production_close" && x.Key == idempotencyKey,
-                    cancellationToken);
+            var existing = await ManufacturingIdempotency.FindAsync(
+                database,
+                tenantId,
+                "production_close",
+                idempotencyKey,
+                cancellationToken);
 
             if (existing is null)
             {

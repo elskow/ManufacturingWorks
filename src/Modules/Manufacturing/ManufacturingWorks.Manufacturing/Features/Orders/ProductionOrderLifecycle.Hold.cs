@@ -40,7 +40,8 @@ internal static partial class ProductionOrderLifecycle
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_ORDER_STATE_INVALID,
                 $"A production order in {order.Status} cannot be placed on hold.",
-                new Dictionary<string, string> { ["status"] = order.Status });
+                "status",
+                order.Status);
         }
 
         var updated = order with
@@ -53,29 +54,25 @@ internal static partial class ProductionOrderLifecycle
 
         database.Entry(order).CurrentValues.SetValues(updated);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "ProductionOrderHeld",
+            eventId => new
+            {
                 eventId,
-                "ProductionOrderHeld",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    productionOrderId = order.Id,
-                    orderNumber = order.OrderNumber,
-                    legalEntityId = order.LegalEntityId,
-                    previousStatus = order.Status,
-                    status = updated.Status,
-                    reason,
-                    version = updated.Version
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                productionOrderId = order.Id,
+                orderNumber = order.OrderNumber,
+                legalEntityId = order.LegalEntityId,
+                previousStatus = order.Status,
+                status = updated.Status,
+                reason,
+                version = updated.Version
+            },
+            now,
+            correlationId);
 
         try
         {
@@ -132,7 +129,8 @@ internal static partial class ProductionOrderLifecycle
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_ORDER_STATE_INVALID,
                 $"A production order in {order.Status} cannot be resumed.",
-                new Dictionary<string, string> { ["status"] = order.Status });
+                "status",
+                order.Status);
         }
 
         var updated = order with
@@ -145,28 +143,24 @@ internal static partial class ProductionOrderLifecycle
 
         database.Entry(order).CurrentValues.SetValues(updated);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "ProductionOrderResumed",
+            eventId => new
+            {
                 eventId,
-                "ProductionOrderResumed",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    productionOrderId = order.Id,
-                    orderNumber = order.OrderNumber,
-                    legalEntityId = order.LegalEntityId,
-                    previousStatus = order.Status,
-                    status = updated.Status,
-                    version = updated.Version
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                productionOrderId = order.Id,
+                orderNumber = order.OrderNumber,
+                legalEntityId = order.LegalEntityId,
+                previousStatus = order.Status,
+                status = updated.Status,
+                version = updated.Version
+            },
+            now,
+            correlationId);
 
         try
         {

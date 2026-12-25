@@ -36,7 +36,8 @@ public sealed class ReworkProductionOrderCreator(
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A rework production order requires an idempotency key of at most 200 characters.",
-                new Dictionary<string, string> { ["Idempotency-Key"] = "Required, at most 200 characters." });
+                "Idempotency-Key",
+                "Required, at most 200 characters.");
         }
 
         var fingerprint = ManufacturingIdempotency.Fingerprint(new
@@ -82,7 +83,8 @@ public sealed class ReworkProductionOrderCreator(
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_PLANNED_QUANTITY_INVALID,
                 "The rework production order quantity must be greater than zero.",
-                new Dictionary<string, string> { ["quantity"] = "Greater than zero." });
+                "quantity",
+                "Greater than zero.");
         }
 
         var plannedStart = Format.EnsureDate(request.PlannedStart, "plannedStart");
@@ -93,7 +95,8 @@ public sealed class ReworkProductionOrderCreator(
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_RELEASE_VALIDATION_FAILED,
                 "Planned start is later than planned finish.",
-                new Dictionary<string, string> { ["plannedFinish"] = "On or after plannedStart." });
+                "plannedFinish",
+                "On or after plannedStart.");
         }
 
         var entity = await legalEntities.Get(request.LegalEntityId, cancellationToken);
@@ -106,7 +109,8 @@ public sealed class ReworkProductionOrderCreator(
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A rework production order requires a unit of measure of at most 16 characters.",
-                new Dictionary<string, string> { ["uom"] = "Required, at most 16 characters." });
+                "uom",
+                "Required, at most 16 characters.");
         }
 
         var plannedQuantity = await ManufacturingItems.BaseQuantityAsync(
@@ -122,7 +126,8 @@ public sealed class ReworkProductionOrderCreator(
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_PLANNED_QUANTITY_INVALID,
                 "The rework production order quantity must be greater than zero.",
-                new Dictionary<string, string> { ["quantity"] = "Greater than zero." });
+                "quantity",
+                "Greater than zero.");
         }
 
         var definitions = await database.ProductionDefinitions
@@ -195,10 +200,8 @@ public sealed class ReworkProductionOrderCreator(
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The rework production order requires an active facility of the legal entity.",
-                new Dictionary<string, string>
-                {
-                    ["facilityId"] = "An active facility of the legal entity."
-                });
+                "facilityId",
+                "An active facility of the legal entity.");
         }
 
         var nonconformanceNumber = (request.NonconformanceNumber ?? "").Trim();
@@ -208,7 +211,8 @@ public sealed class ReworkProductionOrderCreator(
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The source nonconformance number may not exceed 64 characters.",
-                new Dictionary<string, string> { ["nonconformanceNumber"] = "At most 64 characters." });
+                "nonconformanceNumber",
+                "At most 64 characters.");
         }
 
         var allocated = await numbering.Allocate(
@@ -270,46 +274,40 @@ public sealed class ReworkProductionOrderCreator(
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
         database.ProductionOrders.Add(order);
-        database.IdempotencyKeys.Add(new IdempotencyKey
-        {
-            Id = Guid.NewGuid(),
-            TenantId = tenantId,
-            Operation = Operation,
-            Key = idempotencyKey,
-            ResourceId = order.Id,
-            RequestFingerprint = fingerprint,
-            CreatedAt = now
-        });
-
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingIdempotency.Record(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            Operation,
+            idempotencyKey,
+            order.Id,
+            now,
+            fingerprint);
+
+        ManufacturingOutbox.Publish(
+            database,
+            tenantId,
+            "ProductionOrderCreated",
+            eventId => new
+            {
                 eventId,
-                "ProductionOrderCreated",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    productionOrderId = order.Id,
-                    order.OrderNumber,
-                    order.LegalEntityId,
-                    order.FacilityId,
-                    order.OutputItemId,
-                    order.PlannedQuantity,
-                    order.Uom,
-                    order.ProductionModel,
-                    definitionId = definition.Id,
-                    definitionRevisionId = revision.Id,
-                    revisionCode = revision.RevisionCode,
-                    sourceNonconformanceId = order.SourceNonconformanceId,
-                    sourceNonconformanceNumber = order.SourceNonconformanceNumber
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                productionOrderId = order.Id,
+                order.OrderNumber,
+                order.LegalEntityId,
+                order.FacilityId,
+                order.OutputItemId,
+                order.PlannedQuantity,
+                order.Uom,
+                order.ProductionModel,
+                definitionId = definition.Id,
+                definitionRevisionId = revision.Id,
+                revisionCode = revision.RevisionCode,
+                sourceNonconformanceId = order.SourceNonconformanceId,
+                sourceNonconformanceNumber = order.SourceNonconformanceNumber
+            },
+            now,
+            correlationId);
 
         try
         {
@@ -370,7 +368,8 @@ public sealed class ReworkProductionOrderCreator(
             ?? throw new Rejection(
                 RejectionCodes.MANUFACTURING_IDEMPOTENCY_KEY_REUSED,
                 "The idempotency key names a rework order that no longer exists.",
-                new Dictionary<string, string> { ["Idempotency-Key"] = "Reused for a missing resource." });
+                "Idempotency-Key",
+                "Reused for a missing resource.");
 
         return new ReworkProductionOrderResult(order.Id, order.OrderNumber);
     }

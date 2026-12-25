@@ -68,7 +68,8 @@ internal static partial class ProductionDefinitionsEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_DEFINITION_IMMUTABLE,
                 "A pinned or non-draft revision cannot be changed.",
-                new Dictionary<string, string> { ["revisionId"] = revision.Id.ToString() });
+                "revisionId",
+                revision.Id.ToString());
         }
 
         var prepared = await ProductionRevisionBuilder.PrepareAsync(
@@ -110,26 +111,22 @@ internal static partial class ProductionDefinitionsEndpoints
         database.BomLines.AddRange(lines);
         database.RoutingOperations.AddRange(operations);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "ProductionDefinitionRevisionUpdated",
+            eventId => new
+            {
                 eventId,
-                "ProductionDefinitionRevisionUpdated",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    definitionId = definition.Id,
-                    revisionId = revision.Id,
-                    revisionCode = updated.RevisionCode,
-                    version = updated.Version
-                },
-                now,
-                ManufacturingRequestContext.CorrelationId(context)));
+                tenantId,
+                occurredAt = now,
+                definitionId = definition.Id,
+                revisionId = revision.Id,
+                revisionCode = updated.RevisionCode,
+                version = updated.Version
+            },
+            now,
+            ManufacturingRequestContext.CorrelationId(context));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

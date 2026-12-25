@@ -33,7 +33,8 @@ internal static class ProductionRevisionBuilder
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "effectiveTo may not precede effectiveFrom.",
-                new Dictionary<string, string> { ["effectiveTo"] = "On or after effectiveFrom." });
+                "effectiveTo",
+                "On or after effectiveFrom.");
         }
 
         var duplicate = await database.ProductionDefinitionRevisions
@@ -50,7 +51,8 @@ internal static class ProductionRevisionBuilder
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_REVISION_CODE_DUPLICATE,
                 $"Revision {revisionCode} already exists for this definition.",
-                new Dictionary<string, string> { ["revisionCode"] = revisionCode });
+                "revisionCode",
+                revisionCode);
         }
 
         if (body.Lines is not { Count: > 0 })
@@ -58,7 +60,8 @@ internal static class ProductionRevisionBuilder
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A revision requires at least one line.",
-                new Dictionary<string, string> { ["lines"] = "At least one line." });
+                "lines",
+                "At least one line.");
         }
 
         var lines = new List<BomLine>(body.Lines.Count);
@@ -80,7 +83,8 @@ internal static class ProductionRevisionBuilder
                     throw new Rejection(
                         RejectionCodes.MANUFACTURING_TYPE_MISMATCH,
                         "Output and co-product lines belong only to a process production definition.",
-                        new Dictionary<string, string> { [$"lines.{currentLineNumber - 1}"] = "Remove the output line from a discrete definition." });
+                        $"lines.{currentLineNumber - 1}",
+                        "Remove the output line from a discrete definition.");
                 }
 
                 var outputType = NormalizeOutputType(line.OutputType, lineNumber);
@@ -95,7 +99,8 @@ internal static class ProductionRevisionBuilder
                     throw new Rejection(
                         RejectionCodes.MANUFACTURING_YIELD_INVALID,
                         "A process definition may name an output item once.",
-                        new Dictionary<string, string> { [$"lines.{currentLineNumber - 1}.itemId"] = "Duplicate output item." });
+                        $"lines.{currentLineNumber - 1}.itemId",
+                        "Duplicate output item.");
                 }
 
                 if (string.Equals(outputType, OutputTypes.Main, StringComparison.Ordinal))
@@ -105,7 +110,8 @@ internal static class ProductionRevisionBuilder
                         throw new Rejection(
                             RejectionCodes.MANUFACTURING_TYPE_MISMATCH,
                             "The main output of a process definition is the definition item.",
-                            new Dictionary<string, string> { [$"lines.{currentLineNumber - 1}.itemId"] = "Use the definition item." });
+                            $"lines.{currentLineNumber - 1}.itemId",
+                            "Use the definition item.");
                     }
 
                     hasMainOutput = true;
@@ -138,10 +144,8 @@ internal static class ProductionRevisionBuilder
                 throw new Rejection(
                     RejectionCodes.MANUFACTURING_ALLOCATION_INVALID,
                     "Only output lines may carry a cost allocation percentage.",
-                    new Dictionary<string, string>
-                    {
-                        [$"lines.{currentLineNumber - 1}.allocationPercentage"] = "Remove the allocation from an input line."
-                    });
+                    $"lines.{currentLineNumber - 1}.allocationPercentage",
+                    "Remove the allocation from an input line.");
             }
 
             if (line.ItemId == definition.ItemId)
@@ -149,7 +153,8 @@ internal static class ProductionRevisionBuilder
                 throw new Rejection(
                     RejectionCodes.MANUFACTURING_BOM_CYCLE_INVALID,
                     "A definition may not consume its own output item.",
-                    new Dictionary<string, string> { [$"lines.{currentLineNumber - 1}.itemId"] = "Not the definition item." });
+                    $"lines.{currentLineNumber - 1}.itemId",
+                    "Not the definition item.");
             }
 
             var quantity = ManufacturingFormat.ParseQuantity(line.Quantity, $"lines.{currentLineNumber - 1}.quantity");
@@ -197,10 +202,8 @@ internal static class ProductionRevisionBuilder
                 throw new Rejection(
                     RejectionCodes.MANUFACTURING_ALLOCATION_INVALID,
                     "A single output line carries the full cost allocation of 100.000000.",
-                    new Dictionary<string, string>
-                    {
-                        [$"lines.{only.LineNumber - 1}.allocationPercentage"] = "Use 100.000000 or omit it."
-                    });
+                    $"lines.{only.LineNumber - 1}.allocationPercentage",
+                    "Use 100.000000 or omit it.");
             }
 
             var index = lines.FindIndex(x => x.LineNumber == only.LineNumber);
@@ -235,10 +238,8 @@ internal static class ProductionRevisionBuilder
                 throw new Rejection(
                     RejectionCodes.MANUFACTURING_ALLOCATION_INVALID,
                     "The cost allocation percentages of output lines must total 100.000000.",
-                    new Dictionary<string, string>
-                    {
-                        ["lines.allocationPercentage"] = totalAllocation.ToString("0.000000", CultureInfo.InvariantCulture)
-                    });
+                    "lines.allocationPercentage",
+                    totalAllocation.ToString("0.000000", CultureInfo.InvariantCulture));
             }
         }
 
@@ -249,7 +250,8 @@ internal static class ProductionRevisionBuilder
                 throw new Rejection(
                     RejectionCodes.MANUFACTURING_YIELD_INVALID,
                     "A process definition requires one main output line for the definition item.",
-                    new Dictionary<string, string> { ["lines"] = "Main output." });
+                    "lines",
+                    "Main output.");
             }
 
             if (Amounts.RoundPercent(totalYield) != 100m)
@@ -257,10 +259,8 @@ internal static class ProductionRevisionBuilder
                 throw new Rejection(
                     RejectionCodes.MANUFACTURING_YIELD_INVALID,
                     "The planned yield percentages of a process definition must total 100.0000.",
-                    new Dictionary<string, string>
-                    {
-                        ["lines.total"] = Amounts.RoundPercent(totalYield).ToString("0.0000", CultureInfo.InvariantCulture)
-                    });
+                    "lines.total",
+                    Amounts.RoundPercent(totalYield).ToString("0.0000", CultureInfo.InvariantCulture));
             }
         }
         else if (lines.All(x => !string.Equals(x.LineType, DefinitionLineTypes.Input, StringComparison.Ordinal)))
@@ -268,7 +268,8 @@ internal static class ProductionRevisionBuilder
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A discrete definition requires at least one component line.",
-                new Dictionary<string, string> { ["lines"] = "At least one input line." });
+                "lines",
+                "At least one input line.");
         }
 
         if (body.Operations is not { Count: > 0 })
@@ -276,7 +277,8 @@ internal static class ProductionRevisionBuilder
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A revision requires at least one routing operation.",
-                new Dictionary<string, string> { ["operations"] = "At least one operation." });
+                "operations",
+                "At least one operation.");
         }
 
         var workCenterIds = body.Operations.Select(x => x.WorkCenterId).Distinct().ToList();
@@ -298,7 +300,8 @@ internal static class ProductionRevisionBuilder
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "A routing sequence lies between 1 and 9999.",
-                    new Dictionary<string, string> { [$"operations.{index}.sequence"] = "1 to 9999." });
+                    $"operations.{index}.sequence",
+                    "1 to 9999.");
             }
 
             if (!sequences.Add(operation.Sequence))
@@ -306,7 +309,8 @@ internal static class ProductionRevisionBuilder
                 throw new Rejection(
                     RejectionCodes.MANUFACTURING_ROUTING_SEQUENCE_DUPLICATE,
                     $"Operation sequence {operation.Sequence} appears twice.",
-                    new Dictionary<string, string> { [$"operations.{index}.sequence"] = "Duplicate." });
+                    $"operations.{index}.sequence",
+                    "Duplicate.");
             }
 
             if (!workCenters.TryGetValue(operation.WorkCenterId, out var workCenter)
@@ -315,7 +319,8 @@ internal static class ProductionRevisionBuilder
                 throw new Rejection(
                     RejectionCodes.MANUFACTURING_WORK_CENTER_SCOPE_INVALID,
                     "The routing operation names a work center that does not exist, is inactive, or lies outside the tenant.",
-                    new Dictionary<string, string> { [$"operations.{index}.workCenterId"] = "An active work center." });
+                    $"operations.{index}.workCenterId",
+                    "An active work center.");
             }
 
             if (definition.LegalEntityId is { } legalEntityId && workCenter.LegalEntityId != legalEntityId)
@@ -323,7 +328,8 @@ internal static class ProductionRevisionBuilder
                 throw new Rejection(
                     RejectionCodes.MANUFACTURING_WORK_CENTER_SCOPE_INVALID,
                     "The work center belongs to another legal entity.",
-                    new Dictionary<string, string> { [$"operations.{index}.workCenterId"] = "Same legal entity." });
+                    $"operations.{index}.workCenterId",
+                    "Same legal entity.");
             }
 
             if (operation.SetupMinutes is < 0)
@@ -331,7 +337,8 @@ internal static class ProductionRevisionBuilder
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "Setup minutes may not be negative.",
-                    new Dictionary<string, string> { [$"operations.{index}.setupMinutes"] = "Not negative." });
+                    $"operations.{index}.setupMinutes",
+                    "Not negative.");
             }
 
             operations.Add(new RoutingOperation
@@ -374,7 +381,8 @@ internal static class ProductionRevisionBuilder
             _ => throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The line type must be input or output.",
-                new Dictionary<string, string> { ["lineType"] = "input or output." })
+                "lineType",
+                "input or output.")
         };
     }
 
@@ -392,10 +400,8 @@ internal static class ProductionRevisionBuilder
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_ALLOCATION_INVALID,
                 "A cost allocation percentage must be greater than zero and at most 100.",
-                new Dictionary<string, string>
-                {
-                    [$"lines.{lineNumber - 1}.allocationPercentage"] = "Greater than 0 and at most 100."
-                });
+                $"lines.{lineNumber - 1}.allocationPercentage",
+                "Greater than 0 and at most 100.");
         }
 
         return Math.Round(parsed, 6, MidpointRounding.AwayFromZero);
@@ -417,7 +423,8 @@ internal static class ProductionRevisionBuilder
             _ => throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The issue policy must be manual or backflush.",
-                new Dictionary<string, string> { [$"lines.{lineNumber - 1}.issuePolicy"] = "manual or backflush." })
+                $"lines.{lineNumber - 1}.issuePolicy",
+                "manual or backflush.")
         };
     }
 
@@ -438,10 +445,8 @@ internal static class ProductionRevisionBuilder
             _ => throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The output type must be main, co_product, or by_product.",
-                new Dictionary<string, string>
-                {
-                    [$"lines.{lineNumber - 1}.outputType"] = "main, co_product, or by_product."
-                })
+                $"lines.{lineNumber - 1}.outputType",
+                "main, co_product, or by_product.")
         };
     }
 }

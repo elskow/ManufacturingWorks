@@ -250,7 +250,8 @@ internal static class ProductionReportQueries
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_IDEMPOTENCY_KEY_REUSED,
                 "The idempotency key belongs to another production order.",
-                new Dictionary<string, string> { ["Idempotency-Key"] = "Reused for another resource." });
+                "Idempotency-Key",
+                "Reused for another resource.");
         }
 
         var consumptions = await ConsumptionsAsync(database, tenantId, reportId, cancellationToken);

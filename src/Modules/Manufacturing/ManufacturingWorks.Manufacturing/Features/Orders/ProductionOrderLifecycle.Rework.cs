@@ -32,7 +32,8 @@ internal static partial class ProductionOrderLifecycle
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_REWORK_LOT_INVALID,
                 "A rework order requires the parent's output lot.",
-                new Dictionary<string, string> { ["parentLotId"] = "Required." });
+                "parentLotId",
+                "Required.");
         }
 
         if (body.ReworkQuantity is null)
@@ -40,7 +41,8 @@ internal static partial class ProductionOrderLifecycle
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A rework quantity is required.",
-                new Dictionary<string, string> { ["reworkQuantity"] = "Required." });
+                "reworkQuantity",
+                "Required.");
         }
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -55,7 +57,8 @@ internal static partial class ProductionOrderLifecycle
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_ORDER_STATE_INVALID,
                 $"A production order in {parent.Status} cannot be reworked.",
-                new Dictionary<string, string> { ["status"] = parent.Status });
+                "status",
+                parent.Status);
         }
 
         var parentOutput = await database.ProductionReportOutputs
@@ -71,7 +74,8 @@ internal static partial class ProductionOrderLifecycle
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_REWORK_LOT_INVALID,
                 "The selected lot is not an output lot of the parent order.",
-                new Dictionary<string, string> { ["parentLotId"] = parentLotId.ToString() });
+                "parentLotId",
+                parentLotId.ToString());
         }
 
         var parentOperations = await ProductionOrderQueries.OperationsAsync(database, tenantId, parent.Id, cancellationToken);
@@ -99,10 +103,8 @@ internal static partial class ProductionOrderLifecycle
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "Rework operations must be a non-empty subset of the parent order's operations.",
-                    new Dictionary<string, string>
-                    {
-                        ["operationSequences"] = "A non-empty subset of the parent order's operation sequences."
-                    });
+                    "operationSequences",
+                    "A non-empty subset of the parent order's operation sequences.");
             }
 
             selectedSequences = requestedSequences.ToArray();
@@ -113,7 +115,8 @@ internal static partial class ProductionOrderLifecycle
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_REWORK_LOT_INVALID,
                 "A rework order receives a new output lot.",
-                new Dictionary<string, string> { ["outputLotId"] = "A new lot." });
+                "outputLotId",
+                "A new lot.");
         }
 
         var entity = await legalEntities.Get(parent.LegalEntityId, cancellationToken);
@@ -139,7 +142,8 @@ internal static partial class ProductionOrderLifecycle
             ?? throw new Rejection(
                 RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
                 "The selected definition revision does not exist.",
-                new Dictionary<string, string> { ["definitionRevisionId"] = revisionId.ToString() });
+                "definitionRevisionId",
+                revisionId.ToString());
 
         var definition = await database.ProductionDefinitions
             .AsNoTracking()
@@ -156,7 +160,8 @@ internal static partial class ProductionOrderLifecycle
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
                 "The selected revision is not an active revision of the item and scope.",
-                new Dictionary<string, string> { ["definitionRevisionId"] = revisionId.ToString() });
+                "definitionRevisionId",
+                revisionId.ToString());
         }
 
         var plannedStart = Format.EnsureDate(body.PlannedStart ?? parent.PlannedStart, "plannedStart");
@@ -167,7 +172,8 @@ internal static partial class ProductionOrderLifecycle
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_RELEASE_VALIDATION_FAILED,
                 "Planned start is later than planned finish.",
-                new Dictionary<string, string> { ["dates"] = "plannedStart is on or before plannedFinish." });
+                "dates",
+                "plannedStart is on or before plannedFinish.");
         }
 
         var effectiveFields = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -255,53 +261,49 @@ internal static partial class ProductionOrderLifecycle
         database.ProductionOrders.Add(child);
         database.ProductionOrderMaterials.Add(parentRequirement);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "ProductionOrderCreated",
+            eventId => new
+            {
                 eventId,
-                "ProductionOrderCreated",
-                new
+                tenantId,
+                occurredAt = now,
+                productionOrderId = child.Id,
+                child.OrderNumber,
+                child.LegalEntityId,
+                child.FacilityId,
+                child.OutputItemId,
+                child.PlannedQuantity,
+                child.Uom,
+                child.ProductionModel,
+                definitionId = definition.Id,
+                definitionRevisionId = revision.Id,
+                revisionCode = revision.RevisionCode,
+                definitionRevisionIds = PlannedOrderQueries.DefinitionRevisionIds(
+                    parent.ProductionModel,
+                    revision.Id,
+                    string.Equals(parent.ProductionModel, ProductionModels.Discrete, StringComparison.Ordinal)
+                        ? revision.Id
+                        : null),
+                parentProductionOrderId = parent.Id,
+                parentLotId,
+                child.OutputLotId,
+                operationSequences = selectedSequences,
+                materialRequirements = new[]
                 {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    productionOrderId = child.Id,
-                    child.OrderNumber,
-                    child.LegalEntityId,
-                    child.FacilityId,
-                    child.OutputItemId,
-                    child.PlannedQuantity,
-                    child.Uom,
-                    child.ProductionModel,
-                    definitionId = definition.Id,
-                    definitionRevisionId = revision.Id,
-                    revisionCode = revision.RevisionCode,
-                    definitionRevisionIds = PlannedOrderQueries.DefinitionRevisionIds(
-                        parent.ProductionModel,
-                        revision.Id,
-                        string.Equals(parent.ProductionModel, ProductionModels.Discrete, StringComparison.Ordinal)
-                            ? revision.Id
-                            : null),
-                    parentProductionOrderId = parent.Id,
-                    parentLotId,
-                    child.OutputLotId,
-                    operationSequences = selectedSequences,
-                    materialRequirements = new[]
+                    new
                     {
-                        new
-                        {
-                            parentRequirement.ItemId,
-                            parentRequirement.RequiredQuantity,
-                            parentRequirement.Uom,
-                            lotId = parentLotId
-                        }
+                        parentRequirement.ItemId,
+                        parentRequirement.RequiredQuantity,
+                        parentRequirement.Uom,
+                        lotId = parentLotId
                     }
-                },
-                now,
-                ManufacturingRequestContext.CorrelationId(context)));
+                }
+            },
+            now,
+            ManufacturingRequestContext.CorrelationId(context));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

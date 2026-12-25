@@ -47,7 +47,8 @@ internal static partial class ProductionOrderLifecycle
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_ORDER_STATE_INVALID,
                 $"A production order in {order.Status} cannot be completed.",
-                new Dictionary<string, string> { ["status"] = order.Status });
+                "status",
+                order.Status);
         }
 
         var materials = await ProductionOrderQueries.LockMaterialsAsync(database, tenantId, order.Id, cancellationToken);
@@ -174,10 +175,8 @@ internal static partial class ProductionOrderLifecycle
                 throw new Rejection(
                     RejectionCodes.MANUFACTURING_SCRAP_REASON_REQUIRED,
                     "Consumption exceeds output plus recorded scrap and loss.",
-                    new Dictionary<string, string>
-                    {
-                        ["scrapOrLoss"] = $"{Format.QuantityValue(unexplained)} {order.Uom}"
-                    });
+                    "scrapOrLoss",
+                    $"{Format.QuantityValue(unexplained)} {order.Uom}");
             }
         }
 
@@ -216,33 +215,29 @@ internal static partial class ProductionOrderLifecycle
 
         database.Entry(order).CurrentValues.SetValues(updated);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "ProductionOrderCompleted",
+            eventId => new
+            {
                 eventId,
-                "ProductionOrderCompleted",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    productionOrderId = order.Id,
-                    order.OrderNumber,
-                    order.LegalEntityId,
-                    order.OutputItemId,
-                    plannedQuantity = order.PlannedQuantity,
-                    outputQuantity = order.OutputQuantity,
-                    scrapQuantity = order.ScrapQuantity,
-                    lossQuantity = order.LossQuantity,
-                    uom = order.Uom,
-                    yield,
-                    version = updated.Version
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                productionOrderId = order.Id,
+                order.OrderNumber,
+                order.LegalEntityId,
+                order.OutputItemId,
+                plannedQuantity = order.PlannedQuantity,
+                outputQuantity = order.OutputQuantity,
+                scrapQuantity = order.ScrapQuantity,
+                lossQuantity = order.LossQuantity,
+                uom = order.Uom,
+                yield,
+                version = updated.Version
+            },
+            now,
+            correlationId);
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

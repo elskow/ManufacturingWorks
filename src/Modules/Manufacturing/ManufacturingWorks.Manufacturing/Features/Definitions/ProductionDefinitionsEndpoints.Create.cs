@@ -42,7 +42,8 @@ internal static partial class ProductionDefinitionsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "An item is required.",
-                new Dictionary<string, string> { ["itemId"] = "Required." });
+                "itemId",
+                "Required.");
         }
 
         var item = await ManufacturingItems.EnsureItemAsync(items, tenantId, body.ItemId, cancellationToken);
@@ -52,7 +53,8 @@ internal static partial class ProductionDefinitionsEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_TYPE_MISMATCH,
                 "Production definitions apply only to semi-finished and finished-good items.",
-                new Dictionary<string, string> { ["itemId"] = body.ItemId.ToString() });
+                "itemId",
+                body.ItemId.ToString());
         }
 
         if (body.LegalEntityId is { } legalEntityId)
@@ -72,7 +74,8 @@ internal static partial class ProductionDefinitionsEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "The facility must be active and belong to the definition's legal entity.",
-                    new Dictionary<string, string> { ["facilityId"] = "An active facility of the legal entity." });
+                    "facilityId",
+                    "An active facility of the legal entity.");
             }
         }
 
@@ -97,7 +100,8 @@ internal static partial class ProductionDefinitionsEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_DEFINITION_DUPLICATE,
                 "A production definition already covers this item, facility, and model scope.",
-                new Dictionary<string, string> { ["itemId"] = body.ItemId.ToString() });
+                "itemId",
+                body.ItemId.ToString());
         }
 
         var codeExists = await database.ProductionDefinitions
@@ -109,7 +113,8 @@ internal static partial class ProductionDefinitionsEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_DEFINITION_CODE_DUPLICATE,
                 $"Definition code {code} is already in use.",
-                new Dictionary<string, string> { ["code"] = code });
+                "code",
+                code);
         }
 
         var definition = new ProductionDefinition
@@ -132,27 +137,23 @@ internal static partial class ProductionDefinitionsEndpoints
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
         database.ProductionDefinitions.Add(definition);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "ProductionDefinitionCreated",
+            eventId => new
+            {
                 eventId,
-                "ProductionDefinitionCreated",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    definitionId = definition.Id,
-                    definition.Code,
-                    definition.ItemId,
-                    definition.LegalEntityId,
-                    definition.ProductionModel
-                },
-                now,
-                ManufacturingRequestContext.CorrelationId(context)));
+                tenantId,
+                occurredAt = now,
+                definitionId = definition.Id,
+                definition.Code,
+                definition.ItemId,
+                definition.LegalEntityId,
+                definition.ProductionModel
+            },
+            now,
+            ManufacturingRequestContext.CorrelationId(context));
 
         try
         {
@@ -169,13 +170,15 @@ internal static partial class ProductionDefinitionsEndpoints
                 throw new Rejection(
                     RejectionCodes.MANUFACTURING_DEFINITION_DUPLICATE,
                     "A production definition already covers this item, facility, and model scope.",
-                    new Dictionary<string, string> { ["itemId"] = body.ItemId.ToString() });
+                    "itemId",
+                    body.ItemId.ToString());
             }
 
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_DEFINITION_CODE_DUPLICATE,
                 "A production definition with this code already exists.",
-                new Dictionary<string, string> { ["code"] = code });
+                "code",
+                code);
         }
 
         await auditTrail.Append(

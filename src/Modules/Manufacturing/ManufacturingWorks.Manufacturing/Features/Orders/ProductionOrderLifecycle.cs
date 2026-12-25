@@ -44,7 +44,8 @@ internal static partial class ProductionOrderLifecycle
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_ORDER_STATE_INVALID,
                 $"A production order in {order.Status} cannot be planned.",
-                new Dictionary<string, string> { ["status"] = order.Status });
+                "status",
+                order.Status);
         }
 
         await ProductionOrderValidation.EnsureActiveEffectiveRevisionsAsync(database, tenantId, order, cancellationToken);
@@ -58,32 +59,28 @@ internal static partial class ProductionOrderLifecycle
 
         database.Entry(order).CurrentValues.SetValues(updated);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "ProductionOrderPlanned",
+            eventId => new
+            {
                 eventId,
-                "ProductionOrderPlanned",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    productionOrderId = order.Id,
-                    order.OrderNumber,
-                    order.LegalEntityId,
-                    order.FacilityId,
-                    order.OutputItemId,
-                    order.PlannedQuantity,
-                    order.Uom,
-                    order.ProductionModel,
-                    definitionRevisionIds = PlannedOrderQueries.ProductionOrderDefinitionRevisionIds(updated),
-                    version = updated.Version
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                productionOrderId = order.Id,
+                order.OrderNumber,
+                order.LegalEntityId,
+                order.FacilityId,
+                order.OutputItemId,
+                order.PlannedQuantity,
+                order.Uom,
+                order.ProductionModel,
+                definitionRevisionIds = PlannedOrderQueries.ProductionOrderDefinitionRevisionIds(updated),
+                version = updated.Version
+            },
+            now,
+            correlationId);
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

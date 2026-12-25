@@ -58,7 +58,8 @@ internal static class PlannedOrdersEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_PLANNED_ORDER_STATE_INVALID,
                 $"A planned order in {planned.Status} cannot be confirmed.",
-                new Dictionary<string, string> { ["status"] = planned.Status });
+                "status",
+                planned.Status);
         }
 
         if (!string.Equals(planned.Action, MaterialPlanActions.Produce, StringComparison.Ordinal))
@@ -66,7 +67,8 @@ internal static class PlannedOrdersEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_PLANNED_ORDER_ACTION_INVALID,
                 "Only a produce planned order can be confirmed into a production order.",
-                new Dictionary<string, string> { ["action"] = planned.Action });
+                "action",
+                planned.Action);
         }
 
         request.RequireVersion(planned.Version);
@@ -90,7 +92,8 @@ internal static class PlannedOrdersEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The facility must be active and belong to the order's legal entity.",
-                new Dictionary<string, string> { ["facilityId"] = "An active facility of the legal entity." });
+                "facilityId",
+                "An active facility of the legal entity.");
         }
 
         var item = await ManufacturingItems.EnsureItemAsync(items, tenantId, planned.ItemId, cancellationToken);
@@ -100,7 +103,8 @@ internal static class PlannedOrdersEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_TYPE_MISMATCH,
                 "Production orders apply only to semi-finished and finished-good items.",
-                new Dictionary<string, string> { ["itemId"] = planned.ItemId.ToString() });
+                "itemId",
+                planned.ItemId.ToString());
         }
 
         var revision = await database.ProductionDefinitionRevisions
@@ -113,7 +117,8 @@ internal static class PlannedOrdersEndpoints
             ?? throw new Rejection(
                 RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
                 "The planned order's definition revision does not exist.",
-                new Dictionary<string, string> { ["definitionRevisionId"] = revisionId.ToString() });
+                "definitionRevisionId",
+                revisionId.ToString());
 
         var definition = await database.ProductionDefinitions
             .AsNoTracking()
@@ -123,7 +128,8 @@ internal static class PlannedOrdersEndpoints
             ?? throw new Rejection(
                 RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
                 "The planned order's definition does not exist.",
-                new Dictionary<string, string> { ["definitionId"] = definitionId.ToString() });
+                "definitionId",
+                definitionId.ToString());
 
         if (!string.Equals(revision.Status, RevisionStatuses.Active, StringComparison.Ordinal)
             || !string.Equals(definition.Status, DefinitionStatuses.Active, StringComparison.Ordinal)
@@ -134,7 +140,8 @@ internal static class PlannedOrdersEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
                 "The planned order's definition revision is not active for the item and scope.",
-                new Dictionary<string, string> { ["definitionRevisionId"] = revisionId.ToString() });
+                "definitionRevisionId",
+                revisionId.ToString());
         }
 
         var plannedStart = planned.PlannedStart ?? planned.NeedDate;
@@ -145,7 +152,8 @@ internal static class PlannedOrdersEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_RELEASE_VALIDATION_FAILED,
                 "Planned start is later than planned finish.",
-                new Dictionary<string, string> { ["dates"] = "plannedStart is on or before plannedFinish." });
+                "dates",
+                "plannedStart is on or before plannedFinish.");
         }
 
         var effectiveFields = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -230,36 +238,32 @@ internal static class PlannedOrdersEndpoints
             database.Entry(line).CurrentValues.SetValues(line with { ProductionOrderId = order.Id });
         }
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "ProductionOrderCreated",
+            eventId => new
+            {
                 eventId,
-                "ProductionOrderCreated",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    productionOrderId = order.Id,
-                    order.OrderNumber,
-                    order.LegalEntityId,
-                    order.FacilityId,
-                    order.OutputItemId,
-                    order.PlannedQuantity,
-                    order.Uom,
-                    order.ProductionModel,
-                    definitionId = definition.Id,
-                    definitionRevisionId = revision.Id,
-                    revisionCode = revision.RevisionCode,
-                    definitionRevisionIds = PlannedOrderQueries.ProductionOrderDefinitionRevisionIds(order),
-                    materialPlanId = plan.Id,
-                    plannedOrderId = planned.Id
-                },
-                now,
-                ManufacturingRequestContext.CorrelationId(context)));
+                tenantId,
+                occurredAt = now,
+                productionOrderId = order.Id,
+                order.OrderNumber,
+                order.LegalEntityId,
+                order.FacilityId,
+                order.OutputItemId,
+                order.PlannedQuantity,
+                order.Uom,
+                order.ProductionModel,
+                definitionId = definition.Id,
+                definitionRevisionId = revision.Id,
+                revisionCode = revision.RevisionCode,
+                definitionRevisionIds = PlannedOrderQueries.ProductionOrderDefinitionRevisionIds(order),
+                materialPlanId = plan.Id,
+                plannedOrderId = planned.Id
+            },
+            now,
+            ManufacturingRequestContext.CorrelationId(context));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -347,7 +351,8 @@ internal static class PlannedOrdersEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_PLANNED_ORDER_STATE_INVALID,
                 $"A planned order in {planned.Status} cannot be ignored.",
-                new Dictionary<string, string> { ["status"] = planned.Status });
+                "status",
+                planned.Status);
         }
 
         request.RequireVersion(planned.Version);

@@ -52,7 +52,8 @@ internal static partial class ProductionOrderLifecycle
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_ORDER_STATE_INVALID,
                 $"A production order in {order.Status} cannot be short-closed.",
-                new Dictionary<string, string> { ["status"] = order.Status });
+                "status",
+                order.Status);
         }
 
         var executed = await ProductionOrderQueries.HasExecutedFactsAsync(
@@ -66,7 +67,8 @@ internal static partial class ProductionOrderLifecycle
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_ORDER_STATE_INVALID,
                 "A production order with no consumption, output, or production reports cannot be short-closed; use cancel instead.",
-                new Dictionary<string, string> { ["productionOrderId"] = order.Id.ToString() });
+                "productionOrderId",
+                order.Id.ToString());
         }
 
         var reversedReportIds = database.ProductionReportReversals
@@ -141,35 +143,31 @@ internal static partial class ProductionOrderLifecycle
 
         database.Entry(order).CurrentValues.SetValues(updated);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "ProductionOrderShortClosed",
+            eventId => new
+            {
                 eventId,
-                "ProductionOrderShortClosed",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    productionOrderId = order.Id,
-                    orderNumber = order.OrderNumber,
-                    legalEntityId = order.LegalEntityId,
-                    outputItemId = order.OutputItemId,
-                    reason,
-                    releasedReservationIds,
-                    plannedQuantity = order.PlannedQuantity,
-                    outputQuantity = order.OutputQuantity,
-                    scrapQuantity = order.ScrapQuantity,
-                    lossQuantity = order.LossQuantity,
-                    uom = order.Uom,
-                    yield,
-                    version = updated.Version
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                productionOrderId = order.Id,
+                orderNumber = order.OrderNumber,
+                legalEntityId = order.LegalEntityId,
+                outputItemId = order.OutputItemId,
+                reason,
+                releasedReservationIds,
+                plannedQuantity = order.PlannedQuantity,
+                outputQuantity = order.OutputQuantity,
+                scrapQuantity = order.ScrapQuantity,
+                lossQuantity = order.LossQuantity,
+                uom = order.Uom,
+                yield,
+                version = updated.Version
+            },
+            now,
+            correlationId);
 
         try
         {

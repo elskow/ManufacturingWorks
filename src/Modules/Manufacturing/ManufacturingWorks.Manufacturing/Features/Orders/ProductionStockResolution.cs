@@ -39,7 +39,8 @@ internal static class ProductionStockResolution
                 ?? throw new Rejection(
                     RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                     "The material line does not belong to this production order.",
-                    new Dictionary<string, string> { [$"{field}.materialLineId"] = "Unknown material line." });
+                    $"{field}.materialLineId",
+                    "Unknown material line.");
         }
 
         if (itemId is { } item)
@@ -50,7 +51,8 @@ internal static class ProductionStockResolution
                 throw new Rejection(
                     RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                     "No material requirement matches the item.",
-                    new Dictionary<string, string> { [$"{field}.itemId"] = "Unknown material item." });
+                    $"{field}.itemId",
+                    "Unknown material item.");
             }
 
             if (candidates.Count > 1)
@@ -58,7 +60,8 @@ internal static class ProductionStockResolution
                 throw new Rejection(
                     RejectionCodes.MANUFACTURING_MATERIAL_LINE_AMBIGUOUS,
                     "More than one material requirement uses the item.",
-                    new Dictionary<string, string> { [$"{field}.materialLineId"] = "Required." });
+                    $"{field}.materialLineId",
+                    "Required.");
             }
 
             return candidates[0];
@@ -67,7 +70,8 @@ internal static class ProductionStockResolution
         throw new Rejection(
             RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
             "Every consumption line names a material line or an item.",
-            new Dictionary<string, string> { [$"{field}.materialLineId"] = "Required." });
+            $"{field}.materialLineId",
+            "Required.");
     }
 
     internal static async Task<Guid> ResolveLocationAsync(
@@ -83,14 +87,16 @@ internal static class ProductionStockResolution
             ?? throw new Rejection(
                 RejectionCodes.INVENTORY_LOCATION_INVALID,
                 "No warehouse matches the identifier in this tenant.",
-                new Dictionary<string, string> { [$"{field}.warehouseId"] = warehouseId.ToString() });
+                $"{field}.warehouseId",
+                warehouseId.ToString());
 
         if (snapshot.LegalEntityId != legalEntityId)
         {
             throw new Rejection(
                 RejectionCodes.INVENTORY_WAREHOUSE_ENTITY_MISMATCH,
                 "The warehouse belongs to another legal entity.",
-                new Dictionary<string, string> { [$"{field}.warehouseId"] = warehouseId.ToString() });
+                $"{field}.warehouseId",
+                warehouseId.ToString());
         }
 
         if (!snapshot.IsWarehouseActive)
@@ -98,7 +104,8 @@ internal static class ProductionStockResolution
             throw new Rejection(
                 RejectionCodes.INVENTORY_LOCATION_INVALID,
                 "The warehouse is not active.",
-                new Dictionary<string, string> { [$"{field}.warehouseId"] = "Inactive." });
+                $"{field}.warehouseId",
+                "Inactive.");
         }
 
         if (locationId is { } location)
@@ -108,7 +115,8 @@ internal static class ProductionStockResolution
                 throw new Rejection(
                     RejectionCodes.INVENTORY_LOCATION_INVALID,
                     "No storage location matches the identifier in this tenant.",
-                    new Dictionary<string, string> { [$"{field}.storageLocationId"] = location.ToString() });
+                    $"{field}.storageLocationId",
+                    location.ToString());
             }
 
             if (requestedLocation.WarehouseId != warehouseId)
@@ -116,7 +124,8 @@ internal static class ProductionStockResolution
                 throw new Rejection(
                     RejectionCodes.INVENTORY_LOCATION_WAREHOUSE_MISMATCH,
                     "The storage location belongs to another warehouse.",
-                    new Dictionary<string, string> { [$"{field}.storageLocationId"] = warehouseId.ToString() });
+                    $"{field}.storageLocationId",
+                    warehouseId.ToString());
             }
 
             if (!requestedLocation.IsActive)
@@ -124,7 +133,8 @@ internal static class ProductionStockResolution
                 throw new Rejection(
                     RejectionCodes.INVENTORY_LOCATION_INVALID,
                     "The storage location is not active.",
-                    new Dictionary<string, string> { [$"{field}.storageLocationId"] = "Inactive." });
+                    $"{field}.storageLocationId",
+                    "Inactive.");
             }
 
             return location;
@@ -134,7 +144,8 @@ internal static class ProductionStockResolution
             ?? throw new Rejection(
                 RejectionCodes.INVENTORY_LOCATION_INVALID,
                 "The warehouse has no active default storage location.",
-                new Dictionary<string, string> { [$"{field}.storageLocationId"] = "Required." });
+                $"{field}.storageLocationId",
+                "Required.");
     }
 
     internal static async Task<(Guid? LotId, Guid? SerialId)> ResolveTrackingAsync(
@@ -157,7 +168,8 @@ internal static class ProductionStockResolution
                 throw new Rejection(
                     RejectionCodes.INVENTORY_LOT_MISMATCH,
                     "The lot identifier and the lot code refer to different lots.",
-                    new Dictionary<string, string> { ["lotCode"] = "Does not match the lot identifier." });
+                    "lotCode",
+                    "Does not match the lot identifier.");
             }
 
             resolvedLotId = lot.Id;
@@ -174,7 +186,8 @@ internal static class ProductionStockResolution
                 throw new Rejection(
                     RejectionCodes.INVENTORY_SERIAL_MISMATCH,
                     "The serial identifier and the serial code refer to different serial numbers.",
-                    new Dictionary<string, string> { ["serialCode"] = "Does not match the serial identifier." });
+                    "serialCode",
+                    "Does not match the serial identifier.");
             }
 
             resolvedSerialId = serial.Id;
@@ -221,10 +234,8 @@ internal static class ProductionStockResolution
                 throw new Rejection(
                     RejectionCodes.MANUFACTURING_CONSUMPTION_EXCEEDS_ISSUED,
                     "Consumption cannot exceed the quantity issued to the production order.",
-                    new Dictionary<string, string>
-                    {
-                        [$"{field}.quantity"] = $"At most {Format.QuantityValue(Math.Max(0m, remainingIssued))} {material.Uom}."
-                    });
+                    $"{field}.quantity",
+                    $"At most {Format.QuantityValue(Math.Max(0m, remainingIssued))} {material.Uom}.");
             }
         }
 
@@ -238,10 +249,8 @@ internal static class ProductionStockResolution
                 throw new Rejection(
                     RejectionCodes.MANUFACTURING_OVERRIDE_FORBIDDEN,
                     "Consuming above the planned quantity requires manufacturing.consumption.override.",
-                    new Dictionary<string, string>
-                    {
-                        [$"{field}.quantity"] = $"At most {Format.QuantityValue(material.RequiredQuantity)} {material.Uom}."
-                    });
+                    $"{field}.quantity",
+                    $"At most {Format.QuantityValue(material.RequiredQuantity)} {material.Uom}.");
             }
 
             if (reason.Length == 0)
@@ -249,7 +258,8 @@ internal static class ProductionStockResolution
                 throw new Rejection(
                     RejectionCodes.MANUFACTURING_CONSUMPTION_REASON_REQUIRED,
                     "Over-consumption requires a reason.",
-                    new Dictionary<string, string> { [$"{field}.overrideReason"] = "Required." });
+                    $"{field}.overrideReason",
+                    "Required.");
             }
 
             storedReason = reason;
@@ -315,7 +325,8 @@ internal static class ProductionStockResolution
                                 ?? throw new Rejection(
                                     RejectionCodes.INVENTORY_LOCATION_INVALID,
                                     "The item has no default warehouse and the legal entity has no active warehouse.",
-                                    new Dictionary<string, string> { [$"{field}.warehouseId"] = "Required." });
+                                    $"{field}.warehouseId",
+                                    "Required.");
                     }
 
                     if (resolvedLocationId == Guid.Empty)
@@ -357,7 +368,8 @@ internal static class ProductionStockResolution
                     throw new Rejection(
                         RejectionCodes.MANUFACTURING_REWORK_LOT_INVALID,
                         "The rework order consumes its parent lot.",
-                        new Dictionary<string, string> { [$"{field}.lotId"] = parentLotId.ToString() });
+                        $"{field}.lotId",
+                        parentLotId.ToString());
                 }
             }
 

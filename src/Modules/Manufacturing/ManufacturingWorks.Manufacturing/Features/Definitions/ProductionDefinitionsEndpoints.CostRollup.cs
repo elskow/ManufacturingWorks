@@ -36,7 +36,8 @@ internal static partial class ProductionDefinitionsEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_QUANTITY_INVALID,
                 "quantity must be greater than zero.",
-                new Dictionary<string, string> { ["quantity"] = "Greater than zero." });
+                "quantity",
+                "Greater than zero.");
         }
 
         var definition = await ProductionDefinitionQueries.FindAsync(database, tenantId, productionDefinitionId, cancellationToken)
@@ -60,7 +61,8 @@ internal static partial class ProductionDefinitionsEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "legalEntityId is required for a tenant-wide definition cost rollup.",
-                    new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+                    "legalEntityId",
+                    "Required.");
             }
 
             entityId = requestedEntity;

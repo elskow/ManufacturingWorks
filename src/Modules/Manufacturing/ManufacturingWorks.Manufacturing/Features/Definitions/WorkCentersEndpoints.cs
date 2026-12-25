@@ -48,7 +48,8 @@ internal static class WorkCentersEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The facility must be active and belong to the legal entity.",
-                new Dictionary<string, string> { ["facilityId"] = "An active facility of the legal entity." });
+                "facilityId",
+                "An active facility of the legal entity.");
         }
 
         var code = Format.Text(body.Code, "code", 32, true).ToUpperInvariant();
@@ -65,7 +66,8 @@ internal static class WorkCentersEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_WORK_CENTER_CODE_DUPLICATE,
                 $"Work-center code {code} is already in use for the legal entity.",
-                new Dictionary<string, string> { ["code"] = code });
+                "code",
+                code);
         }
 
         var workCenter = new WorkCenter
@@ -84,28 +86,25 @@ internal static class WorkCentersEndpoints
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
         database.WorkCenters.Add(workCenter);
-        var eventId = Guid.NewGuid();
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "WorkCenterCreated",
+            eventId => new
+            {
                 eventId,
-                "WorkCenterCreated",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    workCenterId = workCenter.Id,
-                    workCenter.Code,
-                    workCenter.Name,
-                    workCenter.LegalEntityId,
-                    workCenter.FacilityId,
-                    workCenter.Status,
-                    workCenter.Version
-                },
-                now,
-                ManufacturingRequestContext.CorrelationId(context)));
+                tenantId,
+                occurredAt = now,
+                workCenterId = workCenter.Id,
+                workCenter.Code,
+                workCenter.Name,
+                workCenter.LegalEntityId,
+                workCenter.FacilityId,
+                workCenter.Status,
+                workCenter.Version
+            },
+            now,
+            ManufacturingRequestContext.CorrelationId(context));
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
@@ -145,9 +144,6 @@ internal static class WorkCentersEndpoints
         }
 
         var tenantId = session.RequiredTenantId;
-        var limit = request.Limit();
-        var cursor = request.Cursor();
-
         var query = database.WorkCenters
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId);
@@ -177,14 +173,7 @@ internal static class WorkCentersEndpoints
             query = query.Where(x => x.Status == normalized);
         }
 
-        if (cursor is { } after)
-        {
-            query = query.Where(x => x.Id > after);
-        }
-
-        var (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id),
-        limit,
-        cancellationToken);
+        var (rows, page) = await ManufacturingQueries.PageByIdAsync(query, request, cancellationToken);
 
         var rates = await WorkCenterQueries.RatesAsync(
             database,
@@ -195,10 +184,6 @@ internal static class WorkCentersEndpoints
         var byWorkCenter = rates
             .GroupBy(x => x.WorkCenterId)
             .ToDictionary(x => x.Key, x => x.ToList());
-
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-            hasMore);
 
         return Results.Ok(new PageView<WorkCenterView>(
             rows.Select(x => WorkCenterQueries.View(x, byWorkCenter.GetValueOrDefault(x.Id, []))).ToList(),
@@ -259,7 +244,8 @@ internal static class WorkCentersEndpoints
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
                 "The labor and machine rates must share one currency.",
-                new Dictionary<string, string> { ["machineRatePerHour.currency"] = labor.Currency });
+                "machineRatePerHour.currency",
+                labor.Currency);
         }
 
         var overhead = ManufacturingFormat.ParsePercentage(body.OverheadPercentage, "overheadPercentage", 0m, 100m);
@@ -271,7 +257,8 @@ internal static class WorkCentersEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "effectiveTo may not precede effectiveFrom.",
-                new Dictionary<string, string> { ["effectiveTo"] = "On or after effectiveFrom." });
+                "effectiveTo",
+                "On or after effectiveFrom.");
         }
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -299,7 +286,8 @@ internal static class WorkCentersEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_RATE_PERIOD_CONFLICT,
                 "An effective rate already covers part of the requested period.",
-                new Dictionary<string, string> { ["effectiveFrom"] = effectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
+                "effectiveFrom",
+                effectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         }
 
         var created = new WorkCenterRate
@@ -326,30 +314,27 @@ internal static class WorkCentersEndpoints
 
         database.Entry(workCenter).CurrentValues.SetValues(updated);
 
-        var eventId = Guid.NewGuid();
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "WorkCenterRateCreated",
+            eventId => new
+            {
                 eventId,
-                "WorkCenterRateCreated",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    workCenterId = workCenter.Id,
-                    rateId = created.Id,
-                    created.LaborRatePerHour,
-                    created.MachineRatePerHour,
-                    created.OverheadPercentage,
-                    created.Currency,
-                    created.EffectiveFrom,
-                    created.EffectiveTo,
-                    workCenterVersion = updated.Version
-                },
-                now,
-                ManufacturingRequestContext.CorrelationId(context)));
+                tenantId,
+                occurredAt = now,
+                workCenterId = workCenter.Id,
+                rateId = created.Id,
+                created.LaborRatePerHour,
+                created.MachineRatePerHour,
+                created.OverheadPercentage,
+                created.Currency,
+                created.EffectiveFrom,
+                created.EffectiveTo,
+                workCenterVersion = updated.Version
+            },
+            now,
+            ManufacturingRequestContext.CorrelationId(context));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -409,7 +394,8 @@ internal static class WorkCentersEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "The facility must be active and belong to the legal entity.",
-                    new Dictionary<string, string> { ["facilityId"] = "Required." });
+                    "facilityId",
+                    "Required.");
             }
 
             var facility = await facilities.Find(requestedFacilityId, cancellationToken);
@@ -419,7 +405,8 @@ internal static class WorkCentersEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "The facility must be active and belong to the legal entity.",
-                    new Dictionary<string, string> { ["facilityId"] = "An active facility of the legal entity." });
+                    "facilityId",
+                    "An active facility of the legal entity.");
             }
 
             facilityId = requestedFacilityId;
@@ -441,7 +428,8 @@ internal static class WorkCentersEndpoints
                 throw new Rejection(
                     RejectionCodes.MANUFACTURING_WORK_CENTER_CODE_DUPLICATE,
                     $"Work-center code {code} is already in use for the legal entity.",
-                    new Dictionary<string, string> { ["code"] = code });
+                    "code",
+                    code);
             }
         }
 
@@ -456,30 +444,27 @@ internal static class WorkCentersEndpoints
 
         database.Entry(workCenter).CurrentValues.SetValues(updated);
 
-        var eventId = Guid.NewGuid();
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "WorkCenterUpdated",
+            eventId => new
+            {
                 eventId,
-                "WorkCenterUpdated",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    workCenterId = workCenter.Id,
-                    updated.Code,
-                    updated.Name,
-                    updated.LegalEntityId,
-                    updated.FacilityId,
-                    previousCode = workCenter.Code,
-                    previousName = workCenter.Name,
-                    previousFacilityId = workCenter.FacilityId,
-                    version = updated.Version
-                },
-                now,
-                ManufacturingRequestContext.CorrelationId(context)));
+                tenantId,
+                occurredAt = now,
+                workCenterId = workCenter.Id,
+                updated.Code,
+                updated.Name,
+                updated.LegalEntityId,
+                updated.FacilityId,
+                previousCode = workCenter.Code,
+                previousName = workCenter.Name,
+                previousFacilityId = workCenter.FacilityId,
+                version = updated.Version
+            },
+            now,
+            ManufacturingRequestContext.CorrelationId(context));
 
         try
         {
@@ -491,7 +476,8 @@ internal static class WorkCentersEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_WORK_CENTER_CODE_DUPLICATE,
                 $"Work-center code {code} is already in use for the legal entity.",
-                new Dictionary<string, string> { ["code"] = code });
+                "code",
+                code);
         }
 
         await auditTrail.Append(
@@ -546,7 +532,8 @@ internal static class WorkCentersEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_WORK_CENTER_IN_USE,
                 "The work center is referenced by routing operations, production operations, or reports.",
-                new Dictionary<string, string> { ["workCenterId"] = workCenter.Id.ToString() });
+                "workCenterId",
+                workCenter.Id.ToString());
         }
 
         await database.WorkCenterCalendarDays
@@ -560,26 +547,23 @@ internal static class WorkCentersEndpoints
             .ExecuteDeleteAsync(cancellationToken);
         database.WorkCenters.Remove(workCenter);
 
-        var eventId = Guid.NewGuid();
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "WorkCenterDeleted",
+            eventId => new
+            {
                 eventId,
-                "WorkCenterDeleted",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    workCenterId = workCenter.Id,
-                    workCenter.Code,
-                    workCenter.LegalEntityId,
-                    workCenter.FacilityId,
-                    previousVersion = workCenter.Version
-                },
-                now,
-                ManufacturingRequestContext.CorrelationId(context)));
+                tenantId,
+                occurredAt = now,
+                workCenterId = workCenter.Id,
+                workCenter.Code,
+                workCenter.LegalEntityId,
+                workCenter.FacilityId,
+                previousVersion = workCenter.Version
+            },
+            now,
+            ManufacturingRequestContext.CorrelationId(context));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -645,7 +629,8 @@ internal static class WorkCentersEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_WORK_CENTER_IN_USE,
                 "Active production orders have pending operations at the work center.",
-                new Dictionary<string, string> { ["workCenterId"] = workCenter.Id.ToString() });
+                "workCenterId",
+                workCenter.Id.ToString());
         }
 
         var updated = workCenter with
@@ -657,28 +642,25 @@ internal static class WorkCentersEndpoints
 
         database.Entry(workCenter).CurrentValues.SetValues(updated);
 
-        var eventId = Guid.NewGuid();
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "WorkCenterDeactivated",
+            eventId => new
+            {
                 eventId,
-                "WorkCenterDeactivated",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    workCenterId = workCenter.Id,
-                    workCenter.Code,
-                    workCenter.LegalEntityId,
-                    workCenter.FacilityId,
-                    previousStatus = workCenter.Status,
-                    status = updated.Status,
-                    version = updated.Version
-                },
-                now,
-                ManufacturingRequestContext.CorrelationId(context)));
+                tenantId,
+                occurredAt = now,
+                workCenterId = workCenter.Id,
+                workCenter.Code,
+                workCenter.LegalEntityId,
+                workCenter.FacilityId,
+                previousStatus = workCenter.Status,
+                status = updated.Status,
+                version = updated.Version
+            },
+            now,
+            ManufacturingRequestContext.CorrelationId(context));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -737,28 +719,25 @@ internal static class WorkCentersEndpoints
 
         database.Entry(workCenter).CurrentValues.SetValues(updated);
 
-        var eventId = Guid.NewGuid();
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "WorkCenterReactivated",
+            eventId => new
+            {
                 eventId,
-                "WorkCenterReactivated",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    workCenterId = workCenter.Id,
-                    workCenter.Code,
-                    workCenter.LegalEntityId,
-                    workCenter.FacilityId,
-                    previousStatus = workCenter.Status,
-                    status = updated.Status,
-                    version = updated.Version
-                },
-                now,
-                ManufacturingRequestContext.CorrelationId(context)));
+                tenantId,
+                occurredAt = now,
+                workCenterId = workCenter.Id,
+                workCenter.Code,
+                workCenter.LegalEntityId,
+                workCenter.FacilityId,
+                previousStatus = workCenter.Status,
+                status = updated.Status,
+                version = updated.Version
+            },
+            now,
+            ManufacturingRequestContext.CorrelationId(context));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -803,7 +782,8 @@ internal static class WorkCentersEndpoints
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
                 "The labor and machine rates must share one currency.",
-                new Dictionary<string, string> { ["machineRatePerHour.currency"] = labor.Currency });
+                "machineRatePerHour.currency",
+                labor.Currency);
         }
 
         var overhead = ManufacturingFormat.ParsePercentage(body.OverheadPercentage, "overheadPercentage", 0m, 100m);
@@ -815,7 +795,8 @@ internal static class WorkCentersEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "effectiveTo may not precede effectiveFrom.",
-                new Dictionary<string, string> { ["effectiveTo"] = "On or after effectiveFrom." });
+                "effectiveTo",
+                "On or after effectiveFrom.");
         }
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -848,7 +829,8 @@ internal static class WorkCentersEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_RATE_PERIOD_CONFLICT,
                 "An effective rate already covers part of the requested period.",
-                new Dictionary<string, string> { ["effectiveFrom"] = effectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
+                "effectiveFrom",
+                effectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         }
 
         var previous = rate;
@@ -872,32 +854,29 @@ internal static class WorkCentersEndpoints
 
         database.Entry(workCenter).CurrentValues.SetValues(updatedCenter);
 
-        var eventId = Guid.NewGuid();
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "WorkCenterRateUpdated",
+            eventId => new
+            {
                 eventId,
-                "WorkCenterRateUpdated",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    workCenterId = workCenter.Id,
-                    rateId = rate.Id,
-                    updatedRate.LaborRatePerHour,
-                    updatedRate.MachineRatePerHour,
-                    updatedRate.OverheadPercentage,
-                    updatedRate.Currency,
-                    updatedRate.EffectiveFrom,
-                    updatedRate.EffectiveTo,
-                    previousEffectiveFrom = previous.EffectiveFrom,
-                    previousEffectiveTo = previous.EffectiveTo,
-                    workCenterVersion = updatedCenter.Version
-                },
-                now,
-                ManufacturingRequestContext.CorrelationId(context)));
+                tenantId,
+                occurredAt = now,
+                workCenterId = workCenter.Id,
+                rateId = rate.Id,
+                updatedRate.LaborRatePerHour,
+                updatedRate.MachineRatePerHour,
+                updatedRate.OverheadPercentage,
+                updatedRate.Currency,
+                updatedRate.EffectiveFrom,
+                updatedRate.EffectiveTo,
+                previousEffectiveFrom = previous.EffectiveFrom,
+                previousEffectiveTo = previous.EffectiveTo,
+                workCenterVersion = updatedCenter.Version
+            },
+            now,
+            ManufacturingRequestContext.CorrelationId(context));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -956,29 +935,26 @@ internal static class WorkCentersEndpoints
 
         database.Entry(workCenter).CurrentValues.SetValues(updatedCenter);
 
-        var eventId = Guid.NewGuid();
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "WorkCenterRateRemoved",
+            eventId => new
+            {
                 eventId,
-                "WorkCenterRateRemoved",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    workCenterId = workCenter.Id,
-                    rateId = rate.Id,
-                    rate.LaborRatePerHour,
-                    rate.MachineRatePerHour,
-                    rate.OverheadPercentage,
-                    rate.EffectiveFrom,
-                    rate.EffectiveTo,
-                    workCenterVersion = updatedCenter.Version
-                },
-                now,
-                ManufacturingRequestContext.CorrelationId(context)));
+                tenantId,
+                occurredAt = now,
+                workCenterId = workCenter.Id,
+                rateId = rate.Id,
+                rate.LaborRatePerHour,
+                rate.MachineRatePerHour,
+                rate.OverheadPercentage,
+                rate.EffectiveFrom,
+                rate.EffectiveTo,
+                workCenterVersion = updatedCenter.Version
+            },
+            now,
+            ManufacturingRequestContext.CorrelationId(context));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

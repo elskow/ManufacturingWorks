@@ -25,7 +25,8 @@ internal static class ProductionOrderValidation
             ?? throw new Rejection(
                 RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
                 "The pinned definition revision does not exist.",
-                new Dictionary<string, string> { [revisionField] = "Pinned revision is missing." });
+                revisionField,
+                "Pinned revision is missing.");
 
         var definition = await database.ProductionDefinitions
             .AsNoTracking()
@@ -43,10 +44,8 @@ internal static class ProductionOrderValidation
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
                 "The pinned definition and revision must be active for the order item, model, and legal entity.",
-                new Dictionary<string, string>
-                {
-                    [revisionField] = "An active revision of the order item, model, and scope."
-                });
+                revisionField,
+                "An active revision of the order item, model, and scope.");
         }
 
         var routingRevisionField = "definitionRevisionIds.routingRevisionId";
@@ -70,7 +69,8 @@ internal static class ProductionOrderValidation
                 throw new Rejection(
                     RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
                     "The pinned routing revision must be active for the order definition.",
-                    new Dictionary<string, string> { [routingRevisionField] = "An active routing revision." });
+                    routingRevisionField,
+                    "An active routing revision.");
             }
         }
 

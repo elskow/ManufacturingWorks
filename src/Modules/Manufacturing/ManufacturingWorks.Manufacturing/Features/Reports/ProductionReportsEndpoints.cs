@@ -38,11 +38,12 @@ internal static class ProductionReportsEndpoints
         var correlationId = ManufacturingRequestContext.CorrelationId(httpContextAccessor.HttpContext);
         var idempotencyKey = request.IdempotencyKey();
 
-        var replay = await database.IdempotencyKeys
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                x => x.TenantId == tenantId && x.Operation == "production_material_issue" && x.Key == idempotencyKey,
-                cancellationToken);
+        var replay = await ManufacturingIdempotency.FindAsync(
+            database,
+            tenantId,
+            "production_material_issue",
+            idempotencyKey,
+            cancellationToken);
 
         if (replay is not null)
         {
@@ -66,7 +67,8 @@ internal static class ProductionReportsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A material issue requires at least one line.",
-                new Dictionary<string, string> { ["lines"] = "At least one line." });
+                "lines",
+                "At least one line.");
         }
 
         var converter = uomConverter;
@@ -84,7 +86,8 @@ internal static class ProductionReportsEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_ORDER_STATE_INVALID,
                 $"A production order in {order.Status} cannot be issued material.",
-                new Dictionary<string, string> { ["status"] = order.Status });
+                "status",
+                order.Status);
         }
 
         if (string.Equals(order.Status, ProductionOrderStatuses.Released, StringComparison.Ordinal))
@@ -115,7 +118,8 @@ internal static class ProductionReportsEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "A material line appears twice in the issue request.",
-                    new Dictionary<string, string> { [$"lines.{index}.materialLineId"] = "Duplicate." });
+                    $"lines.{index}.materialLineId",
+                    "Duplicate.");
             }
 
             if (line.WarehouseId == Guid.Empty || line.StorageLocationId == Guid.Empty)
@@ -149,7 +153,8 @@ internal static class ProductionReportsEndpoints
                 throw new Rejection(
                     RejectionCodes.MANUFACTURING_UOM_CONVERSION_MISSING,
                     $"The requirement is in {material.Uom} but the item base unit is {item.BaseUom}.",
-                    new Dictionary<string, string> { [$"lines.{index}.uom"] = material.Uom });
+                    $"lines.{index}.uom",
+                    material.Uom);
             }
 
             requests.Add((
@@ -307,77 +312,67 @@ internal static class ProductionReportsEndpoints
         database.Entry(order).CurrentValues.SetValues(updated);
         database.ProductionReports.Add(report);
         database.ProductionReportConsumptions.AddRange(consumptions);
-        database.IdempotencyKeys.Add(new IdempotencyKey
-        {
-            Id = Guid.NewGuid(),
-            TenantId = tenantId,
-            Operation = "production_material_issue",
-            Key = idempotencyKey,
-            ResourceId = report.Id,
-            CreatedAt = now
-        });
-
-        var reportEventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingIdempotency.Record(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
-                reportEventId,
-                "ProductionReportRecorded",
-                new
-                {
-                    eventId = reportEventId,
-                    tenantId,
-                    occurredAt = now,
-                    productionOrderId = order.Id,
-                    reportId = report.Id,
-                    reportType = report.ReportType,
-                    reportNumber = report.ReportNumber,
-                    movementValue = movement.TotalValue,
-                    currency = movement.Currency,
-                    lines = consumptions.Select(x => new
-                    {
-                        x.ItemId,
-                        x.Quantity,
-                        x.Uom,
-                        x.LotId,
-                        x.OverConsumptionQuantity
-                    })
-                },
-                now,
-                correlationId));
+            tenantId,
+            "production_material_issue",
+            idempotencyKey,
+            report.Id,
+            now);
 
-        var consumedEventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
+            tenantId,
+            "ProductionReportRecorded",
+            eventId => new
+            {
+                eventId,
                 tenantId,
-                consumedEventId,
-                "MaterialConsumed",
-                new
+                occurredAt = now,
+                productionOrderId = order.Id,
+                reportId = report.Id,
+                reportType = report.ReportType,
+                reportNumber = report.ReportNumber,
+                movementValue = movement.TotalValue,
+                currency = movement.Currency,
+                lines = consumptions.Select(x => new
                 {
-                    eventId = consumedEventId,
-                    tenantId,
-                    occurredAt = now,
-                    productionOrderId = order.Id,
-                    consumptionId = report.Id,
-                    legalEntityId = order.LegalEntityId,
-                    movementReference = movement.DocumentNumber,
-                    valuationAmount = movement.TotalValue,
-                    currency = movement.Currency,
-                    lines = consumptions.Select(x => new
-                    {
-                        x.ItemId,
-                        x.LotId,
-                        x.Quantity,
-                        x.Uom,
-                        x.OverConsumptionQuantity
-                    })
-                },
-                now,
-                correlationId));
+                    x.ItemId,
+                    x.Quantity,
+                    x.Uom,
+                    x.LotId,
+                    x.OverConsumptionQuantity
+                })
+            },
+            now,
+            correlationId);
+
+        ManufacturingOutbox.Publish(
+            database,
+            tenantId,
+            "MaterialConsumed",
+            eventId => new
+            {
+                eventId,
+                tenantId,
+                occurredAt = now,
+                productionOrderId = order.Id,
+                consumptionId = report.Id,
+                legalEntityId = order.LegalEntityId,
+                movementReference = movement.DocumentNumber,
+                valuationAmount = movement.TotalValue,
+                currency = movement.Currency,
+                lines = consumptions.Select(x => new
+                {
+                    x.ItemId,
+                    x.LotId,
+                    x.Quantity,
+                    x.Uom,
+                    x.OverConsumptionQuantity
+                })
+            },
+            now,
+            correlationId);
 
         try
         {
@@ -388,11 +383,12 @@ internal static class ProductionReportsEndpoints
         {
             await transaction.RollbackAsync(cancellationToken);
 
-            var existing = await database.IdempotencyKeys
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    x => x.TenantId == tenantId && x.Operation == "production_material_issue" && x.Key == idempotencyKey,
-                    cancellationToken);
+            var existing = await ManufacturingIdempotency.FindAsync(
+                database,
+                tenantId,
+                "production_material_issue",
+                idempotencyKey,
+                cancellationToken);
 
             if (existing is null)
             {
@@ -467,22 +463,14 @@ internal static class ProductionReportsEndpoints
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No production order matches the legal entity.");
         }
 
-        var limit = request.Limit();
-        var cursor = request.Cursor();
         var query = database.ProductionReports
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ProductionOrderId == productionOrderId);
-
-        if (cursor is { } after)
-        {
-            query = query.Where(x => x.Id > after);
-        }
-
-        var (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id), limit, cancellationToken);
+        var (rows, page) = await ManufacturingQueries.PageByIdAsync(
+            query,
+            request,
+            cancellationToken);
         var views = await ProductionReportQueries.ViewsAsync(database, tenantId, order, rows, cancellationToken);
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-            hasMore);
 
         return Results.Ok(new PageView<ProductionReportView>(views, page));
     }

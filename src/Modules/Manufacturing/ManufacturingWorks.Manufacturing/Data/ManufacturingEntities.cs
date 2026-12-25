@@ -1,6 +1,6 @@
 namespace ManufacturingWorks.Manufacturing;
 
-public sealed record ProductionDefinition
+public sealed record ProductionDefinition : IManufacturingDocument
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
@@ -62,7 +62,7 @@ public sealed record RoutingOperation
     public string? Instructions { get; init; }
 }
 
-public sealed record WorkCenter
+public sealed record WorkCenter : IManufacturingDocument
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
@@ -111,7 +111,7 @@ public sealed record WorkCenterRate
     public DateTimeOffset CreatedAt { get; init; }
 }
 
-public sealed record ProductionOrder
+public sealed record ProductionOrder : IManufacturingDocument
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
@@ -200,7 +200,7 @@ public sealed record ProductionOrderOperation
     public Guid? OperatorUserId { get; init; }
 }
 
-public sealed record ProductionReport
+public sealed record ProductionReport : IManufacturingDocument
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
@@ -284,7 +284,7 @@ public sealed record ProductionReportReversal
     public int Version { get; init; }
 }
 
-public sealed record MaterialReturn
+public sealed record MaterialReturn : IManufacturingDocument
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
@@ -334,7 +334,7 @@ public sealed record ScrapRecord
     public DateTimeOffset CreatedAt { get; init; }
 }
 
-public sealed record MaterialPlan
+public sealed record MaterialPlan : IManufacturingDocument
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
@@ -375,7 +375,7 @@ public sealed record MaterialPlanLine
     public DateOnly NeedDate { get; init; }
 }
 
-public sealed record PlannedOrder
+public sealed record PlannedOrder : IManufacturingDocument
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }

@@ -86,26 +86,23 @@ public sealed class BomImportHandler(
             if (preparedDefinition.IsNew)
             {
                 database.ProductionDefinitions.Add(definition);
-                var createdEventId = Guid.NewGuid();
-                OutboxWriter<OutboxMessage>.Add(
+                ManufacturingOutbox.Publish(
                     database,
-                    OutboxWriter<OutboxMessage>.Create(
-                        context.TenantId,
-                        createdEventId,
-                        "ProductionDefinitionCreated",
-                        new
-                        {
-                            eventId = createdEventId,
-                            tenantId = context.TenantId,
-                            occurredAt = now,
-                            definitionId = definition.Id,
-                            definition.Code,
-                            definition.ItemId,
-                            definition.LegalEntityId,
-                            definition.ProductionModel
-                        },
-                        now,
-                        context.CorrelationId));
+                    context.TenantId,
+                    "ProductionDefinitionCreated",
+                    eventId => new
+                    {
+                        eventId,
+                        tenantId = context.TenantId,
+                        occurredAt = now,
+                        definitionId = definition.Id,
+                        definition.Code,
+                        definition.ItemId,
+                        definition.LegalEntityId,
+                        definition.ProductionModel
+                    },
+                    now,
+                    context.CorrelationId);
                 audits.Add(new AuditEntry(
                     "created",
                     "ProductionDefinition",
@@ -131,26 +128,23 @@ public sealed class BomImportHandler(
                 database.BomLines.AddRange(preparedRevision.Lines);
                 database.RoutingOperations.AddRange(preparedRevision.Operations);
 
-                var revisionEventId = Guid.NewGuid();
-                OutboxWriter<OutboxMessage>.Add(
+                ManufacturingOutbox.Publish(
                     database,
-                    OutboxWriter<OutboxMessage>.Create(
-                        context.TenantId,
-                        revisionEventId,
-                        "ProductionDefinitionRevisionCreated",
-                        new
-                        {
-                            eventId = revisionEventId,
-                            tenantId = context.TenantId,
-                            occurredAt = now,
-                            definitionId = definition.Id,
-                            revisionId = revision.Id,
-                            revision.RevisionCode,
-                            lineCount = preparedRevision.Lines.Count,
-                            operationCount = preparedRevision.Operations.Count
-                        },
-                        now,
-                        context.CorrelationId));
+                    context.TenantId,
+                    "ProductionDefinitionRevisionCreated",
+                    eventId => new
+                    {
+                        eventId,
+                        tenantId = context.TenantId,
+                        occurredAt = now,
+                        definitionId = definition.Id,
+                        revisionId = revision.Id,
+                        revision.RevisionCode,
+                        lineCount = preparedRevision.Lines.Count,
+                        operationCount = preparedRevision.Operations.Count
+                    },
+                    now,
+                    context.CorrelationId);
                 audits.Add(new AuditEntry(
                     "revision_created",
                     "ProductionDefinition",
@@ -167,26 +161,23 @@ public sealed class BomImportHandler(
 
                 if (string.Equals(revision.Status, RevisionStatuses.Active, StringComparison.Ordinal))
                 {
-                    var activatedEventId = Guid.NewGuid();
-                    OutboxWriter<OutboxMessage>.Add(
+                    ManufacturingOutbox.Publish(
                         database,
-                        OutboxWriter<OutboxMessage>.Create(
-                            context.TenantId,
-                            activatedEventId,
-                            "ProductionDefinitionRevisionActivated",
-                            new
-                            {
-                                eventId = activatedEventId,
-                                tenantId = context.TenantId,
-                                occurredAt = now,
-                                definitionId = definition.Id,
-                                revisionId = revision.Id,
-                                revisionCode = revision.RevisionCode,
-                                previousRevisionId = preparedDefinition.PreviousActiveRevisionId,
-                                definitionVersion = definition.Version
-                            },
-                            now,
-                            context.CorrelationId));
+                        context.TenantId,
+                        "ProductionDefinitionRevisionActivated",
+                        eventId => new
+                        {
+                            eventId,
+                            tenantId = context.TenantId,
+                            occurredAt = now,
+                            definitionId = definition.Id,
+                            revisionId = revision.Id,
+                            revisionCode = revision.RevisionCode,
+                            previousRevisionId = preparedDefinition.PreviousActiveRevisionId,
+                            definitionVersion = definition.Version
+                        },
+                        now,
+                        context.CorrelationId);
                     audits.Add(new AuditEntry(
                         "revision_activated",
                         "ProductionDefinition",
@@ -295,7 +286,8 @@ public sealed class BomImportHandler(
                     _ => throw new Rejection(
                         RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                         "rowType must be definition, revision, line, or operation.",
-                        new Dictionary<string, string> { ["rowType"] = "definition, revision, line, or operation." })
+                        "rowType",
+                        "definition, revision, line, or operation.")
                 };
                 definitionCode = ImportParsing.RequiredCode(row.Value("definitionCode"), "definitionCode");
 
@@ -306,7 +298,8 @@ public sealed class BomImportHandler(
                         throw new Rejection(
                             RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                             "Leave revisionCode blank on definition rows.",
-                            new Dictionary<string, string> { ["revisionCode"] = "Blank on definition rows." });
+                            "revisionCode",
+                            "Blank on definition rows.");
                     }
                 }
                 else
@@ -903,7 +896,8 @@ public sealed class BomImportHandler(
                     throw new Rejection(
                         RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                         "effectiveTo may not precede effectiveFrom.",
-                        new Dictionary<string, string> { ["effectiveTo"] = "On or after effectiveFrom." });
+                        "effectiveTo",
+                        "On or after effectiveFrom.");
                 }
 
                 return new ParsedRow(
@@ -936,7 +930,8 @@ public sealed class BomImportHandler(
                     throw new Rejection(
                         RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                         "quantity must be greater than zero.",
-                        new Dictionary<string, string> { ["quantity"] = "Greater than zero." });
+                        "quantity",
+                        "Greater than zero.");
                 }
 
                 return new ParsedRow(
@@ -971,7 +966,8 @@ public sealed class BomImportHandler(
                     throw new Rejection(
                         RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                         "setupMinutes may not be negative.",
-                        new Dictionary<string, string> { ["setupMinutes"] = "Not negative." });
+                        "setupMinutes",
+                        "Not negative.");
                 }
 
                 if (runTime < 0m)
@@ -979,7 +975,8 @@ public sealed class BomImportHandler(
                     throw new Rejection(
                         RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                         "runTimeMinutesPerUnit may not be negative.",
-                        new Dictionary<string, string> { ["runTimeMinutesPerUnit"] = "Not negative." });
+                        "runTimeMinutesPerUnit",
+                        "Not negative.");
                 }
 
                 return new ParsedRow(

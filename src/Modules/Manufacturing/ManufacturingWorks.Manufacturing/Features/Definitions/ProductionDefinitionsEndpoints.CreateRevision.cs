@@ -77,27 +77,23 @@ internal static partial class ProductionDefinitionsEndpoints
         database.BomLines.AddRange(lines);
         database.RoutingOperations.AddRange(operations);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "ProductionDefinitionRevisionCreated",
+            eventId => new
+            {
                 eventId,
-                "ProductionDefinitionRevisionCreated",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    definitionId = definition.Id,
-                    revisionId = revision.Id,
-                    revision.RevisionCode,
-                    lineCount = lines.Count,
-                    operationCount = operations.Count
-                },
-                now,
-                ManufacturingRequestContext.CorrelationId(context)));
+                tenantId,
+                occurredAt = now,
+                definitionId = definition.Id,
+                revisionId = revision.Id,
+                revision.RevisionCode,
+                lineCount = lines.Count,
+                operationCount = operations.Count
+            },
+            now,
+            ManufacturingRequestContext.CorrelationId(context));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

@@ -48,7 +48,8 @@ internal static class ProductionOrdersEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
                 "A production order names its definition revisions explicitly.",
-                new Dictionary<string, string> { ["definitionRevisionIds"] = "Required." });
+                "definitionRevisionIds",
+                "Required.");
         }
 
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
@@ -61,7 +62,8 @@ internal static class ProductionOrdersEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The facility must be active and belong to the legal entity.",
-                new Dictionary<string, string> { ["facilityId"] = "An active facility of the legal entity." });
+                "facilityId",
+                "An active facility of the legal entity.");
         }
 
         if (body.DepartmentId is { } departmentId
@@ -70,7 +72,8 @@ internal static class ProductionOrdersEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_DEPARTMENT_INVALID,
                 "The department is unknown, inactive, or belongs to another legal entity.",
-                new Dictionary<string, string> { ["departmentId"] = "An active department of the legal entity is required." });
+                "departmentId",
+                "An active department of the legal entity is required.");
         }
 
         var item = await ManufacturingItems.EnsureItemAsync(items, tenantId, body.OutputItemId, cancellationToken);
@@ -90,7 +93,8 @@ internal static class ProductionOrdersEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_PLANNED_QUANTITY_INVALID,
                 "The planned quantity must be greater than zero.",
-                new Dictionary<string, string> { ["plannedQuantity"] = "Greater than zero." });
+                "plannedQuantity",
+                "Greater than zero.");
         }
 
         var plannedStart = Format.EnsureDate(body.PlannedStart, "plannedStart");
@@ -101,7 +105,8 @@ internal static class ProductionOrdersEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_RELEASE_VALIDATION_FAILED,
                 "Planned start is later than planned finish.",
-                new Dictionary<string, string> { ["dates"] = "plannedStart is on or before plannedFinish." });
+                "dates",
+                "plannedStart is on or before plannedFinish.");
         }
 
         ProductionDefinitionRevision revision;
@@ -116,7 +121,8 @@ internal static class ProductionOrdersEndpoints
                 throw new Rejection(
                     RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
                     "A process production order requires a formula revision.",
-                    new Dictionary<string, string> { ["definitionRevisionIds.formulaRevisionId"] = "Required." });
+                    "definitionRevisionIds.formulaRevisionId",
+                    "Required.");
             }
 
             if (revisionIds.BomRevisionId is not null || revisionIds.RoutingRevisionId is not null)
@@ -124,7 +130,8 @@ internal static class ProductionOrdersEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "A process production order names only a formula revision.",
-                    new Dictionary<string, string> { ["definitionRevisionIds"] = "formulaRevisionId only." });
+                    "definitionRevisionIds",
+                    "formulaRevisionId only.");
             }
 
             revision = await database.ProductionDefinitionRevisions
@@ -135,7 +142,8 @@ internal static class ProductionOrdersEndpoints
                 ?? throw new Rejection(
                     RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
                     "The selected formula revision does not exist.",
-                    new Dictionary<string, string> { ["definitionRevisionIds.formulaRevisionId"] = formulaRevisionId.ToString() });
+                    "definitionRevisionIds.formulaRevisionId",
+                    formulaRevisionId.ToString());
             definition = await database.ProductionDefinitions
                 .AsNoTracking()
                 .FirstOrDefaultAsync(
@@ -144,7 +152,8 @@ internal static class ProductionOrdersEndpoints
                 ?? throw new Rejection(
                     RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
                     "The selected formula revision belongs to no production definition.",
-                    new Dictionary<string, string> { ["definitionRevisionIds.formulaRevisionId"] = formulaRevisionId.ToString() });
+                    "definitionRevisionIds.formulaRevisionId",
+                    formulaRevisionId.ToString());
             routingRevisionId = null;
         }
         else
@@ -154,7 +163,8 @@ internal static class ProductionOrdersEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "A discrete production order names BOM and routing revisions, not a formula revision.",
-                    new Dictionary<string, string> { ["definitionRevisionIds"] = "bomRevisionId and routingRevisionId." });
+                    "definitionRevisionIds",
+                    "bomRevisionId and routingRevisionId.");
             }
 
             if (revisionIds.BomRevisionId is not { } bomRevisionId
@@ -180,7 +190,8 @@ internal static class ProductionOrdersEndpoints
                 ?? throw new Rejection(
                     RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
                     "The selected BOM revision does not exist.",
-                    new Dictionary<string, string> { ["definitionRevisionIds.bomRevisionId"] = bomRevisionId.ToString() });
+                    "definitionRevisionIds.bomRevisionId",
+                    bomRevisionId.ToString());
             routingRevision = requestedRoutingRevisionId == bomRevisionId
                 ? revision
                 : await database.ProductionDefinitionRevisions
@@ -191,14 +202,16 @@ internal static class ProductionOrdersEndpoints
                     ?? throw new Rejection(
                         RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
                         "The selected routing revision does not exist.",
-                        new Dictionary<string, string> { ["definitionRevisionIds.routingRevisionId"] = requestedRoutingRevisionId.ToString() });
+                        "definitionRevisionIds.routingRevisionId",
+                        requestedRoutingRevisionId.ToString());
 
             if (routingRevision.DefinitionId != revision.DefinitionId)
             {
                 throw new Rejection(
                     RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
                     "The BOM and routing revisions must belong to the same production definition.",
-                    new Dictionary<string, string> { ["definitionRevisionIds"] = "Same definition." });
+                    "definitionRevisionIds",
+                    "Same definition.");
             }
 
             definition = await database.ProductionDefinitions
@@ -209,7 +222,8 @@ internal static class ProductionOrdersEndpoints
                 ?? throw new Rejection(
                     RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
                     "The selected BOM revision belongs to no production definition.",
-                    new Dictionary<string, string> { ["definitionRevisionIds.bomRevisionId"] = bomRevisionId.ToString() });
+                    "definitionRevisionIds.bomRevisionId",
+                    bomRevisionId.ToString());
 
             var bomActive = string.Equals(revision.Status, RevisionStatuses.Active, StringComparison.Ordinal);
             var routingActive = string.Equals(routingRevision.Status, RevisionStatuses.Active, StringComparison.Ordinal);
@@ -219,7 +233,8 @@ internal static class ProductionOrdersEndpoints
                 throw new Rejection(
                     RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
                     "The selected BOM and routing revisions must be active.",
-                    new Dictionary<string, string> { ["definitionRevisionIds"] = "Active revisions." });
+                    "definitionRevisionIds",
+                    "Active revisions.");
             }
 
             routingRevisionId = routingRevision.Id;
@@ -236,7 +251,8 @@ internal static class ProductionOrdersEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
                 "The selected revisions are not active revisions of the item and scope.",
-                new Dictionary<string, string> { ["definitionRevisionIds"] = "Active revisions of the item and scope." });
+                "definitionRevisionIds",
+                "Active revisions of the item and scope.");
         }
 
         var effectiveFields = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -318,37 +334,33 @@ internal static class ProductionOrdersEndpoints
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
         database.ProductionOrders.Add(order);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "ProductionOrderCreated",
+            eventId => new
+            {
                 eventId,
-                "ProductionOrderCreated",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    productionOrderId = order.Id,
-                    order.OrderNumber,
-                    order.LegalEntityId,
-                    order.FacilityId,
-                    order.OutputItemId,
-                    order.PlannedQuantity,
-                    order.Uom,
-                    order.ProductionModel,
-                    definitionId = definition.Id,
-                    definitionRevisionId = revision.Id,
-                    revisionCode = revision.RevisionCode,
-                    definitionRevisionIds = PlannedOrderQueries.DefinitionRevisionIds(
-                        productionModel,
-                        revision.Id,
-                        routingRevisionId)
-                },
-                now,
-                ManufacturingRequestContext.CorrelationId(context)));
+                tenantId,
+                occurredAt = now,
+                productionOrderId = order.Id,
+                order.OrderNumber,
+                order.LegalEntityId,
+                order.FacilityId,
+                order.OutputItemId,
+                order.PlannedQuantity,
+                order.Uom,
+                order.ProductionModel,
+                definitionId = definition.Id,
+                definitionRevisionId = revision.Id,
+                revisionCode = revision.RevisionCode,
+                definitionRevisionIds = PlannedOrderQueries.DefinitionRevisionIds(
+                    productionModel,
+                    revision.Id,
+                    routingRevisionId)
+            },
+            now,
+            ManufacturingRequestContext.CorrelationId(context));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -403,8 +415,6 @@ internal static class ProductionOrdersEndpoints
         }
 
         var tenantId = session.RequiredTenantId;
-        var limit = request.Limit();
-        var cursor = request.Cursor();
 
         var query = database.ProductionOrders
             .AsNoTracking()
@@ -440,14 +450,10 @@ internal static class ProductionOrdersEndpoints
             query = query.Where(x => x.OutputItemId == item);
         }
 
-        if (cursor is { } after)
-        {
-            query = query.Where(x => x.Id > after);
-        }
-
-        var (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id),
-        limit,
-        cancellationToken);
+        var (rows, page) = await ManufacturingQueries.PageByIdAsync(
+            query,
+            request,
+            cancellationToken);
 
         var orderIds = rows.Select(x => x.Id).ToList();
 
@@ -499,10 +505,6 @@ internal static class ProductionOrdersEndpoints
             tenantId,
             closedOrders,
             cancellationToken);
-
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-            hasMore);
 
         return Results.Ok(new PageView<ProductionOrderView>(
             rows.Select(order => ProductionOrderQueries.View(

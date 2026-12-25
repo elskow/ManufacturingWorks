@@ -28,7 +28,8 @@ internal static partial class ProductionDefinitionsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "Provide a code or a name to update.",
-                new Dictionary<string, string> { ["name"] = "Code or name is required." });
+                "name",
+                "Code or name is required.");
         }
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -71,7 +72,8 @@ internal static partial class ProductionDefinitionsEndpoints
                 throw new Rejection(
                     RejectionCodes.MANUFACTURING_DEFINITION_CODE_DUPLICATE,
                     $"Definition code {code} is already in use.",
-                    new Dictionary<string, string> { ["code"] = code });
+                    "code",
+                    code);
             }
         }
 
@@ -97,28 +99,24 @@ internal static partial class ProductionDefinitionsEndpoints
 
         database.Entry(definition).CurrentValues.SetValues(updated);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "ProductionDefinitionUpdated",
+            eventId => new
+            {
                 eventId,
-                "ProductionDefinitionUpdated",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    definitionId = definition.Id,
-                    updated.Code,
-                    updated.Name,
-                    previousCode = definition.Code,
-                    previousName = definition.Name,
-                    version = updated.Version
-                },
-                now,
-                ManufacturingRequestContext.CorrelationId(context)));
+                tenantId,
+                occurredAt = now,
+                definitionId = definition.Id,
+                updated.Code,
+                updated.Name,
+                previousCode = definition.Code,
+                previousName = definition.Name,
+                version = updated.Version
+            },
+            now,
+            ManufacturingRequestContext.CorrelationId(context));
 
         try
         {
@@ -130,7 +128,8 @@ internal static partial class ProductionDefinitionsEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_DEFINITION_CODE_DUPLICATE,
                 $"Definition code {code} is already in use.",
-                new Dictionary<string, string> { ["code"] = code });
+                "code",
+                code);
         }
 
         await auditTrail.Append(

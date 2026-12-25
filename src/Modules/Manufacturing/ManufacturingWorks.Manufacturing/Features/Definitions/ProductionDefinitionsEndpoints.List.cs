@@ -30,9 +30,6 @@ internal static partial class ProductionDefinitionsEndpoints
         }
 
         var tenantId = session.RequiredTenantId;
-        var limit = request.Limit();
-        var cursor = request.Cursor();
-
         var query = database.ProductionDefinitions
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId);
@@ -72,18 +69,7 @@ internal static partial class ProductionDefinitionsEndpoints
             query = query.Where(x => x.Status == normalized);
         }
 
-        if (cursor is { } after)
-        {
-            query = query.Where(x => x.Id > after);
-        }
-
-        var (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id),
-        limit,
-        cancellationToken);
-
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-            hasMore);
+        var (rows, page) = await ManufacturingQueries.PageByIdAsync(query, request, cancellationToken);
 
         return Results.Ok(new PageView<ProductionDefinitionView>(
             rows.Select(x => ProductionDefinitionQueries.View(x, [])).ToList(),

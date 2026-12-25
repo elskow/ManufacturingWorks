@@ -33,7 +33,8 @@ internal static partial class ProductionOrderLifecycle
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_RESCHEDULE_DATE_INVALID,
                 "Planned finish may not precede planned start.",
-                new Dictionary<string, string> { ["plannedFinish"] = "On or after plannedStart." });
+                "plannedFinish",
+                "On or after plannedStart.");
         }
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -51,7 +52,8 @@ internal static partial class ProductionOrderLifecycle
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_ORDER_STATE_INVALID,
                 $"A production order in {order.Status} cannot be rescheduled.",
-                new Dictionary<string, string> { ["status"] = order.Status });
+                "status",
+                order.Status);
         }
 
         var moved = await database.ProductionReports
@@ -74,7 +76,8 @@ internal static partial class ProductionOrderLifecycle
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_RESCHEDULE_NOT_ALLOWED,
                 "A production order cannot be rescheduled after operations or reports have recorded movement.",
-                new Dictionary<string, string> { ["productionOrderId"] = order.Id.ToString() });
+                "productionOrderId",
+                order.Id.ToString());
         }
 
         var entity = await legalEntities.Get(order.LegalEntityId, cancellationToken);
@@ -86,7 +89,8 @@ internal static partial class ProductionOrderLifecycle
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_RESCHEDULE_DATE_INVALID,
                 "Planned finish may not be in the past without manufacturing.order.approve.",
-                new Dictionary<string, string> { ["plannedFinish"] = $"On or after {today:yyyy-MM-dd}." });
+                "plannedFinish",
+                $"On or after {today:yyyy-MM-dd}.");
         }
 
         var materials = await database.ProductionOrderMaterials
@@ -117,33 +121,29 @@ internal static partial class ProductionOrderLifecycle
 
         database.Entry(order).CurrentValues.SetValues(updated);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "ProductionOrderRescheduled",
+            eventId => new
+            {
                 eventId,
-                "ProductionOrderRescheduled",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    productionOrderId = order.Id,
-                    order.OrderNumber,
-                    order.LegalEntityId,
-                    order.FacilityId,
-                    order.OutputItemId,
-                    previousPlannedStart = order.PlannedStart,
-                    previousPlannedFinish = order.PlannedFinish,
-                    plannedStart,
-                    plannedFinish,
-                    version = updated.Version,
-                    materialRequirementDueDates = dueDates
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                productionOrderId = order.Id,
+                order.OrderNumber,
+                order.LegalEntityId,
+                order.FacilityId,
+                order.OutputItemId,
+                previousPlannedStart = order.PlannedStart,
+                previousPlannedFinish = order.PlannedFinish,
+                plannedStart,
+                plannedFinish,
+                version = updated.Version,
+                materialRequirementDueDates = dueDates
+            },
+            now,
+            correlationId);
 
         try
         {

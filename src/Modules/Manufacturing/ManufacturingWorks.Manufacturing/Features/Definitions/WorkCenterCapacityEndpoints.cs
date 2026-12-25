@@ -40,7 +40,8 @@ internal static class WorkCenterCapacityEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 $"The date range must be forward and at most {MaximumDays} days.",
-                new Dictionary<string, string> { ["to"] = $"Within {MaximumDays} days of from." });
+                "to",
+                $"Within {MaximumDays} days of from.");
         }
 
         var weekly = await WeeklyAsync(database, tenantId, workCenterId, cancellationToken);

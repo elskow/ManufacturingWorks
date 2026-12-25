@@ -74,7 +74,8 @@ internal static partial class ProductionDefinitionsEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_DEFINITION_IN_USE,
                 "The definition is referenced by released or in-progress production orders.",
-                new Dictionary<string, string> { ["productionDefinitionId"] = definition.Id.ToString() });
+                "productionDefinitionId",
+                definition.Id.ToString());
         }
 
         var updated = definition with
@@ -86,29 +87,25 @@ internal static partial class ProductionDefinitionsEndpoints
 
         database.Entry(definition).CurrentValues.SetValues(updated);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "ProductionDefinitionDeactivated",
+            eventId => new
+            {
                 eventId,
-                "ProductionDefinitionDeactivated",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    definitionId = definition.Id,
-                    definition.Code,
-                    definition.ItemId,
-                    definition.LegalEntityId,
-                    previousStatus = definition.Status,
-                    status = updated.Status,
-                    version = updated.Version
-                },
-                now,
-                ManufacturingRequestContext.CorrelationId(context)));
+                tenantId,
+                occurredAt = now,
+                definitionId = definition.Id,
+                definition.Code,
+                definition.ItemId,
+                definition.LegalEntityId,
+                previousStatus = definition.Status,
+                status = updated.Status,
+                version = updated.Version
+            },
+            now,
+            ManufacturingRequestContext.CorrelationId(context));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -187,29 +184,25 @@ internal static partial class ProductionDefinitionsEndpoints
 
         database.Entry(definition).CurrentValues.SetValues(updated);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        ManufacturingOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "ProductionDefinitionReactivated",
+            eventId => new
+            {
                 eventId,
-                "ProductionDefinitionReactivated",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    definitionId = definition.Id,
-                    definition.Code,
-                    definition.ItemId,
-                    definition.LegalEntityId,
-                    previousStatus = definition.Status,
-                    status = updated.Status,
-                    version = updated.Version
-                },
-                now,
-                ManufacturingRequestContext.CorrelationId(context)));
+                tenantId,
+                occurredAt = now,
+                definitionId = definition.Id,
+                definition.Code,
+                definition.ItemId,
+                definition.LegalEntityId,
+                previousStatus = definition.Status,
+                status = updated.Status,
+                version = updated.Version
+            },
+            now,
+            ManufacturingRequestContext.CorrelationId(context));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

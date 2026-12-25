@@ -7,205 +7,122 @@
 
 <PageTitle>@UiText.T(L, "SignInPageTitle")</PageTitle>
 
-<div class="flex min-h-dvh flex-col bg-page bg-[radial-gradient(60rem_36rem_at_12%_-8%,var(--color-accent-soft),transparent),radial-gradient(48rem_30rem_at_100%_100%,var(--color-selected),transparent)]">
-    <header class="flex h-12 shrink-0 items-center justify-between border-b border-shell-line bg-shell px-4 sm:px-6">
-        <div class="flex items-center gap-2.5 text-sm font-semibold text-shell-ink">
-            <span class="grid size-8 shrink-0 place-items-center rounded-control bg-white shadow-[0_0_0_1px_var(--color-shell-line)]">
-                <img src="brand/emblem.png" alt="" width="28" height="24" class="h-5 w-auto"/>
+<div class="grid min-h-dvh grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] bg-page max-[900px]:grid-cols-1">
+    <aside class="flex flex-col justify-between gap-8 bg-[#1d2d3e] p-12 text-white max-[900px]:hidden">
+        <div class="flex items-center gap-2 text-sm font-semibold">
+            <span class="grid size-10 shrink-0 place-items-center rounded-control bg-white">
+                <img src="brand/emblem.png" alt="" width="28" height="24" class="h-7 w-auto" />
             </span>
             <span>@UiText.T(L, "Brand")</span>
         </div>
-        <a class="rounded-control px-2.5 py-1 text-xs font-semibold text-accent-hover no-underline hover:bg-row-hover"
-           href="@CultureSwitchHref">@UiText.T(L, CurrentCulture == "id-ID" ? "LanguageEnglish" : "LanguageIndonesian")</a>
-    </header>
+        <div>
+            <p class="mb-4 text-[2.5rem] font-semibold leading-[1.15] text-white">@UiText.T(L, "HeroTitle")</p>
+            <p class="m-0 max-w-[34ch] text-[0.9375rem] leading-normal text-white/78">@UiText.T(L, "HeroText")</p>
+            </div>
+        </aside>
+        <div class="grid place-items-center p-8 max-[900px]:p-4">
+            <div class="w-[min(26rem,100%)] rounded-panel border border-line bg-surface p-8 max-sm:p-3">
+                <div class="mb-3 flex justify-end">
+                    <a class="text-xs font-semibold text-accent-hover" href="@CultureSwitchHref">@UiText.T(L, CurrentCulture == "id-ID" ? "LanguageEnglish" : "LanguageIndonesian")</a>
+                </div>
+                <h1 class="text-2xl">@UiText.T(L, "SignInHeading")</h1>
+                <p class="text-muted">@UiText.T(L, "SignInIntro")</p>
 
-    <main class="grid flex-1 place-items-center px-4 py-10">
-        <div class="w-[min(26rem,100%)]">
-            <div class="rounded-tile border border-line bg-surface p-8 shadow-[0_0.125rem_0.5rem_rgb(19_30_41/0.08)] max-sm:p-5">
-                @if (ShowRequestReset)
-                {
-                    <h1 class="m-0 text-2xl font-semibold text-ink">@UiText.T(L, "ForgotPasswordSummary")</h1>
-                    <p class="mt-1.5 mb-0 text-sm text-muted">@UiText.T(L, "ForgotPasswordHelp")</p>
-                }
-                else if (ShowConfirmReset)
-                {
-                    <h1 class="m-0 text-2xl font-semibold text-ink">@UiText.T(L, "ResetPasswordHeading")</h1>
-                    <p class="mt-1.5 mb-0 text-sm text-muted">@UiText.T(L, "ResetTokenHelp")</p>
-                }
-                else
-                {
-                    <h1 class="m-0 text-2xl font-semibold text-ink">@UiText.T(L, "SignInHeading")</h1>
-                    <p class="mt-1.5 mb-0 text-sm text-muted">@UiText.T(L, "SignInSubtitle")</p>
-                }
-
-                <div class="mt-5 grid gap-3 empty:hidden">
-                    <ProblemAlert Problem="@_problem"/>
+                    <ProblemAlert Problem="@_problem" />
 
                     @if (!string.IsNullOrWhiteSpace(Notice))
                     {
-                        <p class="m-0 px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]"
+                        <p class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]"
                            role="status">@Notice</p>
                     }
-                </div>
 
-                @if (ShowRequestReset)
-                {
-                    <form class="mt-5 flex flex-col gap-4" method="post" action="/auth/password-reset/request">
-                        <AntiforgeryToken/>
-                        <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink"
-                                   for="reset-request-email">@UiText.T(L, "EmailLabel")</label>
-                            <input id="reset-request-email" name="email" class="min-h-10" type="email" value="@Email"
-                                   autocomplete="email" placeholder="@UiText.T(L, "EmailPlaceholder")" required autofocus/>
-                        </div>
-                        <button
-                            class="inline-flex items-center justify-center gap-1.5 min-h-10 w-full rounded-control border border-transparent bg-accent px-5 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11"
-                            type="submit">@UiText.T(L, "SendResetToken")</button>
-                    </form>
-                    <div class="mt-5 flex items-center justify-between text-xs font-semibold">
-                        <a class="text-accent-hover no-underline hover:underline"
-                           href="/sign-in">@UiText.T(L, "BackToSignIn")</a>
-                        <a class="text-accent-hover no-underline hover:underline"
-                           href="/sign-in?mode=reset">@UiText.T(L, "ResetPasswordSummary")</a>
-                    </div>
-                }
-                else if (ShowConfirmReset)
-                {
-                    <form class="mt-5 flex flex-col gap-4" method="post" action="/auth/password-reset/confirm">
-                        <AntiforgeryToken/>
-                        <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink"
-                                   for="reset-email">@UiText.T(L, "EmailLabel")</label>
-                            <input id="reset-email" name="email" class="min-h-10" type="email" value="@Email"
-                                   autocomplete="email" required/>
-                        </div>
-                        <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink"
-                                   for="reset-token">@UiText.T(L, "ResetTokenLabel")</label>
-                            <input id="reset-token" name="token" class="min-h-10" type="text"
-                                   autocomplete="one-time-code" required autofocus/>
-                        </div>
-                        <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink"
-                                   for="new-password">@UiText.T(L, "NewPasswordLabel")</label>
-                            <input id="new-password" name="newPassword" class="min-h-10" type="password"
-                                   autocomplete="new-password" minlength="12" required/>
-                        </div>
-                        <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink"
-                                   for="confirm-password">@UiText.T(L, "ConfirmPasswordLabel")</label>
-                            <input id="confirm-password" name="confirm" class="min-h-10" type="password"
-                                   autocomplete="new-password" minlength="12" required/>
-                        </div>
-                        <button
-                            class="inline-flex items-center justify-center gap-1.5 min-h-10 w-full rounded-control border border-transparent bg-accent px-5 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11"
-                            type="submit">@UiText.T(L, "ResetPasswordButton")</button>
-                    </form>
-                    <div class="mt-5 flex items-center justify-between text-xs font-semibold">
-                        <a class="text-accent-hover no-underline hover:underline"
-                           href="/sign-in">@UiText.T(L, "BackToSignIn")</a>
-                        <a class="text-accent-hover no-underline hover:underline"
-                           href="/sign-in?mode=forgot">@UiText.T(L, "SendResetToken")</a>
-                    </div>
-                }
-                else
-                {
-                    <form class="mt-5 flex flex-col gap-4" method="post" action="/auth/sign-in"
-                          onsubmit="var b=this.querySelector('[type=submit]');b.disabled=true;b.textContent=b.dataset.busy">
-                        <AntiforgeryToken/>
-                        <input type="hidden" name="returnUrl" value="@ReturnUrl"/>
+                    <form class="mt-5 flex flex-col gap-4" method="post" action="/auth/sign-in">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="returnUrl" value="@ReturnUrl" />
 
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink"
-                                   for="email">@UiText.T(L, "EmailLabel")</label>
-                            <input id="email" name="email" class="min-h-10" type="email" value="@Email"
-                                   autocomplete="username" placeholder="@UiText.T(L, "EmailPlaceholder")" required
-                                   autofocus="@string.IsNullOrWhiteSpace(Email)"/>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="email">@UiText.T(L, "EmailLabel")</label>
+                            <input id="email" name="email" class="min-h-10" type="email" value="@Email" autocomplete="username"
+                                   placeholder="@UiText.T(L, "EmailPlaceholder")" required autofocus />
                         </div>
 
                         <div class="min-w-0">
-                            <div class="mb-1 flex items-center justify-between">
-                                <label class="text-xs font-semibold text-ink"
-                                       for="password">@UiText.T(L, "PasswordLabel")</label>
-                                <a class="text-xs font-semibold text-accent-hover no-underline hover:underline"
-                                   href="/sign-in?mode=forgot" tabindex="-1">@UiText.T(L, "ForgotPasswordLink")</a>
-                            </div>
-                            <div class="relative">
-                                <input id="password" name="password" class="min-h-10 pr-16" type="password" value=""
-                                       autocomplete="current-password" required
-                                       autofocus="@(!string.IsNullOrWhiteSpace(Email) && !NeedsCode)"
-                                       onkeyup="document.getElementById('caps-hint').hidden=!event.getModifierState('CapsLock')"/>
-                                <button type="button"
-                                        class="absolute inset-y-0 right-0 px-3 text-xs font-semibold text-accent-hover cursor-pointer hover:underline"
-                                        data-show="@UiText.T(L, "ShowPassword")" data-hide="@UiText.T(L, "HidePassword")"
-                                        aria-controls="password"
-                                        onclick="var p=document.getElementById('password');var s=p.type==='password';p.type=s?'text':'password';this.textContent=s?this.dataset.hide:this.dataset.show;p.focus()">@UiText.T(L, "ShowPassword")</button>
-                            </div>
-                            <p id="caps-hint" hidden class="m-0 mt-1 text-xs text-warn-text">@UiText.T(L, "CapsLockOn")</p>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="password">@UiText.T(L, "PasswordLabel")</label>
+                            <input id="password" name="password" class="min-h-10" type="password" value=""
+                                   autocomplete="current-password" placeholder="@UiText.T(L, "PasswordLabel")" required />
                         </div>
 
-                        <details class="group rounded-control border border-line bg-page open:bg-surface"
-                                 open="@(NeedsCode || ShowWorkspaceOptions)">
-                            <summary
-                                class="flex cursor-pointer list-none items-center justify-between px-3 py-2.5 text-xs font-semibold text-accent-hover [&::-webkit-details-marker]:hidden">
-                                <span>@UiText.T(L, "SignInOptionsSummary")</span>
-                                <span class="text-muted transition-transform group-open:rotate-180" aria-hidden="true">▾</span>
-                            </summary>
-                            <div class="flex flex-col gap-4 border-t border-line p-3">
-                                <div class="min-w-0">
-                                    <label class="block mb-1 text-xs font-semibold text-ink"
-                                           for="totpCode">@UiText.T(L, "TotpLabel")</label>
-                                    <input id="totpCode" name="totpCode" class="min-h-10 tracking-[0.35em]" type="text"
-                                           inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
-                                           autocomplete="one-time-code" placeholder="123456"
-                                           autofocus="@NeedsCode"/>
-                                    <p class="m-0 mt-1 text-xs text-muted">@UiText.T(L, "TotpHelp")</p>
-                                </div>
-                                <div class="min-w-0">
-                                    <label class="block mb-1 text-xs font-semibold text-ink"
-                                           for="tenant">@UiText.T(L, "TenantLabel")</label>
-                                    <input id="tenant" name="tenant" class="min-h-10 font-mono text-[0.8125rem]"
-                                           value="@Tenant" placeholder="00000000-0000-0000-0000-000000000000"/>
-                                    <p class="m-0 mt-1 text-xs text-muted">@UiText.T(L, "TenantHelp")</p>
-                                </div>
-                                <label
-                                    class="flex items-center gap-2 min-h-control text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent"
-                                    for="scope">
-                                    <input id="scope" name="scope" type="checkbox" value="platform"
-                                           checked="@_platformScope"
-                                           @onchange="e => OnPlatformScopeChanged(e.Value is true)"/>
-                                    <span>@UiText.T(L, "PlatformScopeLabel")</span>
-                                </label>
-                            </div>
-                        </details>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="totpCode">@UiText.T(L, "TotpLabel") <span class="font-normal text-muted">@UiText.T(L, "TotpHint")</span></label>
+                            <input id="totpCode" name="totpCode" class="min-h-10" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
+                                   autocomplete="one-time-code" placeholder="123456" />
+                            <p class="m-0 mt-1 text-xs text-muted">@UiText.T(L, "TotpHelp")</p>
+                        </div>
+
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="tenant">@UiText.T(L, "TenantLabel")</label>
+                            <input id="tenant" name="tenant" class="min-h-10" value="@Tenant"
+                                   placeholder="00000000-0000-0000-0000-000000000000" />
+                        </div>
+
+                        <label
+                            class="flex items-center gap-2 min-h-control text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent"
+                            for="scope">
+                            <input id="scope" name="scope" type="checkbox" value="platform" checked="@_platformScope"
+                                   @onchange="e => OnPlatformScopeChanged(e.Value is true)" />
+                            <span>@UiText.T(L, "PlatformScopeLabel")</span>
+                        </label>
 
                         <button
-                            class="inline-flex items-center justify-center gap-1.5 min-h-10 w-full rounded-control border border-transparent bg-accent px-5 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-60 disabled:cursor-progress pointer-coarse:min-h-11"
-                            type="submit"
-                            data-busy="@UiText.T(L, "SigningIn")">@UiText.T(L, "SignInHeading")</button>
+                        class="inline-flex items-center justify-center gap-1.5 min-h-10 w-full rounded-control border border-transparent bg-accent px-5 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11"
+                        type="submit">@UiText.T(L, "SignInHeading")</button>
                     </form>
 
                     @if (string.Equals(Configuration["Oidc:Enabled"], "true", StringComparison.OrdinalIgnoreCase))
                     {
-                        <div class="my-4 flex items-center gap-3 text-xs text-muted" aria-hidden="true">
-                            <span class="h-px flex-1 bg-line"></span>
-                            <span>@UiText.T(L, "OrSeparator")</span>
-                            <span class="h-px flex-1 bg-line"></span>
-                        </div>
                         <button
-                            class="inline-flex items-center justify-center gap-1.5 min-h-10 w-full rounded-control border border-line-strong bg-surface px-5 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 active:bg-selected pointer-coarse:min-h-11"
-                            type="button"
-                            onclick="window.location.href='/auth/oidc/start?tenantId=' + encodeURIComponent(document.getElementById('tenant')?.value ?? '')">@UiText.T(L, "ContinueWithSso")</button>
+                        class="inline-flex items-center justify-center gap-1.5 min-h-10 w-full rounded-control border border-line-strong bg-surface px-5 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 active:bg-selected pointer-coarse:min-h-11 mt-3"
+                        type="button"
+                        onclick="window.location.href='/auth/oidc/start?tenantId=' + encodeURIComponent(document.getElementById('tenant')?.value ?? '')">@UiText.T(L, "ContinueWithSso")</button>
                     }
 
-                    <p class="m-0 mt-5 text-center text-xs text-muted">
-                        <a class="font-semibold text-accent-hover no-underline hover:underline"
-                           href="/sign-in?mode=reset">@UiText.T(L, "ResetPasswordSummary")</a>
-                    </p>
-                }
-            </div>
+                    <details class="mt-4 rounded-control border border-line bg-page p-3" open="@(ShowRequestReset ? "open" : null)">
+                        <summary class="cursor-pointer text-xs font-semibold text-accent-hover">@UiText.T(L, "ForgotPasswordSummary")</summary>
+                        <form class="mt-3 flex flex-col gap-3" method="post" action="/auth/password-reset/request">
+                            <AntiforgeryToken />
+                            <p class="m-0 text-xs text-muted">@UiText.T(L, "ForgotPasswordHelp")</p>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="reset-request-email">@UiText.T(L, "EmailLabel")</label>
+                                <input id="reset-request-email" name="email" class="min-h-10" type="email" value="@Email" autocomplete="email" placeholder="@UiText.T(L, "EmailPlaceholder")" required />
+                            </div>
+                            <button class="inline-flex items-center justify-center gap-1.5 min-h-10 w-full rounded-control border border-line-strong bg-surface px-5 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 active:bg-selected disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" type="submit">@UiText.T(L, "SendResetToken")</button>
+                        </form>
+                    </details>
 
-            <p class="m-0 mt-6 text-center text-xs text-muted">@UiText.T(L, "HeroTitle")</p>
+                    <details class="mt-3 rounded-control border border-line bg-page p-3" open="@(ShowConfirmReset ? "open" : null)">
+                        <summary class="cursor-pointer text-xs font-semibold text-accent-hover">@UiText.T(L, "ResetPasswordSummary")</summary>
+                        <form class="mt-3 flex flex-col gap-3" method="post" action="/auth/password-reset/confirm">
+                            <AntiforgeryToken />
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="reset-email">@UiText.T(L, "EmailLabel")</label>
+                                <input id="reset-email" name="email" class="min-h-10" type="email" value="@Email" autocomplete="email" required />
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="reset-token">@UiText.T(L, "ResetTokenLabel")</label>
+                                <input id="reset-token" name="token" class="min-h-10" type="text" autocomplete="one-time-code" required />
+                                <p class="m-0 mt-1 text-xs text-muted">@UiText.T(L, "ResetTokenHelp")</p>
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="new-password">@UiText.T(L, "NewPasswordLabel")</label>
+                                <input id="new-password" name="newPassword" class="min-h-10" type="password" autocomplete="new-password" minlength="12" required />
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="confirm-password">@UiText.T(L, "ConfirmPasswordLabel")</label>
+                                <input id="confirm-password" name="confirm" class="min-h-10" type="password" autocomplete="new-password" minlength="12" required />
+                            </div>
+                            <button class="inline-flex items-center justify-center gap-1.5 min-h-10 w-full rounded-control border border-transparent bg-accent px-5 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" type="submit">@UiText.T(L, "ResetPasswordButton")</button>
+                        </form>
+                    </details>
+                </div>
+            </div>
         </div>
-    </main>
-</div>

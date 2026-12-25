@@ -17509,37 +17509,4 @@
   <data name="{0} codes" xml:space="preserve">
     <value>{0} kode</value>
   </data>
-  <data name="SignInSubtitle" xml:space="preserve">
-    <value>Masuk dengan akun ruang kerja Anda.</value>
-  </data>
-  <data name="ResetPasswordHeading" xml:space="preserve">
-    <value>Atur ulang kata sandi</value>
-  </data>
-  <data name="BackToSignIn" xml:space="preserve">
-    <value>Kembali ke halaman masuk</value>
-  </data>
-  <data name="ForgotPasswordLink" xml:space="preserve">
-    <value>Lupa kata sandi?</value>
-  </data>
-  <data name="ShowPassword" xml:space="preserve">
-    <value>Tampilkan</value>
-  </data>
-  <data name="HidePassword" xml:space="preserve">
-    <value>Sembunyikan</value>
-  </data>
-  <data name="CapsLockOn" xml:space="preserve">
-    <value>Caps Lock aktif.</value>
-  </data>
-  <data name="SignInOptionsSummary" xml:space="preserve">
-    <value>Opsi masuk (MFA, tenant, atau platform)</value>
-  </data>
-  <data name="TenantHelp" xml:space="preserve">
-    <value>Kosongkan jika akun Anda hanya terdaftar di satu tenant.</value>
-  </data>
-  <data name="SigningIn" xml:space="preserve">
-    <value>Sedang masuk...</value>
-  </data>
-  <data name="OrSeparator" xml:space="preserve">
-    <value>atau</value>
-  </data>
 </root>

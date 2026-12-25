@@ -65,35 +65,31 @@ internal static partial class PurchaseOrderLifecycleEndpoints
             CreatedAt = now
         });
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        ProcurementOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "PurchaseOrderIssued",
+            eventId => new
+            {
                 eventId,
-                "PurchaseOrderIssued",
-                new
+                tenantId,
+                occurredAt = now,
+                purchaseOrderId = order.Id,
+                version = updated.Version,
+                order.DocumentNumber,
+                order.SupplierId,
+                order.LegalEntityId,
+                order.Currency,
+                lines = lines.Select(x => new
                 {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    purchaseOrderId = order.Id,
-                    version = updated.Version,
-                    order.DocumentNumber,
-                    order.SupplierId,
-                    order.LegalEntityId,
-                    order.Currency,
-                    lines = lines.Select(x => new
-                    {
-                        x.ItemId,
-                        orderedQuantity = x.OrderedQuantity,
-                        unitPrice = x.UnitPrice,
-                        promisedDate = x.PromisedDate
-                    })
-                },
-                now,
-                correlationId));
+                    x.ItemId,
+                    orderedQuantity = x.OrderedQuantity,
+                    unitPrice = x.UnitPrice,
+                    promisedDate = x.PromisedDate
+                })
+            },
+            now,
+            correlationId);
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

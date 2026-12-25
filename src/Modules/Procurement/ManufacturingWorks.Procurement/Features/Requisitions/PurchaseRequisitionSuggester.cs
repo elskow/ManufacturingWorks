@@ -132,7 +132,8 @@ public sealed class PurchaseRequisitionSuggester(
                 throw new Rejection(
                     RejectionCodes.PROCUREMENT_QUANTITY_INVALID,
                     "A suggested purchase quantity must be greater than zero.",
-                    new Dictionary<string, string> { ["quantity"] = "Greater than zero." });
+                    "quantity",
+                    "Greater than zero.");
             }
 
             if (suggestion.NeedDate == default)
@@ -140,7 +141,8 @@ public sealed class PurchaseRequisitionSuggester(
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "Every purchase suggestion requires a need date.",
-                    new Dictionary<string, string> { ["needDate"] = "Required." });
+                    "needDate",
+                    "Required.");
             }
 
             if (string.IsNullOrWhiteSpace(suggestion.Uom) || suggestion.Uom.Trim().Length > 16)
@@ -148,7 +150,8 @@ public sealed class PurchaseRequisitionSuggester(
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "Every purchase suggestion requires a unit of measure of at most 16 characters.",
-                    new Dictionary<string, string> { ["uom"] = "Required." });
+                    "uom",
+                    "Required.");
             }
 
             var pegged = Format.Text(
@@ -224,15 +227,13 @@ public sealed class PurchaseRequisitionSuggester(
         {
             database.PurchaseRequisitions.Add(requisition);
             database.PurchaseRequisitionLines.Add(line);
-            database.IdempotencyKeys.Add(new IdempotencyKey
-            {
-                Id = Guid.NewGuid(),
-                TenantId = request.TenantId,
-                Operation = Operation,
-                Key = suggestion.IdempotencyKey,
-                ResourceId = requisition.Id,
-                CreatedAt = now
-            });
+            ProcurementIdempotency.Record(
+                database,
+                request.TenantId,
+                Operation,
+                suggestion.IdempotencyKey,
+                requisition.Id,
+                now);
         }
 
         try
@@ -261,7 +262,8 @@ public sealed class PurchaseRequisitionSuggester(
                 throw new Rejection(
                     RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                     "Another request created the same purchase suggestion concurrently.",
-                    new Dictionary<string, string> { ["materialPlanId"] = request.MaterialPlanId.ToString() });
+                    "materialPlanId",
+                    request.MaterialPlanId.ToString());
             }
 
             return request.Suggestions
@@ -318,10 +320,12 @@ public sealed class PurchaseRequisitionSuggester(
         IReadOnlyCollection<string> keys,
         CancellationToken cancellationToken)
     {
-        var rows = await database.IdempotencyKeys
-            .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.Operation == Operation && keys.Contains(x.Key))
-            .ToListAsync(cancellationToken);
+        var rows = await ProcurementIdempotency.FindManyAsync(
+            database,
+            tenantId,
+            Operation,
+            keys,
+            cancellationToken);
 
         return rows.ToDictionary(x => x.Key, StringComparer.Ordinal);
     }

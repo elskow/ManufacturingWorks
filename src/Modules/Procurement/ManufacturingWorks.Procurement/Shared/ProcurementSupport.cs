@@ -138,36 +138,40 @@ internal static class ProcurementRequest
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 $"Idempotency-Key may not exceed {Limits.IdempotencyKeyMaxLength} characters.",
-                new Dictionary<string, string> { ["Idempotency-Key"] = $"At most {Limits.IdempotencyKeyMaxLength} characters." });
+                "Idempotency-Key",
+                $"At most {Limits.IdempotencyKeyMaxLength} characters.");
         }
 
         return key;
     }
+}
 
-    internal static async Task<IdempotencyKey?> FindIdempotencyAsync(
+internal static class ProcurementIdempotency
+{
+    internal static Task<IdempotencyKey?> FindAsync(
         ProcurementDbContext database,
         Guid tenantId,
         string operation,
         string key,
-        string fingerprint,
-        CancellationToken cancellationToken)
-    {
-        var existing = await database.IdempotencyKeys
+        CancellationToken cancellationToken) =>
+        database.IdempotencyKeys
             .AsNoTracking()
             .FirstOrDefaultAsync(
                 x => x.TenantId == tenantId && x.Operation == operation && x.Key == key,
                 cancellationToken);
 
-        if (existing is null)
-        {
-            return null;
-        }
+    internal static Task<List<IdempotencyKey>> FindManyAsync(
+        ProcurementDbContext database,
+        Guid tenantId,
+        string operation,
+        IReadOnlyCollection<string> keys,
+        CancellationToken cancellationToken) =>
+        database.IdempotencyKeys
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Operation == operation && keys.Contains(x.Key))
+            .ToListAsync(cancellationToken);
 
-        EnsureIdempotencyFingerprint(existing, fingerprint);
-        return existing;
-    }
-
-    internal static void EnsureIdempotencyFingerprint(IdempotencyKey existing, string fingerprint)
+    internal static void EnsureMatch(IdempotencyKey existing, string fingerprint)
     {
         var stored = existing.RequestFingerprint ?? "";
 
@@ -176,28 +180,55 @@ internal static class ProcurementRequest
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_IDEMPOTENCY_KEY_REUSED,
                 "The Idempotency-Key was already used with a different request payload.",
-                new Dictionary<string, string> { ["Idempotency-Key"] = "Already used." });
+                "Idempotency-Key",
+                "Already used.");
         }
     }
 
-    internal static void AddIdempotencyKey(
+    internal static void Record(
         ProcurementDbContext database,
         Guid tenantId,
         string operation,
         string key,
-        string fingerprint,
         Guid resourceId,
-        DateTimeOffset now) =>
+        DateTimeOffset now,
+        string? fingerprint = null) =>
         database.IdempotencyKeys.Add(new IdempotencyKey
         {
             Id = Guid.NewGuid(),
             TenantId = tenantId,
             Operation = operation,
             Key = key,
-            RequestFingerprint = fingerprint,
+            RequestFingerprint = fingerprint ?? "",
             ResourceId = resourceId,
             CreatedAt = now
         });
+}
+
+internal static class ProcurementOutbox
+{
+    internal static Guid Publish(
+        ProcurementDbContext database,
+        Guid tenantId,
+        string eventType,
+        Func<Guid, object> payloadFactory,
+        DateTimeOffset now,
+        string correlationId)
+    {
+        var eventId = Guid.NewGuid();
+
+        OutboxWriter<OutboxMessage>.Add(
+            database,
+            OutboxWriter<OutboxMessage>.Create(
+                tenantId,
+                eventId,
+                eventType,
+                payloadFactory(eventId),
+                now,
+                correlationId));
+
+        return eventId;
+    }
 }
 
 internal static class ProcurementScope
@@ -217,7 +248,8 @@ internal static class ProcurementScope
             throw new Rejection(
                 RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                 "No warehouse matches the identifier.",
-                new Dictionary<string, string> { ["warehouseId"] = warehouseId.ToString() });
+                "warehouseId",
+                warehouseId.ToString());
         }
 
         if (warehouse.LegalEntityId != legalEntityId)
@@ -237,7 +269,8 @@ internal static class ProcurementScope
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The warehouse is inactive.",
-                new Dictionary<string, string> { ["warehouseId"] = "Must be active." });
+                "warehouseId",
+                "Must be active.");
         }
 
         if (storageLocationId is { } locationId)
@@ -261,7 +294,8 @@ internal static class ProcurementScope
             throw new Rejection(
                 RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                 "No storage location matches the identifier.",
-                new Dictionary<string, string> { ["storageLocationId"] = storageLocationId.ToString() });
+                "storageLocationId",
+                storageLocationId.ToString());
         }
 
         if (location.WarehouseId != warehouseId)
@@ -281,7 +315,8 @@ internal static class ProcurementScope
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The storage location is inactive.",
-                new Dictionary<string, string> { ["storageLocationId"] = "Must be active." });
+                "storageLocationId",
+                "Must be active.");
         }
     }
 }
@@ -298,7 +333,8 @@ internal static class ProcurementFormat
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A quantity value is required.",
-                new Dictionary<string, string> { [$"{field}.value"] = "A decimal quantity is required." });
+                $"{field}.value",
+                "A decimal quantity is required.");
         }
 
         if (value <= 0)
@@ -306,7 +342,8 @@ internal static class ProcurementFormat
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_QUANTITY_INVALID,
                 "A quantity must be greater than zero.",
-                new Dictionary<string, string> { [$"{field}.value"] = "Greater than zero." });
+                $"{field}.value",
+                "Greater than zero.");
         }
 
         var uom = payload.Uom?.Trim() ?? "";
@@ -316,7 +353,8 @@ internal static class ProcurementFormat
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A unit of measure is required and may not exceed 16 characters.",
-                new Dictionary<string, string> { [$"{field}.uom"] = "Required, at most 16 characters." });
+                $"{field}.uom",
+                "Required, at most 16 characters.");
         }
 
         return (Amounts.RoundQuantity(value), uom);
@@ -331,7 +369,8 @@ internal static class ProcurementFormat
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A quantity value is required.",
-                new Dictionary<string, string> { [$"{field}.value"] = "A decimal quantity is required." });
+                $"{field}.value",
+                "A decimal quantity is required.");
         }
 
         if (value < 0)
@@ -339,7 +378,8 @@ internal static class ProcurementFormat
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_QUANTITY_INVALID,
                 "A rejected quantity must not be negative.",
-                new Dictionary<string, string> { [$"{field}.value"] = "Not negative." });
+                $"{field}.value",
+                "Not negative.");
         }
 
         var uom = payload.Uom?.Trim() ?? "";
@@ -349,7 +389,8 @@ internal static class ProcurementFormat
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A unit of measure is required and may not exceed 16 characters.",
-                new Dictionary<string, string> { [$"{field}.uom"] = "Required, at most 16 characters." });
+                $"{field}.uom",
+                "Required, at most 16 characters.");
         }
 
         return (Amounts.RoundQuantity(value), uom);
@@ -364,7 +405,8 @@ internal static class ProcurementFormat
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A money amount is required.",
-                new Dictionary<string, string> { [$"{field}.amount"] = "A decimal amount is required." });
+                $"{field}.amount",
+                "A decimal amount is required.");
         }
 
         var currency = payload.Currency?.Trim().ToUpperInvariant() ?? "";
@@ -374,7 +416,8 @@ internal static class ProcurementFormat
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A three-letter currency code is required.",
-                new Dictionary<string, string> { [$"{field}.currency"] = "An ISO 4217 code." });
+                $"{field}.currency",
+                "An ISO 4217 code.");
         }
 
         if (amount < 0)
@@ -382,7 +425,8 @@ internal static class ProcurementFormat
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_PRICE_INVALID,
                 "A money amount may not be negative.",
-                new Dictionary<string, string> { [$"{field}.amount"] = "Not negative." });
+                $"{field}.amount",
+                "Not negative.");
         }
 
         return (Amounts.RoundMoney(amount), currency);
@@ -395,7 +439,8 @@ internal static class ProcurementFormat
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
                 $"The amount in {currency} cannot be used in a document whose currency is {expectedCurrency}.",
-                new Dictionary<string, string> { [field] = expectedCurrency });
+                field,
+                expectedCurrency);
         }
     }
 
@@ -411,7 +456,8 @@ internal static class ProcurementFormat
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
                 $"The legal entity posts in {entity.BaseCurrency}.",
-                new Dictionary<string, string> { ["currency"] = entity.BaseCurrency });
+                "currency",
+                entity.BaseCurrency);
         }
     }
 
@@ -469,7 +515,8 @@ internal static class ProcurementItems
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "An intercompany counterpart is another legal entity.",
-                new Dictionary<string, string> { ["counterpartLegalEntityId"] = "Must differ from the order legal entity." });
+                "counterpartLegalEntityId",
+                "Must differ from the order legal entity.");
         }
 
         if (supplier.LegalEntityId != counterpartLegalEntityId)
@@ -477,7 +524,8 @@ internal static class ProcurementItems
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The supplier is not linked to the counterpart legal entity.",
-                new Dictionary<string, string> { ["counterpartLegalEntityId"] = "The supplier partner must represent this legal entity." });
+                "counterpartLegalEntityId",
+                "The supplier partner must represent this legal entity.");
         }
     }
 
@@ -494,7 +542,8 @@ internal static class ProcurementItems
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_SUPPLIER_REQUIRED,
                 $"The business partner {partner.Code} is not an active supplier.",
-                new Dictionary<string, string> { ["supplierId"] = supplierId.ToString() });
+                "supplierId",
+                supplierId.ToString());
         }
 
         return partner;
@@ -542,7 +591,8 @@ internal static class ProcurementItems
                 throw new Rejection(
                     RejectionCodes.PROCUREMENT_ITEM_SETTINGS_MISSING,
                     "The item does not exist in the procurement catalog.",
-                    new Dictionary<string, string> { ["itemId"] = itemId.ToString() });
+                    "itemId",
+                    itemId.ToString());
             }
 
             if (!settings.TryGetValue(itemId, out var companySettings))
@@ -550,7 +600,8 @@ internal static class ProcurementItems
                 throw new Rejection(
                     RejectionCodes.PROCUREMENT_ITEM_SETTINGS_MISSING,
                     $"The item {item.Code} has no company settings for the legal entity.",
-                    new Dictionary<string, string> { ["itemId"] = itemId.ToString() });
+                    "itemId",
+                    itemId.ToString());
             }
 
             if (!item.IsActive)
@@ -558,7 +609,8 @@ internal static class ProcurementItems
                 throw new Rejection(
                     RejectionCodes.PROCUREMENT_ITEM_INACTIVE,
                     $"The item {item.Code} is inactive.",
-                    new Dictionary<string, string> { ["itemId"] = itemId.ToString() });
+                    "itemId",
+                    itemId.ToString());
             }
 
             if (!companySettings.Purchasable)
@@ -566,7 +618,8 @@ internal static class ProcurementItems
                 throw new Rejection(
                     RejectionCodes.PROCUREMENT_ITEM_NOT_PURCHASABLE,
                     $"The item {item.Code} is not purchasable for the legal entity.",
-                    new Dictionary<string, string> { ["itemId"] = itemId.ToString() });
+                    "itemId",
+                    itemId.ToString());
             }
 
             return (item, companySettings);
@@ -621,7 +674,8 @@ internal static class ProcurementItems
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_UOM_MISMATCH,
                 $"The quantity is expressed in {item.BaseUom} but the target unit is {target}.",
-                new Dictionary<string, string> { ["uom"] = target });
+                "uom",
+                target);
         }
 
         return Amounts.RoundQuantity(await converter.Convert(
@@ -666,7 +720,8 @@ internal static class ProcurementTolerances
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The price tolerance must be a non-negative amount with at most four decimal places.",
-                new Dictionary<string, string> { ["priceTolerance"] = value.ToString(CultureInfo.InvariantCulture) });
+                "priceTolerance",
+                value.ToString(CultureInfo.InvariantCulture));
         }
 
         return Amounts.RoundMoney(value);
@@ -679,7 +734,8 @@ internal static class ProcurementTolerances
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The quantity tolerance must be a non-negative quantity with at most six decimal places.",
-                new Dictionary<string, string> { ["quantityTolerance"] = value.ToString(CultureInfo.InvariantCulture) });
+                "quantityTolerance",
+                value.ToString(CultureInfo.InvariantCulture));
         }
 
         return Amounts.RoundQuantity(value);
@@ -692,7 +748,8 @@ internal static class ProcurementTolerances
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The over-receipt tolerance must be a percentage from 0 to 100 with at most four decimal places.",
-                new Dictionary<string, string> { ["overReceiptTolerancePercent"] = value.ToString(CultureInfo.InvariantCulture) });
+                "overReceiptTolerancePercent",
+                value.ToString(CultureInfo.InvariantCulture));
         }
 
         return Amounts.RoundMoney(value);

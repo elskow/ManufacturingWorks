@@ -38,23 +38,24 @@ internal static class PurchaseOrdersEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A legal entity is required.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+                "legalEntityId",
+                "Required.");
         }
 
         await scopeAuthorizer.Demand(ProcurementPermissions.OrderManage, body.LegalEntityId, cancellationToken);
 
         if (idempotencyKey is not null)
         {
-            var replay = await ProcurementRequest.FindIdempotencyAsync(
+            var replay = await ProcurementIdempotency.FindAsync(
                 database,
                 tenantId,
                 "purchase_order",
                 idempotencyKey,
-                fingerprint,
                 cancellationToken);
 
             if (replay is not null)
             {
+                ProcurementIdempotency.EnsureMatch(replay, fingerprint);
                 var replayView = await PurchaseOrderQueries.ViewAsync(database, tenantId, replay.ResourceId, cancellationToken);
                 context.SetVersionHeader(replayView.Version);
                 return Results.Ok(replayView);
@@ -129,14 +130,14 @@ internal static class PurchaseOrdersEndpoints
 
         if (idempotencyKey is not null)
         {
-            ProcurementRequest.AddIdempotencyKey(
+            ProcurementIdempotency.Record(
                 database,
                 tenantId,
                 "purchase_order",
                 idempotencyKey,
-                fingerprint,
                 order.Id,
-                now);
+                now,
+                fingerprint);
         }
 
         try
@@ -150,15 +151,16 @@ internal static class PurchaseOrdersEndpoints
 
             if (idempotencyKey is not null)
             {
-                var existing = await database.IdempotencyKeys
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(
-                        x => x.TenantId == tenantId && x.Operation == "purchase_order" && x.Key == idempotencyKey,
-                        cancellationToken);
+                var existing = await ProcurementIdempotency.FindAsync(
+                    database,
+                    tenantId,
+                    "purchase_order",
+                    idempotencyKey,
+                    cancellationToken);
 
                 if (existing is not null)
                 {
-                    ProcurementRequest.EnsureIdempotencyFingerprint(existing, fingerprint);
+                    ProcurementIdempotency.EnsureMatch(existing, fingerprint);
                     var replayView = await PurchaseOrderQueries.ViewAsync(database, tenantId, existing.ResourceId, cancellationToken);
                     context.SetVersionHeader(replayView.Version);
                     return Results.Ok(replayView);
@@ -214,7 +216,8 @@ internal static class PurchaseOrdersEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A purchase order body is required.",
-                new Dictionary<string, string> { ["body"] = "Required." });
+                "body",
+                "Required.");
         }
 
         var session = principal.Session();
@@ -234,7 +237,8 @@ internal static class PurchaseOrdersEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A purchase order cannot move to another legal entity.",
-                new Dictionary<string, string> { ["legalEntityId"] = order.LegalEntityId.ToString() });
+                "legalEntityId",
+                order.LegalEntityId.ToString());
         }
 
         if (order.Status is not (PurchaseOrderStatuses.Draft or PurchaseOrderStatuses.Rejected))
@@ -242,7 +246,8 @@ internal static class PurchaseOrdersEndpoints
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_PO_TRANSITION_INVALID,
                 $"A purchase order in {order.Status} cannot be revised.",
-                new Dictionary<string, string> { ["status"] = order.Status });
+                "status",
+                order.Status);
         }
 
         if (order.Status == PurchaseOrderStatuses.Rejected)
@@ -386,7 +391,8 @@ internal static class PurchaseOrdersEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A three-letter currency code is required.",
-                new Dictionary<string, string> { ["currency"] = "Required, ISO 4217." });
+                "currency",
+                "Required, ISO 4217.");
         }
 
         if (body.SupplierId == Guid.Empty)
@@ -394,7 +400,8 @@ internal static class PurchaseOrdersEndpoints
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_SUPPLIER_REQUIRED,
                 "A supplier is required.",
-                new Dictionary<string, string> { ["supplierId"] = "Required." });
+                "supplierId",
+                "Required.");
         }
 
         var supplier = await ProcurementItems.EnsureSupplierAsync(partners, tenantId, body.SupplierId, cancellationToken);
@@ -414,7 +421,8 @@ internal static class PurchaseOrdersEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A purchase order requires at least one line.",
-                new Dictionary<string, string> { ["lines"] = "At least one line." });
+                "lines",
+                "At least one line.");
         }
 
         var headerPromised = Format.EnsureDate(body.PromisedDate, "promisedDate");
@@ -517,7 +525,8 @@ internal static class PurchaseOrdersEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "A tax code may not exceed 32 characters.",
-                    new Dictionary<string, string> { ["taxCode"] = "At most 32 characters." });
+                    "taxCode",
+                    "At most 32 characters.");
             }
 
             if (taxCode.Length == 0)
@@ -684,9 +693,7 @@ internal static class PurchaseOrdersEndpoints
                 byOrder.GetValueOrDefault(order.Id, [])))
             .ToList();
 
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-            hasMore);
+        var page = Paging.Meta(rows, hasMore, x => x.Id);
 
         return Results.Ok(new PageView<PurchaseOrderView>(views, page));
     }
@@ -734,7 +741,8 @@ internal static class PurchaseOrdersEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A cancelled, rejected, or closed purchase order cannot be linked.",
-                new Dictionary<string, string> { ["status"] = order.Status });
+                "status",
+                order.Status);
         }
 
         if (order.IntercompanySalesOrderId is { } existing
@@ -743,7 +751,8 @@ internal static class PurchaseOrdersEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The purchase order is already linked to another sales order.",
-                new Dictionary<string, string> { ["salesOrderId"] = existing.ToString() });
+                "salesOrderId",
+                existing.ToString());
         }
 
         var supplier = await ProcurementItems.EnsureSupplierAsync(partners, tenantId, order.SupplierId, cancellationToken);

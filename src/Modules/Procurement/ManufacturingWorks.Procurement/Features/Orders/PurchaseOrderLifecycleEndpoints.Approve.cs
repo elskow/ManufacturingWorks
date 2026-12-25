@@ -35,7 +35,8 @@ internal static partial class PurchaseOrderLifecycleEndpoints
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_PO_TRANSITION_INVALID,
                 $"A purchase order in {order.Status} is not awaiting approval.",
-                new Dictionary<string, string> { ["status"] = order.Status });
+                "status",
+                order.Status);
         }
 
         PurchaseOrderLifecycle.EnsureTransition(order.Status, PurchaseOrderStatuses.Approved);

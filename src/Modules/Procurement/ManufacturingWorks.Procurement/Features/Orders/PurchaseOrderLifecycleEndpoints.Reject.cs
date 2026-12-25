@@ -39,7 +39,8 @@ internal static partial class PurchaseOrderLifecycleEndpoints
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_PO_TRANSITION_INVALID,
                 $"A purchase order in {order.Status} cannot be rejected.",
-                new Dictionary<string, string> { ["status"] = order.Status });
+                "status",
+                order.Status);
         }
 
         if (order.CreatedBy == session.UserId)

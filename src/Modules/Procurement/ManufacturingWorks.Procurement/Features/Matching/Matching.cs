@@ -55,7 +55,8 @@ public sealed class ProcurementMatching(
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A supplier invoice match request is required.",
-                new Dictionary<string, string> { ["request"] = "Required." });
+                "request",
+                "Required.");
         }
 
         Format.EnsureIdentifier(request.TenantId, "tenantId");
@@ -74,7 +75,8 @@ public sealed class ProcurementMatching(
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A supplier invoice requires at least one line to match.",
-                new Dictionary<string, string> { ["lines"] = "At least one line is required." });
+                "lines",
+                "At least one line is required.");
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -87,7 +89,8 @@ public sealed class ProcurementMatching(
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "A goods receipt identifier must not be empty.",
-                    new Dictionary<string, string> { ["goodsReceiptId"] = "Omit or supply a non-empty identifier." });
+                    "goodsReceiptId",
+                    "Omit or supply a non-empty identifier.");
             }
 
             receipt = await database.GoodsReceipts
@@ -98,14 +101,16 @@ public sealed class ProcurementMatching(
                 ?? throw new Rejection(
                     RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                     "No goods receipt matches the identifier.",
-                    new Dictionary<string, string> { ["goodsReceiptId"] = receiptId.ToString() });
+                    "goodsReceiptId",
+                    receiptId.ToString());
 
             if (receipt.LegalEntityId != request.LegalEntityId)
             {
                 throw new Rejection(
                     RejectionCodes.PROCUREMENT_LEGAL_ENTITY_MISMATCH,
                     "The goods receipt belongs to another legal entity.",
-                    new Dictionary<string, string> { ["goodsReceiptId"] = receipt.Id.ToString() });
+                    "goodsReceiptId",
+                    receipt.Id.ToString());
             }
         }
 
@@ -115,7 +120,8 @@ public sealed class ProcurementMatching(
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A purchase order identifier must not be empty.",
-                new Dictionary<string, string> { ["purchaseOrderId"] = "Omit or supply a non-empty identifier." });
+                "purchaseOrderId",
+                "Omit or supply a non-empty identifier.");
         }
 
         if (receipt is not null)
@@ -147,14 +153,16 @@ public sealed class ProcurementMatching(
                 ?? throw new Rejection(
                     RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                     "No purchase order matches the identifier.",
-                    new Dictionary<string, string> { ["purchaseOrderId"] = orderId.ToString() });
+                    "purchaseOrderId",
+                    orderId.ToString());
 
             if (order.LegalEntityId != request.LegalEntityId)
             {
                 throw new Rejection(
                     RejectionCodes.PROCUREMENT_LEGAL_ENTITY_MISMATCH,
                     "The purchase order belongs to another legal entity.",
-                    new Dictionary<string, string> { ["purchaseOrderId"] = order.Id.ToString() });
+                    "purchaseOrderId",
+                    order.Id.ToString());
             }
 
             if (order.SupplierId != request.SupplierId)
@@ -180,7 +188,8 @@ public sealed class ProcurementMatching(
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
                     "The supplier invoice currency differs from the purchase order currency; matching compares amounts in one currency.",
-                    new Dictionary<string, string> { ["currency"] = order.Currency });
+                    "currency",
+                    order.Currency);
             }
         }
 
@@ -248,7 +257,8 @@ public sealed class ProcurementMatching(
                 throw new Rejection(
                     RejectionCodes.PROCUREMENT_QUANTITY_INVALID,
                     "A supplier invoice match line requires a positive quantity.",
-                    new Dictionary<string, string> { ["quantity"] = line.Quantity.ToString(CultureInfo.InvariantCulture) });
+                    "quantity",
+                    line.Quantity.ToString(CultureInfo.InvariantCulture));
             }
 
             var item = snapshots.GetValueOrDefault(line.ItemId);
@@ -258,7 +268,8 @@ public sealed class ProcurementMatching(
                 throw new Rejection(
                     RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                     "No item matches a supplier invoice line.",
-                    new Dictionary<string, string> { ["itemId"] = line.ItemId.ToString() });
+                    "itemId",
+                    line.ItemId.ToString());
             }
 
             var baseQuantity = item is null
@@ -277,7 +288,8 @@ public sealed class ProcurementMatching(
                 throw new Rejection(
                     RejectionCodes.PROCUREMENT_QUANTITY_INVALID,
                     "A supplier invoice match line converts to a positive base quantity.",
-                    new Dictionary<string, string> { ["quantity"] = baseQuantity.ToString(CultureInfo.InvariantCulture) });
+                    "quantity",
+                    baseQuantity.ToString(CultureInfo.InvariantCulture));
             }
 
             decimal? baseUnitPrice = null;
@@ -288,7 +300,8 @@ public sealed class ProcurementMatching(
                     throw new Rejection(
                         RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                         "A supplier invoice unit price must not be negative.",
-                        new Dictionary<string, string> { ["unitPrice"] = suppliedPrice.ToString(CultureInfo.InvariantCulture) });
+                        "unitPrice",
+                        suppliedPrice.ToString(CultureInfo.InvariantCulture));
                 }
 
                 baseUnitPrice = Amounts.RoundMoney(suppliedPrice * quantity / baseQuantity);
@@ -628,7 +641,8 @@ public sealed class ProcurementMatching(
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 "The supplier invoice match was updated by another request.",
-                new Dictionary<string, string> { ["supplierInvoiceId"] = request.SupplierInvoiceId.ToString() });
+                "supplierInvoiceId",
+                request.SupplierInvoiceId.ToString());
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
         {
@@ -636,7 +650,8 @@ public sealed class ProcurementMatching(
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 "The supplier invoice match was updated by another request.",
-                new Dictionary<string, string> { ["supplierInvoiceId"] = request.SupplierInvoiceId.ToString() });
+                "supplierInvoiceId",
+                request.SupplierInvoiceId.ToString());
         }
 
         return ToContract(match, matchLines);
@@ -654,7 +669,8 @@ public sealed class ProcurementMatching(
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "At least one match line must be cleared.",
-                new Dictionary<string, string> { ["lines"] = "At least one line is required." });
+                "lines",
+                "At least one line is required.");
         }
 
         var reasons = new Dictionary<Guid, string>();
@@ -668,7 +684,8 @@ public sealed class ProcurementMatching(
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "A match line may be cleared only once per request.",
-                    new Dictionary<string, string> { ["lineId"] = line.LineId.ToString() });
+                    "lineId",
+                    line.LineId.ToString());
             }
 
             var reason = Format.Text(
@@ -691,7 +708,8 @@ public sealed class ProcurementMatching(
             ?? throw new Rejection(
                 RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                 "No supplier invoice match matches the identifier.",
-                new Dictionary<string, string> { ["supplierInvoiceId"] = supplierInvoiceId.ToString() });
+                "supplierInvoiceId",
+                supplierInvoiceId.ToString());
 
         var matchLines = await database.SupplierInvoiceMatchLines
             .Where(x => x.TenantId == tenantId && x.SupplierInvoiceMatchId == match.Id)
@@ -707,7 +725,8 @@ public sealed class ProcurementMatching(
                 throw new Rejection(
                     RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                     "No supplier invoice match line matches the identifier.",
-                    new Dictionary<string, string> { ["lineId"] = lineId.ToString() });
+                    "lineId",
+                    lineId.ToString());
             }
 
             if (!string.Equals(matchLine.Status, "exception", StringComparison.Ordinal))
@@ -715,7 +734,8 @@ public sealed class ProcurementMatching(
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "Only open exception match lines can be cleared.",
-                    new Dictionary<string, string> { ["lineId"] = lineId.ToString() });
+                    "lineId",
+                    lineId.ToString());
             }
 
             var cleared = matchLine with
@@ -757,7 +777,8 @@ public sealed class ProcurementMatching(
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 "The supplier invoice match was updated by another request.",
-                new Dictionary<string, string> { ["supplierInvoiceId"] = supplierInvoiceId.ToString() });
+                "supplierInvoiceId",
+                supplierInvoiceId.ToString());
         }
 
         return ToContract(updatedMatch, finalLines);

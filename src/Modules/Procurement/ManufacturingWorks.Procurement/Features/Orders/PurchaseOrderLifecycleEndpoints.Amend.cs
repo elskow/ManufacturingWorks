@@ -37,7 +37,8 @@ internal static partial class PurchaseOrderLifecycleEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "An amendment requires at least one line.",
-                new Dictionary<string, string> { ["lines"] = "At least one line." });
+                "lines",
+                "At least one line.");
         }
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -58,7 +59,8 @@ internal static partial class PurchaseOrderLifecycleEndpoints
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_RECEIPTS_EXIST,
                 "A purchase order with a goods receipt cannot be amended.",
-                new Dictionary<string, string> { ["purchaseOrderId"] = order.Id.ToString() });
+                "purchaseOrderId",
+                order.Id.ToString());
         }
 
         if (order.Status is not (PurchaseOrderStatuses.Approved
@@ -68,7 +70,8 @@ internal static partial class PurchaseOrderLifecycleEndpoints
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_PO_TRANSITION_INVALID,
                 $"A purchase order in {order.Status} cannot be amended.",
-                new Dictionary<string, string> { ["status"] = order.Status });
+                "status",
+                order.Status);
         }
 
         var lines = await PurchaseOrderQueries.LockLinesAsync(database, tenantId, order.Id, cancellationToken);
@@ -96,7 +99,8 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                     "The purchase order line does not belong to this purchase order.",
-                    new Dictionary<string, string> { ["purchaseOrderLineId"] = edit.PurchaseOrderLineId.ToString() });
+                    "purchaseOrderLineId",
+                    edit.PurchaseOrderLineId.ToString());
             }
 
             var line = current[trackedLine.Id];
@@ -113,7 +117,8 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                     throw new Rejection(
                         RejectionCodes.PROCUREMENT_UOM_MISMATCH,
                         $"The ordered quantity is expressed in {quantity.Uom} but the purchase order line is in {line.Uom}.",
-                        new Dictionary<string, string> { ["uom"] = line.Uom });
+                        "uom",
+                        line.Uom);
                 }
 
                 var accounted = Amounts.RoundQuantity(
@@ -265,32 +270,28 @@ internal static partial class PurchaseOrderLifecycleEndpoints
             CreatedAt = now
         });
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        ProcurementOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "PurchaseOrderAmended",
+            eventId => new
+            {
                 eventId,
-                "PurchaseOrderAmended",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    purchaseOrderId = order.Id,
-                    version,
-                    previousVersion = order.Version,
-                    reason,
-                    requiresApproval = opened is not null,
-                    priceOrQuantityIncreased = requiresApproval,
-                    status,
-                    approvalInstanceId,
-                    approvalInstanceNumber,
-                    changedLines = changed
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                purchaseOrderId = order.Id,
+                version,
+                previousVersion = order.Version,
+                reason,
+                requiresApproval = opened is not null,
+                priceOrQuantityIncreased = requiresApproval,
+                status,
+                approvalInstanceId,
+                approvalInstanceNumber,
+                changedLines = changed
+            },
+            now,
+            correlationId);
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

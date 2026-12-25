@@ -69,7 +69,8 @@ internal static partial class GoodsReceiptsEndpoints
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_PO_TRANSITION_INVALID,
                 $"A goods receipt in {lockedReceipt.Status} cannot be reversed.",
-                new Dictionary<string, string> { ["status"] = lockedReceipt.Status });
+                "status",
+                lockedReceipt.Status);
         }
 
         var order = await PurchaseOrderQueries.LockAsync(
@@ -104,7 +105,8 @@ internal static partial class GoodsReceiptsEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                     "The purchase order line does not belong to this purchase order.",
-                    new Dictionary<string, string> { ["purchaseOrderLineId"] = line.PurchaseOrderLineId.ToString() });
+                    "purchaseOrderLineId",
+                    line.PurchaseOrderLineId.ToString());
             }
 
             acceptedByOrderLine[line.PurchaseOrderLineId] = Amounts.RoundQuantity(
@@ -229,28 +231,25 @@ internal static partial class GoodsReceiptsEndpoints
         var updatedReceipt = lockedReceipt with { Status = GoodsReceiptStatuses.Reversed };
         database.Entry(lockedReceipt).CurrentValues.SetValues(updatedReceipt);
 
-        var eventId = Guid.NewGuid();
         var correlationId = ProcurementRequestContext.CorrelationId(httpContextAccessor.HttpContext);
 
-        OutboxWriter<OutboxMessage>.Add(
+        ProcurementOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "GoodsReceiptReversed",
+            eventId => new
+            {
                 eventId,
-                "GoodsReceiptReversed",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    goodsReceiptId = updatedReceipt.Id,
-                    purchaseOrderId = order.Id,
-                    legalEntityId = updatedReceipt.LegalEntityId,
-                    reversalStockPostingId = movement.PostingId,
-                    reason
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                goodsReceiptId = updatedReceipt.Id,
+                purchaseOrderId = order.Id,
+                legalEntityId = updatedReceipt.LegalEntityId,
+                reversalStockPostingId = movement.PostingId,
+                reason
+            },
+            now,
+            correlationId);
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

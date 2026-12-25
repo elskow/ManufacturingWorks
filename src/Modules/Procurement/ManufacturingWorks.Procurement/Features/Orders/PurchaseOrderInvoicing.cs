@@ -20,7 +20,8 @@ public sealed class PurchaseOrderInvoicing(
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A supplier invoice match request is required.",
-                new Dictionary<string, string> { ["request"] = "Required." });
+                "request",
+                "Required.");
         }
 
         Format.EnsureIdentifier(request.TenantId, "tenantId");
@@ -31,15 +32,14 @@ public sealed class PurchaseOrderInvoicing(
         var key = request.SupplierInvoiceId.ToString();
         var now = DateTimeOffset.UtcNow;
 
-        var replayed = await database.IdempotencyKeys
-            .AsNoTracking()
-            .AnyAsync(
-                x => x.TenantId == request.TenantId
-                    && x.Operation == Operation
-                    && x.Key == key,
-                cancellationToken);
+        var replayed = await ProcurementIdempotency.FindAsync(
+            database,
+            request.TenantId,
+            Operation,
+            key,
+            cancellationToken);
 
-        if (replayed)
+        if (replayed is not null)
         {
             return;
         }
@@ -53,7 +53,8 @@ public sealed class PurchaseOrderInvoicing(
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "A goods receipt identifier must not be empty.",
-                    new Dictionary<string, string> { ["goodsReceiptId"] = "Omit or supply a non-empty identifier." });
+                    "goodsReceiptId",
+                    "Omit or supply a non-empty identifier.");
             }
 
             receipt = await database.GoodsReceipts
@@ -64,14 +65,16 @@ public sealed class PurchaseOrderInvoicing(
                 ?? throw new Rejection(
                     RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                     "No goods receipt matches the identifier.",
-                    new Dictionary<string, string> { ["goodsReceiptId"] = goodsReceiptId.ToString() });
+                    "goodsReceiptId",
+                    goodsReceiptId.ToString());
 
             if (receipt.LegalEntityId != request.LegalEntityId)
             {
                 throw new Rejection(
                     RejectionCodes.PROCUREMENT_LEGAL_ENTITY_MISMATCH,
                     "The goods receipt belongs to another legal entity.",
-                    new Dictionary<string, string> { ["goodsReceiptId"] = receipt.Id.ToString() });
+                    "goodsReceiptId",
+                    receipt.Id.ToString());
             }
 
             if (request.PurchaseOrderId is { } explicitOrderId && explicitOrderId != receipt.PurchaseOrderId)
@@ -116,14 +119,16 @@ public sealed class PurchaseOrderInvoicing(
             ?? throw new Rejection(
                 RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                 "The supplier invoice references a purchase order that does not exist.",
-                new Dictionary<string, string> { ["purchaseOrderId"] = purchaseOrderId.Value.ToString() });
+                "purchaseOrderId",
+                purchaseOrderId.Value.ToString());
 
         if (order.LegalEntityId != request.LegalEntityId)
         {
             throw new Rejection(
                 RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                 "The supplier invoice references a purchase order of another legal entity.",
-                new Dictionary<string, string> { ["purchaseOrderId"] = order.Id.ToString() });
+                "purchaseOrderId",
+                order.Id.ToString());
         }
 
         if (order.SupplierId != request.SupplierId)
@@ -208,7 +213,8 @@ public sealed class PurchaseOrderInvoicing(
                 throw new Rejection(
                     RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                     "No item matches a supplier invoice line.",
-                    new Dictionary<string, string> { ["itemId"] = itemGroup.Key.ToString() });
+                    "itemId",
+                    itemGroup.Key.ToString());
             }
 
             foreach (var invoiceLine in itemGroup)
@@ -220,7 +226,8 @@ public sealed class PurchaseOrderInvoicing(
                     throw new Rejection(
                         RejectionCodes.PROCUREMENT_QUANTITY_INVALID,
                         "A supplier invoice match line requires a positive quantity.",
-                        new Dictionary<string, string> { ["quantity"] = invoiceLine.Quantity.ToString(CultureInfo.InvariantCulture) });
+                        "quantity",
+                        invoiceLine.Quantity.ToString(CultureInfo.InvariantCulture));
                 }
 
                 var remaining = await ProcurementItems.BaseQuantityAsync(
@@ -236,7 +243,8 @@ public sealed class PurchaseOrderInvoicing(
                     throw new Rejection(
                         RejectionCodes.PROCUREMENT_QUANTITY_INVALID,
                         "A supplier invoice match line converts to a positive base quantity.",
-                        new Dictionary<string, string> { ["quantity"] = remaining.ToString(CultureInfo.InvariantCulture) });
+                        "quantity",
+                        remaining.ToString(CultureInfo.InvariantCulture));
                 }
 
                 decimal? baseUnitPrice = null;
@@ -247,7 +255,8 @@ public sealed class PurchaseOrderInvoicing(
                         throw new Rejection(
                             RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                             "A supplier invoice unit price must not be negative.",
-                            new Dictionary<string, string> { ["unitPrice"] = suppliedPrice.ToString(CultureInfo.InvariantCulture) });
+                            "unitPrice",
+                            suppliedPrice.ToString(CultureInfo.InvariantCulture));
                     }
 
                     baseUnitPrice = Amounts.RoundMoney(suppliedPrice * quantity / remaining);
@@ -377,15 +386,13 @@ public sealed class PurchaseOrderInvoicing(
             });
         }
 
-        database.IdempotencyKeys.Add(new IdempotencyKey
-        {
-            Id = Guid.NewGuid(),
-            TenantId = request.TenantId,
-            Operation = Operation,
-            Key = key,
-            ResourceId = order.Id,
-            CreatedAt = now
-        });
+        ProcurementIdempotency.Record(
+            database,
+            request.TenantId,
+            Operation,
+            key,
+            order.Id,
+            now);
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

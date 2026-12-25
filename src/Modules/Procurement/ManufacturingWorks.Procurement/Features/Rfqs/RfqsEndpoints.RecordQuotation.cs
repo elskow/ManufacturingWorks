@@ -30,7 +30,8 @@ internal static partial class RfqsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A delivery date is required.",
-                new Dictionary<string, string> { ["deliveryDate"] = "Required." });
+                "deliveryDate",
+                "Required.");
         }
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -64,7 +65,8 @@ internal static partial class RfqsEndpoints
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_RFQ_CLOSED,
                 "The RFQ is closed against further quotations.",
-                new Dictionary<string, string> { ["rfqId"] = rfqId.ToString() });
+                "rfqId",
+                rfqId.ToString());
         }
 
         if (!rfq.InvitedSupplierIds.Contains(body.SupplierId))
@@ -72,7 +74,8 @@ internal static partial class RfqsEndpoints
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_SUPPLIER_NOT_INVITED,
                 "The supplier was not invited to this RFQ.",
-                new Dictionary<string, string> { ["supplierId"] = body.SupplierId.ToString() });
+                "supplierId",
+                body.SupplierId.ToString());
         }
 
         await ProcurementItems.EnsureSupplierAsync(partners, tenantId, body.SupplierId, cancellationToken);
@@ -85,14 +88,16 @@ internal static partial class RfqsEndpoints
             ?? throw new Rejection(
                 RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                 "No RFQ line matches the identifier.",
-                new Dictionary<string, string> { ["rfqLineId"] = body.RfqLineId.ToString() });
+                "rfqLineId",
+                body.RfqLineId.ToString());
 
         if (!string.Equals(uom, rfqLine.Uom, StringComparison.OrdinalIgnoreCase))
         {
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_UOM_MISMATCH,
                 $"The quotation is expressed in {uom} but the RFQ line is in {rfqLine.Uom}.",
-                new Dictionary<string, string> { ["uom"] = rfqLine.Uom });
+                "uom",
+                rfqLine.Uom);
         }
 
         var quotation = await database.SupplierQuotations

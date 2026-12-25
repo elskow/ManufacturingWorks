@@ -60,9 +60,7 @@ internal static partial class RfqsEndpoints
 
         var views = await RfqQueries.ViewsAsync(database, rows, cancellationToken);
 
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-            hasMore);
+        var page = Paging.Meta(rows, hasMore, x => x.Id);
 
         return Results.Ok(new PageView<RfqView>(views, page));
     }

@@ -27,7 +27,8 @@ internal static class PurchaseOrderSourceResolver
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_SOURCE_REQUIRED,
                 "A purchase order requires an approved purchase requisition or an approved supplier quotation.",
-                new Dictionary<string, string> { ["source"] = "Required." });
+                "source",
+                "Required.");
         }
 
         var type = source.Type?.Trim() ?? "";
@@ -47,7 +48,8 @@ internal static class PurchaseOrderSourceResolver
         throw new Rejection(
             RejectionCodes.PROCUREMENT_SOURCE_REQUIRED,
             "The source type must be purchase_requisition or supplier_quotation.",
-            new Dictionary<string, string> { ["source.type"] = "Unsupported." });
+            "source.type",
+            "Unsupported.");
     }
 
     private static async Task<ResolvedPurchaseOrderSource> ResolveRequisitionAsync(
@@ -70,7 +72,8 @@ internal static class PurchaseOrderSourceResolver
             ?? throw new Rejection(
                 RejectionCodes.PROCUREMENT_SOURCE_REQUIRED,
                 "The purchase requisition does not exist.",
-                new Dictionary<string, string> { ["source.documentId"] = "Not found." });
+                "source.documentId",
+                "Not found.");
 
         if (requisition.LegalEntityId != legalEntityId
             || !string.Equals(requisition.Status, PurchaseRequisitionStatuses.Approved, StringComparison.Ordinal))
@@ -78,7 +81,8 @@ internal static class PurchaseOrderSourceResolver
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_SOURCE_REQUIRED,
                 "The purchase requisition is not approved for this legal entity.",
-                new Dictionary<string, string> { ["source.documentId"] = requisition.Status });
+                "source.documentId",
+                requisition.Status);
         }
 
         var existingOrder = await database.PurchaseOrders
@@ -120,7 +124,8 @@ internal static class PurchaseOrderSourceResolver
                 throw new Rejection(
                     RejectionCodes.PROCUREMENT_SOURCE_REQUIRED,
                     "The item is not on the approved purchase requisition.",
-                    new Dictionary<string, string> { ["source.documentId"] = itemId.ToString() });
+                    "source.documentId",
+                    itemId.ToString());
             }
         }
 
@@ -173,7 +178,8 @@ internal static class PurchaseOrderSourceResolver
             ?? throw new Rejection(
                 RejectionCodes.PROCUREMENT_SOURCE_REQUIRED,
                 "The supplier quotation does not exist.",
-                new Dictionary<string, string> { ["source.documentId"] = "Not found." });
+                "source.documentId",
+                "Not found.");
 
         if (quotation.SupplierId != supplierId
             || !string.Equals(quotation.Status, "received", StringComparison.Ordinal))
@@ -181,7 +187,8 @@ internal static class PurchaseOrderSourceResolver
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_SOURCE_REQUIRED,
                 "The supplier quotation does not belong to this supplier or is not received.",
-                new Dictionary<string, string> { ["source.documentId"] = quotation.Status });
+                "source.documentId",
+                quotation.Status);
         }
 
         var rfq = await database.Rfqs
@@ -196,7 +203,8 @@ internal static class PurchaseOrderSourceResolver
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_SOURCE_REQUIRED,
                 "The quotation belongs to another legal entity.",
-                new Dictionary<string, string> { ["source.documentId"] = rfq.Id.ToString() });
+                "source.documentId",
+                rfq.Id.ToString());
         }
 
         var rfqLines = await database.RfqLines
@@ -223,7 +231,8 @@ internal static class PurchaseOrderSourceResolver
                 throw new Rejection(
                     RejectionCodes.PROCUREMENT_PRICE_NOT_FOUND,
                     "The supplier quotation carries no line for this item.",
-                    new Dictionary<string, string> { ["itemId"] = itemId.ToString() });
+                    "itemId",
+                    itemId.ToString());
             }
         }
 

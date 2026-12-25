@@ -57,7 +57,8 @@ internal static class ProcurementSettingsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A procurement settings body is required.",
-                new Dictionary<string, string> { ["body"] = "Required." });
+                "body",
+                "Required.");
         }
 
         Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
@@ -129,7 +130,8 @@ internal static class ProcurementSettingsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 "The procurement settings were updated by another request.",
-                new Dictionary<string, string> { ["legalEntityId"] = body.LegalEntityId.ToString() });
+                "legalEntityId",
+                body.LegalEntityId.ToString());
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
         {
@@ -137,7 +139,8 @@ internal static class ProcurementSettingsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 "The procurement settings were updated by another request.",
-                new Dictionary<string, string> { ["legalEntityId"] = body.LegalEntityId.ToString() });
+                "legalEntityId",
+                body.LegalEntityId.ToString());
         }
 
         await auditTrail.Append(

@@ -32,7 +32,8 @@ internal static partial class PurchaseRequisitionsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A replenishment requisition body is required.",
-                new Dictionary<string, string> { ["body"] = "Required." });
+                "body",
+                "Required.");
         }
 
         var session = principal.Session();
@@ -46,7 +47,8 @@ internal static partial class PurchaseRequisitionsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "At least one item is required.",
-                new Dictionary<string, string> { ["itemIds"] = "At least one item." });
+                "itemIds",
+                "At least one item.");
         }
 
         var itemIds = body.ItemIds.Distinct().ToArray();
@@ -56,23 +58,24 @@ internal static partial class PurchaseRequisitionsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "Every item identifier must be non-empty.",
-                new Dictionary<string, string> { ["itemIds"] = "Non-empty identifiers." });
+                "itemIds",
+                "Non-empty identifiers.");
         }
 
         await scopeAuthorizer.Demand(ProcurementPermissions.RequisitionManage, body.LegalEntityId, cancellationToken);
 
         var idempotencyKey = request.IdempotencyKey();
         var fingerprint = ProcurementRequest.RequestFingerprint(body);
-        var replay = await ProcurementRequest.FindIdempotencyAsync(
+        var replay = await ProcurementIdempotency.FindAsync(
             database,
             tenantId,
             ReplenishmentOperation,
             idempotencyKey,
-            fingerprint,
             cancellationToken);
 
         if (replay is not null)
         {
+            ProcurementIdempotency.EnsureMatch(replay, fingerprint);
             return await CreatedAsync(database, tenantId, replay.ResourceId, context, cancellationToken);
         }
 
@@ -150,7 +153,8 @@ internal static partial class PurchaseRequisitionsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "No selected item is below its safety stock.",
-                new Dictionary<string, string> { ["itemIds"] = "At least one item must be below safety stock." });
+                "itemIds",
+                "At least one item must be below safety stock.");
         }
 
         var total = Amounts.RoundMoney(lines.Sum(line => line.Quantity * line.EstimatedUnitPrice));
@@ -182,14 +186,14 @@ internal static partial class PurchaseRequisitionsEndpoints
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
         database.PurchaseRequisitions.Add(requisition);
         database.PurchaseRequisitionLines.AddRange(lines);
-        ProcurementRequest.AddIdempotencyKey(
+        ProcurementIdempotency.Record(
             database,
             tenantId,
             ReplenishmentOperation,
             idempotencyKey,
-            fingerprint,
             requisition.Id,
-            now);
+            now,
+            fingerprint);
 
         try
         {
@@ -200,18 +204,19 @@ internal static partial class PurchaseRequisitionsEndpoints
         {
             await transaction.RollbackAsync(cancellationToken);
 
-            var existing = await database.IdempotencyKeys
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    x => x.TenantId == tenantId && x.Operation == ReplenishmentOperation && x.Key == idempotencyKey,
-                    cancellationToken);
+            var existing = await ProcurementIdempotency.FindAsync(
+                database,
+                tenantId,
+                ReplenishmentOperation,
+                idempotencyKey,
+                cancellationToken);
 
             if (existing is null)
             {
                 throw;
             }
 
-            ProcurementRequest.EnsureIdempotencyFingerprint(existing, fingerprint);
+            ProcurementIdempotency.EnsureMatch(existing, fingerprint);
             return await CreatedAsync(database, tenantId, existing.ResourceId, context, cancellationToken);
         }
 

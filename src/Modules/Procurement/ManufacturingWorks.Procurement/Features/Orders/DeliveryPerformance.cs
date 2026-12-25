@@ -30,7 +30,8 @@ internal static class DeliveryPerformanceEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "from must not be after to.",
-                new Dictionary<string, string> { ["from"] = "Not after to." });
+                "from",
+                "Not after to.");
         }
 
         await ProcurementItems.EnsureSupplierAsync(partners, tenantId, supplierId, cancellationToken);

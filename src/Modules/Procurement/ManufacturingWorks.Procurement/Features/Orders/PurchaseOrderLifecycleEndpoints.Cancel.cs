@@ -43,7 +43,8 @@ internal static partial class PurchaseOrderLifecycleEndpoints
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_RECEIPTS_EXIST,
                 "A purchase order with a goods receipt cannot be cancelled.",
-                new Dictionary<string, string> { ["purchaseOrderId"] = order.Id.ToString() });
+                "purchaseOrderId",
+                order.Id.ToString());
         }
 
         PurchaseOrderLifecycle.EnsureTransition(order.Status, PurchaseOrderStatuses.Cancelled);
@@ -75,26 +76,22 @@ internal static partial class PurchaseOrderLifecycleEndpoints
 
         database.Entry(order).CurrentValues.SetValues(updated);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        ProcurementOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "PurchaseOrderCancelled",
+            eventId => new
+            {
                 eventId,
-                "PurchaseOrderCancelled",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    purchaseOrderId = order.Id,
-                    order.DocumentNumber,
-                    cancelledAt = now,
-                    version = updated.Version
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                purchaseOrderId = order.Id,
+                order.DocumentNumber,
+                cancelledAt = now,
+                version = updated.Version
+            },
+            now,
+            correlationId);
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

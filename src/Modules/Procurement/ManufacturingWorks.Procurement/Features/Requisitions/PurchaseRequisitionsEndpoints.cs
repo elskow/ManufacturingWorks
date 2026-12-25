@@ -34,7 +34,8 @@ internal static partial class PurchaseRequisitionsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A legal entity is required.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+                "legalEntityId",
+                "Required.");
         }
 
         await scopeAuthorizer.Demand(ProcurementPermissions.RequisitionManage, body.LegalEntityId, cancellationToken);
@@ -143,7 +144,8 @@ internal static partial class PurchaseRequisitionsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The decision must be approved or rejected.",
-                new Dictionary<string, string> { ["decision"] = "approved or rejected." });
+                "decision",
+                "approved or rejected.");
         }
 
         var reason = Format.Text(body.Reason, "reason", 500, false);
@@ -218,8 +220,6 @@ internal static partial class PurchaseRequisitionsEndpoints
             CreatedAt = now
         });
 
-        var eventId = Guid.NewGuid();
-
         if (finalApproved)
         {
             var lines = await PurchaseRequisitionQueries.LinesAsync(
@@ -228,31 +228,29 @@ internal static partial class PurchaseRequisitionsEndpoints
                 requisition.Id,
                 cancellationToken);
 
-            OutboxWriter<OutboxMessage>.Add(
+            ProcurementOutbox.Publish(
                 database,
-                OutboxWriter<OutboxMessage>.Create(
-                    tenantId,
+                tenantId,
+                "PurchaseRequisitionApproved",
+                eventId => new
+                {
                     eventId,
-                    "PurchaseRequisitionApproved",
-                    new
+                    tenantId,
+                    occurredAt = now,
+                    requisitionId = requisition.Id,
+                    requisition.DocumentNumber,
+                    requisition.LegalEntityId,
+                    requisition.PeggedDemandRef,
+                    lines = lines.Select(x => new
                     {
-                        eventId,
-                        tenantId,
-                        occurredAt = now,
-                        requisitionId = requisition.Id,
-                        requisition.DocumentNumber,
-                        requisition.LegalEntityId,
-                        requisition.PeggedDemandRef,
-                        lines = lines.Select(x => new
-                        {
-                            x.ItemId,
-                            quantity = x.Quantity,
-                            unitOfMeasure = x.Uom,
-                            needDate = x.NeedDate
-                        })
-                    },
-                    now,
-                    correlationId));
+                        x.ItemId,
+                        quantity = x.Quantity,
+                        unitOfMeasure = x.Uom,
+                        needDate = x.NeedDate
+                    })
+                },
+                now,
+                correlationId);
         }
 
         await database.SaveChangesAsync(cancellationToken);
@@ -388,7 +386,8 @@ internal static partial class PurchaseRequisitionsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A purchase requisition body is required.",
-                new Dictionary<string, string> { ["body"] = "Required." });
+                "body",
+                "Required.");
         }
 
         var session = principal.Session();
@@ -412,7 +411,8 @@ internal static partial class PurchaseRequisitionsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A purchase requisition cannot move to another legal entity.",
-                new Dictionary<string, string> { ["legalEntityId"] = requisition.LegalEntityId.ToString() });
+                "legalEntityId",
+                requisition.LegalEntityId.ToString());
         }
 
         if (requisition.Status is not (PurchaseRequisitionStatuses.Draft or PurchaseRequisitionStatuses.Rejected))
@@ -599,7 +599,8 @@ internal static partial class PurchaseRequisitionsEndpoints
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_DEPARTMENT_INVALID,
                 "The requesting department is unknown, inactive, or belongs to another legal entity.",
-                new Dictionary<string, string> { ["departmentId"] = "An active department of the legal entity is required." });
+                "departmentId",
+                "An active department of the legal entity is required.");
         }
 
         var pricingDate = ProcurementFormat.BusinessDate(entity.TimeZone, now);
@@ -611,7 +612,8 @@ internal static partial class PurchaseRequisitionsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A purchase requisition requires at least one line.",
-                new Dictionary<string, string> { ["lines"] = "At least one line." });
+                "lines",
+                "At least one line.");
         }
 
         var itemIds = lines.Select(x => x.ItemId).Distinct().ToArray();
@@ -760,9 +762,7 @@ internal static partial class PurchaseRequisitionsEndpoints
                 byRequisition.GetValueOrDefault(requisition.Id, [])))
             .ToList();
 
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-            hasMore);
+        var page = Paging.Meta(rows, hasMore, x => x.Id);
 
         return Results.Ok(new PageView<PurchaseRequisitionView>(views, page));
     }

@@ -43,7 +43,8 @@ internal static partial class PurchaseOrderLifecycleEndpoints
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_PO_NOT_CLOSABLE,
                 "Closing a purchase order with outstanding quantity requires a short-close reason.",
-                new Dictionary<string, string> { ["reason"] = "Required for a short close." });
+                "reason",
+                "Required for a short close.");
         }
 
         var updated = order with
@@ -57,34 +58,30 @@ internal static partial class PurchaseOrderLifecycleEndpoints
 
         database.Entry(order).CurrentValues.SetValues(updated);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        ProcurementOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "PurchaseOrderClosed",
+            eventId => new
+            {
                 eventId,
-                "PurchaseOrderClosed",
-                new
+                tenantId,
+                occurredAt = now,
+                purchaseOrderId = order.Id,
+                order.DocumentNumber,
+                closedAt = now,
+                closeReason = updated.CloseReason,
+                shortClose,
+                totals = new
                 {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    purchaseOrderId = order.Id,
-                    order.DocumentNumber,
-                    closedAt = now,
-                    closeReason = updated.CloseReason,
-                    shortClose,
-                    totals = new
-                    {
-                        ordered = lines.Sum(x => x.OrderedQuantity),
-                        received = lines.Sum(x => x.ReceivedQuantity),
-                        cancelled = lines.Sum(x => x.CancelledQuantity),
-                        waived = lines.Sum(x => x.WaivedQuantity)
-                    }
-                },
-                now,
-                correlationId));
+                    ordered = lines.Sum(x => x.OrderedQuantity),
+                    received = lines.Sum(x => x.ReceivedQuantity),
+                    cancelled = lines.Sum(x => x.CancelledQuantity),
+                    waived = lines.Sum(x => x.WaivedQuantity)
+                }
+            },
+            now,
+            correlationId);
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

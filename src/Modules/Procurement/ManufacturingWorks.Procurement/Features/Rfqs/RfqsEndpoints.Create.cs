@@ -29,7 +29,8 @@ internal static partial class RfqsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A legal entity is required.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+                "legalEntityId",
+                "Required.");
         }
 
         await scopeAuthorizer.Demand(ProcurementPermissions.RequisitionManage, body.LegalEntityId, cancellationToken);
@@ -45,7 +46,8 @@ internal static partial class RfqsEndpoints
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_RFQ_DEADLINE_INVALID,
                 "A response deadline must lie in the future.",
-                new Dictionary<string, string> { ["responseDeadline"] = "Must be in the future." });
+                "responseDeadline",
+                "Must be in the future.");
         }
 
         var invited = (body.InvitedSupplierIds ?? []).Distinct().ToArray();
@@ -55,7 +57,8 @@ internal static partial class RfqsEndpoints
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_RFQ_SUPPLIER_REQUIRED,
                 "An RFQ requires at least one invited supplier.",
-                new Dictionary<string, string> { ["invitedSupplierIds"] = "At least one supplier." });
+                "invitedSupplierIds",
+                "At least one supplier.");
         }
 
         foreach (var supplierId in invited)
@@ -68,7 +71,8 @@ internal static partial class RfqsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "An RFQ requires at least one line.",
-                new Dictionary<string, string> { ["lines"] = "At least one line." });
+                "lines",
+                "At least one line.");
         }
 
         var converter = uomConverter;
@@ -100,7 +104,8 @@ internal static partial class RfqsEndpoints
                 throw new Rejection(
                     RejectionCodes.PROCUREMENT_SOURCE_REQUIRED,
                     "The purchase requisition line does not exist.",
-                    new Dictionary<string, string> { ["purchaseRequisitionLineId"] = line.PurchaseRequisitionLineId.ToString() });
+                    "purchaseRequisitionLineId",
+                    line.PurchaseRequisitionLineId.ToString());
             }
 
             if (!requisitionsById.TryGetValue(requisitionLine.PurchaseRequisitionId, out var requisition))
@@ -115,7 +120,8 @@ internal static partial class RfqsEndpoints
                 throw new Rejection(
                     RejectionCodes.PROCUREMENT_SOURCE_REQUIRED,
                     "The RFQ line does not come from an approved requisition line of this legal entity.",
-                    new Dictionary<string, string> { ["purchaseRequisitionLineId"] = line.PurchaseRequisitionLineId.ToString() });
+                    "purchaseRequisitionLineId",
+                    line.PurchaseRequisitionLineId.ToString());
             }
 
             var quantity = ProcurementFormat.ParseQuantity(line.Quantity, "lines.quantity");

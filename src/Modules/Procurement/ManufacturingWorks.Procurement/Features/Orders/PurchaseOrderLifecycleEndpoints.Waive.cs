@@ -30,7 +30,8 @@ internal static partial class PurchaseOrderLifecycleEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A waive requires at least one line.",
-                new Dictionary<string, string> { ["lines"] = "At least one line." });
+                "lines",
+                "At least one line.");
         }
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -47,7 +48,8 @@ internal static partial class PurchaseOrderLifecycleEndpoints
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_PO_TRANSITION_INVALID,
                 $"A purchase order in {order.Status} cannot waive a remaining quantity.",
-                new Dictionary<string, string> { ["status"] = order.Status });
+                "status",
+                order.Status);
         }
 
         var lines = await PurchaseOrderQueries.LockLinesAsync(database, tenantId, order.Id, cancellationToken);
@@ -61,7 +63,8 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                     "The purchase order line does not belong to this purchase order.",
-                    new Dictionary<string, string> { ["purchaseOrderLineId"] = edit.PurchaseOrderLineId.ToString() });
+                    "purchaseOrderLineId",
+                    edit.PurchaseOrderLineId.ToString());
             }
 
             var line = current[trackedLine.Id];
@@ -72,7 +75,8 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                 throw new Rejection(
                     RejectionCodes.PROCUREMENT_UOM_MISMATCH,
                     $"The waived quantity is expressed in {quantity.Uom} but the purchase order line is in {line.Uom}.",
-                    new Dictionary<string, string> { ["uom"] = line.Uom });
+                    "uom",
+                    line.Uom);
             }
 
             var remaining = PurchaseOrderQueries.Remaining(line);

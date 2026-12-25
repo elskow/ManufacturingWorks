@@ -1,5 +1,5 @@
-using ManufacturingWorks.Contracts;
 using System.Security.Claims;
+using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
@@ -25,13 +25,9 @@ internal static class SalesOrdersEndpoints
         var session = principal.Session();
 
         if (legalEntityId is { } entityId)
-        {
             await scopeAuthorizer.Demand(SalesPermissions.Read, entityId, cancellationToken);
-        }
         else
-        {
             session.Demand(SalesPermissions.Read);
-        }
 
         var tenantId = session.RequiredTenantId;
         var limit = request.Limit();
@@ -59,33 +55,25 @@ internal static class SalesOrdersEndpoints
             query = query.Where(x => allowedEntityIds.Contains(x.LegalEntityId));
         }
 
-        if (customerId is { } customer)
-        {
-            query = query.Where(x => x.CustomerId == customer);
-        }
+        if (customerId is { } customer) query = query.Where(x => x.CustomerId == customer);
 
-        if (!string.IsNullOrWhiteSpace(status))
-        {
-            query = query.Where(x => x.Status == status.Trim());
-        }
+        if (!string.IsNullOrWhiteSpace(status)) query = query.Where(x => x.Status == status.Trim());
 
-        if (cursor is { } after)
-        {
-            query = query.Where(x => x.Id > after);
-        }
+        if (cursor is { } after) query = query.Where(x => x.Id > after);
 
         var (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id),
-        limit,
-        cancellationToken);
+            limit,
+            cancellationToken);
 
         var lineRows = rows.Count == 0
             ? []
             : await database.SalesOrderLines
+                .AsNoTracking()
                 .Where(x => x.TenantId == tenantId && rows.Select(r => r.Id).Contains(x.SalesOrderId))
                 .ToListAsync(cancellationToken);
 
         var byOrder = lineRows.GroupBy(x => x.SalesOrderId).ToDictionary(x => x.Key, x => x.ToList());
-        var projections = await SalesReservations.ReconcileBatchAsync(
+        var projections = await SalesReservations.ProjectBatchReadOnlyAsync(
             database,
             reservations,
             tenantId,
@@ -93,18 +81,11 @@ internal static class SalesOrdersEndpoints
             byOrder,
             cancellationToken);
         var views = new List<SalesOrderView>(rows.Count);
-        var changed = false;
 
         foreach (var row in rows)
         {
             var projection = projections[row.Id];
-            changed |= projection.Changed;
             views.Add(SalesOrderQueries.View(row, projection.Lines));
-        }
-
-        if (changed)
-        {
-            await database.SaveChangesAsync(cancellationToken);
         }
 
         return Results.Ok(new PageView<SalesOrderView>(
@@ -182,7 +163,6 @@ internal static class SalesOrdersEndpoints
         var now = DateTimeOffset.UtcNow;
 
         if (body.LegalEntityId == Guid.Empty || body.CustomerId == Guid.Empty)
-        {
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A legal entity and a customer are required.",
@@ -191,25 +171,20 @@ internal static class SalesOrdersEndpoints
                     ["legalEntityId"] = "Required.",
                     ["customerId"] = "Required."
                 });
-        }
 
         await scopeAuthorizer.Demand(SalesPermissions.OrderManage, body.LegalEntityId, cancellationToken);
 
         if (body.Lines is not { Count: > 0 })
-        {
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A sales order requires at least one line.",
                 "lines",
                 "At least one line.");
-        }
 
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
 
         if (!entity.IsActive)
-        {
             throw new Rejection(RejectionCodes.SALES_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
-        }
 
         await SalesPartners.EnsureCustomerAsync(
             partners,
@@ -225,7 +200,6 @@ internal static class SalesOrdersEndpoints
             "intercompanyPurchaseOrderId");
 
         if (body.CounterpartLegalEntityId is { } counterpartEntityId)
-        {
             await SalesPartners.EnsureIntercompanyAsync(
                 partners,
                 tenantId,
@@ -233,7 +207,6 @@ internal static class SalesOrdersEndpoints
                 counterpartEntityId,
                 body.LegalEntityId,
                 cancellationToken);
-        }
 
         Quotation? quotation = null;
         QuotationRevision? quotationRevision = null;
@@ -242,38 +215,36 @@ internal static class SalesOrdersEndpoints
         if (body.SourceQuotationId is { } quotationId)
         {
             quotation = await QuotationQueries.FindAsync(database, tenantId, quotationId, cancellationToken)
-                ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No quotation matches the identifier.");
+                        ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                            "No quotation matches the identifier.");
 
             if (quotation.LegalEntityId != body.LegalEntityId)
-            {
                 throw new Rejection(
                     RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                     "No quotation matches the identifier in the legal entity.",
                     "sourceQuotationId",
                     quotationId.ToString());
-            }
 
             if (quotation.CustomerId != body.CustomerId)
-            {
                 throw new Rejection(
                     RejectionCodes.SALES_QUOTATION_MISMATCH,
                     "The quotation belongs to another customer.",
                     "sourceQuotationId",
                     quotationId.ToString());
-            }
 
             if (quotation.Status != QuotationStatuses.Accepted)
-            {
                 throw new Rejection(
                     RejectionCodes.SALES_QUOTATION_NOT_ACCEPTED,
                     "A sales order can cite only an accepted quotation.",
                     "sourceQuotationId",
                     quotationId.ToString());
-            }
 
-            quotationRevision = await QuotationQueries.CurrentRevisionAsync(database, tenantId, quotation, cancellationToken)
-                ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No quotation revision matches the identifier.");
-            quotationLines = await QuotationQueries.LinesAsync(database, tenantId, quotationRevision.Id, cancellationToken);
+            quotationRevision =
+                await QuotationQueries.CurrentRevisionAsync(database, tenantId, quotation, cancellationToken)
+                ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                    "No quotation revision matches the identifier.");
+            quotationLines =
+                await QuotationQueries.LinesAsync(database, tenantId, quotationRevision.Id, cancellationToken);
         }
 
         var orderDate = Format.EnsureDate(body.OrderDate, "orderDate");
@@ -288,13 +259,11 @@ internal static class SalesOrdersEndpoints
         if (body.CustomerPurchaseOrderDate is { } purchaseOrderDate)
         {
             if (purchaseOrderDate == default)
-            {
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "customerPurchaseOrderDate is not a valid date.",
                     "customerPurchaseOrderDate",
                     "A calendar date is required.");
-            }
 
             customerPurchaseOrderDate = purchaseOrderDate;
         }
@@ -311,7 +280,6 @@ internal static class SalesOrdersEndpoints
             var field = $"lines[{index}]";
 
             if (payload.ItemId == Guid.Empty || payload.WarehouseId == Guid.Empty)
-            {
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "Every line requires an item and a warehouse.",
@@ -320,10 +288,11 @@ internal static class SalesOrdersEndpoints
                         [$"{field}.itemId"] = "Required.",
                         [$"{field}.warehouseId"] = "Required."
                     });
-            }
 
-            var settings = await SalesItems.RequireSellableSettingsAsync(items, tenantId, payload.ItemId, body.LegalEntityId, cancellationToken);
-            var quantity = SalesFormat.ParseQuantity(payload.Quantity, payload.Uom ?? settings.SalesUomCode, $"{field}.quantity");
+            var settings = await SalesItems.RequireSellableSettingsAsync(items, tenantId, payload.ItemId,
+                body.LegalEntityId, cancellationToken);
+            var quantity = SalesFormat.ParseQuantity(payload.Quantity, payload.Uom ?? settings.SalesUomCode,
+                $"{field}.quantity");
             var (itemSnapshot, baseQuantity, baseUom) = await SalesItems.BaseAsync(
                 items,
                 uomConverter,
@@ -363,10 +332,10 @@ internal static class SalesOrdersEndpoints
 
             if (quotation is not null)
             {
-                quoted = quotationLines.FirstOrDefault(x => x.ItemId == payload.ItemId && !usedQuotationLineIds.Contains(x.Id));
+                quoted = quotationLines.FirstOrDefault(x =>
+                    x.ItemId == payload.ItemId && !usedQuotationLineIds.Contains(x.Id));
 
                 if (quoted is null)
-                {
                     throw new Rejection(
                         RejectionCodes.SALES_QUOTATION_MISMATCH,
                         "Every line of a quotation-derived order must match a line of the source quotation.",
@@ -375,7 +344,6 @@ internal static class SalesOrdersEndpoints
                             ["sourceQuotationId"] = quotation.Id.ToString(),
                             [$"{field}.itemId"] = payload.ItemId.ToString()
                         });
-                }
 
                 usedQuotationLineIds.Add(quoted.Id);
             }
@@ -396,13 +364,11 @@ internal static class SalesOrdersEndpoints
                 discount = SalesFormat.ParseDiscount(payload.DiscountPercent, $"{field}.discountPercent");
 
                 if (discount > 0)
-                {
                     throw new Rejection(
                         RejectionCodes.SALES_DISCOUNT_INVALID,
                         "A quotation-derived order line may not carry a discount.",
                         $"{field}.discountPercent",
                         "Not permitted for a quotation-derived line.");
-                }
 
                 unitPrice = quoted.Quantity == 0
                     ? quoted.UnitPrice
@@ -451,14 +417,13 @@ internal static class SalesOrdersEndpoints
 
                 if (discount > appliedMaxDiscount)
                 {
-                    if (!await scopeAuthorizer.Allows(SalesPermissions.DiscountOverride, body.LegalEntityId, cancellationToken))
-                    {
+                    if (!await scopeAuthorizer.Allows(SalesPermissions.DiscountOverride, body.LegalEntityId,
+                            cancellationToken))
                         throw new Rejection(
                             RejectionCodes.SALES_DISCOUNT_OVERRIDE_REQUIRED,
                             $"The discount exceeds the configured maximum of {appliedMaxDiscount:0.0000} percent.",
                             $"{field}.discountPercent",
                             "Requires sales.discount.override.");
-                    }
 
                     overrideReason = Format.Text(
                         payload.DiscountOverrideReason,
@@ -471,10 +436,7 @@ internal static class SalesOrdersEndpoints
 
             var lineAmount = SalesFormat.LineAmount(baseQuantity, unitPrice, discount);
 
-            if (quoted is not null && baseQuantity == quoted.Quantity)
-            {
-                lineAmount = quoted.LineAmount;
-            }
+            if (quoted is not null && baseQuantity == quoted.Quantity) lineAmount = quoted.LineAmount;
 
             lines.Add(new SalesOrderLine
             {
@@ -516,7 +478,6 @@ internal static class SalesOrdersEndpoints
 
         if (quotation is not null
             && (usedQuotationLineIds.Count != quotationLines.Count || total != quotation.TotalAmount))
-        {
             throw new Rejection(
                 RejectionCodes.SALES_QUOTATION_MISMATCH,
                 "A quotation-derived order must contain every quotation line and total the quoted amount.",
@@ -526,7 +487,6 @@ internal static class SalesOrdersEndpoints
                     ["totalAmount"] = Format.MoneyValue(total),
                     ["quotationTotalAmount"] = Format.MoneyValue(quotation.TotalAmount)
                 });
-        }
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
@@ -539,13 +499,11 @@ internal static class SalesOrdersEndpoints
                 || lockedQuotation.CurrentRevisionId != quotationRevision.Id)
             {
                 if (quotationRevision is not null && lockedQuotation.CurrentRevisionId != quotationRevision.Id)
-                {
                     throw new Rejection(
                         RejectionCodes.SALES_QUOTATION_REVISION_SUPERSEDED,
                         "The accepted quotation revision has been superseded.",
                         "currentRevisionId",
                         lockedQuotation.CurrentRevisionId.ToString());
-                }
 
                 throw new Rejection(
                     RejectionCodes.SALES_QUOTATION_NOT_ACCEPTED,
@@ -561,13 +519,11 @@ internal static class SalesOrdersEndpoints
                     cancellationToken);
 
             if (alreadyConverted)
-            {
                 throw new Rejection(
                     SalesRejections.QuotationAlreadyConverted,
                     "The accepted quotation has already been converted to a sales order.",
                     "sourceQuotationId",
                     quotation.Id.ToString());
-            }
         }
 
         var allocated = await numbering.Allocate(
@@ -666,11 +622,11 @@ internal static class SalesOrdersEndpoints
             await transaction.CommitAsync(cancellationToken);
         }
         catch (DbUpdateException exception) when (quotation is not null
-            && DatabaseErrors.IsUniqueViolation(exception)
-            && string.Equals(
-                DatabaseErrors.UniqueViolationConstraint(exception),
-                SalesIndexes.SourceQuotation,
-                StringComparison.Ordinal))
+                                                  && DatabaseErrors.IsUniqueViolation(exception)
+                                                  && string.Equals(
+                                                      DatabaseErrors.UniqueViolationConstraint(exception),
+                                                      SalesIndexes.SourceQuotation,
+                                                      StringComparison.Ordinal))
         {
             throw new Rejection(
                 SalesRejections.QuotationAlreadyConverted,
@@ -711,7 +667,6 @@ internal static class SalesOrdersEndpoints
 
         if (body is null || body.PurchaseOrderId is not { } purchaseOrderId || purchaseOrderId == Guid.Empty
             || body.CounterpartLegalEntityId is not { } counterpartEntityId || counterpartEntityId == Guid.Empty)
-        {
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "An intercompany link names the purchase order and its legal entity.",
@@ -720,7 +675,6 @@ internal static class SalesOrdersEndpoints
                     ["purchaseOrderId"] = "Required.",
                     ["counterpartLegalEntityId"] = "Required."
                 });
-        }
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
@@ -731,23 +685,19 @@ internal static class SalesOrdersEndpoints
         request.RequireVersion(order.Version);
 
         if (order.Status is SalesOrderStatuses.Cancelled or SalesOrderStatuses.Rejected)
-        {
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A cancelled or rejected sales order cannot be linked.",
                 "status",
                 order.Status);
-        }
 
         if (order.IntercompanyPurchaseOrderId is { } existing
             && (existing != purchaseOrderId || order.CounterpartLegalEntityId != counterpartEntityId))
-        {
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The sales order is already linked to another purchase order.",
                 "purchaseOrderId",
                 existing.ToString());
-        }
 
         await SalesPartners.EnsureIntercompanyAsync(
             partners,
@@ -796,11 +746,12 @@ internal static class SalesOrdersEndpoints
     {
         var session = principal.Session();
         var order = await SalesOrderQueries.FindAsync(
-            database,
-            session.RequiredTenantId,
-            salesOrderId,
-            cancellationToken)
-            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No sales order matches the identifier.");
+                        database,
+                        session.RequiredTenantId,
+                        salesOrderId,
+                        cancellationToken)
+                    ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                        "No sales order matches the identifier.");
 
         await scopeAuthorizer.Demand(SalesPermissions.Read, order.LegalEntityId, cancellationToken);
 
@@ -817,10 +768,7 @@ internal static class SalesOrdersEndpoints
             lines,
             cancellationToken);
 
-        if (projection.Changed)
-        {
-            await database.SaveChangesAsync(cancellationToken);
-        }
+        if (projection.Changed) await database.SaveChangesAsync(cancellationToken);
 
         context.SetVersionHeader(order.Version);
         return Results.Ok(SalesOrderQueries.View(order, projection.Lines));

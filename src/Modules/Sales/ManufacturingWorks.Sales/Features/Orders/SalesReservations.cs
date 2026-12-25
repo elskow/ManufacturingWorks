@@ -29,11 +29,12 @@ internal static class SalesReservations
             database,
             tenantId,
             lines.Select(x => x.Id).ToList(),
+            false,
             cancellationToken);
         return ReconcileCore(database, lines, rows, activeById);
     }
 
-    internal static async Task<IReadOnlyDictionary<Guid, SalesReservationProjection>> ReconcileBatchAsync(
+    internal static Task<IReadOnlyDictionary<Guid, SalesReservationProjection>> ReconcileBatchAsync(
         SalesDbContext database,
         IStockReservations reservations,
         Guid tenantId,
@@ -41,10 +42,44 @@ internal static class SalesReservations
         IReadOnlyDictionary<Guid, List<SalesOrderLine>> linesByOrder,
         CancellationToken cancellationToken)
     {
-        if (orders.Count == 0)
-        {
-            return new Dictionary<Guid, SalesReservationProjection>();
-        }
+        return BatchAsync(
+            database,
+            reservations,
+            tenantId,
+            orders,
+            linesByOrder,
+            false,
+            cancellationToken);
+    }
+
+    internal static Task<IReadOnlyDictionary<Guid, SalesReservationProjection>> ProjectBatchReadOnlyAsync(
+        SalesDbContext database,
+        IStockReservations reservations,
+        Guid tenantId,
+        IReadOnlyList<SalesOrder> orders,
+        IReadOnlyDictionary<Guid, List<SalesOrderLine>> linesByOrder,
+        CancellationToken cancellationToken)
+    {
+        return BatchAsync(
+            database,
+            reservations,
+            tenantId,
+            orders,
+            linesByOrder,
+            true,
+            cancellationToken);
+    }
+
+    private static async Task<IReadOnlyDictionary<Guid, SalesReservationProjection>> BatchAsync(
+        SalesDbContext database,
+        IStockReservations reservations,
+        Guid tenantId,
+        IReadOnlyList<SalesOrder> orders,
+        IReadOnlyDictionary<Guid, List<SalesOrderLine>> linesByOrder,
+        bool readOnly,
+        CancellationToken cancellationToken)
+    {
+        if (orders.Count == 0) return new Dictionary<Guid, SalesReservationProjection>();
 
         var active = await reservations.GetActiveByDemands(
             tenantId,
@@ -62,7 +97,12 @@ internal static class SalesReservations
             .SelectMany(lines => lines)
             .Select(line => line.Id)
             .ToList();
-        var rows = await LoadRowsAsync(database, tenantId, lineIds, cancellationToken);
+        var rows = await LoadRowsAsync(
+            database,
+            tenantId,
+            lineIds,
+            readOnly,
+            cancellationToken);
         var orderIdByLineId = linesByOrderId.Values
             .SelectMany(lines => lines)
             .ToDictionary(line => line.Id, line => line.SalesOrderId);
@@ -76,34 +116,56 @@ internal static class SalesReservations
             var lines = linesByOrderId[order.Id];
             var demand = Demand(order);
             var activeById = activeByDemand.GetValueOrDefault(
-                    (demand.Module, demand.DocumentType, demand.DocumentId))
-                ?? new Dictionary<Guid, ReservationDetail>();
+                                 (demand.Module, demand.DocumentType, demand.DocumentId))
+                             ?? new Dictionary<Guid, ReservationDetail>();
             var orderRows = rowsByOrderId.GetValueOrDefault(order.Id, []);
-            projections[order.Id] = ReconcileCore(database, lines, orderRows, activeById);
+            projections[order.Id] = readOnly
+                ? ProjectCoreReadOnly(lines, orderRows, activeById)
+                : ReconcileCore(database, lines, orderRows, activeById);
         }
 
         return projections;
     }
 
-    private static DocumentReference Demand(SalesOrder order) =>
-        new("Sales", "sales_order", order.Id)
+    private static DocumentReference Demand(SalesOrder order)
+    {
+        return new DocumentReference("Sales", "sales_order", order.Id)
         {
             DocumentNumber = order.DocumentNumber,
             Version = order.Version
         };
+    }
 
     private static Task<List<SalesOrderLineReservation>> LoadRowsAsync(
         SalesDbContext database,
         Guid tenantId,
         List<Guid> lineIds,
-        CancellationToken cancellationToken) =>
-        lineIds.Count == 0
-            ? Task.FromResult(new List<SalesOrderLineReservation>())
-            : database.SalesOrderLineReservations
-                .Where(x => x.TenantId == tenantId && lineIds.Contains(x.SalesOrderLineId))
-                .OrderBy(x => x.CreatedAt)
-                .ThenBy(x => x.Id)
-                .ToListAsync(cancellationToken);
+        bool asNoTracking,
+        CancellationToken cancellationToken)
+    {
+        if (lineIds.Count == 0)
+            return Task.FromResult(new List<SalesOrderLineReservation>());
+
+        var query = database.SalesOrderLineReservations
+            .Where(x => x.TenantId == tenantId && lineIds.Contains(x.SalesOrderLineId));
+
+        if (asNoTracking) query = query.AsNoTracking();
+
+        return query
+            .OrderBy(x => x.CreatedAt)
+            .ThenBy(x => x.Id)
+            .ToListAsync(cancellationToken);
+    }
+
+    private static SalesReservationProjection ProjectCoreReadOnly(
+        IReadOnlyList<SalesOrderLine> lines,
+        IReadOnlyList<SalesOrderLineReservation> rows,
+        IReadOnlyDictionary<Guid, ReservationDetail> activeById)
+    {
+        var plan = PlanRows(lines, rows, activeById);
+        var (projectedLines, _) = ProjectLines(lines, plan.Rows, activeById);
+        return new SalesReservationProjection(projectedLines, plan.Rows, activeById, false);
+    }
 
     private static SalesReservationProjection ReconcileCore(
         SalesDbContext database,
@@ -111,16 +173,48 @@ internal static class SalesReservations
         List<SalesOrderLineReservation> rows,
         IReadOnlyDictionary<Guid, ReservationDetail> activeById)
     {
-        var changed = false;
+        var plan = PlanRows(lines, rows, activeById);
+
+        foreach (var row in plan.Added)
+            database.SalesOrderLineReservations.Add(row);
+
+        foreach (var row in plan.Removed)
+            database.SalesOrderLineReservations.Remove(row);
+
+        foreach (var (previous, current) in plan.Updated)
+            database.Entry(previous).CurrentValues.SetValues(current);
+
+        rows.Clear();
+        rows.AddRange(plan.Rows);
+
+        var (projectedLines, changedLines) = ProjectLines(lines, plan.Rows, activeById);
+
+        foreach (var line in changedLines)
+            UpdateLine(database, line);
+
+        return new SalesReservationProjection(
+            projectedLines,
+            rows,
+            activeById,
+            plan.Changed || changedLines.Count > 0);
+    }
+
+    private static SalesReservationPlan PlanRows(
+        IReadOnlyList<SalesOrderLine> lines,
+        IReadOnlyList<SalesOrderLineReservation> rows,
+        IReadOnlyDictionary<Guid, ReservationDetail> activeById)
+    {
+        var working = rows.ToList();
+        var added = new List<SalesOrderLineReservation>();
+        var removed = new List<SalesOrderLineReservation>();
+        var updated = new List<(SalesOrderLineReservation Previous, SalesOrderLineReservation Current)>();
 
         foreach (var line in lines)
         {
             if (line.ReservationId is not { } legacyReservationId
                 || !activeById.ContainsKey(legacyReservationId)
-                || rows.Any(x => x.SalesOrderLineId == line.Id && x.ReservationId == legacyReservationId))
-            {
+                || working.Any(x => x.SalesOrderLineId == line.Id && x.ReservationId == legacyReservationId))
                 continue;
-            }
 
             var legacyRow = new SalesOrderLineReservation
             {
@@ -134,43 +228,52 @@ internal static class SalesReservations
                 CreatedAt = DateTimeOffset.UtcNow
             };
 
-            database.SalesOrderLineReservations.Add(legacyRow);
-            rows.Add(legacyRow);
-            changed = true;
+            added.Add(legacyRow);
+            working.Add(legacyRow);
         }
 
-        for (var index = rows.Count - 1; index >= 0; index--)
+        for (var index = working.Count - 1; index >= 0; index--)
         {
-            var row = rows[index];
+            var row = working[index];
 
-            if (!activeById.ContainsKey(row.ReservationId))
-            {
-                database.SalesOrderLineReservations.Remove(row);
-                rows.RemoveAt(index);
-                changed = true;
-            }
+            if (activeById.ContainsKey(row.ReservationId)) continue;
+
+            removed.Add(row);
+            working.RemoveAt(index);
         }
 
-        for (var index = 0; index < rows.Count; index++)
+        for (var index = 0; index < working.Count; index++)
         {
-            var row = rows[index];
+            var row = working[index];
             var quantity = Amounts.RoundQuantity(activeById[row.ReservationId].RemainingQuantity);
 
-            if (row.Quantity != quantity)
-            {
-                var updatedRow = row with { Quantity = quantity };
-                database.Entry(row).CurrentValues.SetValues(updatedRow);
-                rows[index] = updatedRow;
-                changed = true;
-            }
+            if (row.Quantity == quantity) continue;
+
+            var updatedRow = row with { Quantity = quantity };
+            updated.Add((row, updatedRow));
+            working[index] = updatedRow;
         }
 
+        return new SalesReservationPlan(
+            working,
+            added,
+            removed,
+            updated,
+            added.Count > 0 || removed.Count > 0 || updated.Count > 0);
+    }
+
+    private static (List<SalesOrderLine> Lines, List<SalesOrderLine> Changed) ProjectLines(
+        IReadOnlyList<SalesOrderLine> lines,
+        IReadOnlyList<SalesOrderLineReservation> rows,
+        IReadOnlyDictionary<Guid, ReservationDetail> activeById)
+    {
         var rowsByLine = rows
             .GroupBy(x => x.SalesOrderLineId)
             .ToDictionary(
                 group => group.Key,
                 group => group.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).ToList());
-        var updatedLines = new List<SalesOrderLine>(lines.Count);
+        var projectedLines = new List<SalesOrderLine>(lines.Count);
+        var changedLines = new List<SalesOrderLine>();
 
         foreach (var line in lines)
         {
@@ -186,14 +289,12 @@ internal static class SalesReservations
             var serialId = line.SerialId;
 
             if (line.LotId is null || line.SerialId is null)
-            {
                 foreach (var row in lineRows)
                 {
                     var activeReservation = activeById[row.ReservationId];
                     lotId ??= row.LotId ?? activeReservation.LotId;
                     serialId ??= row.SerialId ?? activeReservation.SerialId;
                 }
-            }
 
             if (line.ReservedQuantity == reservedQuantity
                 && line.BackorderQuantity == backorderQuantity
@@ -201,7 +302,7 @@ internal static class SalesReservations
                 && line.LotId == lotId
                 && line.SerialId == serialId)
             {
-                updatedLines.Add(line);
+                projectedLines.Add(line);
                 continue;
             }
 
@@ -214,13 +315,19 @@ internal static class SalesReservations
                 SerialId = serialId
             };
 
-            UpdateLine(database, updatedLine);
-            updatedLines.Add(updatedLine);
-            changed = true;
+            changedLines.Add(updatedLine);
+            projectedLines.Add(updatedLine);
         }
 
-        return new SalesReservationProjection(updatedLines, rows, activeById, changed);
+        return (projectedLines, changedLines);
     }
+
+    private sealed record SalesReservationPlan(
+        List<SalesOrderLineReservation> Rows,
+        List<SalesOrderLineReservation> Added,
+        List<SalesOrderLineReservation> Removed,
+        List<(SalesOrderLineReservation Previous, SalesOrderLineReservation Current)> Updated,
+        bool Changed);
 
     internal static void UpdateLine(SalesDbContext database, SalesOrderLine updated)
     {

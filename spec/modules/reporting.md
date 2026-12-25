@@ -2,7 +2,7 @@
 
 ## Scope
 
-Reporting owns the `Reporting` OpenAPI tag and 28 read-only GET endpoints under `/api/v1/reports/...`. It covers inventory, procurement, sales, manufacturing, quality, supplier quality, financial, group, intercompany, and KPI reports.
+Reporting owns the `Reporting` OpenAPI tag and 29 read-only GET endpoints under `/api/v1/reports/...`. It covers inventory, procurement, sales, manufacturing, quality, supplier quality, financial, group, intercompany, and KPI reports.
 
 Reporting reads live data and performs no writes. It stores no projection and owns no business fact. It owns only the `reporting` schema and `reporting.kpi_definitions` table. It publishes no integration events.
 
@@ -406,6 +406,13 @@ Reporting can read module schemas, including `accounting`, by read-only SQL or r
 - `openSalesOrderCount` counts `confirmed`, `partially_reserved`, `reserved`, `partially_delivered`, `delivered`, `partially_invoiced`, or `invoiced`.
 - `productionOrdersInProgress` counts `released`, `in_progress`, or `on_hold`.
 - `inventoryValue` sums current `inventory.stock_balances.value`, excluding `in_transit` and `scrap`; rows order by legal entity code. No totals or consolidation fields exist.
+
+#### Workspace summary
+
+- Parameters: `legalEntityIds` required. Source is `Reporting`; envelope `asOf` is first entity local current date.
+- Rows return entity identifier, legal entity code, `stockBalanceCount`, `pendingInspectionsCount`, `salesOrdersByStatus`, `purchaseOrdersByStatus`, and `productionOrdersByStatus`.
+- `stockBalanceCount` counts current `inventory.stock_balances` rows; `pendingInspectionsCount` counts `quality.inspections` with status `pending` or `in_progress`.
+- Status dictionaries count `sales.sales_orders`, `procurement.purchase_orders`, and `manufacturing.production_orders` grouped by status; absent statuses are omitted and rows order by legal entity code.
 
 #### Group financials
 

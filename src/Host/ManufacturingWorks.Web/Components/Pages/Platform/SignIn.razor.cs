@@ -41,6 +41,13 @@ public partial class SignIn
 
     private bool ShowConfirmReset => string.Equals(Mode, "reset", StringComparison.OrdinalIgnoreCase);
 
+    private bool ShowWorkspaceOptions =>
+        !string.IsNullOrWhiteSpace(Tenant)
+        || _platformScope
+        || string.Equals(Error, "WEB_TENANT_REQUIRED", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(Error, "WEB_TENANT_INVALID", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(Error, "PLATFORM_MEMBERSHIP_SELECTION_REQUIRED", StringComparison.OrdinalIgnoreCase);
+
     private void OnPlatformScopeChanged(bool value) => _platformScope = value;
 
     protected override void OnInitialized()

@@ -17509,4 +17509,10 @@
   <data name="{0} codes" xml:space="preserve">
     <value>{0} kode</value>
   </data>
+  <data name="MoreOptionsSummary" xml:space="preserve">
+    <value>Opsi lainnya</value>
+  </data>
+  <data name="BackToSignIn" xml:space="preserve">
+    <value>Kembali ke halaman masuk</value>
+  </data>
 </root>

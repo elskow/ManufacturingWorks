@@ -23,7 +23,8 @@ internal static class KpiCatalog
             throw new Rejection(
                 RejectionCodes.REPORTING_KPI_UNDEFINED,
                 $"The KPI definition '{code}' is not registered.",
-                new Dictionary<string, string> { ["kpi"] = code });
+                "kpi",
+                code);
         }
 
         return definition;

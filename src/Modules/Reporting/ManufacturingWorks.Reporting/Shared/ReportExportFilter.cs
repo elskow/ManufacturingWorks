@@ -24,7 +24,8 @@ internal sealed class ReportExportFilter : IEndpointFilter
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "format must be csv or json.",
-                new Dictionary<string, string> { ["format"] = "csv or json." });
+                "format",
+                "csv or json.");
         }
 
         if (result is IStatusCodeHttpResult { StatusCode: >= 400 } || result is not IValueHttpResult { Value: { } value })

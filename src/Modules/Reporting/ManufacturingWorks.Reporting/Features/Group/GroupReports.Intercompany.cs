@@ -96,7 +96,8 @@ internal static partial class GroupReports
                         throw new Rejection(
                             RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
                             $"No {itemCurrency}->{groupCurrency} group currency exchange rate is effective on or before {entityDate:yyyy-MM-dd}.",
-                            new Dictionary<string, string> { ["currency"] = $"{itemCurrency}->{groupCurrency}" });
+                            "currency",
+                            $"{itemCurrency}->{groupCurrency}");
                     }
 
                     rate = foundRate.Value;

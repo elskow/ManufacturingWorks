@@ -77,7 +77,8 @@ internal static partial class GroupReports
             throw new Rejection(
                 RejectionCodes.REPORTING_CONSOLIDATION_UNSUPPORTED,
                 "Group consolidation with eliminations is not supported; request the arithmetic summary instead.",
-                new Dictionary<string, string> { ["consolidate"] = "Omit or pass false." });
+                "consolidate",
+                "Omit or pass false.");
         }
 
         var entityMonths = new List<(Guid LegalEntityId, int Year, int Month)>();
@@ -170,10 +171,8 @@ internal static partial class GroupReports
                     throw new Rejection(
                         RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
                         $"No {entity.BaseCurrency}->{totalCurrency} group currency exchange rate is effective on or before {entityDate:yyyy-MM-dd}.",
-                        new Dictionary<string, string>
-                        {
-                            ["currency"] = $"{entity.BaseCurrency}->{totalCurrency}"
-                        });
+                        "currency",
+                        $"{entity.BaseCurrency}->{totalCurrency}");
                 }
 
                 rate = foundRate.Value;

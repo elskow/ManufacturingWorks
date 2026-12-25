@@ -41,7 +41,8 @@ internal static class ReportScope
         new(
             RejectionCodes.REPORTING_FILTER_INVALID,
             message,
-            new Dictionary<string, string> { [field] = message });
+            field,
+            message);
 
     internal static async Task<ScopedEntity> Entity(
         ILegalEntityDirectory directory,

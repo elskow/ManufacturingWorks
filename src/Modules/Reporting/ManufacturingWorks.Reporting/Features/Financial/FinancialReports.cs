@@ -94,7 +94,8 @@ internal static class FinancialReports
                     throw new Rejection(
                         RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
                         $"No {currency}->{requestedPresentation} exchange rate is effective on or before {toDate:yyyy-MM-dd} for translated reporting.",
-                        new Dictionary<string, string> { ["presentationCurrency"] = $"An exchange rate {currency}->{requestedPresentation}." });
+                        "presentationCurrency",
+                        $"An exchange rate {currency}->{requestedPresentation}.");
                 }
 
                 displayCurrency = requestedPresentation;
@@ -321,10 +322,8 @@ internal static class FinancialReports
             _ => throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "statement must be trial-balance, income-statement, balance-sheet, or cash-flow.",
-                new Dictionary<string, string>
-                {
-                    ["statement"] = "trial-balance, income-statement, balance-sheet, or cash-flow."
-                })
+                "statement",
+                "trial-balance, income-statement, balance-sheet, or cash-flow.")
         };
     }
 }

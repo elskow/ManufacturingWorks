@@ -28,10 +28,9 @@ internal static partial class ManufacturingReports
             var fallbackScrapKpi = await KpiCatalog.ResolveAsync(database, null, "scrap_rate", cancellationToken);
             return ReportFailures.ScopeForbidden(
                 new ProductionOutputReport(
-                    ReportScope.Envelope(
+                    Envelope(
                         session.RequiredTenantId,
                         scope.Entities,
-                        "Manufacturing",
                         toDate,
                         0),
                     fromDate,
@@ -209,7 +208,7 @@ internal static partial class ManufacturingReports
             : (decimal?)null;
 
         return Results.Ok(new ProductionOutputReport(
-            ReportScope.Envelope(tenantId, entities, "Manufacturing", toDate, ordered.Count),
+            Envelope(tenantId, entities, toDate, ordered.Count),
             fromDate,
             toDate,
             kpiDefinition,
@@ -237,10 +236,9 @@ internal static partial class ManufacturingReports
         {
             return ReportFailures.ScopeForbidden(
                 new ProductionVarianceReport(
-                    ReportScope.Envelope(
+                    Envelope(
                         session.RequiredTenantId,
                         scope.Entities,
-                        "Manufacturing",
                         toDate,
                         0),
                     fromDate,
@@ -401,12 +399,39 @@ internal static partial class ManufacturingReports
             .ToList();
 
         return Results.Ok(new ProductionVarianceReport(
-            ReportScope.Envelope(tenantId, entities, "Manufacturing", toDate, rows.Count),
+            Envelope(tenantId, entities, toDate, rows.Count),
             fromDate,
             toDate,
             "Residual WIP posts to the variance account on order close.",
             rows));
     }
+
+    private static ReportParameter[] PeriodParameters(
+        Guid tenantId,
+        Guid legalEntityId,
+        DateTimeOffset fromInstant,
+        DateTimeOffset toInstant) =>
+    [
+        new ReportParameter("@tenantId", tenantId),
+        new ReportParameter("@legalEntityId", legalEntityId),
+        new ReportParameter("@fromInstant", fromInstant),
+        new ReportParameter("@toInstant", toInstant)
+    ];
+
+    private static ReportParameter[] OrderParameters(
+        Guid tenantId,
+        IReadOnlyCollection<Guid> orderIds) =>
+    [
+        new ReportParameter("@tenantId", tenantId),
+        new ReportParameter("@orderIds", orderIds.ToArray())
+    ];
+
+    private static ReportEnvelope Envelope(
+        Guid tenantId,
+        IReadOnlyList<LegalEntitySnapshot> entities,
+        DateOnly asOf,
+        int rowCount) =>
+        ReportScope.Envelope(tenantId, entities, "Manufacturing", asOf, rowCount);
 
     private static async Task<List<OutputOrderEntry>> OutputOrdersAsync(
         ReportingDbContext database,
@@ -444,12 +469,7 @@ internal static partial class ManufacturingReports
         return await ReportingQuery.ReadAsync(
             database,
             sql,
-            [
-                new ReportParameter("@tenantId", tenantId),
-                new ReportParameter("@legalEntityId", legalEntityId),
-                new ReportParameter("@fromInstant", fromInstant),
-                new ReportParameter("@toInstant", toInstant)
-            ],
+            PeriodParameters(tenantId, legalEntityId, fromInstant, toInstant),
             reader => new OutputOrderEntry(
                 reader.Identifier(0),
                 reader.Identifier(1),
@@ -506,12 +526,7 @@ internal static partial class ManufacturingReports
         return await ReportingQuery.ReadAsync(
             database,
             sql,
-            [
-                new ReportParameter("@tenantId", tenantId),
-                new ReportParameter("@legalEntityId", legalEntityId),
-                new ReportParameter("@fromInstant", fromInstant),
-                new ReportParameter("@toInstant", toInstant)
-            ],
+            PeriodParameters(tenantId, legalEntityId, fromInstant, toInstant),
             reader => new OutputRowEntry(
                 reader.Identifier(0),
                 reader.Identifier(1),
@@ -556,12 +571,7 @@ internal static partial class ManufacturingReports
         return await ReportingQuery.ReadAsync(
             database,
             sql,
-            [
-                new ReportParameter("@tenantId", tenantId),
-                new ReportParameter("@legalEntityId", legalEntityId),
-                new ReportParameter("@fromInstant", fromInstant),
-                new ReportParameter("@toInstant", toInstant)
-            ],
+            PeriodParameters(tenantId, legalEntityId, fromInstant, toInstant),
             reader => new OutputInputEntry(
                 reader.Identifier(0),
                 Amounts.RoundQuantity(reader.Number(1)),
@@ -597,12 +607,7 @@ internal static partial class ManufacturingReports
         return await ReportingQuery.ReadAsync(
             database,
             sql,
-            [
-                new ReportParameter("@tenantId", tenantId),
-                new ReportParameter("@legalEntityId", legalEntityId),
-                new ReportParameter("@fromInstant", fromInstant),
-                new ReportParameter("@toInstant", toInstant)
-            ],
+            PeriodParameters(tenantId, legalEntityId, fromInstant, toInstant),
             reader => new OutputScrapEntry(
                 reader.Identifier(0),
                 reader.Identifier(1),
@@ -649,12 +654,7 @@ internal static partial class ManufacturingReports
         return await ReportingQuery.ReadAsync(
             database,
             sql,
-            [
-                new ReportParameter("@tenantId", tenantId),
-                new ReportParameter("@legalEntityId", legalEntityId),
-                new ReportParameter("@fromInstant", fromInstant),
-                new ReportParameter("@toInstant", toInstant)
-            ],
+            PeriodParameters(tenantId, legalEntityId, fromInstant, toInstant),
             reader => new VarianceOrderEntry(
                 reader.Identifier(0),
                 reader.Identifier(1),
@@ -703,10 +703,7 @@ internal static partial class ManufacturingReports
         return await ReportingQuery.ReadAsync(
             database,
             sql,
-            [
-                new ReportParameter("@tenantId", tenantId),
-                new ReportParameter("@orderIds", orderIds.ToArray())
-            ],
+            OrderParameters(tenantId, orderIds),
             reader => new VarianceMaterialEntry(
                 reader.Identifier(0),
                 reader.Identifier(1),
@@ -742,10 +739,7 @@ internal static partial class ManufacturingReports
         return await ReportingQuery.ReadAsync(
             database,
             sql,
-            [
-                new ReportParameter("@tenantId", tenantId),
-                new ReportParameter("@orderIds", orderIds.ToArray())
-            ],
+            OrderParameters(tenantId, orderIds),
             reader => new ProductionReportEntry(
                 reader.Identifier(0),
                 reader.Text(1),

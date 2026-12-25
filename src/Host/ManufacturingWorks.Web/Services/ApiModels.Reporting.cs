@@ -1,5 +1,7 @@
+using System.Text.Json;
 
 namespace ManufacturingWorks.Web.Services;
+
 public sealed record ReportEnvelope(
     Guid TenantId,
     IReadOnlyList<Guid> LegalEntityIds,
@@ -20,17 +22,17 @@ public sealed record KpiDefinition(
 
 public sealed record ReportResult(
     ReportEnvelope Envelope,
-    System.Text.Json.JsonElement? Rows,
-    System.Text.Json.JsonElement? Lines,
-    System.Text.Json.JsonElement? TotalsByStatus = null,
-    System.Text.Json.JsonElement? TotalValue = null,
-    System.Text.Json.JsonElement? Buckets = null,
-    System.Text.Json.JsonElement? Reconciliation = null,
-    System.Text.Json.JsonElement? Sections = null,
-    System.Text.Json.JsonElement? TotalDebit = null,
-    System.Text.Json.JsonElement? TotalCredit = null,
-    System.Text.Json.JsonElement? NetAmount = null,
-    System.Text.Json.JsonElement? Total = null,
+    JsonElement? Rows,
+    JsonElement? Lines,
+    JsonElement? TotalsByStatus = null,
+    JsonElement? TotalValue = null,
+    JsonElement? Buckets = null,
+    JsonElement? Reconciliation = null,
+    JsonElement? Sections = null,
+    JsonElement? TotalDebit = null,
+    JsonElement? TotalCredit = null,
+    JsonElement? NetAmount = null,
+    JsonElement? Total = null,
     bool? Consolidation = null,
     string? Eliminations = null,
     DateOnly? From = null,
@@ -58,6 +60,19 @@ public sealed record GroupSummaryRow(
 public sealed record GroupSummaryReport(
     ReportEnvelope Envelope,
     IReadOnlyList<GroupSummaryRow> Rows);
+
+public sealed record WorkspaceEntitySummaryRow(
+    Guid LegalEntityId,
+    string LegalEntityCode,
+    int StockBalanceCount,
+    int PendingInspectionsCount,
+    IReadOnlyDictionary<string, int> SalesOrdersByStatus,
+    IReadOnlyDictionary<string, int> PurchaseOrdersByStatus,
+    IReadOnlyDictionary<string, int> ProductionOrdersByStatus);
+
+public sealed record WorkspaceSummaryReport(
+    ReportEnvelope Envelope,
+    IReadOnlyList<WorkspaceEntitySummaryRow> Rows);
 
 public sealed record OutstandingInvoiceRow(
     Guid LegalEntityId,
@@ -112,4 +127,3 @@ public sealed record LotGenealogyResult(
     int MaxDepthReached,
     bool CycleDetected,
     int MaxDepthLimit);
-

@@ -18,9 +18,9 @@ public static class SalesModule
         IConfiguration configuration)
     {
         var connectionString = configuration.GetConnectionString("Sales")
-            ?? configuration.GetConnectionString("Platform");
+                               ?? configuration.GetConnectionString("Platform");
 
-        services.AddDbContextPool<SalesDbContext>(options => options.UseNpgsql(connectionString), poolSize: 64);
+        services.AddDbContextPool<SalesDbContext>(options => options.UseNpgsql(connectionString), 64);
         services.AddOutboxFeed<SalesDbContext, OutboxMessage>("Sales");
         services.AddHttpContextAccessor();
         services.AddScoped<IReserveDemandSource, SalesReserveDemandSource>();
@@ -80,15 +80,18 @@ public static class SalesModule
             .Produces<QuotationRevisionView>()
             .WithIfMatch()
             .WithETag();
-        group.MapPost("/quotations/{quotationId:guid}/revisions/{revisionId:guid}/issue", QuotationsEndpoints.IssueRevision)
+        group.MapPost("/quotations/{quotationId:guid}/revisions/{revisionId:guid}/issue",
+                QuotationsEndpoints.IssueRevision)
             .Produces<QuotationRevisionView>()
             .WithIfMatch()
             .WithETag();
-        group.MapPost("/quotations/{quotationId:guid}/revisions/{revisionId:guid}/accept", QuotationsEndpoints.AcceptRevision)
+        group.MapPost("/quotations/{quotationId:guid}/revisions/{revisionId:guid}/accept",
+                QuotationsEndpoints.AcceptRevision)
             .Produces<QuotationRevisionView>()
             .WithIfMatch()
             .WithETag();
-        group.MapPost("/quotations/{quotationId:guid}/revisions/{revisionId:guid}/reject", QuotationsEndpoints.RejectRevision)
+        group.MapPost("/quotations/{quotationId:guid}/revisions/{revisionId:guid}/reject",
+                QuotationsEndpoints.RejectRevision)
             .Produces<QuotationRevisionView>()
             .WithIfMatch()
             .WithETag();
@@ -151,7 +154,8 @@ public static class SalesModule
             .Produces<SalesOrderView>()
             .WithIfMatch()
             .WithETag();
-        group.MapPost("/sales-orders/{salesOrderId:guid}/lines/{lineId:guid}/cancel", OrderLifecycleEndpoints.CancelLine)
+        group.MapPost("/sales-orders/{salesOrderId:guid}/lines/{lineId:guid}/cancel",
+                OrderLifecycleEndpoints.CancelLine)
             .Produces<SalesOrderView>()
             .WithIfMatch()
             .WithETag();
@@ -186,7 +190,8 @@ public static class SalesModule
             .WithIfMatch()
             .WithIdempotencyKey()
             .WithETag();
-        group.MapPost("/delivery-requests/{deliveryRequestId:guid}/cancel", DeliveryRequestsEndpoints.CancelByDeliveryRequest)
+        group.MapPost("/delivery-requests/{deliveryRequestId:guid}/cancel",
+                DeliveryRequestsEndpoints.CancelByDeliveryRequest)
             .Produces<DeliveryRequestView>()
             .WithIfMatch()
             .WithIdempotencyKey()
@@ -232,6 +237,12 @@ public static class SalesModule
             .Produces<PickTaskView>()
             .WithIfMatch()
             .WithETag();
+
+        group.MapGet("/sales/inbox-failures", SalesInboxEndpoints.ListFailures)
+            .Produces<PageView<SalesInboxFailureView>>()
+            .WithPaging();
+        group.MapPost("/sales/inbox-failures/{eventId:guid}/retry", SalesInboxEndpoints.RetryFailure)
+            .Produces(StatusCodes.Status204NoContent);
 
         group.MapPost("/deliveries/{deliveryRequestId:guid}/shipments", ShipmentEndpoints.Create)
             .Produces<ShipmentView>()

@@ -1,11 +1,64 @@
+using ManufacturingWorks.Web.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
-using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Flow;
 
 public partial class Flow : IDisposable
 {
+    private bool _accessDenied;
+    private ApiProblem? _actionProblem;
+    private string? _busyKey;
+    private bool _chainBusy;
+    private FlowCard? _chainCard;
+    private ChainPlan? _chainPlan;
+    private IReadOnlyList<ChainStepResult> _chainProgress = [];
+    private ChainResult? _chainResult;
+    private CancellationTokenSource? _chainToken;
+    private FlowDialog? _dialog;
+    private string? _dialogError;
+    private string _dialogReason = "";
+    private FlowCard? _dragCard;
+    private IReadOnlyList<LegalEntity> _entities = [];
+    private Guid? _entityId;
+    private FlowCard? _failedCard;
+    private string? _hoveredColumn;
+    private IReadOnlyList<Item> _items = [];
+    private string? _loadedBoard;
+
+    private bool _loading = true;
+    private string? _openMenuKey;
+    private bool _overdueOnly;
+    private ApiProblem? _pageProblem;
+    private IReadOnlyList<BusinessPartner> _partners = [];
+    private List<ProductionOrder> _productionOrders = [];
+    private List<PurchaseOrder> _purchaseOrders = [];
+    private PurchaseOrder? _receiveOrder;
+    private ApiProblem? _referenceProblem;
+    private ProductionOrder? _runOrder;
+    private List<SalesOrder> _salesOrders = [];
+    private string _search = "";
+    private SalesOrder? _shipOrder;
+    private bool _showEnded;
+    private string? _toast;
+    private CancellationTokenSource? _toastExpiry;
+    private string? _toastHref;
+    private int _boardVersion;
+    private IReadOnlyList<FlowCard> _allCards = [];
+    private int _allCardsVersion = -1;
+    private string? _allCardsBoard;
+    private IReadOnlyList<FlowCard> _cards = [];
+    private int _cardsVersion = -1;
+    private string? _cardsBoard;
+    private Guid? _cardsEntityId;
+    private string? _cardsSearch;
+    private bool _cardsOverdueOnly;
+    private bool _cardsShowEnded;
+    private DateOnly _cardsToday;
+    private int _visibleCardTotal;
+    private int _endedCount;
+    private int _overdueCount;
+    private (Guid? EntityId, TimeZoneInfo? Zone)? _zoneCache;
     [Parameter] public string? Board { get; set; }
 
     [SupplyParameterFromQuery(Name = "entity")]
@@ -23,50 +76,18 @@ public partial class Flow : IDisposable
 
     [Inject] private FlowChains Chains { get; set; } = null!;
 
-    private bool _loading = true;
-    private bool _accessDenied;
-    private string? _loadedBoard;
-    private ApiProblem? _pageProblem;
-    private ApiProblem? _actionProblem;
-    private ApiProblem? _referenceProblem;
-    private FlowCard? _failedCard;
-    private Guid? _entityId;
-    private IReadOnlyList<LegalEntity> _entities = [];
-    private IReadOnlyList<BusinessPartner> _partners = [];
-    private IReadOnlyList<Item> _items = [];
-    private List<SalesOrder> _salesOrders = [];
-    private List<PurchaseOrder> _purchaseOrders = [];
-    private List<ProductionOrder> _productionOrders = [];
-    private string _search = "";
-    private bool _overdueOnly;
-    private bool _showEnded;
-    private string? _openMenuKey;
-    private FlowCard? _dragCard;
-    private string? _hoveredColumn;
-    private string? _busyKey;
-    private string? _toast;
-    private string? _toastHref;
-    private CancellationTokenSource? _toastExpiry;
-    private FlowDialog? _dialog;
-    private string _dialogReason = "";
-    private string? _dialogError;
-    private SalesOrder? _shipOrder;
-    private PurchaseOrder? _receiveOrder;
-    private ProductionOrder? _runOrder;
-    private FlowCard? _chainCard;
-    private ChainPlan? _chainPlan;
-    private IReadOnlyList<ChainStepResult> _chainProgress = [];
-    private ChainResult? _chainResult;
-    private bool _chainBusy;
-    private CancellationTokenSource? _chainToken;
+    public void Dispose()
+    {
+        Scope.Changed -= HandleScopeChanged;
+        _toastExpiry?.Cancel();
+        _chainToken?.Cancel();
+        _chainToken?.Dispose();
+    }
 
 
     protected override async Task OnInitializedAsync()
     {
-        if (!Session.IsAuthenticated)
-        {
-            return;
-        }
+        if (!Session.IsAuthenticated) return;
 
         if (Board is null
             || !WorkflowCatalog.IsKnownBoard(CurrentBoard)
@@ -85,10 +106,7 @@ public partial class Flow : IDisposable
         _entityId = await ResolveEntityAsync();
         Scope.Remember(_entityId);
 
-        if (EntityPreselect != _entityId)
-        {
-            SyncEntityQuery();
-        }
+        if (EntityPreselect != _entityId) SyncEntityQuery();
 
         await LoadBoardAsync();
 
@@ -98,23 +116,17 @@ public partial class Flow : IDisposable
 
     protected override async Task OnParametersSetAsync()
     {
-        if (_loading || !Session.IsAuthenticated)
-        {
-            return;
-        }
+        if (_loading || !Session.IsAuthenticated) return;
 
         var boardChanged = !string.Equals(_loadedBoard, CurrentBoard, StringComparison.Ordinal);
         var requestedValid = EntityPreselect is { } requested
-            && _entities.Any(entity => entity.Id == requested);
+                             && _entities.Any(entity => entity.Id == requested);
         var entityInvalid = EntityPreselect is not null && !requestedValid;
         var entityPreselected = requestedValid && EntityPreselect != _entityId;
 
         if (!boardChanged && !entityPreselected && !entityInvalid)
         {
-            if (EntityPreselect is null && _entityId is not null)
-            {
-                SyncEntityQuery();
-            }
+            if (EntityPreselect is null && _entityId is not null) SyncEntityQuery();
 
             return;
         }
@@ -150,10 +162,7 @@ public partial class Flow : IDisposable
 
     private async Task<Guid?> ResolveEntityAsync()
     {
-        if (EntityPreselect is { } requested && _entities.Any(entity => entity.Id == requested))
-        {
-            return requested;
-        }
+        if (EntityPreselect is { } requested && _entities.Any(entity => entity.Id == requested)) return requested;
 
         return await Scope.ResolveAsync(_entities);
     }
@@ -166,42 +175,28 @@ public partial class Flow : IDisposable
         _openMenuKey = null;
         _failedCard = null;
         _actionProblem = null;
+        InvalidateBoardCache();
     }
 
     private void HandleScopeChanged()
     {
-        if (_loading || !Session.IsAuthenticated)
-        {
-            return;
-        }
+        if (_loading || !Session.IsAuthenticated) return;
 
         var selected = Scope.LegalEntityId;
 
-        if (selected == _entityId)
-        {
-            return;
-        }
+        if (selected == _entityId) return;
 
         _ = InvokeAsync(async () =>
         {
-            if (selected == _entityId)
-            {
-                return;
-            }
+            if (selected == _entityId) return;
 
-            if (selected is { } entityId && !_entities.Any(entity => entity.Id == entityId))
-            {
-                await LoadReferenceAsync();
-            }
+            if (selected is { } entityId && !_entities.Any(entity => entity.Id == entityId)) await LoadReferenceAsync();
 
             _entityId = selected is { } entity && _entities.Any(candidate => candidate.Id == entity)
                 ? entity
                 : await ResolveEntityAsync();
 
-            if (_entityId is not null)
-            {
-                Scope.Remember(_entityId);
-            }
+            if (_entityId is not null) Scope.Remember(_entityId);
 
             SyncEntityQuery();
             ClearBoard();
@@ -215,7 +210,21 @@ public partial class Flow : IDisposable
         _pageProblem = null;
         _referenceProblem = null;
 
-        var entities = await Api.GetAllAsync<LegalEntity>("legal-entities");
+        var entitiesTask = Api.GetAllAsync<LegalEntity>("legal-entities");
+        Task<ApiResponse<List<BusinessPartner>>>? partnersTask = Session.HasPermission("masterdata.partner.read")
+            ? Api.GetAllAsync<BusinessPartner>("business-partners")
+            : null;
+        Task<ApiResponse<List<Item>>>? itemsTask = Session.HasPermission("masterdata.item.read")
+            ? Api.GetAllAsync<Item>("items")
+            : null;
+        var pending = new List<Task> { entitiesTask };
+
+        if (partnersTask is not null) pending.Add(partnersTask);
+        if (itemsTask is not null) pending.Add(itemsTask);
+
+        await Task.WhenAll(pending);
+
+        var entities = await entitiesTask;
 
         if (!entities.Ok || entities.Value is null)
         {
@@ -227,34 +236,29 @@ public partial class Flow : IDisposable
             .Where(entity => string.Equals(entity.Status, "active", StringComparison.Ordinal))
             .OrderBy(entity => entity.Code, StringComparer.Ordinal)
             .ToArray();
+        _zoneCache = null;
 
-        if (Session.HasPermission("masterdata.partner.read"))
+        if (partnersTask is not null)
         {
-            var partners = await Api.GetAllAsync<BusinessPartner>("business-partners");
+            var partners = await partnersTask;
 
             if (partners.Ok && partners.Value is not null)
-            {
                 _partners = partners.Value;
-            }
             else
-            {
                 _referenceProblem ??= partners.Problem;
-            }
         }
 
-        if (Session.HasPermission("masterdata.item.read"))
+        if (itemsTask is not null)
         {
-            var items = await Api.GetAllAsync<Item>("items");
+            var items = await itemsTask;
 
             if (items.Ok && items.Value is not null)
-            {
                 _items = items.Value;
-            }
             else
-            {
                 _referenceProblem ??= items.Problem;
-            }
         }
+
+        InvalidateBoardCache();
     }
 
     private async Task LoadBoardAsync()
@@ -286,13 +290,12 @@ public partial class Flow : IDisposable
                     return;
                 }
 
-                _purchaseOrders = orders.Value
-                    .Where(order => order.LegalEntityId == entityId)
-                    .ToList();
+                _purchaseOrders = orders.Value.ToList();
                 break;
 
             case WorkflowCatalog.PlanToProduceBoard:
-                var productionOrders = await Api.GetAllAsync<ProductionOrder>($"production-orders?legalEntityId={entityId}");
+                var productionOrders =
+                    await Api.GetAllAsync<ProductionOrder>($"production-orders?legalEntityId={entityId}");
 
                 if (!productionOrders.Ok || productionOrders.Value is null)
                 {
@@ -300,9 +303,7 @@ public partial class Flow : IDisposable
                     return;
                 }
 
-                _productionOrders = productionOrders.Value
-                    .Where(order => order.LegalEntityId == entityId)
-                    .ToList();
+                _productionOrders = productionOrders.Value.ToList();
                 break;
 
             default:
@@ -314,11 +315,11 @@ public partial class Flow : IDisposable
                     return;
                 }
 
-                _salesOrders = salesOrders.Value
-                    .Where(order => order.LegalEntityId == entityId)
-                    .ToList();
+                _salesOrders = salesOrders.Value.ToList();
                 break;
         }
+
+        InvalidateBoardCache();
     }
 
     private void ShowToast(string message, string? href)
@@ -355,17 +356,14 @@ public partial class Flow : IDisposable
         _toastHref = null;
     }
 
-    private async Task CloseFlowMenusAsync() =>
-        await CircuitClosed.IgnoreAsync(() => Js.InvokeVoidAsync("mwShell.closeFlowMenus").AsTask());
-
-    private static string NewKey(string kind) => $"flow:{kind}:{Guid.NewGuid():N}:1";
-
-    public void Dispose()
+    private async Task CloseFlowMenusAsync()
     {
-        Scope.Changed -= HandleScopeChanged;
-        _toastExpiry?.Cancel();
-        _chainToken?.Cancel();
-        _chainToken?.Dispose();
+        await CircuitClosed.IgnoreAsync(() => Js.InvokeVoidAsync("mwShell.closeFlowMenus").AsTask());
+    }
+
+    private static string NewKey(string kind)
+    {
+        return $"flow:{kind}:{Guid.NewGuid():N}:1";
     }
 
     private enum FlowKind

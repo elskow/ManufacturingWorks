@@ -1,7 +1,7 @@
 using System.Globalization;
+using ManufacturingWorks.Web.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
-using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Flow;
 
@@ -13,25 +13,37 @@ public partial class Flow
     {
         get
         {
-            var zone = _entities.FirstOrDefault(entity => entity.Id == _entityId)?.TimeZone;
+            var zone = CurrentZone;
 
-            if (string.IsNullOrWhiteSpace(zone))
-            {
-                return DateOnly.FromDateTime(DateTime.UtcNow);
-            }
+            return zone is null
+                ? DateOnly.FromDateTime(DateTime.UtcNow)
+                : DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone).DateTime);
+        }
+    }
 
-            try
-            {
-                return DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById(zone)).DateTime);
-            }
-            catch (TimeZoneNotFoundException)
-            {
-                return DateOnly.FromDateTime(DateTime.UtcNow);
-            }
-            catch (InvalidTimeZoneException)
-            {
-                return DateOnly.FromDateTime(DateTime.UtcNow);
-            }
+    private TimeZoneInfo? CurrentZone
+    {
+        get
+        {
+            if (_zoneCache is { } cached && cached.EntityId == _entityId) return cached.Zone;
+
+            var zone = ResolveZone(_entities.FirstOrDefault(entity => entity.Id == _entityId)?.TimeZone);
+            _zoneCache = (_entityId, zone);
+            return zone;
+        }
+    }
+
+    private static TimeZoneInfo? ResolveZone(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return null;
+
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById(name);
+        }
+        catch (Exception exception) when (exception is TimeZoneNotFoundException or InvalidTimeZoneException)
+        {
+            return null;
         }
     }
 
@@ -44,7 +56,8 @@ public partial class Flow
 
     private string BoardSubtitle => CurrentBoard switch
     {
-        WorkflowCatalog.ProcureToPayBoard => UiText.T("Move purchase orders from approval through goods receipt and closing."),
+        WorkflowCatalog.ProcureToPayBoard => UiText.T(
+            "Move purchase orders from approval through goods receipt and closing."),
         WorkflowCatalog.PlanToProduceBoard => UiText.T("Release, execute, and close shop-floor production orders."),
         _ => UiText.T("Progress sales orders from confirmation and stock reservation through delivery.")
     };
@@ -73,7 +86,9 @@ public partial class Flow
 
     private string? ChainProblemHref => _chainResult?.Problem?.Code switch
     {
-        "FLOW_QUALITY_HOLD" => _entityId is { } entityId ? $"/quality/inspections?entity={entityId}" : "/quality/inspections",
+        "FLOW_QUALITY_HOLD" => _entityId is { } entityId
+            ? $"/quality/inspections?entity={entityId}"
+            : "/quality/inspections",
         null => null,
         _ => ModuleHref
     };
@@ -90,64 +105,130 @@ public partial class Flow
     private bool HasActiveFilters =>
         !string.IsNullOrWhiteSpace(_search) || _overdueOnly;
 
-    private IReadOnlyList<FlowCard> AllCards => CurrentBoard switch
+    private IReadOnlyList<FlowCard> AllCards
     {
-        WorkflowCatalog.ProcureToPayBoard => _purchaseOrders.Select(PurchaseCard).OrderBy(card => card.SortDate).ToArray(),
-        WorkflowCatalog.PlanToProduceBoard => _productionOrders.Select(ProductionCard).OrderBy(card => card.SortDate).ToArray(),
-        _ => _salesOrders.Select(SalesCard).OrderBy(card => card.SortDate).ToArray()
-    };
+        get
+        {
+            EnsureAllCards();
+            return _allCards;
+        }
+    }
 
     private IReadOnlyList<FlowCard> Cards
     {
         get
         {
-            var query = _search.Trim();
-
-            return AllCards
-                .Where(card => ShowEndedColumn || card.StageKey != "ended")
-                .Where(card => !_overdueOnly || IsOverdue(card))
-                .Where(card => query.Length == 0
-                    || card.Number.Contains(query, StringComparison.OrdinalIgnoreCase)
-                    || card.Party.Contains(query, StringComparison.OrdinalIgnoreCase))
-                .ToArray();
+            EnsureCards();
+            return _cards;
         }
     }
 
-    private IReadOnlyList<FlowCard> CardsFor(FlowColumn column) =>
-        Cards.Where(card => string.Equals(card.StageKey, column.Key, StringComparison.Ordinal)).ToArray();
-
-    private int VisibleCardTotal => AllCards.Count(card => ShowEndedColumn || card.StageKey != "ended");
-
-    private int EndedCount => AllCards.Count(card => card.StageKey == "ended");
-
-    private int OverdueCount => AllCards.Count(IsOverdue);
-
-    private bool IsOverdue(FlowCard card) =>
-        card.Tone is not ("done" or "ended") && card.SortDate < Today;
-
-    private static bool ShouldShowStatusTag(FlowColumn column, FlowCard card) =>
-        !string.Equals(UiText.T(column.Label), Display.Label(card.Status), StringComparison.OrdinalIgnoreCase);
-
-    private void OpenCard(FlowCard card)
+    private int VisibleCardTotal
     {
-        _openMenuKey = null;
-        Nav.NavigateTo(card.OpenHref);
-    }
-
-    private void HandleCardKeyDown(KeyboardEventArgs e, FlowCard card)
-    {
-        if (e.Key == "Enter")
+        get
         {
-            OpenCard(card);
+            EnsureCards();
+            return _visibleCardTotal;
         }
     }
 
-    private void ToggleCardMenu(string key)
+    private int EndedCount
     {
-        _openMenuKey = string.Equals(_openMenuKey, key, StringComparison.Ordinal) ? null : key;
+        get
+        {
+            EnsureCards();
+            return _endedCount;
+        }
     }
 
-    private void CloseCardMenu() => _openMenuKey = null;
+    private int OverdueCount
+    {
+        get
+        {
+            EnsureCards();
+            return _overdueCount;
+        }
+    }
+
+    private void EnsureAllCards()
+    {
+        if (_allCardsVersion == _boardVersion
+            && string.Equals(_allCardsBoard, CurrentBoard, StringComparison.Ordinal))
+            return;
+
+        _allCards = CurrentBoard switch
+        {
+            WorkflowCatalog.ProcureToPayBoard => _purchaseOrders.Select(PurchaseCard).OrderBy(card => card.SortDate)
+                .ToArray(),
+            WorkflowCatalog.PlanToProduceBoard => _productionOrders.Select(ProductionCard).OrderBy(card => card.SortDate)
+                .ToArray(),
+            _ => _salesOrders.Select(SalesCard).OrderBy(card => card.SortDate).ToArray()
+        };
+        _allCardsVersion = _boardVersion;
+        _allCardsBoard = CurrentBoard;
+    }
+
+    private void EnsureCards()
+    {
+        EnsureAllCards();
+
+        var today = Today;
+        var showEnded = ShowEndedColumn;
+
+        if (_cardsVersion == _boardVersion
+            && string.Equals(_cardsBoard, CurrentBoard, StringComparison.Ordinal)
+            && _cardsEntityId == _entityId
+            && string.Equals(_cardsSearch, _search, StringComparison.Ordinal)
+            && _cardsOverdueOnly == _overdueOnly
+            && _cardsShowEnded == showEnded
+            && _cardsToday == today)
+            return;
+
+        var query = _search.Trim();
+        var matches = new List<FlowCard>(_allCards.Count);
+        var visibleTotal = 0;
+        var ended = 0;
+        var overdue = 0;
+
+        foreach (var card in _allCards)
+        {
+            var isEnded = string.Equals(card.StageKey, "ended", StringComparison.Ordinal);
+            var isOverdue = IsOverdue(card, today);
+            var visible = showEnded || !isEnded;
+
+            if (isEnded) ended++;
+            if (isOverdue) overdue++;
+            if (!visible) continue;
+
+            visibleTotal++;
+
+            if (_overdueOnly && !isOverdue) continue;
+            if (query.Length > 0
+                && !card.Number.Contains(query, StringComparison.OrdinalIgnoreCase)
+                && !card.Party.Contains(query, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            matches.Add(card);
+        }
+
+        _cards = matches;
+        _visibleCardTotal = visibleTotal;
+        _endedCount = ended;
+        _overdueCount = overdue;
+        _cardsVersion = _boardVersion;
+        _cardsBoard = CurrentBoard;
+        _cardsEntityId = _entityId;
+        _cardsSearch = _search;
+        _cardsOverdueOnly = _overdueOnly;
+        _cardsShowEnded = showEnded;
+        _cardsToday = today;
+    }
+
+    private void InvalidateBoardCache()
+    {
+        _boardVersion++;
+    }
+
     private string ReadPermission => CurrentBoard switch
     {
         WorkflowCatalog.ProcureToPayBoard => "procurement.read",
@@ -187,54 +268,109 @@ public partial class Flow
 
     private bool CanCancelProduction => Chains.CanCancelProductionOrders;
 
-    private string? NextHintFor(string stageKey) => CurrentBoard switch
+    private IReadOnlyList<FlowCard> CardsFor(FlowColumn column)
     {
-        WorkflowCatalog.ProcureToPayBoard => stageKey switch
+        return Cards.Where(card => string.Equals(card.StageKey, column.Key, StringComparison.Ordinal)).ToArray();
+    }
+
+    private bool IsOverdue(FlowCard card)
+    {
+        return IsOverdue(card, Today);
+    }
+
+    private static bool IsOverdue(FlowCard card, DateOnly today)
+    {
+        return card.Tone is not ("done" or "ended") && card.SortDate < today;
+    }
+
+    private static bool ShouldShowStatusTag(FlowColumn column, FlowCard card)
+    {
+        return !string.Equals(UiText.T(column.Label), Display.Label(card.Status), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void OpenCard(FlowCard card)
+    {
+        _openMenuKey = null;
+        Nav.NavigateTo(card.OpenHref);
+    }
+
+    private void HandleCardKeyDown(KeyboardEventArgs e, FlowCard card)
+    {
+        if (e.Key == "Enter") OpenCard(card);
+    }
+
+    private void ToggleCardMenu(string key)
+    {
+        _openMenuKey = string.Equals(_openMenuKey, key, StringComparison.Ordinal) ? null : key;
+    }
+
+    private void CloseCardMenu()
+    {
+        _openMenuKey = null;
+    }
+
+    private string? NextHintFor(string stageKey)
+    {
+        return CurrentBoard switch
         {
-            "approval" => UiText.T("An approver must issue or reject this order."),
-            "issued" or "receiving" => UiText.T("Post a goods receipt in Procurement."),
-            "received" => UiText.T("Close the order in Procurement."),
-            _ => null
-        },
-        WorkflowCatalog.PlanToProduceBoard => stageKey switch
-        {
-            "planned" => UiText.T("Release the order in Manufacturing."),
-            "released" => UiText.T("Report progress in Manufacturing."),
-            "running" => UiText.T("Complete the order in Manufacturing."),
-            "completed" => UiText.T("Close the order in Manufacturing."),
-            _ => null
-        },
-        _ => stageKey switch
-        {
-            "draft" => UiText.T("Confirm the order in Sales."),
-            "confirmed" => UiText.T("Reserve stock from Sales or the Flow board."),
-            "reserved" => UiText.T("Deliver from Sales to move this order on."),
-            "partially_delivered" => UiText.T("Reserve or ship the remaining quantity in Sales."),
-            "partially_invoiced" => UiText.T("Finish deliveries and invoice requests in Sales."),
-            "delivered" => UiText.T("Review or retry the invoice request in Sales."),
-            "invoiced" or "completed" => UiText.T("Open Sales to review this order."),
-            _ => null
-        }
-    };
+            WorkflowCatalog.ProcureToPayBoard => stageKey switch
+            {
+                "approval" => UiText.T("An approver must issue or reject this order."),
+                "issued" or "receiving" => UiText.T("Post a goods receipt in Procurement."),
+                "received" => UiText.T("Close the order in Procurement."),
+                _ => null
+            },
+            WorkflowCatalog.PlanToProduceBoard => stageKey switch
+            {
+                "planned" => UiText.T("Release the order in Manufacturing."),
+                "released" => UiText.T("Report progress in Manufacturing."),
+                "running" => UiText.T("Complete the order in Manufacturing."),
+                "completed" => UiText.T("Close the order in Manufacturing."),
+                _ => null
+            },
+            _ => stageKey switch
+            {
+                "draft" => UiText.T("Confirm the order in Sales."),
+                "confirmed" => UiText.T("Reserve stock from Sales or the Flow board."),
+                "reserved" => UiText.T("Deliver from Sales to move this order on."),
+                "partially_delivered" => UiText.T("Reserve or ship the remaining quantity in Sales."),
+                "partially_invoiced" => UiText.T("Finish deliveries and invoice requests in Sales."),
+                "delivered" => UiText.T("Review or retry the invoice request in Sales."),
+                "invoiced" or "completed" => UiText.T("Open Sales to review this order."),
+                _ => null
+            }
+        };
+    }
 
-    private string PartnerName(Guid partnerId) =>
-        _partners.FirstOrDefault(partner => partner.Id == partnerId)?.Name ?? UiText.T("Unknown partner");
+    private string PartnerName(Guid partnerId)
+    {
+        return _partners.FirstOrDefault(partner => partner.Id == partnerId)?.Name ?? UiText.T("Unknown partner");
+    }
 
-    private string ItemName(Guid itemId) =>
-        _items.FirstOrDefault(item => item.Id == itemId)?.Name ?? UiText.T("Unknown item");
+    private string ItemName(Guid itemId)
+    {
+        return _items.FirstOrDefault(item => item.Id == itemId)?.Name ?? UiText.T("Unknown item");
+    }
 
-    private static string Date(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private static string Date(DateOnly date)
+    {
+        return date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    }
 
-    private static double Fraction(int done, int total) => total == 0 ? 0 : (double)done / total;
+    private static double Fraction(int done, int total)
+    {
+        return total == 0 ? 0 : (double)done / total;
+    }
 
-    private static string Number(decimal value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+    private static string Number(decimal value)
+    {
+        return value.ToString("0.###", CultureInfo.InvariantCulture);
+    }
 
     private async Task EntityChangedAsync()
     {
         if (_entityId is null || !_entities.Any(entity => entity.Id == _entityId))
-        {
             _entityId = await ResolveEntityAsync();
-        }
 
         Scope.Remember(_entityId);
         SyncEntityQuery();
@@ -246,10 +382,7 @@ public partial class Flow
     {
         var target = Nav.GetUriWithQueryParameter("entity", _entityId?.ToString());
 
-        if (!string.Equals(target, Nav.Uri, StringComparison.Ordinal))
-        {
-            Nav.NavigateTo(target, replace: true);
-        }
+        if (!string.Equals(target, Nav.Uri, StringComparison.Ordinal)) Nav.NavigateTo(target, replace: true);
     }
 
     private async Task RefreshAsync()
@@ -259,12 +392,14 @@ public partial class Flow
         await LoadBoardAsync();
     }
 
-    private void ClearSearch() => _search = "";
+    private void ClearSearch()
+    {
+        _search = "";
+    }
 
     private void ClearFilters()
     {
         _search = "";
         _overdueOnly = false;
     }
-
 }

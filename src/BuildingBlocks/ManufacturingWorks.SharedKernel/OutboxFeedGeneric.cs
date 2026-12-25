@@ -9,8 +9,11 @@ public sealed class OutboxFeed<TContext, TMessage>(TContext context, string modu
 {
     public string Module => module;
 
-    public async Task<IReadOnlyList<OutboxEvent>> ReadAfterAsync(DateTimeOffset oc
-        urredAfter, Guid idAfter, int limit, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<OutboxEvent>> ReadAfterAsync(
+        DateTimeOffset occurredAfter,
+        Guid idAfter,
+        int limit,
+        CancellationToken cancellationToken)
     {
         var messages = await context.Set<TMessage>()
             .AsNoTracking()
@@ -57,52 +60,18 @@ public sealed class OutboxFeed<TContext, TMessage>(TContext context, string modu
             .Where(x => ids.Contains(x.Id) && x.DispatchedAt == null)
             .ExecuteUpdateAsync(
                 setters => setters.SetProperty(x => x.DispatchedAt, dispatchedAt),
-    
- 
-
-        cancellationToken);
+                cancellationToken);
     }
 }
 
-publi
- static class OutboxFeedRegistration
+public static class OutboxFeedRegistration
 {
     public static IServiceCollection AddOutboxFeed<TContext, TMessage>(this IServiceCollection services, string module)
         where TContext : DbContext
-        where TMessage
-    :
-    class
-    ,
-    IOutboxMessage
+        where TMessage : class, IOutboxMessage
     {
-    services
-    .
-    AddScoped
-    <
-    IOutboxFeed
-    >
-    (
-    provider
-    =>
-    new
-    OutboxFeed
-    <
-    TContext
-    ,
-    TMessage
-    >
-    (
-    provider
-    .
-    GetRequiredService
-    <
-    TContext
-    >
-    (
-    )
-    ,
-    modu
-e);
+        services.AddScoped<IOutboxFeed>(
+            provider => new OutboxFeed<TContext, TMessage>(provider.GetRequiredService<TContext>(), module));
 
         return services;
     }

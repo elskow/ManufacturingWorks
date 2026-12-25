@@ -15,20 +15,19 @@ public interface IOutboxFeed
 
     Task<IReadOnlyList<OutboxEvent>> ReadPendingAsync(int limit, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<OutboxEvent>> ReadAfterAsync(DateTimeOffset occurredAft
-        r, Guid idAfter, int limit, CancellationToken cancellationToken);
+    Task<IReadOnlyList<OutboxEvent>> ReadAfterAsync(
+        DateTimeOffset occurredAfter,
+        Guid idAfter,
+        int limit,
+        CancellationToken cancellationToken);
 
     Task MarkDispatchedAsync(
         IReadOnlyCollection<OutboxEvent> events,
         DateTimeOffset dispatchedAt,
-        Cancellat
-o
-
-oken cancellationToken);
+        CancellationToken cancellationToken);
 }
 
-pub
-ic interface IOutboxMessage
+public interface IOutboxMessage
 {
     Guid Id { get; set; }
     Guid TenantId { get; set; }
@@ -36,6 +35,5 @@ ic interface IOutboxMessage
     string Payload { get; set; }
     DateTimeOffset OccurredAt { get; set; }
     string CorrelationId { get; set; }
-    DateTimeOffset
- ispatchedAt { get; set; }
+    DateTimeOffset? DispatchedAt { get; set; }
 }

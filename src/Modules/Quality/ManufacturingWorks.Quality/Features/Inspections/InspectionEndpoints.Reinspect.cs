@@ -39,7 +39,8 @@ internal static partial class InspectionEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_REINSPECTION_NOT_ALLOWED,
                 "Only a completed inspection can be re-inspected.",
-                new Dictionary<string, string> { ["status"] = original.Status });
+                "status",
+                original.Status);
         }
 
         var hasOpenReinspection = await database.Inspections
@@ -56,7 +57,8 @@ internal static partial class InspectionEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_REINSPECTION_NOT_ALLOWED,
                 "The inspection already has an open re-inspection.",
-                new Dictionary<string, string> { ["status"] = "re-inspection open" });
+                "status",
+                "re-inspection open");
         }
 
         var entity = await legalEntities.Get(original.LegalEntityId, cancellationToken);
@@ -69,7 +71,8 @@ internal static partial class InspectionEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_ITEM_INACTIVE,
                 $"The item {item.Code} is inactive.",
-                new Dictionary<string, string> { ["itemId"] = original.ItemId.ToString() });
+                "itemId",
+                original.ItemId.ToString());
         }
 
         await items.GetCompanySettings(tenantId, original.ItemId, original.LegalEntityId, cancellationToken);
@@ -82,14 +85,16 @@ internal static partial class InspectionEndpoints
             ?? throw new Rejection(
                 RejectionCodes.QUALITY_PLAN_NOT_ACTIVE,
                 "The inspection plan no longer exists.",
-                new Dictionary<string, string> { ["inspectionPlanId"] = original.InspectionPlanId.ToString() });
+                "inspectionPlanId",
+                original.InspectionPlanId.ToString());
 
         if (plan.Status != QualityStatuses.PlanActive)
         {
             throw new Rejection(
                 RejectionCodes.QUALITY_PLAN_NOT_ACTIVE,
                 "The inspection plan is not active.",
-                new Dictionary<string, string> { ["inspectionPlanId"] = plan.Id.ToString() });
+                "inspectionPlanId",
+                plan.Id.ToString());
         }
 
         if (plan.ItemId != original.ItemId
@@ -99,7 +104,8 @@ internal static partial class InspectionEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_REINSPECTION_SCOPE_INVALID,
                 "The inspection plan does not cover the original item, legal entity, and source type.",
-                new Dictionary<string, string> { ["inspectionPlanId"] = plan.Id.ToString() });
+                "inspectionPlanId",
+                plan.Id.ToString());
         }
 
         var revisionId = plan.CurrentRevisionId == original.PlanRevisionId
@@ -114,7 +120,8 @@ internal static partial class InspectionEndpoints
             ?? throw new Rejection(
                 RejectionCodes.QUALITY_PLAN_NOT_ACTIVE,
                 "The inspection plan has no active revision.",
-                new Dictionary<string, string> { ["inspectionPlanId"] = plan.Id.ToString() });
+                "inspectionPlanId",
+                plan.Id.ToString());
 
         var characteristicCount = await database.InspectionCharacteristics
             .AsNoTracking()
@@ -127,7 +134,8 @@ internal static partial class InspectionEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_PLAN_CHARACTERISTIC_REQUIRED,
                 "The pinned inspection plan revision has no characteristics.",
-                new Dictionary<string, string> { ["inspectionPlanId"] = plan.Id.ToString() });
+                "inspectionPlanId",
+                plan.Id.ToString());
         }
 
         if (original.Quantity is not { } quantity || quantity <= 0)
@@ -135,7 +143,8 @@ internal static partial class InspectionEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_QUANTITY_INVALID,
                 "The inspection has no positive quantity to re-inspect.",
-                new Dictionary<string, string> { ["quantity"] = "Required." });
+                "quantity",
+                "Required.");
         }
 
         var inspectionNumber = (await numbering.Allocate(
@@ -174,38 +183,34 @@ internal static partial class InspectionEndpoints
 
         database.Inspections.Add(inspection);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        QualityOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "InspectionOpened",
+            eventId => new
+            {
                 eventId,
-                "InspectionOpened",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    inspectionId = inspection.Id,
-                    inspection.InspectionNumber,
-                    inspection.SourceType,
-                    sourceEventId = inspection.SourceEventId,
-                    inspection.SourceDocumentId,
-                    reinspectionOfInspectionId = original.Id,
-                    reinspectionOfInspectionNumber = original.InspectionNumber,
-                    inspection.LegalEntityId,
-                    inspection.ItemId,
-                    inspection.LotId,
-                    inspection.InspectionPlanId,
-                    inspection.PlanRevisionId,
-                    inspection.Status,
-                    inspection.Quantity,
-                    inspection.Uom,
-                    inspection.SampleCount
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                inspectionId = inspection.Id,
+                inspection.InspectionNumber,
+                inspection.SourceType,
+                sourceEventId = inspection.SourceEventId,
+                inspection.SourceDocumentId,
+                reinspectionOfInspectionId = original.Id,
+                reinspectionOfInspectionNumber = original.InspectionNumber,
+                inspection.LegalEntityId,
+                inspection.ItemId,
+                inspection.LotId,
+                inspection.InspectionPlanId,
+                inspection.PlanRevisionId,
+                inspection.Status,
+                inspection.Quantity,
+                inspection.Uom,
+                inspection.SampleCount
+            },
+            now,
+            correlationId);
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

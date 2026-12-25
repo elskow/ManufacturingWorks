@@ -230,7 +230,8 @@ internal static class NonconformanceSupplierAttributionRules
             throw new Rejection(
                 RejectionCodes.QUALITY_SUPPLIER_INVALID,
                 rejection.Message,
-                new Dictionary<string, string> { ["supplierId"] = supplierId.ToString() });
+                "supplierId",
+                supplierId.ToString());
         }
 
         if (!partner.IsSupplier || !partner.IsActive)
@@ -238,7 +239,8 @@ internal static class NonconformanceSupplierAttributionRules
             throw new Rejection(
                 RejectionCodes.QUALITY_SUPPLIER_INVALID,
                 $"The business partner {partner.Code} is not an active supplier.",
-                new Dictionary<string, string> { ["supplierId"] = supplierId.ToString() });
+                "supplierId",
+                supplierId.ToString());
         }
 
         return partner;

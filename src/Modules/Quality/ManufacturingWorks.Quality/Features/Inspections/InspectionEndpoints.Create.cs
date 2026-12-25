@@ -83,7 +83,8 @@ internal static partial class InspectionEndpoints
                 throw new Rejection(
                     RejectionCodes.QUALITY_DUPLICATE_INSPECTION,
                     "An inspection already exists for this source event with different values.",
-                    new Dictionary<string, string> { ["sourceEventId"] = sourceEventId });
+                    "sourceEventId",
+                    sourceEventId);
             }
 
             await scopeAuthorizer.Demand(QualityPermissions.InspectionRecord, existing.LegalEntityId, cancellationToken);
@@ -108,14 +109,16 @@ internal static partial class InspectionEndpoints
                 ?? throw new Rejection(
                     RejectionCodes.QUALITY_SOURCE_INVALID,
                     "The selected source event is not a quality-held receipt, production output, or sales return for this item and legal entity.",
-                    new Dictionary<string, string> { ["sourceEventId"] = sourceEventId });
+                    "sourceEventId",
+                    sourceEventId);
 
             if (sourceDocumentId is { } providedDocument && sourceEvent.SourceDocumentId != providedDocument)
             {
                 throw new Rejection(
                     RejectionCodes.QUALITY_SOURCE_INVALID,
                     "The selected source event belongs to another source document.",
-                    new Dictionary<string, string> { ["sourceDocumentId"] = providedDocument.ToString() });
+                    "sourceDocumentId",
+                    providedDocument.ToString());
             }
 
             if (lotId is { } providedLot && sourceEvent.LotId != providedLot)
@@ -123,7 +126,8 @@ internal static partial class InspectionEndpoints
                 throw new Rejection(
                     RejectionCodes.QUALITY_SOURCE_INVALID,
                     "The selected source event belongs to another lot.",
-                    new Dictionary<string, string> { ["lotId"] = sourceEvent.LotId?.ToString() ?? "none" });
+                    "lotId",
+                    sourceEvent.LotId?.ToString() ?? "none");
             }
 
             if (quantity is not null)
@@ -136,10 +140,8 @@ internal static partial class InspectionEndpoints
                     throw new Rejection(
                         RejectionCodes.QUALITY_SOURCE_INVALID,
                         "The selected source event supplies the inspected quantity and unit.",
-                        new Dictionary<string, string>
-                        {
-                            ["quantity"] = $"{QualityFormat.Plain(sourceEvent.Quantity)} {sourceEvent.Uom}"
-                        });
+                        "quantity",
+                        $"{QualityFormat.Plain(sourceEvent.Quantity)} {sourceEvent.Uom}");
                 }
             }
 
@@ -221,7 +223,8 @@ internal static partial class InspectionEndpoints
                 throw new Rejection(
                     RejectionCodes.QUALITY_DUPLICATE_INSPECTION,
                     "An inspection already exists for this source event with different values.",
-                    new Dictionary<string, string> { ["sourceEventId"] = sourceEventId });
+                    "sourceEventId",
+                    sourceEventId);
             }
 
             context.SetVersionHeader(replay.Version);

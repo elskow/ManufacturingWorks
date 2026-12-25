@@ -46,7 +46,8 @@ internal static class QualitySourceTypes
             throw new Rejection(
                 code,
                 "The source type must be goods_receipt, production_output, or sales_return.",
-                new Dictionary<string, string> { ["sourceType"] = normalized });
+                "sourceType",
+                normalized);
         }
 
         return normalized;
@@ -92,7 +93,8 @@ internal static class QualityCharacteristicTypes
             throw new Rejection(
                 RejectionCodes.QUALITY_PLAN_CHARACTERISTIC_REQUIRED,
                 "A characteristic type must be numeric, attribute, or visual.",
-                new Dictionary<string, string> { [$"{field}.characteristicType"] = "numeric, attribute, or visual." });
+                $"{field}.characteristicType",
+                "numeric, attribute, or visual.");
         }
 
         return normalized;
@@ -140,7 +142,8 @@ internal static class QualityNonconformanceSeverities
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "Severity must be minor, major, or critical.",
-                new Dictionary<string, string> { [field] = "minor, major, or critical." });
+                field,
+                "minor, major, or critical.");
         }
 
         return normalized;
@@ -180,7 +183,8 @@ internal static class QualityNonconformanceSourceTypes
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "Source type must be incoming, in_process, final, customer, audit, or other.",
-                new Dictionary<string, string> { [field] = "incoming, in_process, final, customer, audit, or other." });
+                field,
+                "incoming, in_process, final, customer, audit, or other.");
         }
 
         return normalized;
@@ -250,6 +254,32 @@ internal static class QualityRequest
     }
 }
 
+internal static class QualityOutbox
+{
+    internal static Guid Publish(
+        QualityDbContext database,
+        Guid tenantId,
+        string eventType,
+        Func<Guid, object> payloadFactory,
+        DateTimeOffset now,
+        string correlationId)
+    {
+        var eventId = Guid.NewGuid();
+
+        OutboxWriter<OutboxMessage>.Add(
+            database,
+            OutboxWriter<OutboxMessage>.Create(
+                tenantId,
+                eventId,
+                eventType,
+                payloadFactory(eventId),
+                now,
+                correlationId));
+
+        return eventId;
+    }
+}
+
 internal static class QualityFormat
 {
 
@@ -265,7 +295,8 @@ internal static class QualityFormat
             throw new Rejection(
                 RejectionCodes.QUALITY_QUANTITY_INVALID,
                 "A positive quantity is required.",
-                new Dictionary<string, string> { [$"{field}.value"] = "A positive decimal quantity is required." });
+                $"{field}.value",
+                "A positive decimal quantity is required.");
         }
 
         var uom = payload.Uom?.Trim() ?? "";
@@ -275,7 +306,8 @@ internal static class QualityFormat
             throw new Rejection(
                 RejectionCodes.QUALITY_QUANTITY_INVALID,
                 "A unit of measure is required and may not exceed 16 characters.",
-                new Dictionary<string, string> { [$"{field}.uom"] = "Required, at most 16 characters." });
+                $"{field}.uom",
+                "Required, at most 16 characters.");
         }
 
         var rounded = Math.Round(value, 6, MidpointRounding.AwayFromZero);
@@ -285,7 +317,8 @@ internal static class QualityFormat
             throw new Rejection(
                 RejectionCodes.QUALITY_QUANTITY_INVALID,
                 "A quantity must be at least 0.000001.",
-                new Dictionary<string, string> { [$"{field}.value"] = "At least 0.000001." });
+                $"{field}.value",
+                "At least 0.000001.");
         }
 
         return (rounded, uom);
@@ -330,7 +363,8 @@ internal static class QualityQuantity
             throw new Rejection(
                 RejectionCodes.QUALITY_QUANTITY_INVALID,
                 $"The quantity is expressed in {fromUom} but {toUom} is required.",
-                new Dictionary<string, string> { ["quantity.uom"] = toUom });
+                "quantity.uom",
+                toUom);
         }
 
         var converted = await converter.Convert(tenantId, value, fromUom, toUom, itemId, cancellationToken);
@@ -357,7 +391,8 @@ internal static class QualityLots
             throw new Rejection(
                 RejectionCodes.QUALITY_SOURCE_INVALID,
                 "The lot is not recorded for this item and legal entity.",
-                new Dictionary<string, string> { [field] = lotId.ToString() });
+                field,
+                lotId.ToString());
         }
     }
 
@@ -382,7 +417,8 @@ internal static class QualityLots
             throw new Rejection(
                 RejectionCodes.QUALITY_SOURCE_INVALID,
                 "The lot is not recorded for this item and legal entity.",
-                new Dictionary<string, string> { [field] = lotId.ToString() });
+                field,
+                lotId.ToString());
         }
 
         var baseQuantity = await QualityQuantity.ConvertAsync(
@@ -429,7 +465,8 @@ internal static class InspectionPlanRules
             throw new Rejection(
                 RejectionCodes.QUALITY_PLAN_SAMPLE_SIZE_INVALID,
                 "Sample size must be between 1 and 10000 when supplied.",
-                new Dictionary<string, string> { ["sampleSize"] = "1 to 10000." });
+                "sampleSize",
+                "1 to 10000.");
         }
 
         if (characteristics is null || characteristics.Count == 0)
@@ -437,7 +474,8 @@ internal static class InspectionPlanRules
             throw new Rejection(
                 RejectionCodes.QUALITY_PLAN_CHARACTERISTIC_REQUIRED,
                 "An inspection plan requires at least one characteristic.",
-                new Dictionary<string, string> { ["characteristics"] = "At least one characteristic is required." });
+                "characteristics",
+                "At least one characteristic is required.");
         }
 
         var prepared = new List<PreparedCharacteristic>(characteristics.Count);
@@ -455,7 +493,8 @@ internal static class InspectionPlanRules
                 throw new Rejection(
                     RejectionCodes.QUALITY_PLAN_CHARACTERISTIC_REQUIRED,
                     "Characteristic codes must be unique within a revision.",
-                    new Dictionary<string, string> { [$"{field}.code"] = "Duplicate code." });
+                    $"{field}.code",
+                    "Duplicate code.");
             }
 
             string uom;
@@ -472,7 +511,8 @@ internal static class InspectionPlanRules
                     throw new Rejection(
                         RejectionCodes.QUALITY_PLAN_CHARACTERISTIC_REQUIRED,
                         "A unit of measure may not exceed 16 characters.",
-                        new Dictionary<string, string> { [$"{field}.uom"] = "At most 16 characters." });
+                        $"{field}.uom",
+                        "At most 16 characters.");
                 }
 
                 if (!string.IsNullOrWhiteSpace(payload.LowerLimit) || !string.IsNullOrWhiteSpace(payload.UpperLimit))
@@ -507,7 +547,8 @@ internal static class InspectionPlanRules
                     throw new Rejection(
                         RejectionCodes.QUALITY_PLAN_CHARACTERISTIC_REQUIRED,
                         "The lower limit may not exceed the upper limit.",
-                        new Dictionary<string, string> { [$"{field}.lowerLimit"] = "At most the upper limit." });
+                        $"{field}.lowerLimit",
+                        "At most the upper limit.");
                 }
 
                 if (payload.Precision is < 0 or > 6)
@@ -515,7 +556,8 @@ internal static class InspectionPlanRules
                     throw new Rejection(
                         RejectionCodes.QUALITY_MEASUREMENT_INVALID,
                         "Characteristic precision must be between 0 and 6 decimal places.",
-                        new Dictionary<string, string> { [$"{field}.precision"] = "0 to 6." });
+                        $"{field}.precision",
+                        "0 to 6.");
                 }
 
                 lower = Math.Round(parsedLower, 6, MidpointRounding.AwayFromZero);
@@ -578,7 +620,8 @@ internal static class QualityStockTransitions
         _ => throw new Rejection(
             RejectionCodes.QUALITY_DISPOSITION_INVALID,
             "A disposition is accept, reject, rework, return_to_supplier, or scrap.",
-            new Dictionary<string, string> { ["decision"] = decision })
+            "decision",
+            decision)
     };
 
     internal static string EnsureTarget(string? targetStatus)
@@ -590,7 +633,8 @@ internal static class QualityStockTransitions
             throw new Rejection(
                 RejectionCodes.QUALITY_DISPOSITION_INVALID,
                 "The target stock status must be available, blocked, or scrap.",
-                new Dictionary<string, string> { ["appliesToStockStatus"] = normalized });
+                "appliesToStockStatus",
+                normalized);
         }
 
         EnsureAllowed(QualityHold, normalized);

@@ -356,7 +356,8 @@ internal static class EquipmentEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "performedAt must be a valid timestamp.",
-                    new Dictionary<string, string> { ["performedAt"] = "Required ISO-8601 timestamp." });
+                    "performedAt",
+                    "Required ISO-8601 timestamp.");
             }
 
             performedAt = suppliedPerformedAt.ToUniversalTime();
@@ -371,7 +372,8 @@ internal static class EquipmentEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "nextDueAt must be after performedAt.",
-                    new Dictionary<string, string> { ["nextDueAt"] = "A timestamp after performedAt." });
+                    "nextDueAt",
+                    "A timestamp after performedAt.");
             }
 
             explicitNextDue = suppliedNextDue.ToUniversalTime();
@@ -398,7 +400,8 @@ internal static class EquipmentEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_EQUIPMENT_RETIRED,
                 "A retired measuring equipment cannot be calibrated.",
-                new Dictionary<string, string> { ["status"] = equipment.Status });
+                "status",
+                equipment.Status);
         }
 
         if (body.ReturnToService == true)
@@ -462,36 +465,32 @@ internal static class EquipmentEndpoints
 
         database.CalibrationRecords.Add(record);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        QualityOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "CalibrationRecorded",
+            eventId => new
+            {
                 eventId,
-                "CalibrationRecorded",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    calibrationRecordId = record.Id,
-                    equipmentId = equipment.Id,
-                    equipment.Code,
-                    equipment.LegalEntityId,
-                    performedAt,
-                    performedBy = actorUserId,
-                    result,
-                    certificateReference,
-                    notes,
-                    nextDueAt = effectiveNextDue,
-                    lastCalibratedAt,
-                    nextCalibrationDueAt,
-                    equipmentStatus = status,
-                    equipmentVersion = updated.Version
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                calibrationRecordId = record.Id,
+                equipmentId = equipment.Id,
+                equipment.Code,
+                equipment.LegalEntityId,
+                performedAt,
+                performedBy = actorUserId,
+                result,
+                certificateReference,
+                notes,
+                nextDueAt = effectiveNextDue,
+                lastCalibratedAt,
+                nextCalibrationDueAt,
+                equipmentStatus = status,
+                equipmentVersion = updated.Version
+            },
+            now,
+            correlationId);
 
         if (status != priorStatus)
         {
@@ -614,36 +613,33 @@ internal static class EquipmentEndpoints
         DateTimeOffset now,
         string correlationId)
     {
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        QualityOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "EquipmentStatusChanged",
+            eventId => new
+            {
                 eventId,
-                "EquipmentStatusChanged",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    equipmentId = equipment.Id,
-                    equipment.Code,
-                    equipment.LegalEntityId,
-                    previousStatus,
-                    status,
-                    reason,
-                    calibrationRecordId,
-                    nextCalibrationDueAt = equipment.NextCalibrationDueAt,
-                    changedBy = actorUserId
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                equipmentId = equipment.Id,
+                equipment.Code,
+                equipment.LegalEntityId,
+                previousStatus,
+                status,
+                reason,
+                calibrationRecordId,
+                nextCalibrationDueAt = equipment.NextCalibrationDueAt,
+                changedBy = actorUserId
+            },
+            now,
+            correlationId);
     }
 
     private static Rejection CodeConflict(string code) =>
         new(
             RejectionCodes.PLATFORM_CODE_CONFLICT,
             "Measuring equipment with this code already exists for the legal entity.",
-            new Dictionary<string, string> { ["code"] = code });
+            "code",
+            code);
 }

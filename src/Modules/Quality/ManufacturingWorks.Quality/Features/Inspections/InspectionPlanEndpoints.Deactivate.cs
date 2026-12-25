@@ -48,7 +48,8 @@ internal static partial class InspectionPlanEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_PLAN_IN_USE,
                 "The inspection plan is referenced by active inspections.",
-                new Dictionary<string, string> { ["inspectionPlanId"] = plan.Id.ToString() });
+                "inspectionPlanId",
+                plan.Id.ToString());
         }
 
         var priorStatus = plan.Status;
@@ -62,29 +63,25 @@ internal static partial class InspectionPlanEndpoints
 
         database.Entry(plan).CurrentValues.SetValues(updated);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        QualityOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "InspectionPlanDeactivated",
+            eventId => new
+            {
                 eventId,
-                "InspectionPlanDeactivated",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    inspectionPlanId = updated.Id,
-                    updated.PlanNumber,
-                    updated.ItemId,
-                    updated.LegalEntityId,
-                    updated.SourceType,
-                    previousStatus = priorStatus,
-                    updated.Status
-                },
-                now,
-                QualityRequestContext.CorrelationId(context)));
+                tenantId,
+                occurredAt = now,
+                inspectionPlanId = updated.Id,
+                updated.PlanNumber,
+                updated.ItemId,
+                updated.LegalEntityId,
+                updated.SourceType,
+                previousStatus = priorStatus,
+                updated.Status
+            },
+            now,
+            QualityRequestContext.CorrelationId(context));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

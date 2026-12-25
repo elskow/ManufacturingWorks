@@ -44,7 +44,8 @@ internal static partial class NonconformanceEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_NONCONFORMANCE_CLOSED,
                 "Only an open nonconformance can be corrected.",
-                new Dictionary<string, string> { ["status"] = nonconformance.Status });
+                "status",
+                nonconformance.Status);
         }
 
         var reasonCode = QualityReasonCodes.NormalizeCode(body.ReasonCode, "reasonCode");
@@ -57,7 +58,8 @@ internal static partial class NonconformanceEndpoints
                 throw new Rejection(
                     RejectionCodes.QUALITY_NONCONFORMANCE_CORRECTION_INVALID,
                     "A nonconformance cannot be its own successor.",
-                    new Dictionary<string, string> { ["successorNonconformanceId"] = "Must not be the corrected nonconformance." });
+                    "successorNonconformanceId",
+                    "Must not be the corrected nonconformance.");
             }
 
             var successor = await database.Nonconformances
@@ -72,7 +74,8 @@ internal static partial class NonconformanceEndpoints
                 throw new Rejection(
                     RejectionCodes.QUALITY_NONCONFORMANCE_CORRECTION_INVALID,
                     "The successor nonconformance must be open.",
-                    new Dictionary<string, string> { ["successorNonconformanceId"] = suppliedSuccessor.ToString() });
+                    "successorNonconformanceId",
+                    suppliedSuccessor.ToString());
             }
 
             successorId = suppliedSuccessor;
@@ -99,31 +102,27 @@ internal static partial class NonconformanceEndpoints
 
         database.Entry(nonconformance).CurrentValues.SetValues(updated);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        QualityOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "NonconformanceCorrected",
+            eventId => new
+            {
                 eventId,
-                "NonconformanceCorrected",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    nonconformanceId = updated.Id,
-                    updated.NonconformanceNumber,
-                    updated.LegalEntityId,
-                    updated.ItemId,
-                    priorStatus,
-                    updated.Status,
-                    correctionReasonCode = reasonCode,
-                    successorNonconformanceId = successorId,
-                    correctedBy = actorUserId
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                nonconformanceId = updated.Id,
+                updated.NonconformanceNumber,
+                updated.LegalEntityId,
+                updated.ItemId,
+                priorStatus,
+                updated.Status,
+                correctionReasonCode = reasonCode,
+                successorNonconformanceId = successorId,
+                correctedBy = actorUserId
+            },
+            now,
+            correlationId);
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

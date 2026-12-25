@@ -47,7 +47,8 @@ internal static partial class InspectionEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_AMENDMENT_NOT_ALLOWED,
                 "Only a completed inspection can receive an amended result.",
-                new Dictionary<string, string> { ["status"] = inspection.Status });
+                "status",
+                inspection.Status);
         }
 
         if (inspection.ReleasedQuantity > 0)
@@ -55,10 +56,8 @@ internal static partial class InspectionEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_AMENDMENT_NOT_ALLOWED,
                 "A released inspection cannot be amended until its release is reversed.",
-                new Dictionary<string, string>
-                {
-                    ["releasedQuantity"] = QualityFormat.Plain(inspection.ReleasedQuantity)
-                });
+                "releasedQuantity",
+                QualityFormat.Plain(inspection.ReleasedQuantity));
         }
 
         var result = await database.InspectionResults
@@ -79,7 +78,8 @@ internal static partial class InspectionEndpoints
             ?? throw new Rejection(
                 RejectionCodes.QUALITY_CHARACTERISTIC_NOT_FOUND,
                 "The result characteristic does not belong to the pinned plan revision.",
-                new Dictionary<string, string> { ["characteristicCode"] = result.CharacteristicCode });
+                "characteristicCode",
+                result.CharacteristicCode);
 
         var reason = Format.Text(
             body.Reason,
@@ -99,7 +99,8 @@ internal static partial class InspectionEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "inspectedAt must be a valid timestamp when supplied.",
-                    new Dictionary<string, string> { ["inspectedAt"] = "A valid ISO-8601 timestamp." });
+                    "inspectedAt",
+                    "A valid ISO-8601 timestamp.");
             }
 
             inspectedAt = suppliedInspectedAt.ToUniversalTime();
@@ -201,46 +202,42 @@ internal static partial class InspectionEndpoints
                 correlationId);
         }
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        QualityOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "InspectionResultAmended",
+            eventId => new
+            {
                 eventId,
-                "InspectionResultAmended",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    amendmentId = amendment.Id,
-                    inspectionId = inspection.Id,
-                    inspection.InspectionNumber,
-                    inspection.LegalEntityId,
-                    inspection.ItemId,
-                    inspection.LotId,
-                    resultId = result.Id,
-                    characteristicCode = result.CharacteristicCode,
-                    sampleNumber = result.SampleNumber,
-                    reason,
-                    previousMeasuredValue,
-                    previousObservation,
-                    previousPassed,
-                    newMeasuredValue,
-                    newObservation,
-                    newPassed,
-                    priorStatus,
-                    status = newStatus,
-                    inspectionVersion = updatedInspection.Version,
-                    amendedBy = actorUserId,
-                    amendedAt = now,
-                    nonconformanceId = failureNonconformance?.Id,
-                    nonconformanceCreated,
-                    nonconformanceLeftOpen
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                amendmentId = amendment.Id,
+                inspectionId = inspection.Id,
+                inspection.InspectionNumber,
+                inspection.LegalEntityId,
+                inspection.ItemId,
+                inspection.LotId,
+                resultId = result.Id,
+                characteristicCode = result.CharacteristicCode,
+                sampleNumber = result.SampleNumber,
+                reason,
+                previousMeasuredValue,
+                previousObservation,
+                previousPassed,
+                newMeasuredValue,
+                newObservation,
+                newPassed,
+                priorStatus,
+                status = newStatus,
+                inspectionVersion = updatedInspection.Version,
+                amendedBy = actorUserId,
+                amendedAt = now,
+                nonconformanceId = failureNonconformance?.Id,
+                nonconformanceCreated,
+                nonconformanceLeftOpen
+            },
+            now,
+            correlationId);
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -336,7 +333,8 @@ internal static partial class InspectionEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The observation may not exceed 512 characters.",
-                new Dictionary<string, string> { ["observation"] = "At most 512 characters." });
+                "observation",
+                "At most 512 characters.");
         }
 
         var observation = observationText.Length == 0 ? null : observationText;
@@ -354,7 +352,8 @@ internal static partial class InspectionEndpoints
                 throw new Rejection(
                     RejectionCodes.QUALITY_MEASUREMENT_INVALID,
                     $"The characteristic {characteristic.Code} is visual or attribute and records an observation, not a measured value.",
-                    new Dictionary<string, string> { ["measuredValue"] = "Omit for a visual or attribute characteristic." });
+                    "measuredValue",
+                    "Omit for a visual or attribute characteristic.");
             }
 
             if (observation is null)
@@ -362,7 +361,8 @@ internal static partial class InspectionEndpoints
                 throw new Rejection(
                     RejectionCodes.QUALITY_RESULT_VALUE_REQUIRED,
                     "A visual or attribute result requires an explicit observation.",
-                    new Dictionary<string, string> { ["observation"] = "An observation is required." });
+                    "observation",
+                    "An observation is required.");
             }
 
             return (null, observation, existing.Passed);
@@ -375,7 +375,8 @@ internal static partial class InspectionEndpoints
                 throw new Rejection(
                     RejectionCodes.QUALITY_RESULT_VALUE_REQUIRED,
                     "A result requires a measured value or an explicit observation.",
-                    new Dictionary<string, string> { ["measuredValue"] = "A value or an observation is required." });
+                    "measuredValue",
+                    "A value or an observation is required.");
             }
 
             return (null, observation, existing.Passed);
@@ -386,7 +387,8 @@ internal static partial class InspectionEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_MEASUREMENT_INVALID,
                 "The measured value must be a decimal number.",
-                new Dictionary<string, string> { ["measuredValue"] = "Decimal number." });
+                "measuredValue",
+                "Decimal number.");
         }
 
         if (QualityMeasurement.DecimalPlaces(rawValue) > characteristic.Precision)
@@ -394,10 +396,8 @@ internal static partial class InspectionEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_MEASUREMENT_INVALID,
                 $"The measured value carries more than {characteristic.Precision} decimal places.",
-                new Dictionary<string, string>
-                {
-                    ["measuredValue"] = $"At most {characteristic.Precision} decimal places."
-                });
+                "measuredValue",
+                $"At most {characteristic.Precision} decimal places.");
         }
 
         if (characteristic.LowerLimit is null || characteristic.UpperLimit is null)
@@ -405,7 +405,8 @@ internal static partial class InspectionEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_PLAN_CHARACTERISTIC_REQUIRED,
                 $"The numeric characteristic {characteristic.Code} has no numeric limits.",
-                new Dictionary<string, string> { ["characteristicCode"] = characteristic.Code });
+                "characteristicCode",
+                characteristic.Code);
         }
 
         var rounded = Math.Round(value, characteristic.Precision, MidpointRounding.AwayFromZero);

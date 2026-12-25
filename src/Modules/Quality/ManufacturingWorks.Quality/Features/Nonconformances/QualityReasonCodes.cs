@@ -76,7 +76,8 @@ internal static class QualityReasonCodes
             throw new Rejection(
                 RejectionCodes.QUALITY_REASON_CODE_INVALID,
                 "A reason code may contain only letters, digits, underscores, hyphens, and periods.",
-                new Dictionary<string, string> { [field] = "Invalid characters." });
+                field,
+                "Invalid characters.");
         }
 
         return code;
@@ -99,7 +100,8 @@ internal static class QualityReasonCodes
             throw new Rejection(
                 RejectionCodes.QUALITY_REASON_CODE_INVALID,
                 "The reason code is not in the active tenant catalog.",
-                new Dictionary<string, string> { ["reasonCode"] = "Unknown or inactive reason code." });
+                "reasonCode",
+                "Unknown or inactive reason code.");
         }
     }
 
@@ -267,7 +269,8 @@ internal static class QualityReasonCodeEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_CODE_CONFLICT,
                 "A quality reason code with this code already exists.",
-                new Dictionary<string, string> { ["code"] = code });
+                "code",
+                code);
         }
 
         var reasonCode = new QualityReasonCode
@@ -292,7 +295,8 @@ internal static class QualityReasonCodeEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_CODE_CONFLICT,
                 "A quality reason code with this code already exists.",
-                new Dictionary<string, string> { ["code"] = code });
+                "code",
+                code);
         }
 
         await auditTrail.Append(

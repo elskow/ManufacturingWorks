@@ -43,7 +43,8 @@ internal static partial class NonconformanceEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_NONCONFORMANCE_CLOSED,
                 "Only an open nonconformance can be updated.",
-                new Dictionary<string, string> { ["status"] = nonconformance.Status });
+                "status",
+                nonconformance.Status);
         }
 
         var severity = body.Severity is null

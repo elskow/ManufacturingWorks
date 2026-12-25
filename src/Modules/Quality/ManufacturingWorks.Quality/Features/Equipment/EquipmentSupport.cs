@@ -26,7 +26,8 @@ internal static class EquipmentStatuses
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "status must be active, in_calibration, out_of_service, or retired.",
-                new Dictionary<string, string> { [field] = "active, in_calibration, out_of_service, or retired." });
+                field,
+                "active, in_calibration, out_of_service, or retired.");
         }
 
         return normalized;
@@ -57,7 +58,8 @@ internal static class CalibrationResults
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "result must be passed, failed, or adjusted.",
-                new Dictionary<string, string> { ["result"] = "passed, failed, or adjusted." });
+                "result",
+                "passed, failed, or adjusted.");
         }
 
         return normalized;
@@ -78,7 +80,8 @@ internal static class EquipmentRules
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "calibrationIntervalDays is required.",
-                new Dictionary<string, string> { [field] = "Required." });
+                field,
+                "Required.");
         }
 
         if (value is < 1 or > MaxIntervalDays)
@@ -86,7 +89,8 @@ internal static class EquipmentRules
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 $"calibrationIntervalDays must be between 1 and {MaxIntervalDays}.",
-                new Dictionary<string, string> { [field] = $"1 to {MaxIntervalDays} days." });
+                field,
+                $"1 to {MaxIntervalDays} days.");
         }
 
         return value.Value;

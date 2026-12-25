@@ -111,7 +111,8 @@ internal static partial class InspectionEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The observation may not exceed 512 characters.",
-                new Dictionary<string, string> { ["observation"] = "At most 512 characters." });
+                "observation",
+                "At most 512 characters.");
         }
 
         var uom = (body.Uom ?? "").Trim();
@@ -126,7 +127,8 @@ internal static partial class InspectionEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_MEASUREMENT_INVALID,
                 $"The characteristic {characteristic.Code} is measured in {characteristic.Uom}.",
-                new Dictionary<string, string> { ["uom"] = characteristic.Uom });
+                "uom",
+                characteristic.Uom);
         }
 
         if (!QualityCharacteristicTypes.IsNumeric(characteristic.CharacteristicType))
@@ -136,7 +138,8 @@ internal static partial class InspectionEndpoints
                 throw new Rejection(
                     RejectionCodes.QUALITY_MEASUREMENT_INVALID,
                     $"The characteristic {characteristic.Code} is visual or attribute and records an observation, not a measured value.",
-                    new Dictionary<string, string> { ["measuredValue"] = "Omit for a visual or attribute characteristic." });
+                    "measuredValue",
+                    "Omit for a visual or attribute characteristic.");
             }
 
             if (observation.Length == 0)
@@ -144,7 +147,8 @@ internal static partial class InspectionEndpoints
                 throw new Rejection(
                     RejectionCodes.QUALITY_RESULT_VALUE_REQUIRED,
                     "A visual or attribute result requires an explicit observation.",
-                    new Dictionary<string, string> { ["observation"] = "An observation is required." });
+                    "observation",
+                    "An observation is required.");
             }
 
             return (null, characteristic.Uom, observation, !body.Passed);
@@ -155,7 +159,8 @@ internal static partial class InspectionEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_PLAN_CHARACTERISTIC_REQUIRED,
                 $"The numeric characteristic {characteristic.Code} has no numeric limits.",
-                new Dictionary<string, string> { ["characteristicCode"] = characteristic.Code });
+                "characteristicCode",
+                characteristic.Code);
         }
 
         if (string.IsNullOrWhiteSpace(body.MeasuredValue))
@@ -165,7 +170,8 @@ internal static partial class InspectionEndpoints
                 throw new Rejection(
                     RejectionCodes.QUALITY_RESULT_VALUE_REQUIRED,
                     "A result requires a measured value or an explicit observation.",
-                    new Dictionary<string, string> { ["measuredValue"] = "A value or an observation is required." });
+                    "measuredValue",
+                    "A value or an observation is required.");
             }
 
             return (null, characteristic.Uom, observation, !body.Passed);
@@ -178,7 +184,8 @@ internal static partial class InspectionEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_MEASUREMENT_INVALID,
                 "The measured value must be a decimal number.",
-                new Dictionary<string, string> { ["measuredValue"] = "Decimal number." });
+                "measuredValue",
+                "Decimal number.");
         }
 
         if (QualityMeasurement.DecimalPlaces(raw) > characteristic.Precision)
@@ -186,10 +193,8 @@ internal static partial class InspectionEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_MEASUREMENT_INVALID,
                 $"The measured value carries more than {characteristic.Precision} decimal places.",
-                new Dictionary<string, string>
-                {
-                    ["measuredValue"] = $"At most {characteristic.Precision} decimal places."
-                });
+                "measuredValue",
+                $"At most {characteristic.Precision} decimal places.");
         }
 
         var rounded = Math.Round(value, characteristic.Precision, MidpointRounding.AwayFromZero);
@@ -205,45 +210,41 @@ internal static partial class InspectionEndpoints
         DateTimeOffset now,
         string correlationId)
     {
-        var nonconformanceEvent = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        QualityOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
+            tenantId,
+            "NonconformanceRecorded",
+            eventId => new
+            {
+                eventId,
                 tenantId,
-                nonconformanceEvent,
-                "NonconformanceRecorded",
-                new
-                {
-                    eventId = nonconformanceEvent,
-                    tenantId,
-                    occurredAt = now,
-                    nonconformanceId = nonconformance.Id,
-                    nonconformance.NonconformanceNumber,
-                    nonconformance.InspectionId,
-                    nonconformance.LotId,
-                    nonconformance.CharacteristicId,
-                    nonconformance.SampleNumber,
-                    nonconformance.ItemId,
-                    nonconformance.LegalEntityId,
-                    nonconformance.QuantityAffected,
-                    nonconformance.Uom,
-                    nonconformance.ReasonCode,
-                    nonconformance.Severity,
-                    nonconformance.SourceType,
-                    nonconformance.SupplierId,
-                    nonconformance.SupplierCode,
-                    nonconformance.SupplierName,
-                    nonconformance.PurchaseOrderId,
-                    nonconformance.PurchaseOrderNumber,
-                    nonconformance.OwnerId,
-                    nonconformance.DueDate,
-                    nonconformance.Containment,
-                    nonconformance.DetectedAt,
-                    nonconformance.Status
-                },
-                now,
-                correlationId));
+                occurredAt = now,
+                nonconformanceId = nonconformance.Id,
+                nonconformance.NonconformanceNumber,
+                nonconformance.InspectionId,
+                nonconformance.LotId,
+                nonconformance.CharacteristicId,
+                nonconformance.SampleNumber,
+                nonconformance.ItemId,
+                nonconformance.LegalEntityId,
+                nonconformance.QuantityAffected,
+                nonconformance.Uom,
+                nonconformance.ReasonCode,
+                nonconformance.Severity,
+                nonconformance.SourceType,
+                nonconformance.SupplierId,
+                nonconformance.SupplierCode,
+                nonconformance.SupplierName,
+                nonconformance.PurchaseOrderId,
+                nonconformance.PurchaseOrderNumber,
+                nonconformance.OwnerId,
+                nonconformance.DueDate,
+                nonconformance.Containment,
+                nonconformance.DetectedAt,
+                nonconformance.Status
+            },
+            now,
+            correlationId);
     }
 
     private static (DateOnly? From, DateOnly? To) Range(DateOnly? fromDate, DateOnly? toDate)

@@ -42,7 +42,8 @@ internal static partial class NonconformanceEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_NONCONFORMANCE_CLOSED,
                 "Only an open nonconformance can be voided.",
-                new Dictionary<string, string> { ["status"] = nonconformance.Status });
+                "status",
+                nonconformance.Status);
         }
 
         var reason = Format.Text(
@@ -71,31 +72,27 @@ internal static partial class NonconformanceEndpoints
 
         database.Entry(nonconformance).CurrentValues.SetValues(updated);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        QualityOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "NonconformanceVoided",
+            eventId => new
+            {
                 eventId,
-                "NonconformanceVoided",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    nonconformanceId = updated.Id,
-                    updated.NonconformanceNumber,
-                    updated.LegalEntityId,
-                    updated.ItemId,
-                    priorStatus,
-                    updated.Status,
-                    voidReason = reason,
-                    voidedAt = now,
-                    voidedBy = actorUserId
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                nonconformanceId = updated.Id,
+                updated.NonconformanceNumber,
+                updated.LegalEntityId,
+                updated.ItemId,
+                priorStatus,
+                updated.Status,
+                voidReason = reason,
+                voidedAt = now,
+                voidedBy = actorUserId
+            },
+            now,
+            correlationId);
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

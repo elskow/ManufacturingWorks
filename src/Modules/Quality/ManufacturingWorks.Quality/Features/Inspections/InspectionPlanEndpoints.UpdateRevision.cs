@@ -37,7 +37,8 @@ internal static partial class InspectionPlanEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_PLAN_NOT_ACTIVE,
                 "A deactivated inspection plan cannot have its revisions edited.",
-                new Dictionary<string, string> { ["status"] = plan.Status });
+                "status",
+                plan.Status);
         }
 
         var revision = await QualityPlans.LockRevisionAsync(database, tenantId, plan.Id, revisionId, cancellationToken)
@@ -49,7 +50,8 @@ internal static partial class InspectionPlanEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_PLAN_REVISION_LOCKED,
                 "A pinned or superseded inspection plan revision cannot be changed.",
-                new Dictionary<string, string> { ["revisionId"] = revision.Id.ToString() });
+                "revisionId",
+                revision.Id.ToString());
         }
 
         await database.InspectionCharacteristics
@@ -76,28 +78,24 @@ internal static partial class InspectionPlanEndpoints
         database.Entry(plan).CurrentValues.SetValues(updatedPlan);
         database.InspectionCharacteristics.AddRange(characteristics);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        QualityOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "InspectionPlanRevisionUpdated",
+            eventId => new
+            {
                 eventId,
-                "InspectionPlanRevisionUpdated",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    inspectionPlanId = plan.Id,
-                    revisionId = revision.Id,
-                    revision.RevisionNumber,
-                    samplingRule = updatedRevision.SamplingRule,
-                    sampleSize = updatedRevision.SampleSize,
-                    characteristicCount = characteristics.Count
-                },
-                now,
-                QualityRequestContext.CorrelationId(context)));
+                tenantId,
+                occurredAt = now,
+                inspectionPlanId = plan.Id,
+                revisionId = revision.Id,
+                revision.RevisionNumber,
+                samplingRule = updatedRevision.SamplingRule,
+                sampleSize = updatedRevision.SampleSize,
+                characteristicCount = characteristics.Count
+            },
+            now,
+            QualityRequestContext.CorrelationId(context));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

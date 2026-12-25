@@ -36,7 +36,8 @@ internal static partial class InspectionPlanEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_PLAN_NOT_ACTIVE,
                 "A deactivated inspection plan cannot receive new revisions.",
-                new Dictionary<string, string> { ["status"] = plan.Status });
+                "status",
+                plan.Status);
         }
 
         var existingRevisions = await database.InspectionPlanRevisions
@@ -72,28 +73,24 @@ internal static partial class InspectionPlanEndpoints
         database.InspectionPlanRevisions.Add(revision);
         database.InspectionCharacteristics.AddRange(characteristics);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        QualityOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "InspectionPlanRevisionCreated",
+            eventId => new
+            {
                 eventId,
-                "InspectionPlanRevisionCreated",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    inspectionPlanId = plan.Id,
-                    revisionId = revision.Id,
-                    revision.RevisionNumber,
-                    revision.SamplingRule,
-                    revision.SampleSize,
-                    characteristicCount = characteristics.Count
-                },
-                now,
-                QualityRequestContext.CorrelationId(context)));
+                tenantId,
+                occurredAt = now,
+                inspectionPlanId = plan.Id,
+                revisionId = revision.Id,
+                revision.RevisionNumber,
+                revision.SamplingRule,
+                revision.SampleSize,
+                characteristicCount = characteristics.Count
+            },
+            now,
+            QualityRequestContext.CorrelationId(context));
 
         try
         {
@@ -105,7 +102,8 @@ internal static partial class InspectionPlanEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_PLAN_CONFLICT,
                 "The inspection plan revision already exists.",
-                new Dictionary<string, string> { ["inspectionPlanId"] = plan.Id.ToString() });
+                "inspectionPlanId",
+                plan.Id.ToString());
         }
 
         await auditTrail.Append(

@@ -156,7 +156,8 @@ internal static class CertificateEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_CERTIFICATE_NOT_DRAFT,
                 "Only a draft certificate of analysis can be issued.",
-                new Dictionary<string, string> { ["status"] = certificate.Status });
+                "status",
+                certificate.Status);
         }
 
         var inspection = await InspectionViews.FindAsync(database, tenantId, certificate.InspectionId, cancellationToken)
@@ -196,34 +197,30 @@ internal static class CertificateEndpoints
 
         database.Entry(certificate).CurrentValues.SetValues(updated);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        QualityOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "CertificateOfAnalysisIssued",
+            eventId => new
+            {
                 eventId,
-                "CertificateOfAnalysisIssued",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    certificateId = updated.Id,
-                    certificateNumber = updated.Number,
-                    updated.Status,
-                    updated.LegalEntityId,
-                    updated.InspectionId,
-                    inspectionNumber = snapshot.InspectionNumber,
-                    updated.LotId,
-                    lotCode = snapshot.LotCode,
-                    updated.ItemId,
-                    itemCode = snapshot.ItemCode,
-                    updated.IssuedAt,
-                    issuedBy = actorUserId
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                certificateId = updated.Id,
+                certificateNumber = updated.Number,
+                updated.Status,
+                updated.LegalEntityId,
+                updated.InspectionId,
+                inspectionNumber = snapshot.InspectionNumber,
+                updated.LotId,
+                lotCode = snapshot.LotCode,
+                updated.ItemId,
+                itemCode = snapshot.ItemCode,
+                updated.IssuedAt,
+                issuedBy = actorUserId
+            },
+            now,
+            correlationId);
 
         try
         {
@@ -237,7 +234,8 @@ internal static class CertificateEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 "The certificate number or scope changed concurrently.",
-                new Dictionary<string, string> { ["certificateId"] = certificateId.ToString() });
+                "certificateId",
+                certificateId.ToString());
         }
 
         await auditTrail.Append(
@@ -293,7 +291,8 @@ internal static class CertificateEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_CERTIFICATE_ALREADY_VOIDED,
                 "The certificate of analysis is already voided.",
-                new Dictionary<string, string> { ["status"] = certificate.Status });
+                "status",
+                certificate.Status);
         }
 
         var reason = Format.Text(

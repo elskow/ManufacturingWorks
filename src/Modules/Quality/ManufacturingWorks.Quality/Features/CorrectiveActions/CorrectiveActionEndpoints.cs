@@ -50,7 +50,8 @@ internal static class CorrectiveActionEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A corrective action requires at least one nonconformance.",
-                new Dictionary<string, string> { ["nonconformanceIds"] = "At least one identifier is required." });
+                "nonconformanceIds",
+                "At least one identifier is required.");
         }
 
         await EnsureOwnerMemberAsync(memberships, tenantId, body.OwnerId, cancellationToken);
@@ -67,7 +68,8 @@ internal static class CorrectiveActionEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                 "One or more nonconformances do not exist for this legal entity.",
-                new Dictionary<string, string> { ["nonconformanceIds"] = string.Join(",", nonconformanceIds) });
+                "nonconformanceIds",
+                string.Join(",", nonconformanceIds));
         }
 
         if (existing.Any(x => x.Status != QualityStatuses.NonconformanceOpen
@@ -77,7 +79,8 @@ internal static class CorrectiveActionEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "Only open nonconformances can be linked to a corrective action.",
-                new Dictionary<string, string> { ["nonconformanceIds"] = "Only open nonconformances are valid." });
+                "nonconformanceIds",
+                "Only open nonconformances are valid.");
         }
 
         var rootCause = Format.Text(body.RootCause, "rootCause", 1024, false, "PLATFORM_SETTING_VALUE_INVALID");
@@ -119,29 +122,25 @@ internal static class CorrectiveActionEndpoints
         database.CorrectiveActions.Add(correctiveAction);
         database.CorrectiveActionNonconformances.AddRange(links);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        QualityOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "CorrectiveActionOpened",
+            eventId => new
+            {
                 eventId,
-                "CorrectiveActionOpened",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    correctiveActionId = correctiveAction.Id,
-                    correctiveAction.ActionNumber,
-                    correctiveAction.LegalEntityId,
-                    correctiveAction.OwnerId,
-                    correctiveAction.DueDate,
-                    nonconformanceIds,
-                    correctiveAction.Status
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                correctiveActionId = correctiveAction.Id,
+                correctiveAction.ActionNumber,
+                correctiveAction.LegalEntityId,
+                correctiveAction.OwnerId,
+                correctiveAction.DueDate,
+                nonconformanceIds,
+                correctiveAction.Status
+            },
+            now,
+            correlationId);
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -223,7 +222,8 @@ internal static class CorrectiveActionEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "status must be open or closed.",
-                    new Dictionary<string, string> { ["status"] = "open or closed." });
+                    "status",
+                    "open or closed.");
             }
 
             query = query.Where(x => x.Status == normalized);
@@ -302,7 +302,8 @@ internal static class CorrectiveActionEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_CAPA_ALREADY_CLOSED,
                 "A closed corrective action cannot be updated.",
-                new Dictionary<string, string> { ["status"] = action.Status });
+                "status",
+                action.Status);
         }
 
         var ownerId = body.OwnerId ?? action.OwnerId;
@@ -361,32 +362,28 @@ internal static class CorrectiveActionEndpoints
 
         database.Entry(action).CurrentValues.SetValues(updated);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        QualityOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "CorrectiveActionUpdated",
+            eventId => new
+            {
                 eventId,
-                "CorrectiveActionUpdated",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    correctiveActionId = action.Id,
-                    action.ActionNumber,
-                    action.LegalEntityId,
-                    updated.OwnerId,
-                    updated.DueDate,
-                    updated.RootCause,
-                    updated.ActionTaken,
-                    updated.VerificationNote,
-                    nonconformanceIds = links,
-                    updatedBy = actorUserId
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                correctiveActionId = action.Id,
+                action.ActionNumber,
+                action.LegalEntityId,
+                updated.OwnerId,
+                updated.DueDate,
+                updated.RootCause,
+                updated.ActionTaken,
+                updated.VerificationNote,
+                nonconformanceIds = links,
+                updatedBy = actorUserId
+            },
+            now,
+            correlationId);
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -496,7 +493,8 @@ internal static class CorrectiveActionEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_CAPA_ALREADY_CLOSED,
                 "A closed corrective action cannot change its nonconformance links.",
-                new Dictionary<string, string> { ["status"] = action.Status });
+                "status",
+                action.Status);
         }
 
         var nonconformances = await database.Nonconformances
@@ -510,7 +508,8 @@ internal static class CorrectiveActionEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                 "One or more nonconformances do not exist for this legal entity.",
-                new Dictionary<string, string> { ["nonconformanceIds"] = string.Join(",", requestedIds) });
+                "nonconformanceIds",
+                string.Join(",", requestedIds));
         }
 
         if (nonconformances.Any(x => x.Status != QualityStatuses.NonconformanceOpen))
@@ -518,7 +517,8 @@ internal static class CorrectiveActionEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "Only open nonconformances can be linked to or removed from a corrective action.",
-                new Dictionary<string, string> { ["nonconformanceIds"] = "Only open nonconformances are valid." });
+                "nonconformanceIds",
+                "Only open nonconformances are valid.");
         }
 
         var links = await database.CorrectiveActionNonconformances
@@ -569,32 +569,28 @@ internal static class CorrectiveActionEndpoints
         var updated = action with { Version = action.Version + 1 };
         database.Entry(action).CurrentValues.SetValues(updated);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        QualityOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "CorrectiveActionUpdated",
+            eventId => new
+            {
                 eventId,
-                "CorrectiveActionUpdated",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    correctiveActionId = updated.Id,
-                    updated.ActionNumber,
-                    updated.LegalEntityId,
-                    updated.OwnerId,
-                    updated.DueDate,
-                    updated.RootCause,
-                    updated.ActionTaken,
-                    updated.VerificationNote,
-                    nonconformanceIds = updatedIds,
-                    updatedBy = actorUserId
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                correctiveActionId = updated.Id,
+                updated.ActionNumber,
+                updated.LegalEntityId,
+                updated.OwnerId,
+                updated.DueDate,
+                updated.RootCause,
+                updated.ActionTaken,
+                updated.VerificationNote,
+                nonconformanceIds = updatedIds,
+                updatedBy = actorUserId
+            },
+            now,
+            correlationId);
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -625,7 +621,8 @@ internal static class CorrectiveActionEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "At least one nonconformance identifier is required.",
-                new Dictionary<string, string> { ["nonconformanceIds"] = "At least one identifier is required." });
+                "nonconformanceIds",
+                "At least one identifier is required.");
         }
 
         return ids;
@@ -670,7 +667,8 @@ internal static class CorrectiveActionEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_CAPA_ALREADY_CLOSED,
                 "The corrective action is already closed.",
-                new Dictionary<string, string> { ["status"] = action.Status });
+                "status",
+                action.Status);
         }
 
         if (action.OwnerId == Guid.Empty || action.DueDate == default)
@@ -695,7 +693,8 @@ internal static class CorrectiveActionEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A corrective action requires at least one open nonconformance before closure.",
-                new Dictionary<string, string> { ["nonconformanceIds"] = "At least one open nonconformance is required." });
+                "nonconformanceIds",
+                "At least one open nonconformance is required.");
         }
 
         var linkedNonconformances = await database.Nonconformances
@@ -709,7 +708,8 @@ internal static class CorrectiveActionEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                 "One or more linked nonconformances do not exist for this legal entity.",
-                new Dictionary<string, string> { ["nonconformanceIds"] = string.Join(",", links) });
+                "nonconformanceIds",
+                string.Join(",", links));
         }
 
         if (linkedNonconformances.Any(x => x.Status != QualityStatuses.NonconformanceOpen
@@ -719,7 +719,8 @@ internal static class CorrectiveActionEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "Every linked nonconformance must be open before the corrective action closes.",
-                new Dictionary<string, string> { ["nonconformanceIds"] = "Only open nonconformances are valid." });
+                "nonconformanceIds",
+                "Only open nonconformances are valid.");
         }
 
         var priorStatus = action.Status;
@@ -735,31 +736,27 @@ internal static class CorrectiveActionEndpoints
 
         database.Entry(action).CurrentValues.SetValues(updated);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        QualityOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "CorrectiveActionClosed",
+            eventId => new
+            {
                 eventId,
-                "CorrectiveActionClosed",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    correctiveActionId = action.Id,
-                    action.ActionNumber,
-                    action.LegalEntityId,
-                    action.OwnerId,
-                    action.DueDate,
-                    nonconformanceIds = links,
-                    verificationNoteRef = verificationNote,
-                    closedBy = actorUserId,
-                    closedAt = now
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                correctiveActionId = action.Id,
+                action.ActionNumber,
+                action.LegalEntityId,
+                action.OwnerId,
+                action.DueDate,
+                nonconformanceIds = links,
+                verificationNoteRef = verificationNote,
+                closedBy = actorUserId,
+                closedAt = now
+            },
+            now,
+            correlationId);
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -789,7 +786,8 @@ internal static class CorrectiveActionEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_CAPA_OWNER_REQUIRED,
                 "A corrective action requires an owner.",
-                new Dictionary<string, string> { ["ownerId"] = "Required." });
+                "ownerId",
+                "Required.");
         }
 
         if (await memberships.FindActiveMembershipIdAsync(tenantId, ownerId, cancellationToken) is null)
@@ -797,7 +795,8 @@ internal static class CorrectiveActionEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                 "No active tenant member matches the corrective action owner.",
-                new Dictionary<string, string> { ["ownerId"] = ownerId.ToString() });
+                "ownerId",
+                ownerId.ToString());
         }
     }
 }

@@ -39,7 +39,8 @@ internal static partial class InspectionPlanEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_ITEM_INACTIVE,
                 $"The item {item.Code} is inactive.",
-                new Dictionary<string, string> { ["itemId"] = body.ItemId.ToString() });
+                "itemId",
+                body.ItemId.ToString());
         }
 
         await items.GetCompanySettings(tenantId, body.ItemId, body.LegalEntityId, cancellationToken);
@@ -60,7 +61,8 @@ internal static partial class InspectionPlanEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_PLAN_CONFLICT,
                 "An active inspection plan already covers this item, source type, and legal entity.",
-                new Dictionary<string, string> { ["inspectionPlanId"] = existing.Id.ToString() });
+                "inspectionPlanId",
+                existing.Id.ToString());
         }
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -103,32 +105,28 @@ internal static partial class InspectionPlanEndpoints
         database.InspectionPlanRevisions.Add(revision);
         database.InspectionCharacteristics.AddRange(characteristics);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        QualityOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "InspectionPlanCreated",
+            eventId => new
+            {
                 eventId,
-                "InspectionPlanCreated",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    inspectionPlanId = plan.Id,
-                    plan.PlanNumber,
-                    plan.ItemId,
-                    plan.LegalEntityId,
-                    plan.SourceType,
-                    revisionId = revision.Id,
-                    revision.RevisionNumber,
-                    samplingRule = revision.SamplingRule,
-                    sampleSize = revision.SampleSize,
-                    characteristicCount = characteristics.Count
-                },
-                now,
-                QualityRequestContext.CorrelationId(context)));
+                tenantId,
+                occurredAt = now,
+                inspectionPlanId = plan.Id,
+                plan.PlanNumber,
+                plan.ItemId,
+                plan.LegalEntityId,
+                plan.SourceType,
+                revisionId = revision.Id,
+                revision.RevisionNumber,
+                samplingRule = revision.SamplingRule,
+                sampleSize = revision.SampleSize,
+                characteristicCount = characteristics.Count
+            },
+            now,
+            QualityRequestContext.CorrelationId(context));
 
         try
         {
@@ -140,7 +138,8 @@ internal static partial class InspectionPlanEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_PLAN_CONFLICT,
                 "An active inspection plan already covers this item, source type, and legal entity.",
-                new Dictionary<string, string> { ["itemId"] = body.ItemId.ToString() });
+                "itemId",
+                body.ItemId.ToString());
         }
 
         await auditTrail.Append(

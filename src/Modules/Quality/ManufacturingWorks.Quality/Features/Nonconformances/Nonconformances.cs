@@ -126,7 +126,8 @@ internal static partial class NonconformanceEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_ITEM_INACTIVE,
                 $"The item {item.Code} is inactive.",
-                new Dictionary<string, string> { ["itemId"] = body.ItemId.ToString() });
+                "itemId",
+                body.ItemId.ToString());
         }
 
         await items.GetCompanySettings(tenantId, body.ItemId, body.LegalEntityId, cancellationToken);
@@ -156,7 +157,8 @@ internal static partial class NonconformanceEndpoints
                 throw new Rejection(
                     RejectionCodes.QUALITY_NONCONFORMANCE_SOURCE_REQUIRED,
                     "The inspection belongs to another item or legal entity.",
-                    new Dictionary<string, string> { ["inspectionId"] = inspectionId.ToString() });
+                    "inspectionId",
+                    inspectionId.ToString());
             }
 
             if (body.LotId is { } providedLot
@@ -195,7 +197,8 @@ internal static partial class NonconformanceEndpoints
                 throw new Rejection(
                     RejectionCodes.QUALITY_NONCONFORMANCE_SOURCE_REQUIRED,
                     "A characteristic reference requires an inspection.",
-                    new Dictionary<string, string> { ["characteristicId"] = "Requires inspectionId." });
+                    "characteristicId",
+                    "Requires inspectionId.");
             }
 
             var characteristicExists = await database.InspectionCharacteristics
@@ -248,7 +251,8 @@ internal static partial class NonconformanceEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_DETECTED_AT_INVALID,
                 "A valid detected-at timestamp is required.",
-                new Dictionary<string, string> { ["detectedAt"] = "Required ISO-8601 timestamp." });
+                "detectedAt",
+                "Required ISO-8601 timestamp.");
         }
 
         var detectedAt = suppliedDetectedAt.ToUniversalTime();
@@ -298,45 +302,41 @@ internal static partial class NonconformanceEndpoints
 
         database.Nonconformances.Add(nonconformance);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        QualityOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "NonconformanceRecorded",
+            eventId => new
+            {
                 eventId,
-                "NonconformanceRecorded",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    nonconformanceId = nonconformance.Id,
-                    nonconformance.NonconformanceNumber,
-                    nonconformance.InspectionId,
-                    nonconformance.LotId,
-                    nonconformance.CharacteristicId,
-                    nonconformance.ItemId,
-                    nonconformance.LegalEntityId,
-                    nonconformance.QuantityAffected,
-                    nonconformance.RemainingQuantity,
-                    nonconformance.Uom,
-                    nonconformance.ReasonCode,
-                    nonconformance.Severity,
-                    nonconformance.SourceType,
-                    nonconformance.SupplierId,
-                    nonconformance.SupplierCode,
-                    nonconformance.SupplierName,
-                    nonconformance.PurchaseOrderId,
-                    nonconformance.PurchaseOrderNumber,
-                    nonconformance.OwnerId,
-                    nonconformance.DueDate,
-                    nonconformance.Containment,
-                    nonconformance.DetectedAt,
-                    nonconformance.Status
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                nonconformanceId = nonconformance.Id,
+                nonconformance.NonconformanceNumber,
+                nonconformance.InspectionId,
+                nonconformance.LotId,
+                nonconformance.CharacteristicId,
+                nonconformance.ItemId,
+                nonconformance.LegalEntityId,
+                nonconformance.QuantityAffected,
+                nonconformance.RemainingQuantity,
+                nonconformance.Uom,
+                nonconformance.ReasonCode,
+                nonconformance.Severity,
+                nonconformance.SourceType,
+                nonconformance.SupplierId,
+                nonconformance.SupplierCode,
+                nonconformance.SupplierName,
+                nonconformance.PurchaseOrderId,
+                nonconformance.PurchaseOrderNumber,
+                nonconformance.OwnerId,
+                nonconformance.DueDate,
+                nonconformance.Containment,
+                nonconformance.DetectedAt,
+                nonconformance.Status
+            },
+            now,
+            correlationId);
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -482,7 +482,8 @@ internal static partial class NonconformanceEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "status must be open or closed.",
-                    new Dictionary<string, string> { ["status"] = "open or closed." });
+                    "status",
+                    "open or closed.");
             }
 
             query = query.Where(x => x.Status == normalized);

@@ -34,7 +34,8 @@ internal static class CertificateStatuses
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "Status must be draft, issued, or voided.",
-                new Dictionary<string, string> { ["status"] = "draft, issued, or voided." });
+                "status",
+                "draft, issued, or voided.");
         }
 
         return normalized;
@@ -75,7 +76,8 @@ internal static class CertificateSupport
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "lotId is required when supplied.",
-                new Dictionary<string, string> { ["lotId"] = "A lot identifier is required." });
+                "lotId",
+                "A lot identifier is required.");
         }
 
         var inspectionLot = inspection.LotId is { } existing && existing != Guid.Empty
@@ -89,7 +91,8 @@ internal static class CertificateSupport
             throw new Rejection(
                 RejectionCodes.QUALITY_SOURCE_INVALID,
                 "The certificate lot must match the inspection lot.",
-                new Dictionary<string, string> { ["lotId"] = requiredLot.ToString() });
+                "lotId",
+                requiredLot.ToString());
         }
 
         var lotId = requestedLotId ?? inspectionLot;
@@ -99,7 +102,8 @@ internal static class CertificateSupport
             throw new Rejection(
                 RejectionCodes.QUALITY_SOURCE_INVALID,
                 "A certificate of analysis requires a lot.",
-                new Dictionary<string, string> { ["lotId"] = "Required." });
+                "lotId",
+                "Required.");
         }
 
         return lotId.Value;
@@ -121,7 +125,8 @@ internal static class CertificateSupport
             throw new Rejection(
                 RejectionCodes.QUALITY_INSPECTION_NOT_PASSED,
                 "Only a passed inspection can produce a certificate of analysis.",
-                new Dictionary<string, string> { ["status"] = inspection.Status });
+                "status",
+                inspection.Status);
         }
 
         var characteristics = await database.InspectionCharacteristics
@@ -168,7 +173,8 @@ internal static class CertificateSupport
             throw new Rejection(
                 RejectionCodes.QUALITY_SOURCE_INVALID,
                 "The lot is not recorded for this item and legal entity.",
-                new Dictionary<string, string> { ["lotId"] = lotId.ToString() });
+                "lotId",
+                lotId.ToString());
         }
 
         var lot = await tracking.FindLot(lotId, cancellationToken);
@@ -178,7 +184,8 @@ internal static class CertificateSupport
             throw new Rejection(
                 RejectionCodes.QUALITY_SOURCE_INVALID,
                 "The lot is not recorded for this item and legal entity.",
-                new Dictionary<string, string> { ["lotId"] = lotId.ToString() });
+                "lotId",
+                lotId.ToString());
         }
 
         var item = await items.Get(tenantId, inspection.ItemId, cancellationToken);

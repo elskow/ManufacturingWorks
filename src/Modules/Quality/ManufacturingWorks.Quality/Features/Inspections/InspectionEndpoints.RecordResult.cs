@@ -56,7 +56,8 @@ internal static partial class InspectionEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_SAMPLE_NOT_FOUND,
                 $"Sample {sampleNumber} does not exist for this inspection.",
-                new Dictionary<string, string> { ["sampleNumber"] = $"1 to {sampleCount}." });
+                "sampleNumber",
+                $"1 to {sampleCount}.");
         }
 
         var revision = await QualityPlans.FindRevisionAsync(
@@ -68,7 +69,8 @@ internal static partial class InspectionEndpoints
             ?? throw new Rejection(
                 RejectionCodes.QUALITY_PLAN_NOT_ACTIVE,
                 "The pinned inspection plan revision no longer exists.",
-                new Dictionary<string, string> { ["planRevisionId"] = inspection.PlanRevisionId.ToString() });
+                "planRevisionId",
+                inspection.PlanRevisionId.ToString());
 
         var characteristics = await database.InspectionCharacteristics
             .AsNoTracking()
@@ -80,7 +82,8 @@ internal static partial class InspectionEndpoints
             ?? throw new Rejection(
                 RejectionCodes.QUALITY_CHARACTERISTIC_NOT_FOUND,
                 "No characteristic of the pinned revision carries this code.",
-                new Dictionary<string, string> { ["characteristicCode"] = characteristicCode });
+                "characteristicCode",
+                characteristicCode);
 
         var existing = await database.InspectionResults
             .AsNoTracking()
@@ -128,7 +131,8 @@ internal static partial class InspectionEndpoints
             throw new Rejection(
                 RejectionCodes.QUALITY_INSPECTION_CLOSED,
                 "A completed inspection cannot receive further results.",
-                new Dictionary<string, string> { ["status"] = inspection.Status });
+                "status",
+                inspection.Status);
         }
 
         var (measuredValue, uom, observation, failed) = ValidateMeasurement(body, characteristic);
@@ -142,7 +146,8 @@ internal static partial class InspectionEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "equipmentId is required when supplied.",
-                    new Dictionary<string, string> { ["equipmentId"] = "A measuring equipment identifier is required." });
+                    "equipmentId",
+                    "A measuring equipment identifier is required.");
             }
 
             equipment = await database.MeasurementEquipment
@@ -197,7 +202,6 @@ internal static partial class InspectionEndpoints
 
         database.Entry(inspection).CurrentValues.SetValues(updated);
 
-        var eventId = Guid.NewGuid();
         Nonconformance? failureNonconformance = null;
         var nonconformanceCreated = false;
 
@@ -236,45 +240,43 @@ internal static partial class InspectionEndpoints
             .OrderBy(x => x, StringComparer.Ordinal)
             .ToList();
 
-        OutboxWriter<OutboxMessage>.Add(
+        QualityOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            completed ? "InspectionCompleted" : "InspectionResultRecorded",
+            eventId => new
+            {
                 eventId,
-                completed ? "InspectionCompleted" : "InspectionResultRecorded",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    inspectionId = inspection.Id,
-                    inspection.InspectionNumber,
-                    inspection.SourceType,
-                    inspection.SourceEventId,
-                    inspection.SourceDocumentId,
-                    inspection.LegalEntityId,
-                    inspection.ItemId,
-                    inspection.LotId,
-                    inspection.PlanRevisionId,
-                    sampleNumber,
-                    sampleCount,
-                    status,
-                    failedCharacteristicCodes,
-                    characteristicCode = characteristic.Code,
-                    measuredValue,
-                    uom,
-                    observation,
-                    passed = !failed,
-                    inspectorId = actorUserId,
-                    completedAt = updated.CompletedAt,
-                    nonconformanceId = failureNonconformance?.Id,
-                    nonconformanceCharacteristicId = failureNonconformance?.CharacteristicId,
-                    nonconformanceSampleNumber = failureNonconformance?.SampleNumber,
-                    equipmentId = equipment?.Id,
-                    equipmentCode = equipment?.Code
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                inspectionId = inspection.Id,
+                inspection.InspectionNumber,
+                inspection.SourceType,
+                inspection.SourceEventId,
+                inspection.SourceDocumentId,
+                inspection.LegalEntityId,
+                inspection.ItemId,
+                inspection.LotId,
+                inspection.PlanRevisionId,
+                sampleNumber,
+                sampleCount,
+                status,
+                failedCharacteristicCodes,
+                characteristicCode = characteristic.Code,
+                measuredValue,
+                uom,
+                observation,
+                passed = !failed,
+                inspectorId = actorUserId,
+                completedAt = updated.CompletedAt,
+                nonconformanceId = failureNonconformance?.Id,
+                nonconformanceCharacteristicId = failureNonconformance?.CharacteristicId,
+                nonconformanceSampleNumber = failureNonconformance?.SampleNumber,
+                equipmentId = equipment?.Id,
+                equipmentCode = equipment?.Code
+            },
+            now,
+            correlationId);
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

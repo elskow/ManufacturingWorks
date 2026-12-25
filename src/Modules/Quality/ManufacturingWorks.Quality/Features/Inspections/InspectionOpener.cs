@@ -48,7 +48,8 @@ internal static class InspectionOpener
             throw new Rejection(
                 RejectionCodes.QUALITY_ITEM_INACTIVE,
                 $"The item {item.Code} is inactive.",
-                new Dictionary<string, string> { ["itemId"] = command.ItemId.ToString() });
+                "itemId",
+                command.ItemId.ToString());
         }
 
         await items.GetCompanySettings(tenantId, command.ItemId, command.LegalEntityId, cancellationToken);
@@ -60,7 +61,8 @@ internal static class InspectionOpener
             throw new Rejection(
                 RejectionCodes.QUALITY_QUANTITY_INVALID,
                 "An inspection requires the received quantity and its unit.",
-                new Dictionary<string, string> { ["quantity"] = "Required." });
+                "quantity",
+                "Required.");
         }
 
         if (quantityPayload.Value is not null && string.IsNullOrWhiteSpace(quantityPayload.Uom))
@@ -97,7 +99,8 @@ internal static class InspectionOpener
             ?? throw new Rejection(
                 RejectionCodes.QUALITY_PLAN_NOT_ACTIVE,
                 "The inspection plan has no active revision.",
-                new Dictionary<string, string> { ["inspectionPlanId"] = plan.Id.ToString() });
+                "inspectionPlanId",
+                plan.Id.ToString());
 
         var characteristics = await database.InspectionCharacteristics
             .AsNoTracking()
@@ -109,7 +112,8 @@ internal static class InspectionOpener
             throw new Rejection(
                 RejectionCodes.QUALITY_PLAN_CHARACTERISTIC_REQUIRED,
                 "The pinned inspection plan revision has no characteristics.",
-                new Dictionary<string, string> { ["inspectionPlanId"] = plan.Id.ToString() });
+                "inspectionPlanId",
+                plan.Id.ToString());
         }
 
         var inspectionNumber = (await numbering.Allocate(
@@ -144,36 +148,32 @@ internal static class InspectionOpener
 
         database.Inspections.Add(inspection);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        QualityOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "InspectionOpened",
+            eventId => new
+            {
                 eventId,
-                "InspectionOpened",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    inspectionId = inspection.Id,
-                    inspection.InspectionNumber,
-                    inspection.SourceType,
-                    sourceEventId,
-                    inspection.SourceDocumentId,
-                    inspection.LegalEntityId,
-                    inspection.ItemId,
-                    inspection.LotId,
-                    inspection.InspectionPlanId,
-                    inspection.PlanRevisionId,
-                    inspection.Status,
-                    inspection.Quantity,
-                    inspection.Uom,
-                    inspection.SampleCount
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                inspectionId = inspection.Id,
+                inspection.InspectionNumber,
+                inspection.SourceType,
+                sourceEventId,
+                inspection.SourceDocumentId,
+                inspection.LegalEntityId,
+                inspection.ItemId,
+                inspection.LotId,
+                inspection.InspectionPlanId,
+                inspection.PlanRevisionId,
+                inspection.Status,
+                inspection.Quantity,
+                inspection.Uom,
+                inspection.SampleCount
+            },
+            now,
+            correlationId);
 
         try
         {
@@ -202,7 +202,8 @@ internal static class InspectionOpener
             throw new Rejection(
                 RejectionCodes.QUALITY_DUPLICATE_INSPECTION,
                 "An inspection already exists for this source event or document.",
-                new Dictionary<string, string> { ["sourceEventId"] = sourceEventId });
+                "sourceEventId",
+                sourceEventId);
         }
 
         await auditTrail.Append(
@@ -247,7 +248,8 @@ internal static class InspectionOpener
                 ?? throw new Rejection(
                     RejectionCodes.QUALITY_PLAN_NOT_ACTIVE,
                     "No active inspection plan covers this item, source type, and legal entity.",
-                    new Dictionary<string, string> { ["itemId"] = command.ItemId.ToString() });
+                    "itemId",
+                    command.ItemId.ToString());
 
         var plan = await QualityPlans.LockAsync(database, tenantId, candidate.Id, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No inspection plan matches the identifier.");
@@ -257,7 +259,8 @@ internal static class InspectionOpener
             throw new Rejection(
                 RejectionCodes.QUALITY_PLAN_NOT_ACTIVE,
                 "The inspection plan is not active.",
-                new Dictionary<string, string> { ["inspectionPlanId"] = plan.Id.ToString() });
+                "inspectionPlanId",
+                plan.Id.ToString());
         }
 
         if (plan.ItemId != command.ItemId
@@ -267,7 +270,8 @@ internal static class InspectionOpener
             throw new Rejection(
                 RejectionCodes.QUALITY_PLAN_CONFLICT,
                 "The inspection plan does not cover this item, source type, and legal entity.",
-                new Dictionary<string, string> { ["inspectionPlanId"] = plan.Id.ToString() });
+                "inspectionPlanId",
+                plan.Id.ToString());
         }
 
         return plan;

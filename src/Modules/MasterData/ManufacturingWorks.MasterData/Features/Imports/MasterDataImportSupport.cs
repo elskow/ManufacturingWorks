@@ -45,7 +45,8 @@ internal static class MasterDataImportSupport
             _ => throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 $"{field} must be true or false.",
-                new Dictionary<string, string> { [field] = "true or false." })
+                field,
+                "true or false.")
         };
     }
 
@@ -63,7 +64,8 @@ internal static class MasterDataImportSupport
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 $"{field} must be a whole number.",
-                new Dictionary<string, string> { [field] = "A whole number." });
+                field,
+                "A whole number.");
         }
 
         return number;
@@ -79,7 +81,8 @@ internal static class MasterDataImportSupport
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 $"{field} must be a number with at most four decimals.",
-                new Dictionary<string, string> { [field] = "A number with at most four decimals." });
+                field,
+                "A number with at most four decimals.");
         }
 
         return number;
@@ -94,7 +97,8 @@ internal static class MasterDataImportSupport
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 $"{field} must be a yyyy-MM-dd date.",
-                new Dictionary<string, string> { [field] = "yyyy-MM-dd." });
+                field,
+                "yyyy-MM-dd.");
         }
 
         return date;
@@ -115,7 +119,8 @@ internal static class MasterDataImportSupport
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 $"{field} must be a valid identifier.",
-                new Dictionary<string, string> { [field] = "A non-empty identifier." });
+                field,
+                "A non-empty identifier.");
         }
 
         return id;

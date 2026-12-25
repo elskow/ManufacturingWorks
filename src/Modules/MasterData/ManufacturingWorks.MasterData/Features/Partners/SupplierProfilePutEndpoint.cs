@@ -35,7 +35,8 @@ internal static class SupplierProfilePutEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_PARTNER_PROFILE_REQUIRED,
                 "The partner does not carry the supplier role.",
-                new Dictionary<string, string> { ["isSupplier"] = "Set the supplier flag on the partner first." });
+                "isSupplier",
+                "Set the supplier flag on the partner first.");
         }
 
         PartnerProfileWrite.RequirePartnerActive(partner);
@@ -138,7 +139,8 @@ internal static class SupplierProfilePutEndpoint
                 throw new Rejection(
                     RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                     $"The record is at version {existing.Version}.",
-                    new Dictionary<string, string> { ["version"] = existing.Version.ToString() });
+                    "version",
+                    existing.Version.ToString());
             }
         }
 

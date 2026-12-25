@@ -68,9 +68,9 @@ internal static class PriceListsListEndpoint
         }
 
         var items = visible.Select(MasterDataSupport.PriceListView).ToList();
-        var nextCursor = hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null;
+        var page = Paging.Meta(rows, hasMore, x => x.Id);
 
-        return Results.Ok(new PriceListPageResponse(items, new PageMetaView(nextCursor, hasMore)));
+        return Results.Ok(new PriceListPageResponse(items, page));
     }
 }
 
@@ -110,7 +110,8 @@ internal static class PriceListsCreateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 $"The price-list currency must equal the legal entity base currency {entity.BaseCurrency}.",
-                new Dictionary<string, string> { ["currencyCode"] = $"Must equal {entity.BaseCurrency}." });
+                "currencyCode",
+                $"Must equal {entity.BaseCurrency}.");
         }
 
         var priceList = new PriceList
@@ -138,7 +139,8 @@ internal static class PriceListsCreateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_CODE_DUPLICATE,
                 $"The code {code} already exists for this legal entity.",
-                new Dictionary<string, string> { ["code"] = code });
+                "code",
+                code);
         }
 
         await auditTrail.Append(
@@ -210,7 +212,8 @@ internal static class PriceListsDeactivateEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 $"The record is at version {priceList.Version}.",
-                new Dictionary<string, string> { ["version"] = priceList.Version.ToString() });
+                "version",
+                priceList.Version.ToString());
         }
 
         await auditTrail.Append(

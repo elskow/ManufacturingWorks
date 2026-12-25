@@ -75,7 +75,8 @@ internal static class PriceListEntriesUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "The update must change at least one field.",
-                new Dictionary<string, string> { ["unitPrice"] = "Provide a field to update." });
+                "unitPrice",
+                "Provide a field to update.");
         }
 
         var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, entry.Version);
@@ -93,7 +94,8 @@ internal static class PriceListEntriesUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "The price list is inactive.",
-                new Dictionary<string, string> { ["priceListId"] = "Inactive." });
+                "priceListId",
+                "Inactive.");
         }
 
         var listCurrency = await CurrencyCatalog.RequireActiveAsync(
@@ -108,7 +110,8 @@ internal static class PriceListEntriesUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 $"The price-list currency must equal the legal entity base currency {entity.BaseCurrency}.",
-                new Dictionary<string, string> { ["currencyCode"] = $"Must equal {entity.BaseCurrency}." });
+                "currencyCode",
+                $"Must equal {entity.BaseCurrency}.");
         }
 
         var itemId = request.ItemId ?? entry.ItemId;
@@ -118,7 +121,8 @@ internal static class PriceListEntriesUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "An item is required.",
-                new Dictionary<string, string> { ["itemId"] = "Required." });
+                "itemId",
+                "Required.");
         }
 
         var item = await MasterDataSupport.RequireItem(database, tenantId, itemId, cancellationToken);
@@ -128,7 +132,8 @@ internal static class PriceListEntriesUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 $"The item {item.Code} is inactive.",
-                new Dictionary<string, string> { ["itemId"] = "Inactive." });
+                "itemId",
+                "Inactive.");
         }
 
         var price = MasterDataSupport.PositivePrice(request.UnitPrice ?? entry.UnitPrice, "unitPrice");
@@ -270,7 +275,8 @@ internal static class PriceListEntriesUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 $"The record is at version {entry.Version}.",
-                new Dictionary<string, string> { ["version"] = entry.Version.ToString() });
+                "version",
+                entry.Version.ToString());
         }
 
         if (breaksChanged)
@@ -339,7 +345,8 @@ internal static class SupplierItemPricesUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "The update must change at least one field.",
-                new Dictionary<string, string> { ["unitPrice"] = "Provide a field to update." });
+                "unitPrice",
+                "Provide a field to update.");
         }
 
         var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, price.Version);
@@ -350,7 +357,8 @@ internal static class SupplierItemPricesUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "A supplier is required.",
-                new Dictionary<string, string> { ["supplierId"] = "Required." });
+                "supplierId",
+                "Required.");
         }
 
         var partner = await MasterDataSupport.RequirePartner(database, tenantId, supplierId, cancellationToken);
@@ -360,7 +368,8 @@ internal static class SupplierItemPricesUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_PARTNER_PROFILE_REQUIRED,
                 "The partner does not carry the supplier role.",
-                new Dictionary<string, string> { ["supplierId"] = "Set the supplier flag on the partner first." });
+                "supplierId",
+                "Set the supplier flag on the partner first.");
         }
 
         if (!partner.IsActive)
@@ -368,7 +377,8 @@ internal static class SupplierItemPricesUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_PARTNER_INACTIVE,
                 $"The business partner {partner.Code} is inactive.",
-                new Dictionary<string, string> { ["supplierId"] = "Inactive." });
+                "supplierId",
+                "Inactive.");
         }
 
         var hasProfile = await database.SupplierProfiles
@@ -385,7 +395,8 @@ internal static class SupplierItemPricesUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_PARTNER_PROFILE_REQUIRED,
                 "The supplier has no active profile for the legal entity.",
-                new Dictionary<string, string> { ["supplierId"] = "Create the supplier profile for this legal entity first." });
+                "supplierId",
+                "Create the supplier profile for this legal entity first.");
         }
 
         var itemId = request.ItemId ?? price.ItemId;
@@ -395,7 +406,8 @@ internal static class SupplierItemPricesUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "An item is required.",
-                new Dictionary<string, string> { ["itemId"] = "Required." });
+                "itemId",
+                "Required.");
         }
 
         var item = await MasterDataSupport.RequireItem(database, tenantId, itemId, cancellationToken);
@@ -405,7 +417,8 @@ internal static class SupplierItemPricesUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 $"The item {item.Code} is inactive.",
-                new Dictionary<string, string> { ["itemId"] = "Inactive." });
+                "itemId",
+                "Inactive.");
         }
 
         var requestedCurrency = string.IsNullOrWhiteSpace(request.CurrencyCode)
@@ -423,7 +436,8 @@ internal static class SupplierItemPricesUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 $"The supplier price currency must equal the legal entity base currency {entity.BaseCurrency}.",
-                new Dictionary<string, string> { ["currencyCode"] = $"Must equal {entity.BaseCurrency}." });
+                "currencyCode",
+                $"Must equal {entity.BaseCurrency}.");
         }
 
         var unitPriceInput = MasterDataSupport.PositivePrice(request.UnitPrice ?? price.UnitPrice, "unitPrice");
@@ -536,7 +550,8 @@ internal static class SupplierItemPricesUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 $"The record is at version {price.Version}.",
-                new Dictionary<string, string> { ["version"] = price.Version.ToString() });
+                "version",
+                price.Version.ToString());
         }
 
         await auditTrail.Append(

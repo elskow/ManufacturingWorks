@@ -14,7 +14,8 @@ internal static class PartnerProfileWrite
             throw new Rejection(
                 RejectionCodes.MASTERDATA_SETTINGS_SCOPE_INVALID,
                 "The legal entity in the query and the body disagree.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Use the same legal entity in both places." });
+                "legalEntityId",
+                "Use the same legal entity in both places.");
         }
 
         var entityId = queryValue ?? bodyValue ?? Guid.Empty;
@@ -24,7 +25,8 @@ internal static class PartnerProfileWrite
             throw new Rejection(
                 RejectionCodes.MASTERDATA_SETTINGS_SCOPE_INVALID,
                 "A legal entity is required for a commercial profile.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+                "legalEntityId",
+                "Required.");
         }
 
         return entityId;
@@ -47,7 +49,8 @@ internal static class PartnerProfileWrite
                 ?? throw new Rejection(
                     RejectionCodes.MASTERDATA_PAYMENT_TERM_UNKNOWN,
                     "The payment terms do not exist as active entries in the tenant catalog.",
-                    new Dictionary<string, string> { ["paymentTermId"] = id.ToString() });
+                    "paymentTermId",
+                    id.ToString());
         }
 
         if (!string.IsNullOrWhiteSpace(paymentTermCode))
@@ -60,14 +63,16 @@ internal static class PartnerProfileWrite
                 ?? throw new Rejection(
                     RejectionCodes.MASTERDATA_PAYMENT_TERM_UNKNOWN,
                     "The payment terms do not exist as active entries in the tenant catalog.",
-                    new Dictionary<string, string> { ["paymentTermCode"] = code });
+                    "paymentTermCode",
+                    code);
 
             if (term is not null && term.Id != byCode.Id)
             {
                 throw new Rejection(
                     RejectionCodes.MASTERDATA_VALUE_INVALID,
                     "The payment term id and code refer to different terms.",
-                    new Dictionary<string, string> { ["paymentTermCode"] = code });
+                    "paymentTermCode",
+                    code);
             }
 
             term = byCode;
@@ -98,7 +103,8 @@ internal static class PartnerProfileWrite
             throw new Rejection(
                 RejectionCodes.MASTERDATA_PARTNER_INACTIVE,
                 $"The business partner {partner.Code} is inactive.",
-                new Dictionary<string, string> { ["partnerId"] = partner.Id.ToString() });
+                "partnerId",
+                partner.Id.ToString());
         }
     }
 
@@ -127,7 +133,8 @@ internal static class PartnerProfileWrite
             throw new Rejection(
                 RejectionCodes.MASTERDATA_TAX_REGISTRATION_MISMATCH,
                 "The tax registration does not belong to this partner for this legal entity.",
-                new Dictionary<string, string> { ["taxRegistrationId"] = "An active registration of this partner in the legal entity country is required." });
+                "taxRegistrationId",
+                "An active registration of this partner in the legal entity country is required.");
         }
 
         return registration;
@@ -145,7 +152,8 @@ internal static class PartnerProfileWrite
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "A credit limit is zero or greater with at most two decimals.",
-                new Dictionary<string, string> { ["creditLimit"] = "Zero or greater, at most two decimals." });
+                "creditLimit",
+                "Zero or greater, at most two decimals.");
         }
 
         return Math.Round(value.Value, 2, MidpointRounding.AwayFromZero);
@@ -208,7 +216,8 @@ internal static class PartnerProfileWrite
             _ => throw new Rejection(
                 RejectionCodes.MASTERDATA_SETTINGS_SCOPE_INVALID,
                 ambiguousMessage,
-                new Dictionary<string, string> { ["legalEntityId"] = "Required when more than one profile exists." })
+                "legalEntityId",
+                "Required when more than one profile exists.")
         };
     }
 

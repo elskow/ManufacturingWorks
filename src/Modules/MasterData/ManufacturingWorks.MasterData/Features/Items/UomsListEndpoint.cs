@@ -27,8 +27,8 @@ internal static class UomsListEndpoint
         cancellationToken);
 
         var items = rows.Select(MasterDataSupport.UomView).ToList();
-        var nextCursor = hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null;
+        var page = Paging.Meta(rows, hasMore, x => x.Id);
 
-        return Results.Ok(new UomPageResponse(items, new PageMetaView(nextCursor, hasMore)));
+        return Results.Ok(new UomPageResponse(items, page));
     }
 }

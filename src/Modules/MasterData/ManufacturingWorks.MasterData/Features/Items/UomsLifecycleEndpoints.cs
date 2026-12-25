@@ -76,7 +76,8 @@ internal static class UomsUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "The update must change at least one field.",
-                new Dictionary<string, string> { ["name"] = "Provide a field to update." });
+                "name",
+                "Provide a field to update.");
         }
 
         var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, uom.Version);
@@ -93,7 +94,8 @@ internal static class UomsUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_CODE_DUPLICATE,
                 $"The code {code} already exists in this tenant.",
-                new Dictionary<string, string> { ["code"] = code });
+                "code",
+                code);
         }
 
         if ((renaming || deactivating)
@@ -102,7 +104,8 @@ internal static class UomsUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_UOM_IN_USE,
                 "The unit of measure is referenced by master data or an active document.",
-                new Dictionary<string, string> { ["uomCode"] = uom.Code });
+                "uomCode",
+                uom.Code);
         }
 
         if (!renaming && !deactivating && isActive == uom.IsActive && name == uom.Name)
@@ -140,7 +143,8 @@ internal static class UomsUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_CODE_DUPLICATE,
                 $"The code {code} already exists in this tenant.",
-                new Dictionary<string, string> { ["code"] = code });
+                "code",
+                code);
         }
 
         if (updated == 0)
@@ -148,7 +152,8 @@ internal static class UomsUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 $"The record is at version {uom.Version}.",
-                new Dictionary<string, string> { ["version"] = uom.Version.ToString() });
+                "version",
+                uom.Version.ToString());
         }
 
         await auditTrail.Append(
@@ -197,7 +202,8 @@ internal static class UomsDeactivateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_UOM_IN_USE,
                 "The unit of measure is referenced by master data or an active document.",
-                new Dictionary<string, string> { ["uomCode"] = uom.Code });
+                "uomCode",
+                uom.Code);
         }
 
         var after = uom with
@@ -221,7 +227,8 @@ internal static class UomsDeactivateEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 $"The record is at version {uom.Version}.",
-                new Dictionary<string, string> { ["version"] = uom.Version.ToString() });
+                "version",
+                uom.Version.ToString());
         }
 
         await auditTrail.Append(
@@ -284,7 +291,8 @@ internal static class UomsReactivateEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 $"The record is at version {uom.Version}.",
-                new Dictionary<string, string> { ["version"] = uom.Version.ToString() });
+                "version",
+                uom.Version.ToString());
         }
 
         await auditTrail.Append(

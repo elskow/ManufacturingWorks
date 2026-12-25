@@ -70,9 +70,9 @@ internal static class PriceListEntriesListEndpoint
         var items = rows
             .Select(row => MasterDataSupport.PriceListEntryView(row, breaksByEntry.GetValueOrDefault(row.Id, [])))
             .ToList();
-        var nextCursor = hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null;
+        var page = Paging.Meta(rows, hasMore, x => x.Id);
 
-        return Results.Ok(new PriceListEntryPageResponse(items, new PageMetaView(nextCursor, hasMore)));
+        return Results.Ok(new PriceListEntryPageResponse(items, page));
     }
 }
 
@@ -109,7 +109,8 @@ internal static class PriceListEntriesCreateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "The price list is inactive.",
-                new Dictionary<string, string> { ["priceListId"] = "Inactive." });
+                "priceListId",
+                "Inactive.");
         }
 
         var listCurrency = await CurrencyCatalog.RequireActiveAsync(
@@ -124,7 +125,8 @@ internal static class PriceListEntriesCreateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 $"The price-list currency must equal the legal entity base currency {entity.BaseCurrency}.",
-                new Dictionary<string, string> { ["currencyCode"] = $"Must equal {entity.BaseCurrency}." });
+                "currencyCode",
+                $"Must equal {entity.BaseCurrency}.");
         }
 
         if (request.ItemId == Guid.Empty)
@@ -132,7 +134,8 @@ internal static class PriceListEntriesCreateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "An item is required.",
-                new Dictionary<string, string> { ["itemId"] = "Required." });
+                "itemId",
+                "Required.");
         }
 
         var item = await MasterDataSupport.RequireItem(database, tenantId, request.ItemId, cancellationToken);
@@ -142,7 +145,8 @@ internal static class PriceListEntriesCreateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 $"The item {item.Code} is inactive.",
-                new Dictionary<string, string> { ["itemId"] = "Inactive." });
+                "itemId",
+                "Inactive.");
         }
 
         var price = MasterDataSupport.PositivePrice(request.UnitPrice, "unitPrice");
@@ -169,7 +173,8 @@ internal static class PriceListEntriesCreateEndpoint
                     : throw new Rejection(
                         RejectionCodes.MASTERDATA_PRICE_BREAK_INVALID,
                         "Every price break requires numeric minimumQuantity and unitPrice.",
-                        new Dictionary<string, string> { [$"breaks[{index}]"] = "Each break requires minimumQuantity and unitPrice." }))
+                        $"breaks[{index}]",
+                        "Each break requires minimumQuantity and unitPrice."))
                 .ToList(),
             "breaks",
             cancellationToken);
@@ -335,7 +340,8 @@ internal static class PriceListEntriesDeactivateEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 $"The record is at version {entry.Version}.",
-                new Dictionary<string, string> { ["version"] = entry.Version.ToString() });
+                "version",
+                entry.Version.ToString());
         }
 
         await auditTrail.Append(

@@ -72,7 +72,8 @@ internal static class ItemsPatchEndpoint
             throw new Rejection(
                 MasterDataRejections.ItemInUse,
                 "The item type cannot change while stock or active documents reference the item.",
-                new Dictionary<string, string> { ["itemType"] = "The item is referenced by stock or active documents." });
+                "itemType",
+                "The item is referenced by stock or active documents.");
         }
 
         var baseUom = item.BaseUomCode;
@@ -90,7 +91,8 @@ internal static class ItemsPatchEndpoint
                     throw new Rejection(
                         RejectionCodes.MASTERDATA_BASE_UOM_LOCKED,
                         "The base unit cannot change once the item has stock movements.",
-                        new Dictionary<string, string> { ["baseUom"] = "The item has stock ledger entries." });
+                        "baseUom",
+                        "The item has stock ledger entries.");
                 }
 
                 var hasConversions = await database.ItemUomConversions
@@ -102,7 +104,8 @@ internal static class ItemsPatchEndpoint
                     throw new Rejection(
                         RejectionCodes.MASTERDATA_BASE_UOM_LOCKED,
                         "The base unit cannot change while item conversions exist.",
-                        new Dictionary<string, string> { ["baseUom"] = "Remove the item conversions first." });
+                        "baseUom",
+                        "Remove the item conversions first.");
                 }
 
                 if (await openPurchaseOrders.HasOpenLines(tenantId, itemId, cancellationToken)
@@ -111,7 +114,8 @@ internal static class ItemsPatchEndpoint
                     throw new Rejection(
                         MasterDataRejections.ItemInUse,
                         "The base unit cannot change while active documents reference the item.",
-                        new Dictionary<string, string> { ["baseUom"] = "The item is referenced by active documents." });
+                        "baseUom",
+                        "The item is referenced by active documents.");
                 }
             }
         }
@@ -126,7 +130,8 @@ internal static class ItemsPatchEndpoint
                 throw new Rejection(
                     MasterDataRejections.TrackingPolicyLocked,
                     "The expiry requirement cannot change once the item has stock movements.",
-                    new Dictionary<string, string> { ["expiryRequired"] = "The item has stock ledger entries." });
+                    "expiryRequired",
+                    "The item has stock ledger entries.");
             }
 
             if (await openPurchaseOrders.HasOpenLines(tenantId, itemId, cancellationToken)
@@ -135,7 +140,8 @@ internal static class ItemsPatchEndpoint
                 throw new Rejection(
                     MasterDataRejections.ItemInUse,
                     "The expiry requirement cannot change while active documents reference the item.",
-                    new Dictionary<string, string> { ["expiryRequired"] = "The item is referenced by active documents." });
+                    "expiryRequired",
+                    "The item is referenced by active documents.");
             }
         }
 
@@ -144,7 +150,8 @@ internal static class ItemsPatchEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_TRACKING_POLICY_INVALID,
                 "Required expiry needs lot tracking.",
-                new Dictionary<string, string> { ["expiryRequired"] = "Only valid with lot tracking." });
+                "expiryRequired",
+                "Only valid with lot tracking.");
         }
 
         var changed = name != item.Name
@@ -197,7 +204,8 @@ internal static class ItemsPatchEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 $"The record is at version {item.Version}.",
-                new Dictionary<string, string> { ["version"] = item.Version.ToString() });
+                "version",
+                item.Version.ToString());
         }
 
         var eventId = Guid.NewGuid();

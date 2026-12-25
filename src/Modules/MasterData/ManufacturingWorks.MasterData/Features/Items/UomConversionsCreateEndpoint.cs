@@ -35,7 +35,8 @@ internal static class UomConversionsCreateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_CONVERSION_DUPLICATE,
                 $"Item {resolved.Item.Code} already has a conversion for unit {resolved.AlternateUom}.",
-                new Dictionary<string, string> { ["toUom"] = resolved.AlternateUom });
+                "toUom",
+                resolved.AlternateUom);
         }
 
         var conversion = new ItemUomConversion

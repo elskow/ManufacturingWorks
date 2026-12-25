@@ -37,7 +37,8 @@ internal static class CategoryHierarchy
                 throw new Rejection(
                     RejectionCodes.MASTERDATA_CATEGORY_CYCLE,
                     "A category cannot be its own ancestor.",
-                    new Dictionary<string, string> { ["parentCategoryId"] = parentId.ToString() });
+                    "parentCategoryId",
+                    parentId.ToString());
             }
 
             cursor = await database.ItemCategories
@@ -73,9 +74,9 @@ internal static class ItemCategoriesListEndpoint
         cancellationToken);
 
         var items = rows.Select(MasterDataSupport.CategoryView).ToList();
-        var nextCursor = hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null;
+        var page = Paging.Meta(rows, hasMore, x => x.Id);
 
-        return Results.Ok(new ItemCategoryPageResponse(items, new PageMetaView(nextCursor, hasMore)));
+        return Results.Ok(new ItemCategoryPageResponse(items, page));
     }
 }
 
@@ -130,7 +131,8 @@ internal static class ItemCategoriesCreateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_CODE_DUPLICATE,
                 $"The code {code} already exists in this tenant.",
-                new Dictionary<string, string> { ["code"] = code });
+                "code",
+                code);
         }
 
         await auditTrail.Append(
@@ -169,7 +171,8 @@ internal static class ItemCategoriesUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "The update must change at least one field.",
-                new Dictionary<string, string> { ["name"] = "Provide a field to update." });
+                "name",
+                "Provide a field to update.");
         }
 
         var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, category.Version);
@@ -233,7 +236,8 @@ internal static class ItemCategoriesUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 $"The record is at version {category.Version}.",
-                new Dictionary<string, string> { ["version"] = category.Version.ToString() });
+                "version",
+                category.Version.ToString());
         }
 
         await auditTrail.Append(
@@ -297,7 +301,8 @@ internal static class ItemCategoriesDeactivateEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 $"The record is at version {category.Version}.",
-                new Dictionary<string, string> { ["version"] = category.Version.ToString() });
+                "version",
+                category.Version.ToString());
         }
 
         await auditTrail.Append(

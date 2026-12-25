@@ -21,7 +21,8 @@ internal static class UomConversionWrite
             throw new Rejection(
                 RejectionCodes.MASTERDATA_CONVERSION_NOT_FOUND,
                 "An item is required for a conversion.",
-                new Dictionary<string, string> { ["itemId"] = "Required." });
+                "itemId",
+                "Required.");
         }
 
         var item = await database.Items
@@ -84,7 +85,8 @@ internal static class UomConversionWrite
             throw new Rejection(
                 MasterDataRejections.ConversionRoundtripMismatch,
                 "The conversion factor does not round-trip within 0.000001.",
-                new Dictionary<string, string> { ["factor"] = "Choose a factor that converts 10 alternate units back to within 0.000001." });
+                "factor",
+                "Choose a factor that converts 10 alternate units back to within 0.000001.");
         }
 
         await MasterDataSupport.RequireUom(database, tenantId, alternateUom, cancellationToken);

@@ -72,7 +72,8 @@ internal static class ExchangeRateFormat
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "An exchange rate is a positive decimal number.",
-                new Dictionary<string, string> { [field] = "Greater than zero." });
+                field,
+                "Greater than zero.");
         }
 
         return Amounts.RoundRate(rate);
@@ -85,7 +86,8 @@ internal static class ExchangeRateFormat
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "An exchange rate effective date uses the yyyy-MM-dd format.",
-                new Dictionary<string, string> { ["effectiveFrom"] = "yyyy-MM-dd." });
+                "effectiveFrom",
+                "yyyy-MM-dd.");
         }
 
         return date;
@@ -110,7 +112,8 @@ internal static class ExchangeRatesCreateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "An exchange rate converts between two different currencies.",
-                new Dictionary<string, string> { ["toCurrency"] = "Different from fromCurrency." });
+                "toCurrency",
+                "Different from fromCurrency.");
         }
 
         var rate = ExchangeRateFormat.ParseRate(request.Rate, "rate");
@@ -130,7 +133,8 @@ internal static class ExchangeRatesCreateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_CODE_DUPLICATE,
                 "An exchange rate for this pair and effective date already exists.",
-                new Dictionary<string, string> { ["effectiveFrom"] = "One rate per pair and date; patch the existing rate." });
+                "effectiveFrom",
+                "One rate per pair and date; patch the existing rate.");
         }
 
         var entity = new ExchangeRate
@@ -154,7 +158,8 @@ internal static class ExchangeRatesCreateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_CODE_DUPLICATE,
                 "An exchange rate for this pair and effective date already exists.",
-                new Dictionary<string, string> { ["effectiveFrom"] = "One rate per pair and date; patch the existing rate." });
+                "effectiveFrom",
+                "One rate per pair and date; patch the existing rate.");
         }
 
         var after = ExchangeRateFormat.View(entity);
@@ -202,9 +207,9 @@ internal static class ExchangeRatesListEndpoint
 
         var (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id), limit, cancellationToken);
         var items = rows.Select(ExchangeRateFormat.View).ToList();
-        var nextCursor = hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null;
+        var page = Paging.Meta(rows, hasMore, x => x.Id);
 
-        return Results.Ok(new PageView<ExchangeRateResponse>(items, new PageMetaView(nextCursor, hasMore)));
+        return Results.Ok(new PageView<ExchangeRateResponse>(items, page));
     }
 }
 
@@ -250,7 +255,8 @@ internal static class ExchangeRatesUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 $"The record is at version {rate.Version}.",
-                new Dictionary<string, string> { ["version"] = rate.Version.ToString() });
+                "version",
+                rate.Version.ToString());
         }
 
         var afterRate = rate with { Rate = nextRate, Version = nextVersion };

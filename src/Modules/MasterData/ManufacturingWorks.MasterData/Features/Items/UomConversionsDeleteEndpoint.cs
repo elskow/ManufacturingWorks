@@ -25,7 +25,8 @@ internal static class UomConversionsDeleteEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_CONVERSION_NOT_FOUND,
                 "An item is required to remove a conversion.",
-                new Dictionary<string, string> { ["itemId"] = "Required." });
+                "itemId",
+                "Required.");
         }
 
         await UomConversionWrite.RequireBaseUom(database, tenantId, baseUom, cancellationToken);

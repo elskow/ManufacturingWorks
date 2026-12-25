@@ -242,7 +242,8 @@ public sealed class PriceResolver(
             throw new Rejection(
                 RejectionCodes.MASTERDATA_CONVERSION_MISSING,
                 $"The unit {requested} has no conversion to the price-list entry unit {entryUnit}.",
-                new Dictionary<string, string> { ["uom"] = "Requires a conversion to the price-list entry unit." });
+                "uom",
+                "Requires a conversion to the price-list entry unit.");
         }
     }
 
@@ -271,7 +272,8 @@ public sealed class PriceResolver(
             throw new Rejection(
                 RejectionCodes.MASTERDATA_CONVERSION_MISSING,
                 $"The unit {requested} has no conversion to the base unit {item.BaseUomCode}.",
-                new Dictionary<string, string> { ["uom"] = "Requires a conversion to the item base unit." });
+                "uom",
+                "Requires a conversion to the item base unit.");
         }
     }
 }

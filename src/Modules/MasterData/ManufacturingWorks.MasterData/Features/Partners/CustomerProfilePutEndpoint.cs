@@ -40,7 +40,8 @@ internal static class CustomerProfilePutEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_PARTNER_PROFILE_REQUIRED,
                 "The partner does not carry the customer role.",
-                new Dictionary<string, string> { ["isCustomer"] = "Set the customer flag on the partner first." });
+                "isCustomer",
+                "Set the customer flag on the partner first.");
         }
 
         PartnerProfileWrite.RequirePartnerActive(partner);
@@ -164,7 +165,8 @@ internal static class CustomerProfilePutEndpoint
                 throw new Rejection(
                     RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                     $"The record is at version {existing.Version}.",
-                    new Dictionary<string, string> { ["version"] = existing.Version.ToString() });
+                    "version",
+                    existing.Version.ToString());
             }
         }
 

@@ -35,7 +35,8 @@ internal static class ItemsTrackingPolicyEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_TRACKING_POLICY_INVALID,
                 "Required expiry needs lot tracking.",
-                new Dictionary<string, string> { ["expiryRequired"] = "Only valid with lot tracking." });
+                "expiryRequired",
+                "Only valid with lot tracking.");
         }
 
         var lotTracked = policy == TrackingPolicies.Lot;
@@ -54,7 +55,8 @@ internal static class ItemsTrackingPolicyEndpoint
             throw new Rejection(
                 MasterDataRejections.TrackingPolicyLocked,
                 "The tracking policy cannot change once the item has stock movements.",
-                new Dictionary<string, string> { ["trackingPolicy"] = "The item has stock ledger entries." });
+                "trackingPolicy",
+                "The item has stock ledger entries.");
         }
 
         if (await openPurchaseOrders.HasOpenLines(tenantId, itemId, cancellationToken)
@@ -63,7 +65,8 @@ internal static class ItemsTrackingPolicyEndpoint
             throw new Rejection(
                 MasterDataRejections.ItemInUse,
                 "The tracking policy cannot change while active documents reference the item.",
-                new Dictionary<string, string> { ["trackingPolicy"] = "The item is referenced by active documents." });
+                "trackingPolicy",
+                "The item is referenced by active documents.");
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -94,7 +97,8 @@ internal static class ItemsTrackingPolicyEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 $"The record is at version {item.Version}.",
-                new Dictionary<string, string> { ["version"] = item.Version.ToString() });
+                "version",
+                item.Version.ToString());
         }
 
         var eventId = Guid.NewGuid();

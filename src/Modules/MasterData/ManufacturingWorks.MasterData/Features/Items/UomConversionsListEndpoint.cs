@@ -38,8 +38,8 @@ internal static class UomConversionsListEndpoint
             .Select(x => MasterDataSupport.ConversionView(x, baseUom))
             .ToList();
 
-        var nextCursor = hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null;
+        var page = Paging.Meta(rows, hasMore, x => x.Id);
 
-        return Results.Ok(new UomConversionPageResponse(items, new PageMetaView(nextCursor, hasMore)));
+        return Results.Ok(new UomConversionPageResponse(items, page));
     }
 }

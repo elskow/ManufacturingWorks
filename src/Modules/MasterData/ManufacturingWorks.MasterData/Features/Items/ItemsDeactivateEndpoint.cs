@@ -35,7 +35,8 @@ internal static class ItemsDeactivateEndpoint
             throw new Rejection(
                 MasterDataRejections.ItemInUse,
                 "The item holds stock and cannot be deactivated.",
-                new Dictionary<string, string> { ["itemId"] = itemId.ToString() });
+                "itemId",
+                itemId.ToString());
         }
 
         if (await openPurchaseOrders.HasOpenLines(tenantId, itemId, cancellationToken)
@@ -44,7 +45,8 @@ internal static class ItemsDeactivateEndpoint
             throw new Rejection(
                 MasterDataRejections.ItemInUse,
                 "The item is referenced by an open purchase or sales order line.",
-                new Dictionary<string, string> { ["itemId"] = itemId.ToString() });
+                "itemId",
+                itemId.ToString());
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -71,7 +73,8 @@ internal static class ItemsDeactivateEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 $"The record is at version {item.Version}.",
-                new Dictionary<string, string> { ["version"] = item.Version.ToString() });
+                "version",
+                item.Version.ToString());
         }
 
         var eventId = Guid.NewGuid();

@@ -76,7 +76,8 @@ internal static class PaymentTermsWrite
             throw new Rejection(
                 RejectionCodes.MASTERDATA_PAYMENT_TERMS_INVALID,
                 "A discount needs both a window and a percentage.",
-                new Dictionary<string, string> { ["discount"] = "Set both discountDays and discountPercent, or neither." });
+                "discount",
+                "Set both discountDays and discountPercent, or neither.");
         }
 
         if (days < 0 || days > netDays)
@@ -84,7 +85,8 @@ internal static class PaymentTermsWrite
             throw new Rejection(
                 RejectionCodes.MASTERDATA_PAYMENT_TERMS_INVALID,
                 "The discount window must be between zero and the net days.",
-                new Dictionary<string, string> { ["discountDays"] = $"0 to {netDays}." });
+                "discountDays",
+                $"0 to {netDays}.");
         }
 
         if (percent < 0m || percent > 100m)
@@ -92,7 +94,8 @@ internal static class PaymentTermsWrite
             throw new Rejection(
                 RejectionCodes.MASTERDATA_PAYMENT_TERMS_INVALID,
                 "The discount percentage must be between zero and 100.",
-                new Dictionary<string, string> { ["discountPercent"] = "0 to 100." });
+                "discountPercent",
+                "0 to 100.");
         }
 
         var rounded = Math.Round(percent, 4, MidpointRounding.AwayFromZero);
@@ -102,7 +105,8 @@ internal static class PaymentTermsWrite
             throw new Rejection(
                 RejectionCodes.MASTERDATA_PAYMENT_TERMS_INVALID,
                 "The discount percentage must be between zero and 100.",
-                new Dictionary<string, string> { ["discountPercent"] = "0 to 100." });
+                "discountPercent",
+                "0 to 100.");
         }
 
         return (days, rounded);
@@ -124,7 +128,8 @@ internal static class PaymentTermsWrite
             throw new Rejection(
                 RejectionCodes.MASTERDATA_PAYMENT_TERMS_INVALID,
                 "The discount percentage is a decimal number.",
-                new Dictionary<string, string> { ["discountPercentage"] = "A decimal number, for example 2.00000000." });
+                "discountPercentage",
+                "A decimal number, for example 2.00000000.");
         }
 
         if (percent is { } explicitPercent && explicitPercent != parsed)
@@ -132,7 +137,8 @@ internal static class PaymentTermsWrite
             throw new Rejection(
                 RejectionCodes.MASTERDATA_PAYMENT_TERMS_INVALID,
                 "The two discount percentage fields disagree.",
-                new Dictionary<string, string> { ["discountPercentage"] = "Use one percentage value." });
+                "discountPercentage",
+                "Use one percentage value.");
         }
 
         return parsed;
@@ -147,7 +153,8 @@ internal static class PaymentTermsWrite
             throw new Rejection(
                 RejectionCodes.MASTERDATA_PAYMENT_TERMS_INVALID,
                 "The due-date rule is invoice_date or end_of_month.",
-                new Dictionary<string, string> { ["dueDateRule"] = "invoice_date or end_of_month." });
+                "dueDateRule",
+                "invoice_date or end_of_month.");
         }
 
         return dueDateRule;
@@ -168,7 +175,8 @@ internal static class PaymentTermsWrite
     private static Rejection InvalidNetDays() => new(
         RejectionCodes.MASTERDATA_PAYMENT_TERMS_INVALID,
         "Net days are between 0 and 365.",
-        new Dictionary<string, string> { ["netDays"] = "0 to 365." });
+        "netDays",
+        "0 to 365.");
 
     internal static (bool Present, int? Value) OptionalDiscountDays(JsonElement value)
     {
@@ -190,7 +198,8 @@ internal static class PaymentTermsWrite
         throw new Rejection(
             RejectionCodes.MASTERDATA_PAYMENT_TERMS_INVALID,
             "discountDays must be an integer or null.",
-            new Dictionary<string, string> { ["discountDays"] = "Integer or null." });
+            "discountDays",
+            "Integer or null.");
     }
 
     internal static (bool Present, decimal? Value) OptionalDiscountPercent(JsonElement value)
@@ -228,7 +237,8 @@ internal static class PaymentTermsWrite
         throw new Rejection(
             RejectionCodes.MASTERDATA_PAYMENT_TERMS_INVALID,
             "discountPercent must be a decimal or null.",
-            new Dictionary<string, string> { ["discountPercent"] = "Decimal or null." });
+            "discountPercent",
+            "Decimal or null.");
     }
 
     internal static (bool Present, string? Value) OptionalDiscountPercentText(JsonElement value)
@@ -251,7 +261,8 @@ internal static class PaymentTermsWrite
         throw new Rejection(
             RejectionCodes.MASTERDATA_PAYMENT_TERMS_INVALID,
             "discountPercentage must be a decimal string or null.",
-            new Dictionary<string, string> { ["discountPercentage"] = "Decimal string or null." });
+            "discountPercentage",
+            "Decimal string or null.");
     }
 
     internal static async Task<bool> IsInUseAsync(
@@ -309,9 +320,9 @@ internal static class PaymentTermsListEndpoint
         cancellationToken);
 
         var items = rows.Select(MasterDataSupport.PaymentTermView).ToList();
-        var nextCursor = hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null;
+        var page = Paging.Meta(rows, hasMore, x => x.Id);
 
-        return Results.Ok(new PaymentTermPageResponse(items, new PageMetaView(nextCursor, hasMore)));
+        return Results.Ok(new PaymentTermPageResponse(items, page));
     }
 }
 
@@ -371,7 +382,8 @@ internal static class PaymentTermsCreateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_CODE_DUPLICATE,
                 $"The code {code} already exists in this tenant.",
-                new Dictionary<string, string> { ["code"] = code });
+                "code",
+                code);
         }
 
         await auditTrail.Append(
@@ -421,7 +433,8 @@ internal static class PaymentTermsUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "The update must change at least one field.",
-                new Dictionary<string, string> { ["name"] = "Provide a field to update." });
+                "name",
+                "Provide a field to update.");
         }
 
         var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, existing.Version);
@@ -494,7 +507,8 @@ internal static class PaymentTermsUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 $"The record is at version {existing.Version}.",
-                new Dictionary<string, string> { ["version"] = existing.Version.ToString() });
+                "version",
+                existing.Version.ToString());
         }
 
         MasterDataSupport.Enqueue(
@@ -552,7 +566,8 @@ internal static class PaymentTermsDeactivateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_PAYMENT_TERM_IN_USE,
                 "The payment term is referenced by an active customer or supplier profile.",
-                new Dictionary<string, string> { ["paymentTermId"] = existing.Id.ToString() });
+                "paymentTermId",
+                existing.Id.ToString());
         }
 
         var after = existing with
@@ -578,7 +593,8 @@ internal static class PaymentTermsDeactivateEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 $"The record is at version {existing.Version}.",
-                new Dictionary<string, string> { ["version"] = existing.Version.ToString() });
+                "version",
+                existing.Version.ToString());
         }
 
         MasterDataSupport.Enqueue(

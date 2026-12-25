@@ -37,9 +37,9 @@ internal static class PartnerContactsListEndpoint
         cancellationToken);
 
         var items = rows.Select(MasterDataSupport.ContactView).ToList();
-        var nextCursor = hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null;
+        var page = Paging.Meta(rows, hasMore, x => x.Id);
 
-        return Results.Ok(new PartnerContactPageResponse(items, new PageMetaView(nextCursor, hasMore)));
+        return Results.Ok(new PartnerContactPageResponse(items, page));
     }
 }
 
@@ -115,7 +115,8 @@ internal static class PartnerContactsUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "The update must change at least one field.",
-                new Dictionary<string, string> { ["name"] = "Provide a field to update." });
+                "name",
+                "Provide a field to update.");
         }
 
         var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, existing.Version);
@@ -177,7 +178,8 @@ internal static class PartnerContactsUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 $"The record is at version {existing.Version}.",
-                new Dictionary<string, string> { ["version"] = existing.Version.ToString() });
+                "version",
+                existing.Version.ToString());
         }
 
         var eventId = Guid.NewGuid();
@@ -250,7 +252,8 @@ internal static class PartnerContactsDeactivateEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 $"The record is at version {existing.Version}.",
-                new Dictionary<string, string> { ["version"] = existing.Version.ToString() });
+                "version",
+                existing.Version.ToString());
         }
 
         var eventId = Guid.NewGuid();
@@ -333,7 +336,8 @@ internal static class PartnerContactWrite
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "The email address is not valid.",
-                new Dictionary<string, string> { ["email"] = "A valid email address of at most 254 characters." });
+                "email",
+                "A valid email address of at most 254 characters.");
         }
 
         return email;
@@ -360,7 +364,8 @@ internal static class PartnerContactWrite
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "The phone number is not valid.",
-                new Dictionary<string, string> { ["phone"] = "Digits, space, and + - ( ) . only, at most 32 characters." });
+                "phone",
+                "Digits, space, and + - ( ) . only, at most 32 characters.");
         }
 
         return phone;
@@ -385,7 +390,8 @@ internal static class PartnerContactWrite
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "A contact role may not exceed 32 characters.",
-                new Dictionary<string, string> { ["role"] = "At most 32 characters." });
+                "role",
+                "At most 32 characters.");
         }
 
         return role;

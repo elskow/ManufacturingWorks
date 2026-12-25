@@ -85,9 +85,9 @@ internal static class SupplierItemPricesListEndpoint
         }
 
         var items = visible.Select(MasterDataSupport.SupplierItemPriceView).ToList();
-        var nextCursor = hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null;
+        var page = Paging.Meta(rows, hasMore, x => x.Id);
 
-        return Results.Ok(new SupplierItemPricePageResponse(items, new PageMetaView(nextCursor, hasMore)));
+        return Results.Ok(new SupplierItemPricePageResponse(items, page));
     }
 }
 
@@ -116,7 +116,8 @@ internal static class SupplierItemPricesCreateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "A supplier is required.",
-                new Dictionary<string, string> { ["supplierId"] = "Required." });
+                "supplierId",
+                "Required.");
         }
 
         var partner = await MasterDataSupport.RequirePartner(database, tenantId, request.SupplierId, cancellationToken);
@@ -126,7 +127,8 @@ internal static class SupplierItemPricesCreateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_PARTNER_PROFILE_REQUIRED,
                 "The partner does not carry the supplier role.",
-                new Dictionary<string, string> { ["supplierId"] = "Set the supplier flag on the partner first." });
+                "supplierId",
+                "Set the supplier flag on the partner first.");
         }
 
         if (!partner.IsActive)
@@ -134,7 +136,8 @@ internal static class SupplierItemPricesCreateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_PARTNER_INACTIVE,
                 $"The business partner {partner.Code} is inactive.",
-                new Dictionary<string, string> { ["supplierId"] = "Inactive." });
+                "supplierId",
+                "Inactive.");
         }
 
         var hasProfile = await database.SupplierProfiles
@@ -151,7 +154,8 @@ internal static class SupplierItemPricesCreateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_PARTNER_PROFILE_REQUIRED,
                 "The supplier has no active profile for the legal entity.",
-                new Dictionary<string, string> { ["supplierId"] = "Create the supplier profile for this legal entity first." });
+                "supplierId",
+                "Create the supplier profile for this legal entity first.");
         }
 
         if (request.ItemId == Guid.Empty)
@@ -159,7 +163,8 @@ internal static class SupplierItemPricesCreateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "An item is required.",
-                new Dictionary<string, string> { ["itemId"] = "Required." });
+                "itemId",
+                "Required.");
         }
 
         var item = await MasterDataSupport.RequireItem(database, tenantId, request.ItemId, cancellationToken);
@@ -169,7 +174,8 @@ internal static class SupplierItemPricesCreateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 $"The item {item.Code} is inactive.",
-                new Dictionary<string, string> { ["itemId"] = "Inactive." });
+                "itemId",
+                "Inactive.");
         }
 
         var requestedCurrency = string.IsNullOrWhiteSpace(request.CurrencyCode)
@@ -187,7 +193,8 @@ internal static class SupplierItemPricesCreateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 $"The supplier price currency must equal the legal entity base currency {entity.BaseCurrency}.",
-                new Dictionary<string, string> { ["currencyCode"] = $"Must equal {entity.BaseCurrency}." });
+                "currencyCode",
+                $"Must equal {entity.BaseCurrency}.");
         }
 
         var price = MasterDataSupport.PositivePrice(request.UnitPrice, "unitPrice");
@@ -340,7 +347,8 @@ internal static class SupplierItemPricesDeactivateEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 $"The record is at version {supplierPrice.Version}.",
-                new Dictionary<string, string> { ["version"] = supplierPrice.Version.ToString() });
+                "version",
+                supplierPrice.Version.ToString());
         }
 
         await auditTrail.Append(

@@ -19,7 +19,8 @@ public sealed class BusinessPartnerDirectory(MasterDataDbContext database) : IBu
             throw new Rejection(
                 RejectionCodes.MASTERDATA_PARTNER_INACTIVE,
                 $"The business partner {partner.Code} is inactive.",
-                new Dictionary<string, string> { ["partnerId"] = partnerId.ToString() });
+                "partnerId",
+                partnerId.ToString());
         }
 
         return partner;

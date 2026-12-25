@@ -63,7 +63,8 @@ internal static class ItemBarcodesEndpoints
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "Barcodes cannot be added to an inactive item.",
-                new Dictionary<string, string> { ["itemId"] = "The item is inactive." });
+                "itemId",
+                "The item is inactive.");
         }
 
         var type = NormalizeType(request.Type);
@@ -79,7 +80,8 @@ internal static class ItemBarcodesEndpoints
             throw new Rejection(
                 RejectionCodes.MASTERDATA_CODE_DUPLICATE,
                 $"The barcode {value} is already assigned to an item in this tenant.",
-                new Dictionary<string, string> { ["value"] = value });
+                "value",
+                value);
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -117,7 +119,8 @@ internal static class ItemBarcodesEndpoints
             throw new Rejection(
                 RejectionCodes.MASTERDATA_CODE_DUPLICATE,
                 $"The barcode {value} is already assigned to an item in this tenant.",
-                new Dictionary<string, string> { ["value"] = value });
+                "value",
+                value);
         }
 
         await auditTrail.Append(
@@ -169,7 +172,8 @@ internal static class ItemBarcodesEndpoints
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "A barcode or item code is required.",
-                new Dictionary<string, string> { ["code"] = "Required." });
+                "code",
+                "Required.");
         }
 
         if (raw.Length > 128)
@@ -177,7 +181,8 @@ internal static class ItemBarcodesEndpoints
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "The scanned code is too long.",
-                new Dictionary<string, string> { ["code"] = "At most 128 characters." });
+                "code",
+                "At most 128 characters.");
         }
 
         var upper = raw.ToUpperInvariant();
@@ -223,7 +228,8 @@ internal static class ItemBarcodesEndpoints
         throw new Rejection(
             RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
             $"No active item matches the scanned code {raw}.",
-            new Dictionary<string, string> { ["code"] = "No matching barcode or item code." });
+            "code",
+            "No matching barcode or item code.");
     }
 
     private static ItemBarcodeView View(ItemBarcode barcode) => new(
@@ -253,7 +259,8 @@ internal static class ItemBarcodesEndpoints
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "Barcode type must be gtin-8, gtin-12, gtin-13, gtin-14, or barcode.",
-                new Dictionary<string, string> { ["type"] = "Unsupported barcode type." });
+                "type",
+                "Unsupported barcode type.");
         }
 
         return normalized;
@@ -268,7 +275,8 @@ internal static class ItemBarcodesEndpoints
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "A barcode value is required.",
-                new Dictionary<string, string> { ["value"] = "Required." });
+                "value",
+                "Required.");
         }
 
         if (type.StartsWith("gtin-", StringComparison.Ordinal))
@@ -292,7 +300,8 @@ internal static class ItemBarcodesEndpoints
                 throw new Rejection(
                     RejectionCodes.MASTERDATA_VALUE_INVALID,
                     $"A {type.ToUpperInvariant()} value must have {requiredLength} digits and a valid GS1 check digit.",
-                    new Dictionary<string, string> { ["value"] = $"Use {requiredLength} digits with a valid check digit." });
+                    "value",
+                    $"Use {requiredLength} digits with a valid check digit.");
             }
 
             return digits;
@@ -303,7 +312,8 @@ internal static class ItemBarcodesEndpoints
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "A barcode value must be 1 to 64 printable ASCII characters.",
-                new Dictionary<string, string> { ["value"] = "1 to 64 printable ASCII characters." });
+                "value",
+                "1 to 64 printable ASCII characters.");
         }
 
         return raw.ToUpperInvariant();

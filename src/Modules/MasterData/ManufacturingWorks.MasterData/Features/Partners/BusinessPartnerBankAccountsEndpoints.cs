@@ -36,7 +36,8 @@ internal static class BusinessPartnerBankAccountWrite
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "An account number is 1 to 64 characters.",
-                new Dictionary<string, string> { ["accountNumber"] = "Required, at most 64 characters." });
+                "accountNumber",
+                "Required, at most 64 characters.");
         }
 
         return accountNumber;
@@ -59,7 +60,8 @@ internal static class BusinessPartnerBankAccountWrite
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "A SWIFT code is 8 or 11 alphanumeric characters with six leading letters.",
-                new Dictionary<string, string> { ["swiftCode"] = "8 or 11 characters, e.g. DEUTDEFF or DEUTDEFF500." });
+                "swiftCode",
+                "8 or 11 characters, e.g. DEUTDEFF or DEUTDEFF500.");
         }
 
         return code;
@@ -83,7 +85,8 @@ internal static class BusinessPartnerBankAccountWrite
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "A currency code is three ISO 4217 letters.",
-                new Dictionary<string, string> { ["currencyCode"] = "Three letters, for example IDR." });
+                "currencyCode",
+                "Three letters, for example IDR.");
         }
 
         var exists = await database.Currencies
@@ -95,7 +98,8 @@ internal static class BusinessPartnerBankAccountWrite
             throw new Rejection(
                 RejectionCodes.MASTERDATA_CURRENCY_UNKNOWN,
                 "The currency does not exist in the tenant catalog.",
-                new Dictionary<string, string> { ["currencyCode"] = "An active tenant currency code." });
+                "currencyCode",
+                "An active tenant currency code.");
         }
 
         return code;
@@ -125,9 +129,9 @@ internal static class BusinessPartnerBankAccountsListEndpoint
 
         var (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id), limit, cancellationToken);
         var items = rows.Select(MasterDataSupport.BankAccountView).ToList();
-        var nextCursor = hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null;
+        var page = Paging.Meta(rows, hasMore, x => x.Id);
 
-        return Results.Ok(new BusinessPartnerBankAccountPageResponse(items, new PageMetaView(nextCursor, hasMore)));
+        return Results.Ok(new BusinessPartnerBankAccountPageResponse(items, page));
     }
 }
 
@@ -250,7 +254,8 @@ internal static class BusinessPartnerBankAccountsCreateEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 "Another bank account changed at the same time.",
-                new Dictionary<string, string> { ["partnerId"] = partnerId.ToString() });
+                "partnerId",
+                partnerId.ToString());
         }
 
         await auditTrail.Append(
@@ -274,7 +279,8 @@ internal static class BusinessPartnerBankAccountsCreateEndpoint
     internal static Rejection Duplicate(string accountNumber) => new(
         RejectionCodes.MASTERDATA_BANK_ACCOUNT_DUPLICATE,
         "An active bank account with this account number already exists for the partner.",
-        new Dictionary<string, string> { ["accountNumber"] = accountNumber });
+        "accountNumber",
+        accountNumber);
 
     internal static Task<int> ClearOtherPrimariesAsync(
         MasterDataDbContext database,
@@ -354,7 +360,8 @@ internal static class BusinessPartnerBankAccountsPatchEndpoint
                 throw new Rejection(
                     RejectionCodes.MASTERDATA_VALUE_INVALID,
                     "An inactive bank account cannot be primary.",
-                    new Dictionary<string, string> { ["isPrimary"] = "Only an active account can be primary." });
+                    "isPrimary",
+                    "Only an active account can be primary.");
             }
 
             isPrimary = false;
@@ -443,7 +450,8 @@ internal static class BusinessPartnerBankAccountsPatchEndpoint
                 throw new Rejection(
                     RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                     $"The record is at version {existing.Version}.",
-                    new Dictionary<string, string> { ["version"] = existing.Version.ToString() });
+                    "version",
+                    existing.Version.ToString());
             }
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
@@ -457,7 +465,8 @@ internal static class BusinessPartnerBankAccountsPatchEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 "Another bank account changed at the same time.",
-                new Dictionary<string, string> { ["partnerId"] = partnerId.ToString() });
+                "partnerId",
+                partnerId.ToString());
         }
 
         MasterDataSupport.EnqueuePartnerUpdated(
@@ -522,7 +531,8 @@ internal static class BusinessPartnerBankAccountsDeleteEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 $"The record is at version {existing.Version}.",
-                new Dictionary<string, string> { ["version"] = existing.Version.ToString() });
+                "version",
+                existing.Version.ToString());
         }
 
         MasterDataSupport.EnqueuePartnerUpdated(

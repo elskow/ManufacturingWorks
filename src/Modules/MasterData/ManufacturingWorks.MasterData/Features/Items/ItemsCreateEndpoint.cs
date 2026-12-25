@@ -49,7 +49,8 @@ internal static class ItemsCreateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_TRACKING_POLICY_INVALID,
                 "Required expiry needs lot tracking.",
-                new Dictionary<string, string> { ["expiryRequired"] = "Only valid with lot tracking." });
+                "expiryRequired",
+                "Only valid with lot tracking.");
         }
 
         await MasterDataSupport.RequireUom(database, tenantId, baseUom, cancellationToken);
@@ -97,7 +98,8 @@ internal static class ItemsCreateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_CODE_DUPLICATE,
                 $"The code {code} already exists in this tenant.",
-                new Dictionary<string, string> { ["code"] = code });
+                "code",
+                code);
         }
 
         await auditTrail.Append(

@@ -41,9 +41,9 @@ internal static class TaxRegistrationsListEndpoint
         cancellationToken);
 
         var items = rows.Select(MasterDataSupport.TaxRegistrationView).ToList();
-        var nextCursor = hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null;
+        var page = Paging.Meta(rows, hasMore, x => x.Id);
 
-        return Results.Ok(new TaxRegistrationPageResponse(items, new PageMetaView(nextCursor, hasMore)));
+        return Results.Ok(new TaxRegistrationPageResponse(items, page));
     }
 }
 
@@ -134,7 +134,8 @@ internal static class TaxRegistrationsUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "The update must change at least one field.",
-                new Dictionary<string, string> { ["number"] = "Provide a field to update." });
+                "number",
+                "Provide a field to update.");
         }
 
         var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, existing.Version);
@@ -184,7 +185,8 @@ internal static class TaxRegistrationsUpdateEndpoint
                 throw new Rejection(
                     RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                     $"The record is at version {existing.Version}.",
-                    new Dictionary<string, string> { ["version"] = existing.Version.ToString() });
+                    "version",
+                    existing.Version.ToString());
             }
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
@@ -269,7 +271,8 @@ internal static class TaxRegistrationsDeactivateEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 $"The record is at version {existing.Version}.",
-                new Dictionary<string, string> { ["version"] = existing.Version.ToString() });
+                "version",
+                existing.Version.ToString());
         }
 
         var eventId = Guid.NewGuid();
@@ -323,7 +326,8 @@ internal static class TaxRegistrationWrite
             throw new Rejection(
                 RejectionCodes.MASTERDATA_TAX_TYPE_INVALID,
                 "The tax type is VAT, EXCISE, OTHER, NPWP, or NIK.",
-                new Dictionary<string, string> { ["taxType"] = "VAT, EXCISE, OTHER, NPWP, or NIK." });
+                "taxType",
+                "VAT, EXCISE, OTHER, NPWP, or NIK.");
         }
 
         return taxType;

@@ -71,9 +71,9 @@ internal static class PartnerAddressesListEndpoint
 
         var visible = rows.Where(x => visibility[x.LegalEntityId]).ToList();
         var items = visible.Select(MasterDataSupport.AddressView).ToList();
-        var nextCursor = hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null;
+        var page = Paging.Meta(rows, hasMore, x => x.Id);
 
-        return Results.Ok(new PartnerAddressPageResponse(items, new PageMetaView(nextCursor, hasMore)));
+        return Results.Ok(new PartnerAddressPageResponse(items, page));
     }
 }
 
@@ -118,7 +118,8 @@ internal static class PartnerAddressesCreateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_ADDRESS_DEFAULT_CONFLICT,
                 "A default address for this partner, legal entity, and role already exists.",
-                new Dictionary<string, string> { ["role"] = address.Role });
+                "role",
+                address.Role);
         }
 
         database.PartnerAddresses.Add(address);
@@ -135,7 +136,8 @@ internal static class PartnerAddressesCreateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_ADDRESS_DEFAULT_CONFLICT,
                 "A default address for this partner, legal entity, and role already exists.",
-                new Dictionary<string, string> { ["role"] = address.Role });
+                "role",
+                address.Role);
         }
 
         await auditTrail.Append(
@@ -194,7 +196,8 @@ internal static class PartnerAddressesUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 "The update must change at least one field.",
-                new Dictionary<string, string> { ["line1"] = "Provide a field to update." });
+                "line1",
+                "Provide a field to update.");
         }
 
         var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, existing.Version);
@@ -224,7 +227,8 @@ internal static class PartnerAddressesUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_ADDRESS_DEFAULT_CONFLICT,
                 "An address carries one role and cannot default both billing and shipping.",
-                new Dictionary<string, string> { ["isDefault"] = "One default role per address." });
+                "isDefault",
+                "One default role per address.");
         }
 
         var role = request.Role is null ? existing.Role : PartnerAddressWrite.Role(request.Role);
@@ -282,7 +286,8 @@ internal static class PartnerAddressesUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_ADDRESS_DEFAULT_CONFLICT,
                 "A default address for this partner, legal entity, and role already exists.",
-                new Dictionary<string, string> { ["role"] = role });
+                "role",
+                role);
         }
 
         var after = existing with
@@ -325,7 +330,8 @@ internal static class PartnerAddressesUpdateEndpoint
                 throw new Rejection(
                     RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                     $"The record is at version {existing.Version}.",
-                    new Dictionary<string, string> { ["version"] = existing.Version.ToString() });
+                    "version",
+                    existing.Version.ToString());
             }
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
@@ -333,7 +339,8 @@ internal static class PartnerAddressesUpdateEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_ADDRESS_DEFAULT_CONFLICT,
                 "A default address for this partner, legal entity, and role already exists.",
-                new Dictionary<string, string> { ["role"] = role });
+                "role",
+                role);
         }
 
         var eventId = Guid.NewGuid();
@@ -417,7 +424,8 @@ internal static class PartnerAddressesDeactivateEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 $"The record is at version {existing.Version}.",
-                new Dictionary<string, string> { ["version"] = existing.Version.ToString() });
+                "version",
+                existing.Version.ToString());
         }
 
         var eventId = Guid.NewGuid();
@@ -453,7 +461,8 @@ internal static class PartnerAddressWrite
             throw new Rejection(
                 RejectionCodes.MASTERDATA_SETTINGS_SCOPE_INVALID,
                 "A legal entity is required for a partner address.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+                "legalEntityId",
+                "Required.");
         }
 
         if (request.IsDefaultBilling == true && request.IsDefaultShipping == true)
@@ -461,7 +470,8 @@ internal static class PartnerAddressWrite
             throw new Rejection(
                 RejectionCodes.MASTERDATA_ADDRESS_DEFAULT_CONFLICT,
                 "An address carries one role and cannot default both billing and shipping.",
-                new Dictionary<string, string> { ["isDefault"] = "One default role per address." });
+                "isDefault",
+                "One default role per address.");
         }
 
         var flaggedDefault = role switch
@@ -500,7 +510,8 @@ internal static class PartnerAddressWrite
             throw new Rejection(
                 RejectionCodes.MASTERDATA_ADDRESS_ROLE_INVALID,
                 "An address role is billing, shipping, or registered.",
-                new Dictionary<string, string> { ["role"] = "billing, shipping, or registered." });
+                "role",
+                "billing, shipping, or registered.");
         }
 
         return role;

@@ -24,7 +24,8 @@ internal static class ItemsListEndpoint
             throw new Rejection(
                 RejectionCodes.MASTERDATA_SETTINGS_SCOPE_INVALID,
                 "Sellable items require a legal entity.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required when sellable is set." });
+                "legalEntityId",
+                "Required when sellable is set.");
         }
 
         var query = database.Items
@@ -57,8 +58,8 @@ internal static class ItemsListEndpoint
         cancellationToken);
 
         var items = rows.Select(MasterDataSupport.View).ToList();
-        var nextCursor = hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null;
+        var page = Paging.Meta(rows, hasMore, x => x.Id);
 
-        return Results.Ok(new ItemPageResponse(items, new PageMetaView(nextCursor, hasMore)));
+        return Results.Ok(new ItemPageResponse(items, page));
     }
 }

@@ -43,7 +43,8 @@ internal static class ItemCompanySettingsGetEndpoint
             ?? throw new Rejection(
                 RejectionCodes.MASTERDATA_SETTINGS_SCOPE_INVALID,
                 "A legal entity is required to read company settings.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+                "legalEntityId",
+                "Required.");
 
         await MasterDataSupport.AuthorizeLegalEntity(
             legalEntities,
@@ -173,7 +174,8 @@ internal static class ItemCompanySettingsWrite
             throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 $"{field} must be a non-negative quantity with at most six decimal places.",
-                new Dictionary<string, string> { [field] = "Non-negative, at most six decimal places." });
+                field,
+                "Non-negative, at most six decimal places.");
         }
 
         return Amounts.RoundQuantity(quantity);
@@ -416,7 +418,8 @@ internal static class ItemCompanySettingsWrite
                 throw new Rejection(
                     RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                     $"The record is at version {existing.Version}.",
-                    new Dictionary<string, string> { ["version"] = existing.Version.ToString() });
+                    "version",
+                    existing.Version.ToString());
             }
         }
 

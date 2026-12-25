@@ -59,7 +59,8 @@ internal static class SalesOrderAmendmentEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "An amendment requires at least one line.",
-                new Dictionary<string, string> { ["lines"] = "At least one line." });
+                "lines",
+                "At least one line.");
         }
 
         var reason = Format.Text(body.Reason, "reason", 500, true);
@@ -73,11 +74,12 @@ internal static class SalesOrderAmendmentEndpoints
         });
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
-        var replay = await database.IdempotencyKeys
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                x => x.TenantId == tenantId && x.Operation == Operation && x.Key == idempotencyKey,
-                cancellationToken);
+        var replay = await SalesIdempotency.FindAsync(
+            database,
+            tenantId,
+            Operation,
+            idempotencyKey,
+            cancellationToken);
 
         if (replay is not null)
         {
@@ -86,7 +88,8 @@ internal static class SalesOrderAmendmentEndpoints
                 throw new Rejection(
                     RejectionCodes.SALES_IDEMPOTENCY_KEY_REUSED,
                     "The idempotency key was used for another amendment request.",
-                    new Dictionary<string, string> { ["Idempotency-Key"] = "Use a new key for another payload." });
+                    "Idempotency-Key",
+                    "Use a new key for another payload.");
             }
 
             var replayOrder = await SalesOrderQueries.FindAsync(database, tenantId, salesOrderId, cancellationToken)
@@ -110,7 +113,8 @@ internal static class SalesOrderAmendmentEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_ORDER_AMENDMENT_BLOCKED,
                 "The order has an unapproved credit hold and cannot be amended.",
-                new Dictionary<string, string> { ["creditDecision"] = order.CreditDecision ?? "blocked" });
+                "creditDecision",
+                order.CreditDecision ?? "blocked");
         }
 
         if (order.Status is not (SalesOrderStatuses.Draft
@@ -121,7 +125,8 @@ internal static class SalesOrderAmendmentEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_ORDER_AMENDMENT_BLOCKED,
                 $"A sales order in {order.Status} cannot be amended.",
-                new Dictionary<string, string> { ["status"] = order.Status });
+                "status",
+                order.Status);
         }
 
         var hasDeliveries = await database.DeliveryRequests
@@ -150,7 +155,8 @@ internal static class SalesOrderAmendmentEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_ORDER_AMENDMENT_BLOCKED,
                 "The order has delivered or invoiced quantity and cannot be amended.",
-                new Dictionary<string, string> { ["status"] = order.Status });
+                "status",
+                order.Status);
         }
 
         var projection = await SalesReservations.ReconcileAsync(
@@ -183,7 +189,8 @@ internal static class SalesOrderAmendmentEndpoints
                     throw new Rejection(
                         RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                         "Each sales order line may appear only once in an amendment.",
-                        new Dictionary<string, string> { ["salesOrderLineId"] = "Duplicate line." });
+                        "salesOrderLineId",
+                        "Duplicate line.");
                 }
 
                 if (!reconciledById.ContainsKey(requestedId))
@@ -191,7 +198,8 @@ internal static class SalesOrderAmendmentEndpoints
                     throw new Rejection(
                         RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                         "No sales order line matches the identifier.",
-                        new Dictionary<string, string> { ["salesOrderLineId"] = requestedId.ToString() });
+                        "salesOrderLineId",
+                        requestedId.ToString());
                 }
             }
 
@@ -248,7 +256,8 @@ internal static class SalesOrderAmendmentEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "A quantity value is required.",
-                    new Dictionary<string, string> { [$"{field}.quantity.value"] = "A decimal quantity is required." });
+                    $"{field}.quantity.value",
+                    "A decimal quantity is required.");
             }
 
             var (itemSnapshot, baseQuantity, baseUom) = await SalesItems.BaseAsync(
@@ -409,7 +418,8 @@ internal static class SalesOrderAmendmentEndpoints
                         throw new Rejection(
                             RejectionCodes.SALES_DISCOUNT_OVERRIDE_REQUIRED,
                             $"The discount exceeds the configured maximum of {maxDiscount:0.0000} percent.",
-                            new Dictionary<string, string> { [$"{field}.discountPercent"] = "Requires sales.discount.override." });
+                            $"{field}.discountPercent",
+                            "Requires sales.discount.override.");
                     }
 
                     var providedReason = Format.Text(payload.DiscountOverrideReason, $"{field}.discountOverrideReason", 500, false);
@@ -769,71 +779,66 @@ internal static class SalesOrderAmendmentEndpoints
             CreatedAt = now
         };
         database.SalesOrderAmendments.Add(amendment);
-        database.IdempotencyKeys.Add(new IdempotencyKey
-        {
-            Id = Guid.NewGuid(),
-            TenantId = tenantId,
-            Operation = Operation,
-            Key = idempotencyKey,
-            ResourceId = amendmentId,
-            RequestFingerprint = fingerprint,
-            CreatedAt = now
-        });
-
-        var eventId = Guid.NewGuid();
-        OutboxWriter<OutboxMessage>.Add(
+        SalesIdempotency.Record(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            Operation,
+            idempotencyKey,
+            amendmentId,
+            fingerprint,
+            now);
+
+        SalesOutbox.Publish(
+            database,
+            tenantId,
+            "SalesOrderAmended",
+            eventId => new
+            {
                 eventId,
-                "SalesOrderAmended",
-                new
+                tenantId,
+                occurredAt = now,
+                salesOrderId = order.Id,
+                order.DocumentNumber,
+                order.LegalEntityId,
+                order.CustomerId,
+                amendmentId,
+                previousVersion,
+                version = updatedOrder.Version,
+                previousStatus,
+                status = updatedOrder.Status,
+                reason,
+                previousTotalAmount,
+                totalAmount = total,
+                updatedOrder.Currency,
+                actorUserId = session.UserId,
+                releasedReservations = released,
+                reservedReservations = reservationRowsAdded.Count,
+                credit = new
                 {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    salesOrderId = order.Id,
-                    order.DocumentNumber,
-                    order.LegalEntityId,
-                    order.CustomerId,
-                    amendmentId,
-                    previousVersion,
-                    version = updatedOrder.Version,
-                    previousStatus,
-                    status = updatedOrder.Status,
-                    reason,
-                    previousTotalAmount,
-                    totalAmount = total,
-                    updatedOrder.Currency,
-                    actorUserId = session.UserId,
-                    releasedReservations = released,
-                    reservedReservations = reservationRowsAdded.Count,
-                    credit = new
-                    {
-                        decision = updatedOrder.CreditDecision,
-                        exposure = updatedOrder.CreditExposure,
-                        creditLimit = updatedOrder.CreditLimit,
-                        overrideActorId = updatedOrder.CreditOverrideActorId,
-                        overrideReason = updatedOrder.CreditOverrideReason
-                    },
-                    lines = finalLines.Select(x => new
-                    {
-                        salesOrderLineId = x.Id,
-                        x.ItemId,
-                        x.WarehouseId,
-                        x.StorageLocationId,
-                        x.LotId,
-                        x.SerialId,
-                        orderedQuantity = x.OrderedQuantity,
-                        reservedQuantity = x.ReservedQuantity,
-                        x.Uom,
-                        x.UnitPrice,
-                        x.DiscountPercent,
-                        x.LineAmount
-                    })
+                    decision = updatedOrder.CreditDecision,
+                    exposure = updatedOrder.CreditExposure,
+                    creditLimit = updatedOrder.CreditLimit,
+                    overrideActorId = updatedOrder.CreditOverrideActorId,
+                    overrideReason = updatedOrder.CreditOverrideReason
                 },
-                now,
-                SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
+                lines = finalLines.Select(x => new
+                {
+                    salesOrderLineId = x.Id,
+                    x.ItemId,
+                    x.WarehouseId,
+                    x.StorageLocationId,
+                    x.LotId,
+                    x.SerialId,
+                    orderedQuantity = x.OrderedQuantity,
+                    reservedQuantity = x.ReservedQuantity,
+                    x.Uom,
+                    x.UnitPrice,
+                    x.DiscountPercent,
+                    x.LineAmount
+                })
+            },
+            now,
+            SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

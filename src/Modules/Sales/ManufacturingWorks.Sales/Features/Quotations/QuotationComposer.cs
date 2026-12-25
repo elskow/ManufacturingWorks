@@ -50,7 +50,8 @@ internal static class QuotationComposer
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A quotation requires at least one line.",
-                new Dictionary<string, string> { ["lines"] = "At least one line." });
+                "lines",
+                "At least one line.");
         }
 
         var maxDiscount = SalesSettings.MaxDiscountPercent(configuration);
@@ -66,7 +67,8 @@ internal static class QuotationComposer
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "Every line requires an item.",
-                    new Dictionary<string, string> { [$"{field}.itemId"] = "Required." });
+                    $"{field}.itemId",
+                    "Required.");
             }
 
             var settings = await SalesItems.RequireSellableSettingsAsync(
@@ -134,7 +136,8 @@ internal static class QuotationComposer
                     throw new Rejection(
                         RejectionCodes.SALES_DISCOUNT_OVERRIDE_REQUIRED,
                         $"The discount exceeds the configured maximum of {maxDiscount:0.0000} percent.",
-                        new Dictionary<string, string> { [$"{field}.discountPercent"] = "Requires sales.discount.override." });
+                        $"{field}.discountPercent",
+                        "Requires sales.discount.override.");
                 }
 
                 overrideReason = Format.Text(payload.DiscountOverrideReason, $"{field}.discountOverrideReason", 500, true);

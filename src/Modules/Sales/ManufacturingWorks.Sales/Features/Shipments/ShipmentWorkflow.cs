@@ -143,7 +143,8 @@ internal static class ShipmentWorkflow
             throw new Rejection(
                 RejectionCodes.SALES_SHIPMENT_TRACKING_DUPLICATE,
                 "The carrier tracking number is already used by another shipment.",
-                new Dictionary<string, string> { ["trackingNumber"] = "Unique per carrier." });
+                "trackingNumber",
+                "Unique per carrier.");
         }
     }
 
@@ -206,37 +207,34 @@ internal static class ShipmentWorkflow
         DateTimeOffset now,
         string correlationId)
     {
-        var eventId = Guid.NewGuid();
-        OutboxWriter<OutboxMessage>.Add(
+        SalesOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "ShipmentCreated",
+            eventId => new
+            {
                 eventId,
-                "ShipmentCreated",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    shipmentId = shipment.Id,
-                    shipmentNumber = shipment.ShipmentNumber,
-                    deliveryRequestId = delivery.Id,
-                    deliveryNumber = delivery.DocumentNumber,
-                    salesOrderId = order.Id,
-                    orderNumber = order.DocumentNumber,
-                    shipment.LegalEntityId,
-                    customerId = order.CustomerId,
-                    shipment.WarehouseId,
-                    carrier = shipment.Carrier,
-                    trackingNumber = shipment.TrackingNumber,
-                    status = shipment.Status,
-                    shippedAt = shipment.ShippedAt,
-                    estimatedDeliveryAt = shipment.EstimatedDeliveryAt,
-                    actorUserId,
-                    version = shipment.Version
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                shipmentId = shipment.Id,
+                shipmentNumber = shipment.ShipmentNumber,
+                deliveryRequestId = delivery.Id,
+                deliveryNumber = delivery.DocumentNumber,
+                salesOrderId = order.Id,
+                orderNumber = order.DocumentNumber,
+                shipment.LegalEntityId,
+                customerId = order.CustomerId,
+                shipment.WarehouseId,
+                carrier = shipment.Carrier,
+                trackingNumber = shipment.TrackingNumber,
+                status = shipment.Status,
+                shippedAt = shipment.ShippedAt,
+                estimatedDeliveryAt = shipment.EstimatedDeliveryAt,
+                actorUserId,
+                version = shipment.Version
+            },
+            now,
+            correlationId);
     }
 
     internal static void AddStatusChangedEvent(
@@ -250,37 +248,34 @@ internal static class ShipmentWorkflow
         string correlationId,
         string? reason = null)
     {
-        var eventId = Guid.NewGuid();
-        OutboxWriter<OutboxMessage>.Add(
+        SalesOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "ShipmentStatusChanged",
+            eventId => new
+            {
                 eventId,
-                "ShipmentStatusChanged",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    shipmentId = shipment.Id,
-                    shipmentNumber = shipment.ShipmentNumber,
-                    deliveryRequestId = delivery.Id,
-                    deliveryNumber = delivery.DocumentNumber,
-                    salesOrderId = delivery.SalesOrderId,
-                    shipment.LegalEntityId,
-                    previousStatus,
-                    status = shipment.Status,
-                    carrier = shipment.Carrier,
-                    trackingNumber = shipment.TrackingNumber,
-                    shippedAt = shipment.ShippedAt,
-                    estimatedDeliveryAt = shipment.EstimatedDeliveryAt,
-                    deliveredAt = shipment.DeliveredAt,
-                    actorUserId,
-                    reason,
-                    version = shipment.Version
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                shipmentId = shipment.Id,
+                shipmentNumber = shipment.ShipmentNumber,
+                deliveryRequestId = delivery.Id,
+                deliveryNumber = delivery.DocumentNumber,
+                salesOrderId = delivery.SalesOrderId,
+                shipment.LegalEntityId,
+                previousStatus,
+                status = shipment.Status,
+                carrier = shipment.Carrier,
+                trackingNumber = shipment.TrackingNumber,
+                shippedAt = shipment.ShippedAt,
+                estimatedDeliveryAt = shipment.EstimatedDeliveryAt,
+                deliveredAt = shipment.DeliveredAt,
+                actorUserId,
+                reason,
+                version = shipment.Version
+            },
+            now,
+            correlationId);
     }
 
     internal static void AddDispatchedEvent(
@@ -297,50 +292,47 @@ internal static class ShipmentWorkflow
         DateTimeOffset now,
         string correlationId)
     {
-        var eventId = Guid.NewGuid();
-        OutboxWriter<OutboxMessage>.Add(
+        SalesOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "ShipmentDispatched",
+            eventId => new
+            {
                 eventId,
-                "ShipmentDispatched",
-                new
+                tenantId,
+                occurredAt = now,
+                shipmentId = shipment.Id,
+                shipmentNumber = shipment.ShipmentNumber,
+                deliveryRequestId = delivery.Id,
+                deliveryNumber = delivery.DocumentNumber,
+                salesOrderId = order.Id,
+                orderNumber = order.DocumentNumber,
+                shipment.LegalEntityId,
+                customerId = order.CustomerId,
+                delivery.WarehouseId,
+                carrier = shipment.Carrier,
+                trackingNumber = shipment.TrackingNumber,
+                shippingInstructions = delivery.ShippingInstructions,
+                specialHandling = delivery.SpecialHandling,
+                status = shipment.Status,
+                shippedAt = shipment.ShippedAt,
+                estimatedDeliveryAt = shipment.EstimatedDeliveryAt,
+                stockPostingId,
+                stockPostingNumber,
+                goodsIssueAt,
+                goodsIssueDate,
+                lines = deliveryLines.Select(line => new
                 {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    shipmentId = shipment.Id,
-                    shipmentNumber = shipment.ShipmentNumber,
-                    deliveryRequestId = delivery.Id,
-                    deliveryNumber = delivery.DocumentNumber,
-                    salesOrderId = order.Id,
-                    orderNumber = order.DocumentNumber,
-                    shipment.LegalEntityId,
-                    customerId = order.CustomerId,
-                    delivery.WarehouseId,
-                    carrier = shipment.Carrier,
-                    trackingNumber = shipment.TrackingNumber,
-                    shippingInstructions = delivery.ShippingInstructions,
-                    specialHandling = delivery.SpecialHandling,
-                    status = shipment.Status,
-                    shippedAt = shipment.ShippedAt,
-                    estimatedDeliveryAt = shipment.EstimatedDeliveryAt,
-                    stockPostingId,
-                    stockPostingNumber,
-                    goodsIssueAt,
-                    goodsIssueDate,
-                    lines = deliveryLines.Select(line => new
-                    {
-                        deliveryRequestLineId = line.Id,
-                        line.SalesOrderLineId,
-                        line.ItemId,
-                        line.DeliveredQuantity,
-                        line.Uom
-                    }),
-                    version = shipment.Version
-                },
-                now,
-                correlationId));
+                    deliveryRequestLineId = line.Id,
+                    line.SalesOrderLineId,
+                    line.ItemId,
+                    line.DeliveredQuantity,
+                    line.Uom
+                }),
+                version = shipment.Version
+            },
+            now,
+            correlationId);
     }
 
     internal static void AddDeliveredEvents(
@@ -368,39 +360,36 @@ internal static class ShipmentWorkflow
                 correlationId);
         }
 
-        var deliveredEventId = Guid.NewGuid();
-        OutboxWriter<OutboxMessage>.Add(
+        SalesOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
+            tenantId,
+            "ShipmentDelivered",
+            deliveredEventId => new
+            {
+                eventId = deliveredEventId,
                 tenantId,
-                deliveredEventId,
-                "ShipmentDelivered",
-                new
-                {
-                    eventId = deliveredEventId,
-                    tenantId,
-                    occurredAt = now,
-                    shipmentId = shipment.Id,
-                    shipmentNumber = shipment.ShipmentNumber,
-                    deliveryRequestId = delivery.Id,
-                    deliveryNumber = delivery.DocumentNumber,
-                    salesOrderId = order.Id,
-                    orderNumber = order.DocumentNumber,
-                    shipment.LegalEntityId,
-                    customerId = order.CustomerId,
-                    carrier = shipment.Carrier,
-                    trackingNumber = shipment.TrackingNumber,
-                    status = shipment.Status,
-                    shippedAt = shipment.ShippedAt,
-                    deliveredAt = shipment.DeliveredAt,
-                    proofOfDeliveryId = proof.Id,
-                    recipientName = proof.RecipientName,
-                    receivedAt = proof.ReceivedAt,
-                    recordedBy = actorUserId,
-                    version = shipment.Version
-                },
-                now,
-                correlationId));
+                occurredAt = now,
+                shipmentId = shipment.Id,
+                shipmentNumber = shipment.ShipmentNumber,
+                deliveryRequestId = delivery.Id,
+                deliveryNumber = delivery.DocumentNumber,
+                salesOrderId = order.Id,
+                orderNumber = order.DocumentNumber,
+                shipment.LegalEntityId,
+                customerId = order.CustomerId,
+                carrier = shipment.Carrier,
+                trackingNumber = shipment.TrackingNumber,
+                status = shipment.Status,
+                shippedAt = shipment.ShippedAt,
+                deliveredAt = shipment.DeliveredAt,
+                proofOfDeliveryId = proof.Id,
+                recipientName = proof.RecipientName,
+                receivedAt = proof.ReceivedAt,
+                recordedBy = actorUserId,
+                version = shipment.Version
+            },
+            now,
+            correlationId);
 
         AddProofOfDeliveryEvent(
             database,
@@ -425,38 +414,35 @@ internal static class ShipmentWorkflow
         string correlationId,
         string action)
     {
-        var eventId = Guid.NewGuid();
-        OutboxWriter<OutboxMessage>.Add(
+        SalesOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "ProofOfDeliveryRecorded",
+            eventId => new
+            {
                 eventId,
-                "ProofOfDeliveryRecorded",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    action,
-                    proofOfDeliveryId = proof.Id,
-                    shipmentId = shipment.Id,
-                    shipmentNumber = shipment.ShipmentNumber,
-                    deliveryRequestId = delivery.Id,
-                    deliveryNumber = delivery.DocumentNumber,
-                    shipment.LegalEntityId,
-                    recipientName = proof.RecipientName,
-                    receivedAt = proof.ReceivedAt,
-                    signatureText = proof.SignatureText,
-                    note = proof.Note,
-                    photoReference = proof.PhotoReference,
-                    documentReference = proof.DocumentReference,
-                    recordedBy = proof.RecordedBy,
-                    actorUserId,
-                    proofVersion = proof.Version,
-                    version = shipment.Version
-                },
-                now,
-                correlationId));
+                tenantId,
+                occurredAt = now,
+                action,
+                proofOfDeliveryId = proof.Id,
+                shipmentId = shipment.Id,
+                shipmentNumber = shipment.ShipmentNumber,
+                deliveryRequestId = delivery.Id,
+                deliveryNumber = delivery.DocumentNumber,
+                shipment.LegalEntityId,
+                recipientName = proof.RecipientName,
+                receivedAt = proof.ReceivedAt,
+                signatureText = proof.SignatureText,
+                note = proof.Note,
+                photoReference = proof.PhotoReference,
+                documentReference = proof.DocumentReference,
+                recordedBy = proof.RecordedBy,
+                actorUserId,
+                proofVersion = proof.Version,
+                version = shipment.Version
+            },
+            now,
+            correlationId);
     }
 
     internal static async Task<ShipmentDispatchSync?> SyncOnDeliveryPostAsync(

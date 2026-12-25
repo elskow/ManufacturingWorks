@@ -11,7 +11,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace ManufacturingWorks.Sales;
 
-internal static class DeliveryPosting
+internal static partial class DeliveryPosting
 {
     private const string ShipOperation = "sales_delivery_ship";
 
@@ -143,20 +143,20 @@ internal static class DeliveryPosting
 
             if (shipIdempotencyKey is not null)
             {
-                var usedKey = await database.IdempotencyKeys
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(
-                        x => x.TenantId == tenantId
-                            && x.Operation == ShipOperation
-                            && x.Key == shipIdempotencyKey,
-                        cancellationToken);
+                var usedKey = await SalesIdempotency.FindAsync(
+                    database,
+                    tenantId,
+                    ShipOperation,
+                    shipIdempotencyKey,
+                    cancellationToken);
 
                 if (usedKey is not null && usedKey.ResourceId != deliveryRequestId)
                 {
                     throw new Rejection(
                         RejectionCodes.SALES_IDEMPOTENCY_KEY_REUSED,
                         "The idempotency key was used for another delivery request.",
-                        new Dictionary<string, string> { ["Idempotency-Key"] = "Use a new key for another delivery." });
+                        "Idempotency-Key",
+                        "Use a new key for another delivery.");
                 }
             }
 
@@ -249,7 +249,8 @@ internal static class DeliveryPosting
                 throw new Rejection(
                     RejectionCodes.SALES_DELIVERY_TRANSITION_INVALID,
                     $"A delivery request in {delivery.Status} cannot be {(ship ? "shipped" : "confirmed")}.",
-                    new Dictionary<string, string> { ["status"] = delivery.Status });
+                    "status",
+                    delivery.Status);
             }
 
             if (!ship)
@@ -294,7 +295,8 @@ internal static class DeliveryPosting
                     throw new Rejection(
                         RejectionCodes.SALES_DELIVERY_INSTRUCTION_INVALID,
                         "A carrier is required before a shipment can be dispatched.",
-                        new Dictionary<string, string> { ["carrier"] = "Required." });
+                        "carrier",
+                        "Required.");
                 }
 
                 ValidateInstructionLength(delivery.ShippingInstructions, 2000, "shippingInstructions");
@@ -335,7 +337,8 @@ internal static class DeliveryPosting
                 throw new Rejection(
                     RejectionCodes.SALES_ORDER_TRANSITION_INVALID,
                     $"A sales order in {order.Status} cannot deliver.",
-                    new Dictionary<string, string> { ["status"] = order.Status });
+                    "status",
+                    order.Status);
             }
 
             var orderLines = await SalesOrderQueries.LockLinesAsync(
@@ -411,7 +414,8 @@ internal static class DeliveryPosting
                     throw new Rejection(
                         RejectionCodes.INVENTORY_SERIAL_MISMATCH,
                         "The delivery serial number does not match the serial reserved for the sales order line.",
-                        new Dictionary<string, string> { [$"lines[{index}].serialId"] = "Must match the reserved serial number." });
+                        $"lines[{index}].serialId",
+                        "Must match the reserved serial number.");
                 }
             }
 
@@ -422,7 +426,8 @@ internal static class DeliveryPosting
                     throw new Rejection(
                         RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                         "The sales order line does not belong to this sales order.",
-                        new Dictionary<string, string> { ["salesOrderLineId"] = orderLineId.ToString() });
+                        "salesOrderLineId",
+                        orderLineId.ToString());
                 }
 
                 var deliverable = Amounts.RoundQuantity(orderLine.ReservedQuantity);
@@ -432,7 +437,8 @@ internal static class DeliveryPosting
                     throw new Rejection(
                         RejectionCodes.SALES_RESERVATION_MISSING,
                         "Every delivery line requires an open stock reservation.",
-                        new Dictionary<string, string> { ["salesOrderLineId"] = orderLineId.ToString() });
+                        "salesOrderLineId",
+                        orderLineId.ToString());
                 }
 
                 if (requested > deliverable)
@@ -472,7 +478,8 @@ internal static class DeliveryPosting
                     throw new Rejection(
                         RejectionCodes.SALES_PICK_TASK_NOT_COMPLETE,
                         "A completed pick task is required before the delivery can be shipped.",
-                        new Dictionary<string, string> { ["deliveryRequestId"] = deliveryRequestId.ToString() });
+                        "deliveryRequestId",
+                        deliveryRequestId.ToString());
                 }
 
                 shipPickLines = await database.PickTaskLines
@@ -674,10 +681,8 @@ internal static class DeliveryPosting
                     throw new Rejection(
                         RejectionCodes.SALES_DELIVERY_ISSUE_MISMATCH,
                         "The Inventory issue result omitted a requested delivery movement line.",
-                        new Dictionary<string, string>
-                        {
-                            ["lineIndex"] = index.ToString(CultureInfo.InvariantCulture)
-                        });
+                        "lineIndex",
+                        index.ToString(CultureInfo.InvariantCulture));
                 }
 
                 var requestedQuantity = Amounts.RoundQuantity(requestedLine.Quantity);
@@ -773,15 +778,14 @@ internal static class DeliveryPosting
 
             if (ship)
             {
-                database.IdempotencyKeys.Add(new IdempotencyKey
-                {
-                    Id = Guid.NewGuid(),
-                    TenantId = tenantId,
-                    Operation = ShipOperation,
-                    Key = shipIdempotencyKey!,
-                    ResourceId = delivery.Id,
-                    CreatedAt = now
-                });
+                SalesIdempotency.Record(
+                    database,
+                    tenantId,
+                    ShipOperation,
+                    shipIdempotencyKey!,
+                    delivery.Id,
+                    null,
+                    now);
             }
 
             await database.SaveChangesAsync(cancellationToken);
@@ -914,139 +918,5 @@ internal static class DeliveryPosting
             finalDelivery,
             finalLines,
             finalProgress.GetValueOrDefault(deliveryRequestId)));
-    }
-
-    internal static async Task<(CustomerInvoicePreparation InvoicePreparation, ConfirmedDeliveryEvent ConfirmedEvent)> FinalizeConfirmedDeliveryAsync(
-        SalesDbContext database,
-        IStockReservations reservations,
-        IItemCatalog items,
-        ICustomerCreditSettings creditSettings,
-        ILegalEntityDirectory legalEntities,
-        Guid tenantId,
-        Guid actorUserId,
-        DateTimeOffset now,
-        DateTimeOffset goodsIssueAt,
-        SalesOrder order,
-        DeliveryRequest delivery,
-        List<DeliveryRequestLine> deliveryLines,
-        List<SalesOrderLine> currentOrderLines,
-        Dictionary<Guid, decimal> deliveredByOrderLine,
-        Guid stockPostingId,
-        string stockPostingNumber,
-        CancellationToken cancellationToken,
-        string? targetStatus = null)
-    {
-        var refreshedProjection = await SalesReservations.ReconcileAsync(
-            database,
-            reservations,
-            tenantId,
-            order,
-            currentOrderLines,
-            cancellationToken);
-        currentOrderLines = refreshedProjection.Lines.ToList();
-        var orderLineById = currentOrderLines.ToDictionary(x => x.Id);
-
-        foreach (var (orderLineId, deliveredIncrement) in deliveredByOrderLine)
-        {
-            var line = orderLineById[orderLineId];
-            var deliveredQuantity = Amounts.RoundQuantity(line.DeliveredQuantity + deliveredIncrement);
-            var updatedLine = line with
-            {
-                DeliveredQuantity = deliveredQuantity,
-                BackorderQuantity = Math.Max(
-                    0,
-                    Amounts.RoundQuantity(
-                        line.OrderedQuantity
-                        - line.ReservedQuantity
-                        - deliveredQuantity
-                        - line.CancelledQuantity))
-            };
-
-            SalesReservations.UpdateLine(database, updatedLine);
-            orderLineById[orderLineId] = updatedLine;
-        }
-
-        var updatedOrderLines = orderLineById.Values.ToList();
-        var nextStatus = OrderLifecycle.AfterFulfillment(updatedOrderLines, order.Status);
-
-        if (nextStatus != order.Status)
-        {
-            OrderLifecycle.EnsureTransition(order.Status, nextStatus);
-        }
-
-        var updatedOrder = order with
-        {
-            Version = order.Version + 1,
-            Status = nextStatus,
-            UpdatedAt = now
-        };
-
-        database.Entry(order).CurrentValues.SetValues(updatedOrder);
-
-        var entity = await legalEntities.Get(delivery.LegalEntityId, cancellationToken);
-        var goodsIssueDate = Format.BusinessDate(entity.TimeZone, goodsIssueAt);
-        var invoicePreparation = await CustomerInvoiceWorkflow.PrepareAsync(
-            items,
-            creditSettings,
-            tenantId,
-            actorUserId,
-            now,
-            goodsIssueDate,
-            goodsIssueDate,
-            order,
-            delivery,
-            deliveryLines,
-            null,
-            null,
-            cancellationToken);
-        await CustomerInvoiceWorkflow.PersistRequestedAsync(
-            database,
-            invoicePreparation,
-            replaceExisting: false,
-            cancellationToken);
-
-        var updatedDelivery = delivery with
-        {
-            Version = delivery.Version + 1,
-            Status = targetStatus ?? DeliveryRequestStatuses.Confirmed,
-            ConfirmedAt = now,
-            GoodsIssueAt = goodsIssueAt,
-            GoodsIssueDate = goodsIssueDate,
-            StockPostingId = stockPostingId,
-            StockPostingNumber = stockPostingNumber,
-            InvoiceDate = invoicePreparation.Request.InvoiceDate,
-            UpdatedAt = now
-        };
-
-        database.Entry(delivery).CurrentValues.SetValues(updatedDelivery);
-
-        var confirmedEvent = new ConfirmedDeliveryEvent(
-            delivery.Id,
-            delivery.DocumentNumber,
-            order.Id,
-            order.DocumentNumber,
-            delivery.LegalEntityId,
-            order.CustomerId,
-            delivery.WarehouseId,
-            delivery.ShipDate,
-            stockPostingId,
-            stockPostingNumber,
-            now,
-            goodsIssueAt,
-            goodsIssueDate,
-            deliveryLines.ToList());
-
-        return (invoicePreparation, confirmedEvent);
-    }
-
-    private static void ValidateInstructionLength(string? value, int maxLength, string field)
-    {
-        if (value is not null && value.Length > maxLength)
-        {
-            throw new Rejection(
-                RejectionCodes.SALES_DELIVERY_INSTRUCTION_INVALID,
-                $"{field} must not exceed {maxLength} characters.",
-                new Dictionary<string, string> { [field] = $"At most {maxLength} characters." });
-        }
     }
 }

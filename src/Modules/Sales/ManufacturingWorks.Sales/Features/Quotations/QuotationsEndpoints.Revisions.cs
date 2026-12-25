@@ -41,7 +41,8 @@ internal static partial class QuotationsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_QUOTATION_TRANSITION_INVALID,
                 $"A quotation revision in {current.Status} cannot be revised.",
-                new Dictionary<string, string> { ["status"] = current.Status });
+                "status",
+                current.Status);
         }
 
         var entity = await legalEntities.Get(quotation.LegalEntityId, cancellationToken);
@@ -51,7 +52,8 @@ internal static partial class QuotationsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_QUOTATION_EXPIRED,
                 "An expired quotation cannot be revised.",
-                new Dictionary<string, string> { ["validityEndDate"] = current.ValidityEndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
+                "validityEndDate",
+                current.ValidityEndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         }
         var lines = await QuotationQueries.TrackedLinesAsync(database, tenantId, current.Id, cancellationToken);
         var nextNumber = (await database.QuotationRevisions
@@ -127,32 +129,29 @@ internal static partial class QuotationsEndpoints
         database.QuotationRevisions.Add(revision);
         database.QuotationRevisionLines.AddRange(copied);
 
-        var eventId = Guid.NewGuid();
-        OutboxWriter<OutboxMessage>.Add(
+        SalesOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "QuotationRevisionCreated",
+            eventId => new
+            {
                 eventId,
-                "QuotationRevisionCreated",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    quotationId,
-                    quotation.DocumentNumber,
-                    quotation.LegalEntityId,
-                    quotation.CustomerId,
-                    revisionId,
-                    revisionNumber = nextNumber,
-                    previousRevisionId = current.Id,
-                    lineCount = copied.Count,
-                    totalAmount = revision.TotalAmount,
-                    revision.Currency,
-                    actorUserId = session.UserId
-                },
-                now,
-                SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
+                tenantId,
+                occurredAt = now,
+                quotationId,
+                quotation.DocumentNumber,
+                quotation.LegalEntityId,
+                quotation.CustomerId,
+                revisionId,
+                revisionNumber = nextNumber,
+                previousRevisionId = current.Id,
+                lineCount = copied.Count,
+                totalAmount = revision.TotalAmount,
+                revision.Currency,
+                actorUserId = session.UserId
+            },
+            now,
+            SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -267,7 +266,8 @@ internal static partial class QuotationsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_QUOTATION_REVISION_SUPERSEDED,
                 "Only the current quotation revision can be edited.",
-                new Dictionary<string, string> { ["currentRevisionId"] = quotation.CurrentRevisionId.ToString() });
+                "currentRevisionId",
+                quotation.CurrentRevisionId.ToString());
         }
 
         if (revision.Status != QuotationStatuses.Draft)
@@ -275,7 +275,8 @@ internal static partial class QuotationsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_QUOTATION_TRANSITION_INVALID,
                 $"A quotation revision in {revision.Status} cannot be edited.",
-                new Dictionary<string, string> { ["status"] = revision.Status });
+                "status",
+                revision.Status);
         }
 
         request.RequireVersion(revision.Version);
@@ -288,7 +289,8 @@ internal static partial class QuotationsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_QUOTATION_EXPIRED,
                 "An expired quotation revision cannot be edited.",
-                new Dictionary<string, string> { ["validityEndDate"] = revision.ValidityEndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
+                "validityEndDate",
+                revision.ValidityEndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         }
         var draft = await QuotationComposer.BuildAsync(
             tenantId,
@@ -374,7 +376,8 @@ internal static partial class QuotationsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_QUOTATION_REVISION_SUPERSEDED,
                 "Only the current quotation revision can be issued.",
-                new Dictionary<string, string> { ["currentRevisionId"] = quotation.CurrentRevisionId.ToString() });
+                "currentRevisionId",
+                quotation.CurrentRevisionId.ToString());
         }
 
         request.RequireVersion(revision.Version);
@@ -392,7 +395,8 @@ internal static partial class QuotationsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_QUOTATION_TRANSITION_INVALID,
                 $"A quotation revision in {revision.Status} cannot be issued.",
-                new Dictionary<string, string> { ["status"] = revision.Status });
+                "status",
+                revision.Status);
         }
 
         if (revision.ValidityEndDate <= revision.QuotationDate)
@@ -400,7 +404,8 @@ internal static partial class QuotationsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_QUOTATION_EXPIRED,
                 "A quotation requires a non-zero validity period before it can be issued.",
-                new Dictionary<string, string> { ["validityEndDate"] = revision.ValidityEndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
+                "validityEndDate",
+                revision.ValidityEndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         }
 
         if (lines.Count == 0 || lines.All(x => x.UnitPrice <= 0))
@@ -408,9 +413,9 @@ internal static partial class QuotationsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_PRICE_NOT_FOUND,
                 "A quotation requires at least one priced line before it can be issued.",
-                new Dictionary<string, string> { ["lines"] = "At least one priced line." });
+                "lines",
+                "At least one priced line.");
         }
-
         var previousStatus = revision.Status;
         var previousRevisionVersion = revision.Version;
         var previousQuotationVersion = quotation.Version;
@@ -543,7 +548,8 @@ internal static partial class QuotationsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_QUOTATION_TRANSITION_INVALID,
                 $"A quotation in {revision.Status} cannot be issued.",
-                new Dictionary<string, string> { ["status"] = revision.Status });
+                "status",
+                revision.Status);
         }
 
         if (revision.ValidityEndDate <= revision.QuotationDate)
@@ -551,7 +557,8 @@ internal static partial class QuotationsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_QUOTATION_EXPIRED,
                 "A quotation requires a non-zero validity period before it can be issued.",
-                new Dictionary<string, string> { ["validityEndDate"] = revision.ValidityEndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
+                "validityEndDate",
+                revision.ValidityEndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         }
 
         if (lines.Count == 0 || lines.All(x => x.UnitPrice <= 0))
@@ -559,9 +566,9 @@ internal static partial class QuotationsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_PRICE_NOT_FOUND,
                 "A quotation requires at least one priced line before it can be issued.",
-                new Dictionary<string, string> { ["lines"] = "At least one priced line." });
+                "lines",
+                "At least one priced line.");
         }
-
         var previousStatus = revision.Status;
         var previousRevisionVersion = revision.Version;
         var previousQuotationVersion = quotation.Version;
@@ -620,7 +627,8 @@ internal static partial class QuotationsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_QUOTATION_TRANSITION_INVALID,
                 $"A quotation in {revision.Status} cannot be accepted until it is issued.",
-                new Dictionary<string, string> { ["status"] = revision.Status });
+                "status",
+                revision.Status);
         }
 
         var entity = await legalEntities.Get(quotation.LegalEntityId, cancellationToken);
@@ -630,7 +638,8 @@ internal static partial class QuotationsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_QUOTATION_EXPIRED,
                 "The quotation passed its validity end date.",
-                new Dictionary<string, string> { ["validityEndDate"] = revision.ValidityEndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
+                "validityEndDate",
+                revision.ValidityEndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         }
 
         var previousStatus = revision.Status;
@@ -691,7 +700,8 @@ internal static partial class QuotationsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_QUOTATION_TRANSITION_INVALID,
                 $"A quotation in {revision.Status} cannot be rejected.",
-                new Dictionary<string, string> { ["status"] = revision.Status });
+                "status",
+                revision.Status);
         }
 
         var reason = Format.Text(body?.Reason, "reason", 500, false);
@@ -716,30 +726,27 @@ internal static partial class QuotationsEndpoints
         };
         database.Entry(revision).CurrentValues.SetValues(updatedRevision);
         database.Entry(quotation).CurrentValues.SetValues(updatedQuotation);
-        var eventId = Guid.NewGuid();
-        OutboxWriter<OutboxMessage>.Add(
+        SalesOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "QuotationRejected",
+            eventId => new
+            {
                 eventId,
-                "QuotationRejected",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    quotationId = quotation.Id,
-                    quotation.DocumentNumber,
-                    quotation.LegalEntityId,
-                    quotation.CustomerId,
-                    revisionId = revision.Id,
-                    revisionNumber = revision.RevisionNumber,
-                    reason = updatedRevision.RejectionReason,
-                    actorUserId = session.UserId,
-                    rejectedAt = now
-                },
-                now,
-                SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
+                tenantId,
+                occurredAt = now,
+                quotationId = quotation.Id,
+                quotation.DocumentNumber,
+                quotation.LegalEntityId,
+                quotation.CustomerId,
+                revisionId = revision.Id,
+                revisionNumber = revision.RevisionNumber,
+                reason = updatedRevision.RejectionReason,
+                actorUserId = session.UserId,
+                rejectedAt = now
+            },
+            now,
+            SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext));
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         await auditTrail.Append(
@@ -794,7 +801,8 @@ internal static partial class QuotationsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_QUOTATION_TRANSITION_INVALID,
                 $"A quotation in {revision.Status} cannot be accepted until it is issued.",
-                new Dictionary<string, string> { ["status"] = revision.Status });
+                "status",
+                revision.Status);
         }
 
         if (Format.BusinessDate(entity.TimeZone, now) > revision.ValidityEndDate)
@@ -802,7 +810,8 @@ internal static partial class QuotationsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_QUOTATION_EXPIRED,
                 "The quotation passed its validity end date.",
-                new Dictionary<string, string> { ["validityEndDate"] = revision.ValidityEndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
+                "validityEndDate",
+                revision.ValidityEndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         }
 
         var previousStatus = revision.Status;
@@ -856,7 +865,8 @@ internal static partial class QuotationsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_QUOTATION_TRANSITION_INVALID,
                 $"A quotation in {revision.Status} cannot be rejected.",
-                new Dictionary<string, string> { ["status"] = revision.Status });
+                "status",
+                revision.Status);
         }
 
         var reason = Format.Text(rawReason, "reason", 500, false);
@@ -881,30 +891,27 @@ internal static partial class QuotationsEndpoints
         };
         database.Entry(revision).CurrentValues.SetValues(updatedRevision);
         database.Entry(quotation).CurrentValues.SetValues(updatedQuotation);
-        var eventId = Guid.NewGuid();
-        OutboxWriter<OutboxMessage>.Add(
+        SalesOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "QuotationRejected",
+            eventId => new
+            {
                 eventId,
-                "QuotationRejected",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    quotationId = quotation.Id,
-                    quotation.DocumentNumber,
-                    quotation.LegalEntityId,
-                    quotation.CustomerId,
-                    revisionId = revision.Id,
-                    revisionNumber = revision.RevisionNumber,
-                    reason = updatedRevision.RejectionReason,
-                    actorUserId,
-                    rejectedAt = now
-                },
-                now,
-                SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
+                tenantId,
+                occurredAt = now,
+                quotationId = quotation.Id,
+                quotation.DocumentNumber,
+                quotation.LegalEntityId,
+                quotation.CustomerId,
+                revisionId = revision.Id,
+                revisionNumber = revision.RevisionNumber,
+                reason = updatedRevision.RejectionReason,
+                actorUserId,
+                rejectedAt = now
+            },
+            now,
+            SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext));
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         await auditTrail.Append(
@@ -927,7 +934,8 @@ internal static partial class QuotationsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_QUOTATION_REVISION_SUPERSEDED,
                 $"Only the current quotation revision can be {action}.",
-                new Dictionary<string, string> { ["currentRevisionId"] = quotation.CurrentRevisionId.ToString() });
+                "currentRevisionId",
+                quotation.CurrentRevisionId.ToString());
         }
     }
 
@@ -943,7 +951,8 @@ internal static partial class QuotationsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_QUOTATION_REVISION_SUPERSEDED,
                 "The requested quotation revision has been superseded.",
-                new Dictionary<string, string> { ["currentRevisionId"] = quotation.CurrentRevisionId.ToString() });
+                "currentRevisionId",
+                quotation.CurrentRevisionId.ToString());
         }
     }
 
@@ -957,45 +966,42 @@ internal static partial class QuotationsEndpoints
         DateTimeOffset now,
         IHttpContextAccessor httpContextAccessor)
     {
-        var eventId = Guid.NewGuid();
-        OutboxWriter<OutboxMessage>.Add(
+        SalesOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "QuotationIssued",
+            eventId => new
+            {
                 eventId,
-                "QuotationIssued",
-                new
+                tenantId,
+                occurredAt = now,
+                quotationId = quotation.Id,
+                quotation.DocumentNumber,
+                quotation.LegalEntityId,
+                quotation.CustomerId,
+                revisionId = revision.Id,
+                revisionNumber = revision.RevisionNumber,
+                revision.ValidityEndDate,
+                revision.TotalAmount,
+                revision.Currency,
+                issuedAt = now,
+                actorUserId,
+                lines = lines.Select(x => new
                 {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    quotationId = quotation.Id,
-                    quotation.DocumentNumber,
-                    quotation.LegalEntityId,
-                    quotation.CustomerId,
-                    revisionId = revision.Id,
-                    revisionNumber = revision.RevisionNumber,
-                    revision.ValidityEndDate,
-                    revision.TotalAmount,
-                    revision.Currency,
-                    issuedAt = now,
-                    actorUserId,
-                    lines = lines.Select(x => new
-                    {
-                        x.ItemId,
-                        x.Quantity,
-                        x.Uom,
-                        x.UnitPrice,
-                        x.PriceSource,
-                        x.PriceReferenceId,
-                        x.PriceListCode,
-                        x.PriceBreakMinimumQuantity,
-                        x.DiscountPercent,
-                        x.LineAmount
-                    })
-                },
-                now,
-                SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
+                    x.ItemId,
+                    x.Quantity,
+                    x.Uom,
+                    x.UnitPrice,
+                    x.PriceSource,
+                    x.PriceReferenceId,
+                    x.PriceListCode,
+                    x.PriceBreakMinimumQuantity,
+                    x.DiscountPercent,
+                    x.LineAmount
+                })
+            },
+            now,
+            SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext));
     }
 
     private static void AddAcceptedEvent(
@@ -1007,30 +1013,27 @@ internal static partial class QuotationsEndpoints
         DateTimeOffset now,
         IHttpContextAccessor httpContextAccessor)
     {
-        var eventId = Guid.NewGuid();
-        OutboxWriter<OutboxMessage>.Add(
+        SalesOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "QuotationAccepted",
+            eventId => new
+            {
                 eventId,
-                "QuotationAccepted",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    quotationId = quotation.Id,
-                    quotation.DocumentNumber,
-                    quotation.LegalEntityId,
-                    quotation.CustomerId,
-                    revisionId = revision.Id,
-                    revisionNumber = revision.RevisionNumber,
-                    revision.TotalAmount,
-                    revision.Currency,
-                    actorUserId,
-                    acceptedAt = now
-                },
-                now,
-                SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
+                tenantId,
+                occurredAt = now,
+                quotationId = quotation.Id,
+                quotation.DocumentNumber,
+                quotation.LegalEntityId,
+                quotation.CustomerId,
+                revisionId = revision.Id,
+                revisionNumber = revision.RevisionNumber,
+                revision.TotalAmount,
+                revision.Currency,
+                actorUserId,
+                acceptedAt = now
+            },
+            now,
+            SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext));
     }
 }

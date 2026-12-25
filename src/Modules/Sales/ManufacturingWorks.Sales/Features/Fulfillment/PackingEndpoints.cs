@@ -48,7 +48,8 @@ internal static class PackingEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_PACKING_INVALID,
                 "At least one package is required.",
-                new Dictionary<string, string> { ["packages"] = "At least one package." });
+                "packages",
+                "At least one package.");
         }
 
         var session = principal.Session();
@@ -67,7 +68,8 @@ internal static class PackingEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_DELIVERY_POSTED,
                 "A posted delivery cannot record packing.",
-                new Dictionary<string, string> { ["status"] = delivery.Status });
+                "status",
+                delivery.Status);
         }
 
         if (delivery.Status is not (DeliveryRequestStatuses.PackedReady or DeliveryRequestStatuses.Packed))
@@ -75,7 +77,8 @@ internal static class PackingEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_DELIVERY_TRANSITION_INVALID,
                 $"A delivery request in {delivery.Status} cannot record packing.",
-                new Dictionary<string, string> { ["status"] = delivery.Status });
+                "status",
+                delivery.Status);
         }
 
         var deliveryLines = await DeliveryRequestQueries.LinesAsync(
@@ -95,7 +98,8 @@ internal static class PackingEndpoints
             ?? throw new Rejection(
                 RejectionCodes.SALES_PACKING_INVALID,
                 "Packing requires a completed pick task for the delivery request.",
-                new Dictionary<string, string> { ["deliveryRequestId"] = deliveryRequestId.ToString() });
+                "deliveryRequestId",
+                deliveryRequestId.ToString());
         var pickTaskLines = await database.PickTaskLines
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.PickTaskId == pickTask.Id)
@@ -136,7 +140,8 @@ internal static class PackingEndpoints
                     throw new Rejection(
                         RejectionCodes.SALES_PACKING_INVALID,
                         "A package identifier may appear only once in the request.",
-                        new Dictionary<string, string> { [$"{field}.id"] = "Duplicate package identifier." });
+                        $"{field}.id",
+                        "Duplicate package identifier.");
                 }
 
                 if (!existingById.TryGetValue(packageId, out existing))
@@ -144,7 +149,8 @@ internal static class PackingEndpoints
                     throw new Rejection(
                         RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                         "The pack record does not belong to this delivery request.",
-                        new Dictionary<string, string> { [$"{field}.id"] = packageId.ToString() });
+                        $"{field}.id",
+                        packageId.ToString());
                 }
 
                 if (payload.Version is { } version && version != existing.Version)
@@ -152,7 +158,8 @@ internal static class PackingEndpoints
                     throw new Rejection(
                         RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                         $"The pack record is at version {existing.Version}.",
-                        new Dictionary<string, string> { [$"{field}.version"] = existing.Version.ToString(CultureInfo.InvariantCulture) });
+                        $"{field}.version",
+                        existing.Version.ToString(CultureInfo.InvariantCulture));
                 }
             }
 
@@ -167,7 +174,8 @@ internal static class PackingEndpoints
                 throw new Rejection(
                     RejectionCodes.SALES_PACKING_INVALID,
                     "Every package requires at least one content line.",
-                    new Dictionary<string, string> { [$"{field}.contents"] = "At least one content line." });
+                    $"{field}.contents",
+                    "At least one content line.");
             }
 
             var packageIdValue = existing?.Id ?? Guid.NewGuid();
@@ -194,10 +202,8 @@ internal static class PackingEndpoints
                     throw new Rejection(
                         RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                         "The content line does not belong to this delivery request.",
-                        new Dictionary<string, string>
-                        {
-                            [$"{contentField}.deliveryRequestLineId"] = content.DeliveryRequestLineId.ToString()
-                        });
+                        $"{contentField}.deliveryRequestLineId",
+                        content.DeliveryRequestLineId.ToString());
                 }
 
                 var quantity = SalesFormat.ParseQuantity(content.Quantity, deliveryLine.Uom, $"{contentField}.quantity");
@@ -212,7 +218,8 @@ internal static class PackingEndpoints
                     throw new Rejection(
                         RejectionCodes.INVENTORY_LOT_MISMATCH,
                         "The packed lot does not match the picked lot of the delivery line.",
-                        new Dictionary<string, string> { [$"{contentField}.lotId"] = expectedLot.ToString() });
+                        $"{contentField}.lotId",
+                        expectedLot.ToString());
                 }
 
                 if (content.SerialId is { } requestedSerial && expectedSerialId is { } expectedSerial && requestedSerial != expectedSerial)
@@ -220,7 +227,8 @@ internal static class PackingEndpoints
                     throw new Rejection(
                         RejectionCodes.INVENTORY_SERIAL_MISMATCH,
                         "The packed serial number does not match the picked serial of the delivery line.",
-                        new Dictionary<string, string> { [$"{contentField}.serialId"] = expectedSerial.ToString() });
+                        $"{contentField}.serialId",
+                        expectedSerial.ToString());
                 }
 
                 if (!contentKeys.Add((deliveryLine.Id, lotId, serialId)))
@@ -228,7 +236,8 @@ internal static class PackingEndpoints
                     throw new Rejection(
                         RejectionCodes.SALES_PACKING_INVALID,
                         "A package cannot repeat the same delivery line, lot, and serial combination.",
-                        new Dictionary<string, string> { [$"{contentField}.deliveryRequestLineId"] = "Duplicate content line." });
+                        $"{contentField}.deliveryRequestLineId",
+                        "Duplicate content line.");
                 }
 
                 if (!itemCache.TryGetValue(deliveryLine.ItemId, out var item))
@@ -346,53 +355,50 @@ internal static class PackingEndpoints
 
         database.Entry(delivery).CurrentValues.SetValues(updatedDelivery);
 
-        var eventId = Guid.NewGuid();
         var requestedPackages = body.Packages
             .Select((_, index) => index)
             .ToList();
 
-        OutboxWriter<OutboxMessage>.Add(
+        SalesOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "PackRecorded",
+            eventId => new
+            {
                 eventId,
-                "PackRecorded",
-                new
+                tenantId,
+                occurredAt = now,
+                deliveryRequestId = delivery.Id,
+                deliveryNumber = delivery.DocumentNumber,
+                delivery.SalesOrderId,
+                delivery.LegalEntityId,
+                deliveryStatus = updatedDelivery.Status,
+                packingComplete,
+                packageIds = finalPackages.Keys.ToList(),
+                packages = finalPackages.Values.Select(pack => new
                 {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    deliveryRequestId = delivery.Id,
-                    deliveryNumber = delivery.DocumentNumber,
-                    delivery.SalesOrderId,
-                    delivery.LegalEntityId,
-                    deliveryStatus = updatedDelivery.Status,
-                    packingComplete,
-                    packageIds = finalPackages.Keys.ToList(),
-                    packages = finalPackages.Values.Select(pack => new
-                    {
-                        packRecordId = pack.Id,
-                        pack.PackageNumber,
-                        pack.PackageType,
-                        pack.Quantity,
-                        pack.GrossWeight,
-                        pack.Dimensions,
-                        contents = finalLines.Values
-                            .Where(line => line.PackRecordId == pack.Id)
-                            .Select(line => new
-                            {
-                                line.Id,
-                                line.DeliveryRequestLineId,
-                                line.ItemId,
-                                line.LotId,
-                                line.SerialId,
-                                line.Quantity,
-                                line.Uom
-                            })
-                    })
-                },
-                now,
-                SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
+                    packRecordId = pack.Id,
+                    pack.PackageNumber,
+                    pack.PackageType,
+                    pack.Quantity,
+                    pack.GrossWeight,
+                    pack.Dimensions,
+                    contents = finalLines.Values
+                        .Where(line => line.PackRecordId == pack.Id)
+                        .Select(line => new
+                        {
+                            line.Id,
+                            line.DeliveryRequestLineId,
+                            line.ItemId,
+                            line.LotId,
+                            line.SerialId,
+                            line.Quantity,
+                            line.Uom
+                        })
+                })
+            },
+            now,
+            SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -435,7 +441,8 @@ internal static class PackingEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_PACKING_INVALID,
                 "Package quantity must be a positive number.",
-                new Dictionary<string, string> { [field] = "Greater than zero." });
+                field,
+                "Greater than zero.");
         }
 
         return Amounts.RoundQuantity(value);
@@ -453,7 +460,8 @@ internal static class PackingEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_PACKING_INVALID,
                 "Gross weight must be zero or greater.",
-                new Dictionary<string, string> { [field] = "Zero or greater." });
+                field,
+                "Zero or greater.");
         }
 
         return Amounts.RoundQuantity(value);

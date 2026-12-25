@@ -67,7 +67,8 @@ internal static partial class QuotationsEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "status is not a quotation status.",
-                    new Dictionary<string, string> { ["status"] = "draft, confirmed, accepted, or rejected." });
+                    "status",
+                    "draft, confirmed, accepted, or rejected.");
             }
         }
 

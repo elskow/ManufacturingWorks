@@ -7,6 +7,7 @@ using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 
 namespace ManufacturingWorks.Sales;
@@ -171,7 +172,8 @@ internal static class SalesShipTo
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The country code must be a two-letter code.",
-                new Dictionary<string, string> { [$"{field}.countryCode"] = "Two letters." });
+                $"{field}.countryCode",
+                "Two letters.");
         }
 
         var contactName = OptionalText(payload.ContactName, $"{field}.contactName", 120);
@@ -188,7 +190,8 @@ internal static class SalesShipTo
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "The contact email address is not valid.",
-                    new Dictionary<string, string> { [$"{field}.contactEmail"] = "A valid email address." });
+                    $"{field}.contactEmail",
+                    "A valid email address.");
             }
         }
 
@@ -289,7 +292,8 @@ internal static class SalesOrderLineValidation
             throw new Rejection(
                 RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                 "No warehouse matches the identifier.",
-                new Dictionary<string, string> { [$"{field}.warehouseId"] = "Unknown warehouse." });
+                $"{field}.warehouseId",
+                "Unknown warehouse.");
         }
 
         if (warehouse.LegalEntityId != legalEntityId)
@@ -309,7 +313,8 @@ internal static class SalesOrderLineValidation
             throw new Rejection(
                 RejectionCodes.SALES_LOCATION_INVALID,
                 "The warehouse is inactive.",
-                new Dictionary<string, string> { [$"{field}.warehouseId"] = "Must be active." });
+                $"{field}.warehouseId",
+                "Must be active.");
         }
 
         if (storageLocationId is { } locationId)
@@ -319,7 +324,8 @@ internal static class SalesOrderLineValidation
                 throw new Rejection(
                     RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                     "No storage location matches the identifier.",
-                    new Dictionary<string, string> { [$"{field}.storageLocationId"] = "Unknown storage location." });
+                    $"{field}.storageLocationId",
+                    "Unknown storage location.");
             }
 
             var location = await warehouses.FindLocation(locationId, cancellationToken);
@@ -329,7 +335,8 @@ internal static class SalesOrderLineValidation
                 throw new Rejection(
                     RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                     "No storage location matches the identifier.",
-                    new Dictionary<string, string> { [$"{field}.storageLocationId"] = "Unknown storage location." });
+                    $"{field}.storageLocationId",
+                    "Unknown storage location.");
             }
 
             if (location.WarehouseId != warehouseId)
@@ -349,7 +356,8 @@ internal static class SalesOrderLineValidation
                 throw new Rejection(
                     RejectionCodes.SALES_LOCATION_INVALID,
                     "The storage location is inactive.",
-                    new Dictionary<string, string> { [$"{field}.storageLocationId"] = "Must be active." });
+                    $"{field}.storageLocationId",
+                    "Must be active.");
             }
         }
     }
@@ -374,7 +382,8 @@ internal static class SalesOrderLineValidation
             throw new Rejection(
                 RejectionCodes.INVENTORY_LOT_ITEM_MISMATCH,
                 "The lot belongs to another item.",
-                new Dictionary<string, string> { [$"{field}.lotId"] = "Must belong to the selected item." });
+                $"{field}.lotId",
+                "Must belong to the selected item.");
         }
     }
 }
@@ -393,6 +402,70 @@ internal static class SalesRequestContext
 
     internal static string CorrelationId(HttpContext? context) =>
         context?.TraceIdentifier ?? Guid.NewGuid().ToString("N");
+}
+
+internal static class SalesOutbox
+{
+    internal static Guid Publish(
+        SalesDbContext database,
+        Guid tenantId,
+        string eventType,
+        Func<Guid, object> payloadFactory,
+        DateTimeOffset now,
+        string correlationId)
+    {
+        var eventId = Guid.NewGuid();
+
+        OutboxWriter<OutboxMessage>.Add(
+            database,
+            OutboxWriter<OutboxMessage>.Create(
+                tenantId,
+                eventId,
+                eventType,
+                payloadFactory(eventId),
+                now,
+                correlationId));
+
+        return eventId;
+    }
+}
+
+internal static class SalesIdempotency
+{
+    internal static Task<IdempotencyKey?> FindAsync(
+        SalesDbContext database,
+        Guid tenantId,
+        string operation,
+        string key,
+        CancellationToken cancellationToken) =>
+        database.IdempotencyKeys
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId
+                    && x.Operation == operation
+                    && x.Key == key,
+                cancellationToken);
+
+    internal static void Record(
+        SalesDbContext database,
+        Guid tenantId,
+        string operation,
+        string key,
+        Guid resourceId,
+        string? fingerprint,
+        DateTimeOffset now)
+    {
+        database.IdempotencyKeys.Add(new IdempotencyKey
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            Operation = operation,
+            Key = key,
+            ResourceId = resourceId,
+            RequestFingerprint = fingerprint,
+            CreatedAt = now
+        });
+    }
 }
 
 internal static class SalesRequest
@@ -424,7 +497,8 @@ internal static class SalesRequest
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The request body is not valid JSON.",
-                new Dictionary<string, string> { ["body"] = "Invalid JSON." });
+                "body",
+                "Invalid JSON.");
         }
     }
 
@@ -450,7 +524,8 @@ internal static class SalesFormat
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A quantity value is required.",
-                new Dictionary<string, string> { [$"{field}.value"] = "A decimal quantity is required." });
+                $"{field}.value",
+                "A decimal quantity is required.");
         }
 
         if (value <= 0)
@@ -458,7 +533,8 @@ internal static class SalesFormat
             throw new Rejection(
                 RejectionCodes.SALES_QUANTITY_INVALID,
                 "A quantity must be greater than zero.",
-                new Dictionary<string, string> { [$"{field}.value"] = "Greater than zero." });
+                $"{field}.value",
+                "Greater than zero.");
         }
 
         var uom = payload.Uom?.Trim();
@@ -473,7 +549,8 @@ internal static class SalesFormat
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The quantity unit and the line unit disagree.",
-                new Dictionary<string, string> { [$"{field}.uom"] = "Must match the line unit." });
+                $"{field}.uom",
+                "Must match the line unit.");
         }
 
         if (string.IsNullOrWhiteSpace(uom) || uom.Length > 16)
@@ -481,7 +558,8 @@ internal static class SalesFormat
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A unit of measure is required and may not exceed 16 characters.",
-                new Dictionary<string, string> { [$"{field}.uom"] = "Required, at most 16 characters." });
+                $"{field}.uom",
+                "Required, at most 16 characters.");
         }
 
         return (Amounts.RoundQuantity(value), uom);
@@ -497,7 +575,8 @@ internal static class SalesFormat
             throw new Rejection(
                 RejectionCodes.SALES_PRICE_NOT_FOUND,
                 "Every line requires an explicit unit price.",
-                new Dictionary<string, string> { [$"{field}.amount"] = "Required." });
+                $"{field}.amount",
+                "Required.");
         }
 
         if (!decimal.TryParse(payload.Amount, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount))
@@ -505,7 +584,8 @@ internal static class SalesFormat
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The unit price is not a decimal amount.",
-                new Dictionary<string, string> { [$"{field}.amount"] = "A decimal amount." });
+                $"{field}.amount",
+                "A decimal amount.");
         }
 
         if (amount < 0)
@@ -513,7 +593,8 @@ internal static class SalesFormat
             throw new Rejection(
                 RejectionCodes.SALES_PRICE_INVALID,
                 "A unit price may not be negative.",
-                new Dictionary<string, string> { [$"{field}.amount"] = "Not negative." });
+                $"{field}.amount",
+                "Not negative.");
         }
 
         var currency = EnsureBaseCurrency(payload.Currency, baseCurrency, $"{field}.currency");
@@ -534,7 +615,8 @@ internal static class SalesFormat
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A three-letter currency code is required.",
-                new Dictionary<string, string> { [field] = "An ISO 4217 code." });
+                field,
+                "An ISO 4217 code.");
         }
 
         if (!string.Equals(normalized, baseCurrency, StringComparison.OrdinalIgnoreCase))
@@ -542,7 +624,8 @@ internal static class SalesFormat
             throw new Rejection(
                 RejectionCodes.SALES_CURRENCY_UNSUPPORTED,
                 $"The legal entity posts in {baseCurrency}.",
-                new Dictionary<string, string> { [field] = baseCurrency });
+                field,
+                baseCurrency);
         }
 
         return normalized;
@@ -561,7 +644,8 @@ internal static class SalesFormat
             throw new Rejection(
                 RejectionCodes.SALES_DISCOUNT_INVALID,
                 "A discount percentage must be between 0 and 100.",
-                new Dictionary<string, string> { [field] = "Between 0 and 100." });
+                field,
+                "Between 0 and 100.");
         }
 
         return Amounts.RoundPercent(discount);
@@ -659,7 +743,8 @@ internal static class SalesPartners
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "An intercompany counterpart is another legal entity.",
-                new Dictionary<string, string> { ["counterpartLegalEntityId"] = "Must differ from the order legal entity." });
+                "counterpartLegalEntityId",
+                "Must differ from the order legal entity.");
         }
 
         var partner = await partners.Get(tenantId, customerId, cancellationToken);
@@ -669,7 +754,8 @@ internal static class SalesPartners
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The customer is not linked to the counterpart legal entity.",
-                new Dictionary<string, string> { ["counterpartLegalEntityId"] = "The customer partner must represent this legal entity." });
+                "counterpartLegalEntityId",
+                "The customer partner must represent this legal entity.");
         }
     }
 
@@ -732,7 +818,8 @@ internal static class SalesItems
             throw new Rejection(
                 RejectionCodes.SALES_ITEM_INACTIVE,
                 $"The item {item.Code} is inactive.",
-                new Dictionary<string, string> { ["itemId"] = itemId.ToString() });
+                "itemId",
+                itemId.ToString());
         }
 
         var baseQuantity = await QuantityConversion.ToBaseAsync(
@@ -749,7 +836,8 @@ internal static class SalesItems
             throw new Rejection(
                 RejectionCodes.SALES_QUANTITY_INVALID,
                 "The converted quantity must be greater than zero.",
-                new Dictionary<string, string> { ["uom"] = uom });
+                "uom",
+                uom);
         }
 
         return (item, baseQuantity, item.BaseUom);
@@ -772,7 +860,8 @@ internal static class SalesItems
             throw new Rejection(
                 RejectionCodes.INVENTORY_LOT_NOT_APPLICABLE,
                 $"The item {item.Code} is not lot-tracked.",
-                new Dictionary<string, string> { [$"{field}.lotId"] = "The item is not lot-tracked." });
+                $"{field}.lotId",
+                "The item is not lot-tracked.");
         }
 
         if (!item.Tracking.SerialTracked && serialId is not null)
@@ -780,7 +869,8 @@ internal static class SalesItems
             throw new Rejection(
                 RejectionCodes.INVENTORY_SERIAL_NOT_APPLICABLE,
                 $"The item {item.Code} is not serial-tracked.",
-                new Dictionary<string, string> { [$"{field}.serialId"] = "The item is not serial-tracked." });
+                $"{field}.serialId",
+                "The item is not serial-tracked.");
         }
 
         if (item.Tracking.LotTracked && lotId == Guid.Empty)
@@ -788,7 +878,8 @@ internal static class SalesItems
             throw new Rejection(
                 RejectionCodes.INVENTORY_LOT_NOT_FOUND,
                 "The lot identifier is empty.",
-                new Dictionary<string, string> { [$"{field}.lotId"] = "Unknown lot." });
+                $"{field}.lotId",
+                "Unknown lot.");
         }
 
         if (item.Tracking.SerialTracked && serialId == Guid.Empty)
@@ -796,7 +887,8 @@ internal static class SalesItems
             throw new Rejection(
                 RejectionCodes.INVENTORY_SERIAL_NOT_FOUND,
                 "The serial identifier is empty.",
-                new Dictionary<string, string> { [$"{field}.serialId"] = "Unknown serial number." });
+                $"{field}.serialId",
+                "Unknown serial number.");
         }
 
         if (item.Tracking.SerialTracked && baseQuantity != 1m)
@@ -804,7 +896,8 @@ internal static class SalesItems
             throw new Rejection(
                 RejectionCodes.INVENTORY_SERIAL_QUANTITY_INVALID,
                 "A serial-tracked line carries a quantity of exactly one.",
-                new Dictionary<string, string> { [$"{field}.quantity"] = Amounts.RoundQuantity(baseQuantity).ToString(CultureInfo.InvariantCulture) });
+                $"{field}.quantity",
+                Amounts.RoundQuantity(baseQuantity).ToString(CultureInfo.InvariantCulture));
         }
     }
 
@@ -820,7 +913,8 @@ internal static class SalesItems
             throw new Rejection(
                 RejectionCodes.INVENTORY_LOT_REQUIRED,
                 $"The item {item.Code} requires a lot.",
-                new Dictionary<string, string> { [$"{field}.lotId"] = "Required for a lot-tracked item." });
+                $"{field}.lotId",
+                "Required for a lot-tracked item.");
         }
 
         if (item.Tracking.SerialTracked && serialId is null)
@@ -828,7 +922,8 @@ internal static class SalesItems
             throw new Rejection(
                 RejectionCodes.INVENTORY_SERIAL_REQUIRED,
                 $"The item {item.Code} requires a serial number.",
-                new Dictionary<string, string> { [$"{field}.serialId"] = "Required for a serial-tracked item." });
+                $"{field}.serialId",
+                "Required for a serial-tracked item.");
         }
 
         EnsureTrackingShape(item, baseQuantity, lotId, serialId, field);
@@ -872,7 +967,8 @@ internal static class SalesItems
             throw new Rejection(
                 RejectionCodes.SALES_ITEM_INACTIVE,
                 $"The item {item.Code} is inactive.",
-                new Dictionary<string, string> { ["itemId"] = itemId.ToString() });
+                "itemId",
+                itemId.ToString());
         }
 
         try
@@ -884,7 +980,8 @@ internal static class SalesItems
                 throw new Rejection(
                     RejectionCodes.SALES_ITEM_NOT_SELLABLE,
                     $"The item {item.Code} is not sellable for the legal entity.",
-                    new Dictionary<string, string> { ["itemId"] = itemId.ToString() });
+                    "itemId",
+                    itemId.ToString());
             }
         }
         catch (Rejection rejection) when (rejection.Code == "MASTERDATA_ITEM_SETTINGS_MISSING")

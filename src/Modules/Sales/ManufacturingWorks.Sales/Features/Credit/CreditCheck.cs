@@ -37,5 +37,6 @@ internal static class CreditCheck
         new(
             RejectionCodes.SALES_CREDIT_CHECK_UNAVAILABLE,
             $"The credit check could not be answered: {detail}",
-            new Dictionary<string, string> { ["creditCheck"] = "Unavailable." });
+            "creditCheck",
+            "Unavailable.");
 }

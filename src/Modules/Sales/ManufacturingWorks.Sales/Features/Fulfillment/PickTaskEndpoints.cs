@@ -76,7 +76,8 @@ internal static class PickTaskEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "status is not a pick task status.",
-                    new Dictionary<string, string> { ["status"] = "open, in_progress, completed, or cancelled." });
+                    "status",
+                    "open, in_progress, completed, or cancelled.");
             }
 
             query = query.Where(x => x.Status == normalized);
@@ -150,11 +151,12 @@ internal static class PickTaskEndpoints
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
         var idempotencyKey = request.IdempotencyKey();
-        var replay = await database.IdempotencyKeys
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                x => x.TenantId == tenantId && x.Operation == CreateOperation && x.Key == idempotencyKey,
-                cancellationToken);
+        var replay = await SalesIdempotency.FindAsync(
+            database,
+            tenantId,
+            CreateOperation,
+            idempotencyKey,
+            cancellationToken);
 
         if (replay is not null)
         {
@@ -166,7 +168,8 @@ internal static class PickTaskEndpoints
                 throw new Rejection(
                     RejectionCodes.SALES_IDEMPOTENCY_KEY_REUSED,
                     "The idempotency key was used for another delivery request.",
-                    new Dictionary<string, string> { ["Idempotency-Key"] = "Use a new key for another delivery." });
+                    "Idempotency-Key",
+                    "Use a new key for another delivery.");
             }
 
             await scopeAuthorizer.DemandWarehouse(SalesPermissions.DeliveryManage, replayed.WarehouseId, cancellationToken);
@@ -186,7 +189,8 @@ internal static class PickTaskEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_DELIVERY_POSTED,
                 "A posted delivery cannot open a pick task.",
-                new Dictionary<string, string> { ["status"] = delivery.Status });
+                "status",
+                delivery.Status);
         }
 
         if (delivery.Status != DeliveryRequestStatuses.Open)
@@ -194,7 +198,8 @@ internal static class PickTaskEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_DELIVERY_TRANSITION_INVALID,
                 $"A delivery request in {delivery.Status} cannot open a pick task.",
-                new Dictionary<string, string> { ["status"] = delivery.Status });
+                "status",
+                delivery.Status);
         }
 
         var activeTask = await database.PickTasks
@@ -228,7 +233,8 @@ internal static class PickTaskEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_QUANTITY_INVALID,
                 "A delivery request requires lines before a pick task can be generated.",
-                new Dictionary<string, string> { ["lines"] = "At least one open delivery line is required." });
+                "lines",
+                "At least one open delivery line is required.");
         }
 
         var needs = new List<PickReservationNeed>(deliveryLines.Count);
@@ -242,7 +248,8 @@ internal static class PickTaskEndpoints
                 throw new Rejection(
                     RejectionCodes.SALES_QUANTITY_INVALID,
                     "Every delivery line requires a positive quantity.",
-                    new Dictionary<string, string> { [$"lines[{index}].quantity.value"] = "Greater than zero." });
+                    $"lines[{index}].quantity.value",
+                    "Greater than zero.");
             }
 
             needs.Add(new PickReservationNeed(
@@ -307,50 +314,46 @@ internal static class PickTaskEndpoints
 
         database.PickTasks.Add(task);
         database.PickTaskLines.AddRange(taskLines);
-        database.IdempotencyKeys.Add(new IdempotencyKey
-        {
-            Id = Guid.NewGuid(),
-            TenantId = tenantId,
-            Operation = CreateOperation,
-            Key = idempotencyKey,
-            ResourceId = task.Id,
-            CreatedAt = now
-        });
-
-        var eventId = Guid.NewGuid();
-        OutboxWriter<OutboxMessage>.Add(
+        SalesIdempotency.Record(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            CreateOperation,
+            idempotencyKey,
+            task.Id,
+            null,
+            now);
+
+        SalesOutbox.Publish(
+            database,
+            tenantId,
+            "PickTaskCreated",
+            eventId => new
+            {
                 eventId,
-                "PickTaskCreated",
-                new
+                tenantId,
+                occurredAt = now,
+                pickTaskId = task.Id,
+                task.Number,
+                deliveryRequestId = delivery.Id,
+                deliveryNumber = delivery.DocumentNumber,
+                delivery.SalesOrderId,
+                delivery.LegalEntityId,
+                task.WarehouseId,
+                task.StorageLocationId,
+                lines = taskLines.Select(line => new
                 {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    pickTaskId = task.Id,
-                    task.Number,
-                    deliveryRequestId = delivery.Id,
-                    deliveryNumber = delivery.DocumentNumber,
-                    delivery.SalesOrderId,
-                    delivery.LegalEntityId,
-                    task.WarehouseId,
-                    task.StorageLocationId,
-                    lines = taskLines.Select(line => new
-                    {
-                        lineId = line.Id,
-                        deliveryRequestLineId = line.DeliveryRequestLineId,
-                        line.ItemId,
-                        line.LotId,
-                        line.SerialId,
-                        line.Quantity,
-                        line.Uom,
-                        line.StorageLocationId
-                    })
-                },
-                now,
-                SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
+                    lineId = line.Id,
+                    deliveryRequestLineId = line.DeliveryRequestLineId,
+                    line.ItemId,
+                    line.LotId,
+                    line.SerialId,
+                    line.Quantity,
+                    line.Uom,
+                    line.StorageLocationId
+                })
+            },
+            now,
+            SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -397,7 +400,8 @@ internal static class PickTaskEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "At least one pick line quantity is required.",
-                new Dictionary<string, string> { ["lines"] = "At least one line." });
+                "lines",
+                "At least one line.");
         }
 
         var session = principal.Session();
@@ -415,7 +419,8 @@ internal static class PickTaskEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_PICK_TASK_TRANSITION_INVALID,
                 $"A pick task in {task.Status} cannot record picks.",
-                new Dictionary<string, string> { ["status"] = task.Status });
+                "status",
+                task.Status);
         }
 
         var delivery = await DeliveryRequestQueries.LockAsync(database, tenantId, task.DeliveryRequestId, cancellationToken);
@@ -425,7 +430,8 @@ internal static class PickTaskEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_DELIVERY_POSTED,
                 "A posted delivery cannot record picks.",
-                new Dictionary<string, string> { ["status"] = delivery.Status });
+                "status",
+                delivery.Status);
         }
 
         if (delivery.Status != DeliveryRequestStatuses.Open)
@@ -433,7 +439,8 @@ internal static class PickTaskEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_DELIVERY_TRANSITION_INVALID,
                 $"A delivery request in {delivery.Status} cannot record picks.",
-                new Dictionary<string, string> { ["status"] = delivery.Status });
+                "status",
+                delivery.Status);
         }
 
         var trackedLines = await PickTaskQueries.LockLinesAsync(database, tenantId, pickTaskId, cancellationToken);
@@ -467,7 +474,8 @@ internal static class PickTaskEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "Every payload line must reference a unique pick task line.",
-                    new Dictionary<string, string> { [$"{field}.lineId"] = "A unique pick task line identifier is required." });
+                    $"{field}.lineId",
+                    "A unique pick task line identifier is required.");
             }
 
             if (!taskLinesById.TryGetValue(payload.LineId, out var line))
@@ -475,7 +483,8 @@ internal static class PickTaskEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                     "The pick task line does not belong to this pick task.",
-                    new Dictionary<string, string> { [$"{field}.lineId"] = payload.LineId.ToString() });
+                    $"{field}.lineId",
+                    payload.LineId.ToString());
             }
 
             if (!deliveryLinesById.TryGetValue(line.DeliveryRequestLineId, out var deliveryLine))
@@ -483,7 +492,8 @@ internal static class PickTaskEndpoints
                 throw new Rejection(
                     RejectionCodes.SALES_DELIVERY_ORDER_MISMATCH,
                     "The pick task line no longer matches a delivery line.",
-                    new Dictionary<string, string> { [$"{field}.lineId"] = line.Id.ToString() });
+                    $"{field}.lineId",
+                    line.Id.ToString());
             }
 
             var quantity = SalesFormat.ParseQuantity(payload.Quantity, line.Uom, $"{field}.quantity");
@@ -522,7 +532,8 @@ internal static class PickTaskEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                     "No item matches the identifier.",
-                    new Dictionary<string, string> { [$"{field}.itemId"] = line.ItemId.ToString() });
+                    $"{field}.itemId",
+                    line.ItemId.ToString());
             }
 
             SalesItems.EnsureTracking(item, picked, lotId, serialId, field);
@@ -652,7 +663,8 @@ internal static class PickTaskEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_PICK_TASK_TRANSITION_INVALID,
                 $"A pick task in {task.Status} cannot be completed.",
-                new Dictionary<string, string> { ["status"] = task.Status });
+                "status",
+                task.Status);
         }
 
         var delivery = await DeliveryRequestQueries.LockAsync(database, tenantId, task.DeliveryRequestId, cancellationToken);
@@ -662,7 +674,8 @@ internal static class PickTaskEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_DELIVERY_POSTED,
                 "A posted delivery cannot complete picking.",
-                new Dictionary<string, string> { ["status"] = delivery.Status });
+                "status",
+                delivery.Status);
         }
 
         if (delivery.Status != DeliveryRequestStatuses.Open)
@@ -670,7 +683,8 @@ internal static class PickTaskEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_DELIVERY_TRANSITION_INVALID,
                 $"A delivery request in {delivery.Status} cannot complete picking.",
-                new Dictionary<string, string> { ["status"] = delivery.Status });
+                "status",
+                delivery.Status);
         }
 
         var taskLines = await PickTaskQueries.LockLinesAsync(database, tenantId, pickTaskId, cancellationToken);
@@ -810,41 +824,38 @@ internal static class PickTaskEndpoints
         database.Entry(task).CurrentValues.SetValues(updatedTask);
         database.Entry(delivery).CurrentValues.SetValues(updatedDelivery);
 
-        var eventId = Guid.NewGuid();
-        OutboxWriter<OutboxMessage>.Add(
+        SalesOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "PickCompleted",
+            eventId => new
+            {
                 eventId,
-                "PickCompleted",
-                new
+                tenantId,
+                occurredAt = now,
+                pickTaskId = task.Id,
+                task.Number,
+                deliveryRequestId = delivery.Id,
+                deliveryNumber = delivery.DocumentNumber,
+                delivery.SalesOrderId,
+                delivery.LegalEntityId,
+                task.WarehouseId,
+                deliveryStatus = updatedDelivery.Status,
+                lines = effectiveLines.Select(line => new
                 {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    pickTaskId = task.Id,
-                    task.Number,
-                    deliveryRequestId = delivery.Id,
-                    deliveryNumber = delivery.DocumentNumber,
-                    delivery.SalesOrderId,
-                    delivery.LegalEntityId,
-                    task.WarehouseId,
-                    deliveryStatus = updatedDelivery.Status,
-                    lines = effectiveLines.Select(line => new
-                    {
-                        lineId = line.Id,
-                        deliveryRequestLineId = line.DeliveryRequestLineId,
-                        line.ItemId,
-                        line.LotId,
-                        line.SerialId,
-                        line.PickedQuantity,
-                        line.Quantity,
-                        line.Uom,
-                        line.StorageLocationId
-                    })
-                },
-                now,
-                SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
+                    lineId = line.Id,
+                    deliveryRequestLineId = line.DeliveryRequestLineId,
+                    line.ItemId,
+                    line.LotId,
+                    line.SerialId,
+                    line.PickedQuantity,
+                    line.Quantity,
+                    line.Uom,
+                    line.StorageLocationId
+                })
+            },
+            now,
+            SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -902,7 +913,8 @@ internal static class PickTaskEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_PICK_TASK_TRANSITION_INVALID,
                 $"A pick task in {task.Status} cannot be cancelled.",
-                new Dictionary<string, string> { ["status"] = task.Status });
+                "status",
+                task.Status);
         }
 
         var updated = task with

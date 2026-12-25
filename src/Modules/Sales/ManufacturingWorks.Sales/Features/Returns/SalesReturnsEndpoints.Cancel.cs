@@ -57,7 +57,8 @@ internal static partial class SalesReturnsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_RETURN_TRANSITION_INVALID,
                 $"A sales return in {salesReturn.Status} cannot be cancelled.",
-                new Dictionary<string, string> { ["status"] = salesReturn.Status });
+                "status",
+                salesReturn.Status);
         }
 
         if (salesReturn.StockPostingId is not null || salesReturn.CreditNoteId is not null)
@@ -65,7 +66,8 @@ internal static partial class SalesReturnsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_RETURN_POSTED,
                 "A posted sales return cannot be cancelled; reverse the stock receipt and credit note through their owning modules.",
-                new Dictionary<string, string> { ["status"] = salesReturn.Status });
+                "status",
+                salesReturn.Status);
         }
 
         if (salesReturn.AuthorizedAt is not null)
@@ -109,41 +111,37 @@ internal static partial class SalesReturnsEndpoints
 
         database.Entry(salesReturn).CurrentValues.SetValues(updated);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        SalesOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "SalesReturnCancelled",
+            eventId => new
+            {
                 eventId,
-                "SalesReturnCancelled",
-                new
+                tenantId,
+                occurredAt = now,
+                salesReturnId = salesReturn.Id,
+                salesReturn.DocumentNumber,
+                salesReturn.SalesOrderId,
+                salesReturn.DeliveryRequestId,
+                salesReturn.LegalEntityId,
+                salesReturn.CustomerId,
+                reason = updated.CancellationReason,
+                actorUserId = session.UserId,
+                cancelledAt = now,
+                lines = lines.Select(x => new
                 {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    salesReturnId = salesReturn.Id,
-                    salesReturn.DocumentNumber,
-                    salesReturn.SalesOrderId,
-                    salesReturn.DeliveryRequestId,
-                    salesReturn.LegalEntityId,
-                    salesReturn.CustomerId,
-                    reason = updated.CancellationReason,
-                    actorUserId = session.UserId,
-                    cancelledAt = now,
-                    lines = lines.Select(x => new
-                    {
-                        x.SalesOrderLineId,
-                        x.DeliveryRequestLineId,
-                        x.ItemId,
-                        x.Quantity,
-                        x.Uom,
-                        x.LotId,
-                        x.SerialId
-                    })
-                },
-                now,
-                SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
+                    x.SalesOrderLineId,
+                    x.DeliveryRequestLineId,
+                    x.ItemId,
+                    x.Quantity,
+                    x.Uom,
+                    x.LotId,
+                    x.SerialId
+                })
+            },
+            now,
+            SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

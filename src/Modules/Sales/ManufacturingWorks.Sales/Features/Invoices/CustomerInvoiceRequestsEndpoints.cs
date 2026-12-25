@@ -78,7 +78,8 @@ internal static class CustomerInvoiceRequestsEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "status is not a customer invoice request status.",
-                    new Dictionary<string, string> { ["status"] = "requested, posted, or failed." });
+                    "status",
+                    "requested, posted, or failed.");
             }
 
             query = query.Where(x => x.Status == normalized);
@@ -142,13 +143,12 @@ internal static class CustomerInvoiceRequestsEndpoints
                 });
         }
 
-        var replay = await database.IdempotencyKeys
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                x => x.TenantId == tenantId
-                    && x.Operation == "customer_invoice_request"
-                    && x.Key == idempotencyKey,
-                cancellationToken);
+        var replay = await SalesIdempotency.FindAsync(
+            database,
+            tenantId,
+            "customer_invoice_request",
+            idempotencyKey,
+            cancellationToken);
 
         if (replay is not null)
         {
@@ -193,7 +193,8 @@ internal static class CustomerInvoiceRequestsEndpoints
                 throw new Rejection(
                     RejectionCodes.SALES_DELIVERY_ORDER_MISMATCH,
                     "The delivery request does not belong to the sales order.",
-                    new Dictionary<string, string> { ["deliveryRequestId"] = lockedDelivery.Id.ToString() });
+                    "deliveryRequestId",
+                    lockedDelivery.Id.ToString());
             }
 
             if (!DeliveryRequestStatuses.IsIssued(lockedDelivery.Status))
@@ -201,7 +202,8 @@ internal static class CustomerInvoiceRequestsEndpoints
                 throw new Rejection(
                     RejectionCodes.SALES_DELIVERY_NOT_CONFIRMED,
                     "A customer invoice is requested only for a confirmed delivery.",
-                    new Dictionary<string, string> { ["status"] = lockedDelivery.Status });
+                    "status",
+                    lockedDelivery.Status);
             }
 
             var existing = await database.CustomerInvoiceRequests
@@ -256,15 +258,14 @@ internal static class CustomerInvoiceRequestsEndpoints
                 existing is not null,
                 cancellationToken);
 
-            database.IdempotencyKeys.Add(new IdempotencyKey
-            {
-                Id = Guid.NewGuid(),
-                TenantId = tenantId,
-                Operation = "customer_invoice_request",
-                Key = idempotencyKey,
-                ResourceId = preparation.Request.Id,
-                CreatedAt = now
-            });
+            SalesIdempotency.Record(
+                database,
+                tenantId,
+                "customer_invoice_request",
+                idempotencyKey,
+                preparation.Request.Id,
+                null,
+                now);
 
             try
             {

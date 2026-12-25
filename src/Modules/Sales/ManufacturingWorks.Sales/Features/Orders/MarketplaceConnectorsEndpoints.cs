@@ -94,7 +94,8 @@ internal static class MarketplaceConnectorRules
             throw new Rejection(
                 RejectionCodes.SALES_MARKETPLACE_CONNECTOR_INVALID,
                 "The marketplace provider is not supported.",
-                new Dictionary<string, string> { ["provider"] = "Use shopee, tokopedia, tiktok_shop, lazada, woocommerce, or custom." });
+                "provider",
+                "Use shopee, tokopedia, tiktok_shop, lazada, woocommerce, or custom.");
         }
 
         return normalized;
@@ -118,7 +119,8 @@ internal static class MarketplaceConnectorRules
             throw new Rejection(
                 RejectionCodes.SALES_MARKETPLACE_CONNECTOR_INVALID,
                 "Default requested delivery days must be between 1 and 365.",
-                new Dictionary<string, string> { ["defaultRequestedDeliveryDays"] = "Between 1 and 365." });
+                "defaultRequestedDeliveryDays",
+                "Between 1 and 365.");
         }
 
         return days;
@@ -133,7 +135,8 @@ internal static class MarketplaceConnectorRules
             throw new Rejection(
                 code,
                 $"{field} is required and may not exceed {maxLength} characters.",
-                new Dictionary<string, string> { [field] = $"Required, at most {maxLength} characters." });
+                field,
+                $"Required, at most {maxLength} characters.");
         }
 
         return normalized;
@@ -154,7 +157,8 @@ internal static class MarketplaceConnectorRules
             throw new Rejection(
                 RejectionCodes.SALES_MARKETPLACE_ORDER_INVALID,
                 "A unit of measure is required and may not exceed 16 characters.",
-                new Dictionary<string, string> { ["uom"] = "Required, at most 16 characters." });
+                "uom",
+                "Required, at most 16 characters.");
         }
 
         return normalized;
@@ -202,7 +206,8 @@ internal static class MarketplaceConnectorsEndpoints
                 throw new Rejection(
                     RejectionCodes.SALES_MARKETPLACE_CONNECTOR_INVALID,
                     "active must be true or false.",
-                    new Dictionary<string, string> { ["active"] = "true or false." });
+                    "active",
+                    "true or false.");
             }
 
             var isActive = normalizedActive == "true";
@@ -508,7 +513,8 @@ internal static class MarketplaceConnectorsEndpoints
                     throw new Rejection(
                         RejectionCodes.SALES_MARKETPLACE_ORDER_INVALID,
                         "A marketplace order requires at least one line.",
-                        new Dictionary<string, string> { ["lines"] = "At least one line." });
+                        "lines",
+                        "At least one line.");
                 }
 
                 var connector = await database.MarketplaceConnectors
@@ -527,7 +533,8 @@ internal static class MarketplaceConnectorsEndpoints
                     throw new Rejection(
                         RejectionCodes.SALES_MARKETPLACE_CONNECTOR_INACTIVE,
                         "The marketplace connector is inactive.",
-                        new Dictionary<string, string> { ["connectorId"] = connector.Id.ToString() });
+                        "connectorId",
+                        connector.Id.ToString());
                 }
 
                 await scopeAuthorizer.Demand(SalesPermissions.OrderManage, connector.LegalEntityId, ct);
@@ -545,7 +552,8 @@ internal static class MarketplaceConnectorsEndpoints
                         throw new Rejection(
                             RejectionCodes.SALES_MARKETPLACE_ORDER_INVALID,
                             "Every marketplace order line requires a positive quantity.",
-                            new Dictionary<string, string> { [$"{field}.quantity"] = "Greater than zero." });
+                            $"{field}.quantity",
+                            "Greater than zero.");
                     }
 
                     if (line.UnitPrice is < 0m)
@@ -553,7 +561,8 @@ internal static class MarketplaceConnectorsEndpoints
                         throw new Rejection(
                             RejectionCodes.SALES_MARKETPLACE_ORDER_INVALID,
                             "A marketplace unit price may not be negative.",
-                            new Dictionary<string, string> { [$"{field}.unitPrice"] = "Not negative." });
+                            $"{field}.unitPrice",
+                            "Not negative.");
                     }
 
                     var itemId = await ResolveItemAsync(
@@ -741,7 +750,8 @@ internal static class MarketplaceConnectorsEndpoints
         new(
             RejectionCodes.SALES_MARKETPLACE_SKU_UNMAPPED,
             "The marketplace SKU is not mapped to an item.",
-            new Dictionary<string, string> { [$"{field}.externalSku"] = externalSku });
+            $"{field}.externalSku",
+            externalSku);
 
     private static Rejection Invalid(IReadOnlyDictionary<string, string> fields) =>
         new(

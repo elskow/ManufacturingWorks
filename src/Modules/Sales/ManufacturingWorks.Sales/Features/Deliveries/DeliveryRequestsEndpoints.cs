@@ -76,10 +76,8 @@ internal static partial class DeliveryRequestsEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "status is not a delivery request status.",
-                    new Dictionary<string, string>
-                    {
-                        ["status"] = "open, packed_ready, packed, confirmed, delivered, or cancelled."
-                    });
+                    "status",
+                    "open, packed_ready, packed, confirmed, delivered, or cancelled.");
             }
 
             query = query.Where(x => x.Status == normalized);
@@ -157,7 +155,8 @@ internal static partial class DeliveryRequestsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A delivery request requires at least one line.",
-                new Dictionary<string, string> { ["lines"] = "At least one line." });
+                "lines",
+                "At least one line.");
         }
 
         var shipDate = Format.EnsureDate(body.ShipDate, "shipDate");
@@ -175,7 +174,8 @@ internal static partial class DeliveryRequestsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_ORDER_TRANSITION_INVALID,
                 $"A sales order in {order.Status} cannot deliver.",
-                new Dictionary<string, string> { ["status"] = order.Status });
+                "status",
+                order.Status);
         }
 
         var orderLines = await SalesOrderQueries.LockLinesAsync(
@@ -227,7 +227,8 @@ internal static partial class DeliveryRequestsEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                     "The sales order line does not belong to this sales order.",
-                    new Dictionary<string, string> { [$"{field}.salesOrderLineId"] = payload.SalesOrderLineId.ToString() });
+                    $"{field}.salesOrderLineId",
+                    payload.SalesOrderLineId.ToString());
             }
 
             if (orderLine.WarehouseId != body.WarehouseId)
@@ -251,7 +252,8 @@ internal static partial class DeliveryRequestsEndpoints
                 throw new Rejection(
                     RejectionCodes.INVENTORY_LOT_MISMATCH,
                     "The delivery lot does not match the lot reserved for the sales order line.",
-                    new Dictionary<string, string> { [$"{field}.lotId"] = "Must match the reserved lot." });
+                    $"{field}.lotId",
+                    "Must match the reserved lot.");
             }
 
             if (payload.SerialId is not null && orderLine.SerialId is not null && payload.SerialId != orderLine.SerialId)
@@ -259,7 +261,8 @@ internal static partial class DeliveryRequestsEndpoints
                 throw new Rejection(
                     RejectionCodes.INVENTORY_SERIAL_MISMATCH,
                     "The delivery serial number does not match the serial reserved for the sales order line.",
-                    new Dictionary<string, string> { [$"{field}.serialId"] = "Must match the reserved serial number." });
+                    $"{field}.serialId",
+                    "Must match the reserved serial number.");
             }
 
             if (!itemSnapshots.TryGetValue(orderLine.ItemId, out var itemSnapshot))
@@ -303,7 +306,8 @@ internal static partial class DeliveryRequestsEndpoints
                 throw new Rejection(
                     RejectionCodes.SALES_STORAGE_LOCATION_REQUIRED,
                     "A storage location is required before goods can be issued.",
-                    new Dictionary<string, string> { [$"{field}.storageLocationId"] = "Required." });
+                    $"{field}.storageLocationId",
+                    "Required.");
             }
 
             await SalesOrderLineValidation.EnsureWarehouseAsync(
@@ -371,49 +375,45 @@ internal static partial class DeliveryRequestsEndpoints
         database.DeliveryRequests.Add(delivery);
         database.DeliveryRequestLines.AddRange(prepared);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        SalesOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "DeliveryRequested",
+            eventId => new
+            {
                 eventId,
-                "DeliveryRequested",
-                new
+                tenantId,
+                occurredAt = now,
+                deliveryRequestId,
+                delivery.DocumentNumber,
+                salesOrderId = order.Id,
+                order.LegalEntityId,
+                order.CustomerId,
+                body.WarehouseId,
+                shipDate,
+                shipTo = SalesShipTo.View(
+                    shipTo?.Name,
+                    shipTo?.Line1,
+                    shipTo?.Line2,
+                    shipTo?.City,
+                    shipTo?.PostalCode,
+                    shipTo?.CountryCode,
+                    shipTo?.ContactName,
+                    shipTo?.ContactEmail,
+                    shipTo?.ContactPhone),
+                lines = prepared.Select(x => new
                 {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    deliveryRequestId,
-                    delivery.DocumentNumber,
-                    salesOrderId = order.Id,
-                    order.LegalEntityId,
-                    order.CustomerId,
-                    body.WarehouseId,
-                    shipDate,
-                    shipTo = SalesShipTo.View(
-                        shipTo?.Name,
-                        shipTo?.Line1,
-                        shipTo?.Line2,
-                        shipTo?.City,
-                        shipTo?.PostalCode,
-                        shipTo?.CountryCode,
-                        shipTo?.ContactName,
-                        shipTo?.ContactEmail,
-                        shipTo?.ContactPhone),
-                    lines = prepared.Select(x => new
-                    {
-                        x.SalesOrderLineId,
-                        x.ItemId,
-                        quantity = x.RequestedQuantity,
-                        x.Uom,
-                        x.LotId,
-                        x.SerialId,
-                        x.StorageLocationId
-                    })
-                },
-                now,
-                SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
+                    x.SalesOrderLineId,
+                    x.ItemId,
+                    quantity = x.RequestedQuantity,
+                    x.Uom,
+                    x.LotId,
+                    x.SerialId,
+                    x.StorageLocationId
+                })
+            },
+            now,
+            SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

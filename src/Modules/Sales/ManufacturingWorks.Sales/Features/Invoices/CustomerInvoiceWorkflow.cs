@@ -62,7 +62,8 @@ internal static class CustomerInvoiceWorkflow
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A customer invoice request requires a delivered quantity.",
-                new Dictionary<string, string> { ["deliveryRequestId"] = delivery.Id.ToString() });
+                "deliveryRequestId",
+                delivery.Id.ToString());
         }
 
         var itemIds = activeLines.Select(x => x.ItemId).Distinct().ToArray();
@@ -415,7 +416,8 @@ internal static class CustomerInvoiceWorkflow
                 throw new Rejection(
                     RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                     "The sales order line does not belong to this sales order.",
-                    new Dictionary<string, string> { ["salesOrderLineId"] = group.SalesOrderLineId.ToString() });
+                    "salesOrderLineId",
+                    group.SalesOrderLineId.ToString());
             }
 
             var updatedLine = line with
@@ -470,47 +472,44 @@ internal static class CustomerInvoiceWorkflow
 
         database.Entry(request).CurrentValues.SetValues(updatedRequest);
 
-        var eventId = Guid.NewGuid();
-        OutboxWriter<OutboxMessage>.Add(
+        SalesOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "CustomerInvoiceRequested",
+            eventId => new
+            {
                 eventId,
-                "CustomerInvoiceRequested",
-                new
+                tenantId,
+                occurredAt = now,
+                invoiceRequestId = request.Id,
+                deliveryRequestId = delivery.Id,
+                deliveryNumber = delivery.DocumentNumber,
+                salesOrderId = order.Id,
+                orderNumber = order.DocumentNumber,
+                order.CustomerId,
+                delivery.LegalEntityId,
+                paymentTermsCode = request.PaymentTermsCode,
+                taxRegistration = request.TaxRegistration,
+                invoiceId = invoice.InvoiceId,
+                invoiceNumber = invoice.Number,
+                invoiceDate = request.InvoiceDate,
+                currency = invoice.Currency,
+                netAmount = invoice.NetAmount,
+                taxAmount = invoice.TaxAmount,
+                totalAmount = invoice.TotalAmount,
+                idempotencyKey = request.IdempotencyKey,
+                lines = requestLines.Select(x => new
                 {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    invoiceRequestId = request.Id,
-                    deliveryRequestId = delivery.Id,
-                    deliveryNumber = delivery.DocumentNumber,
-                    salesOrderId = order.Id,
-                    orderNumber = order.DocumentNumber,
-                    order.CustomerId,
-                    delivery.LegalEntityId,
-                    paymentTermsCode = request.PaymentTermsCode,
-                    taxRegistration = request.TaxRegistration,
-                    invoiceId = invoice.InvoiceId,
-                    invoiceNumber = invoice.Number,
-                    invoiceDate = request.InvoiceDate,
-                    currency = invoice.Currency,
-                    netAmount = invoice.NetAmount,
-                    taxAmount = invoice.TaxAmount,
-                    totalAmount = invoice.TotalAmount,
-                    idempotencyKey = request.IdempotencyKey,
-                    lines = requestLines.Select(x => new
-                    {
-                        x.SalesOrderLineId,
-                        x.ItemId,
-                        x.Quantity,
-                        x.Uom,
-                        x.UnitPrice,
-                        x.LineAmount
-                    })
-                },
-                now,
-                resolvedCorrelationId));
+                    x.SalesOrderLineId,
+                    x.ItemId,
+                    x.Quantity,
+                    x.Uom,
+                    x.UnitPrice,
+                    x.LineAmount
+                })
+            },
+            now,
+            resolvedCorrelationId);
         AddDeliveryConfirmed(database, tenantId, confirmedEvent, invoice.InvoiceId, invoice.Number, request.InvoiceDate, resolvedCorrelationId);
 
         await database.SaveChangesAsync(cancellationToken);
@@ -533,47 +532,44 @@ internal static class CustomerInvoiceWorkflow
             return;
         }
 
-        var eventId = Guid.NewGuid();
-        OutboxWriter<OutboxMessage>.Add(
+        SalesOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "DeliveryConfirmed",
+            eventId => new
+            {
                 eventId,
-                "DeliveryConfirmed",
-                new
+                tenantId,
+                occurredAt = confirmedEvent.ConfirmedAt,
+                deliveryRequestId = confirmedEvent.DeliveryRequestId,
+                deliveryNumber = confirmedEvent.DeliveryNumber,
+                salesOrderId = confirmedEvent.SalesOrderId,
+                orderNumber = confirmedEvent.OrderNumber,
+                legalEntityId = confirmedEvent.LegalEntityId,
+                customerId = confirmedEvent.CustomerId,
+                warehouseId = confirmedEvent.WarehouseId,
+                shipDate = confirmedEvent.ShipDate,
+                confirmedAt = confirmedEvent.ConfirmedAt,
+                goodsIssueAt = confirmedEvent.GoodsIssueAt,
+                goodsIssueDate = confirmedEvent.GoodsIssueDate,
+                stockPostingId = confirmedEvent.StockPostingId,
+                stockPostingNumber = confirmedEvent.StockPostingNumber,
+                invoiceId,
+                invoiceNumber,
+                invoiceDate,
+                lines = confirmedEvent.Lines.Select(x => new
                 {
-                    eventId,
-                    tenantId,
-                    occurredAt = confirmedEvent.ConfirmedAt,
-                    deliveryRequestId = confirmedEvent.DeliveryRequestId,
-                    deliveryNumber = confirmedEvent.DeliveryNumber,
-                    salesOrderId = confirmedEvent.SalesOrderId,
-                    orderNumber = confirmedEvent.OrderNumber,
-                    legalEntityId = confirmedEvent.LegalEntityId,
-                    customerId = confirmedEvent.CustomerId,
-                    warehouseId = confirmedEvent.WarehouseId,
-                    shipDate = confirmedEvent.ShipDate,
-                    confirmedAt = confirmedEvent.ConfirmedAt,
-                    goodsIssueAt = confirmedEvent.GoodsIssueAt,
-                    goodsIssueDate = confirmedEvent.GoodsIssueDate,
-                    stockPostingId = confirmedEvent.StockPostingId,
-                    stockPostingNumber = confirmedEvent.StockPostingNumber,
-                    invoiceId,
-                    invoiceNumber,
-                    invoiceDate,
-                    lines = confirmedEvent.Lines.Select(x => new
-                    {
-                        x.SalesOrderLineId,
-                        x.ItemId,
-                        quantity = x.DeliveredQuantity,
-                        requestedQuantity = x.RequestedQuantity,
-                        x.Uom,
-                        x.LotId,
-                        x.SerialId,
-                        x.StorageLocationId
-                    })
-                },
-                confirmedEvent.ConfirmedAt,
-                correlationId));
+                    x.SalesOrderLineId,
+                    x.ItemId,
+                    quantity = x.DeliveredQuantity,
+                    requestedQuantity = x.RequestedQuantity,
+                    x.Uom,
+                    x.LotId,
+                    x.SerialId,
+                    x.StorageLocationId
+                })
+            },
+            confirmedEvent.ConfirmedAt,
+            correlationId);
     }
 }

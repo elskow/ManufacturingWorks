@@ -23,7 +23,8 @@ internal static class DeliveryInstructionsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A delivery instruction body is required.",
-                new Dictionary<string, string> { ["body"] = "Required." });
+                "body",
+                "Required.");
         }
 
         var session = principal.Session();
@@ -42,7 +43,8 @@ internal static class DeliveryInstructionsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_DELIVERY_POSTED,
                 "A posted delivery cannot change shipping instructions.",
-                new Dictionary<string, string> { ["status"] = delivery.Status });
+                "status",
+                delivery.Status);
         }
 
         if (delivery.Status is not (DeliveryRequestStatuses.Open
@@ -52,7 +54,8 @@ internal static class DeliveryInstructionsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_DELIVERY_TRANSITION_INVALID,
                 $"A delivery request in {delivery.Status} cannot change shipping instructions.",
-                new Dictionary<string, string> { ["status"] = delivery.Status });
+                "status",
+                delivery.Status);
         }
 
         var instructions = Format.Text(body.ShippingInstructions, "shippingInstructions", 2000, false);

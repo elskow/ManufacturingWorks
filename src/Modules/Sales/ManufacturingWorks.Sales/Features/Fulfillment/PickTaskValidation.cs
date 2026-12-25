@@ -123,7 +123,8 @@ internal static class PickTaskValidation
                 throw new Rejection(
                     RejectionCodes.SALES_LOCATION_INVALID,
                     "A storage location is required to pick a line.",
-                    new Dictionary<string, string> { [$"{field}.storageLocationId"] = "Required." });
+                    $"{field}.storageLocationId",
+                    "Required.");
             }
 
             if (!resolved.TryGetValue(locationId, out var valid))
@@ -143,7 +144,8 @@ internal static class PickTaskValidation
                 throw new Rejection(
                     RejectionCodes.SALES_LOCATION_INVALID,
                     "The storage location is not active in the delivery warehouse of this legal entity.",
-                    new Dictionary<string, string> { [$"{field}.storageLocationId"] = locationId.ToString() });
+                    $"{field}.storageLocationId",
+                    locationId.ToString());
             }
         }
     }
@@ -171,7 +173,8 @@ internal static class PickTaskValidation
                 throw new Rejection(
                     RejectionCodes.SALES_LOCATION_INVALID,
                     "A storage location is required to pick a line.",
-                    new Dictionary<string, string> { ["storageLocationId"] = "Required." });
+                    "storageLocationId",
+                    "Required.");
             }
 
             var rows = await availability.Get(

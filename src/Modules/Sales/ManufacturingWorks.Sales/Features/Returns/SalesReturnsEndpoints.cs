@@ -73,7 +73,8 @@ internal static partial class SalesReturnsEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "status is not a sales return status.",
-                    new Dictionary<string, string> { ["status"] = "draft, authorized, or cancelled." });
+                    "status",
+                    "draft, authorized, or cancelled.");
             }
 
             query = query.Where(x => x.Status == normalized);
@@ -161,7 +162,8 @@ internal static partial class SalesReturnsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_RETURN_DELIVERY_REQUIRED,
                 "A sales return requires an original delivery.",
-                new Dictionary<string, string> { ["deliveryRequestId"] = "Required." });
+                "deliveryRequestId",
+                "Required.");
         }
 
         var reason = Format.Text(body.Reason, "reason", 500, true);
@@ -171,7 +173,8 @@ internal static partial class SalesReturnsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A sales return requires at least one line.",
-                new Dictionary<string, string> { ["lines"] = "At least one line." });
+                "lines",
+                "At least one line.");
         }
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -193,7 +196,8 @@ internal static partial class SalesReturnsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_RETURN_DELIVERY_REQUIRED,
                 "The delivery request does not belong to the sales order.",
-                new Dictionary<string, string> { ["deliveryRequestId"] = delivery.Id.ToString() });
+                "deliveryRequestId",
+                delivery.Id.ToString());
         }
 
         if (!DeliveryRequestStatuses.IsIssued(delivery.Status))
@@ -201,7 +205,8 @@ internal static partial class SalesReturnsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_RETURN_DELIVERY_REQUIRED,
                 "A sales return requires a confirmed delivery.",
-                new Dictionary<string, string> { ["status"] = delivery.Status });
+                "status",
+                delivery.Status);
         }
 
         var deliveryLines = await DeliveryRequestQueries.LinesAsync(
@@ -248,7 +253,8 @@ internal static partial class SalesReturnsEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                     "The sales order line does not belong to this sales order.",
-                    new Dictionary<string, string> { [$"{field}.salesOrderLineId"] = payload.SalesOrderLineId.ToString() });
+                    $"{field}.salesOrderLineId",
+                    payload.SalesOrderLineId.ToString());
             }
 
             var deliveryLine = payload.DeliveryRequestLineId is { } deliveryLineId
@@ -260,7 +266,8 @@ internal static partial class SalesReturnsEndpoints
                 throw new Rejection(
                     RejectionCodes.SALES_RETURN_DELIVERY_REQUIRED,
                     "The return line must reference a line of the original delivery for the sales order line.",
-                    new Dictionary<string, string> { [$"{field}.deliveryRequestLineId"] = "Required." });
+                    $"{field}.deliveryRequestLineId",
+                    "Required.");
             }
 
             if (payload.ItemId != Guid.Empty && payload.ItemId != deliveryLine.ItemId)
@@ -268,7 +275,8 @@ internal static partial class SalesReturnsEndpoints
                 throw new Rejection(
                     RejectionCodes.SALES_RETURN_ITEM_MISMATCH,
                     "The return line item does not match the delivered item.",
-                    new Dictionary<string, string> { [$"{field}.itemId"] = deliveryLine.ItemId.ToString() });
+                    $"{field}.itemId",
+                    deliveryLine.ItemId.ToString());
             }
 
             var quantity = SalesFormat.ParseQuantity(payload.Quantity, orderLine.Uom, $"{field}.quantity");
@@ -280,7 +288,8 @@ internal static partial class SalesReturnsEndpoints
                 throw new Rejection(
                     RejectionCodes.INVENTORY_LOT_MISMATCH,
                     "The return lot does not match the delivered lot.",
-                    new Dictionary<string, string> { [$"{field}.lotId"] = "Must match the delivered lot." });
+                    $"{field}.lotId",
+                    "Must match the delivered lot.");
             }
 
             if (payload.SerialId is not null && deliveryLine.SerialId is not null && payload.SerialId != deliveryLine.SerialId)
@@ -288,7 +297,8 @@ internal static partial class SalesReturnsEndpoints
                 throw new Rejection(
                     RejectionCodes.INVENTORY_SERIAL_MISMATCH,
                     "The return serial number does not match the delivered serial number.",
-                    new Dictionary<string, string> { [$"{field}.serialId"] = "Must match the delivered serial number." });
+                    $"{field}.serialId",
+                    "Must match the delivered serial number.");
             }
 
             if (!itemSnapshots.TryGetValue(deliveryLine.ItemId, out var itemSnapshot))
@@ -385,39 +395,35 @@ internal static partial class SalesReturnsEndpoints
         database.SalesReturns.Add(salesReturn);
         database.SalesReturnLines.AddRange(prepared);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        SalesOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "SalesReturnCreated",
+            eventId => new
+            {
                 eventId,
-                "SalesReturnCreated",
-                new
+                tenantId,
+                occurredAt = now,
+                salesReturnId,
+                salesReturn.DocumentNumber,
+                salesOrderId = order.Id,
+                deliveryRequestId = delivery.Id,
+                salesReturn.LegalEntityId,
+                salesReturn.CustomerId,
+                reason,
+                lines = prepared.Select(x => new
                 {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    salesReturnId,
-                    salesReturn.DocumentNumber,
-                    salesOrderId = order.Id,
-                    deliveryRequestId = delivery.Id,
-                    salesReturn.LegalEntityId,
-                    salesReturn.CustomerId,
-                    reason,
-                    lines = prepared.Select(x => new
-                    {
-                        x.SalesOrderLineId,
-                        x.DeliveryRequestLineId,
-                        x.ItemId,
-                        x.Quantity,
-                        x.Uom,
-                        x.LotId,
-                        x.SerialId
-                    })
-                },
-                now,
-                SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
+                    x.SalesOrderLineId,
+                    x.DeliveryRequestLineId,
+                    x.ItemId,
+                    x.Quantity,
+                    x.Uom,
+                    x.LotId,
+                    x.SerialId
+                })
+            },
+            now,
+            SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -489,7 +495,8 @@ internal static partial class SalesReturnsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_RETURN_TRANSITION_INVALID,
                 $"A sales return in {salesReturn.Status} cannot be authorized.",
-                new Dictionary<string, string> { ["status"] = salesReturn.Status });
+                "status",
+                salesReturn.Status);
         }
 
         var orderLines = await SalesOrderQueries.LockLinesAsync(
@@ -533,7 +540,8 @@ internal static partial class SalesReturnsEndpoints
                 throw new Rejection(
                     RejectionCodes.SALES_RETURN_ITEM_MISMATCH,
                     "The return line does not match the original delivery line.",
-                    new Dictionary<string, string> { ["deliveryRequestLineId"] = line.DeliveryRequestLineId.ToString() });
+                    "deliveryRequestLineId",
+                    line.DeliveryRequestLineId.ToString());
             }
         }
 
@@ -546,7 +554,8 @@ internal static partial class SalesReturnsEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                     "The sales order line does not belong to the sales order.",
-                    new Dictionary<string, string> { ["salesOrderLineId"] = deliveryLine.SalesOrderLineId.ToString() });
+                    "salesOrderLineId",
+                    deliveryLine.SalesOrderLineId.ToString());
             }
 
             var returnable = Amounts.RoundQuantity(
@@ -620,7 +629,8 @@ internal static partial class SalesReturnsEndpoints
                 throw new Rejection(
                     RejectionCodes.INVENTORY_LEDGER_PROJECTION_MISMATCH,
                     "The Inventory return receipt result omitted a return line.",
-                    new Dictionary<string, string> { ["lineIndex"] = index.ToString() });
+                    "lineIndex",
+                    index.ToString());
             }
 
             var line = lines[index];
@@ -706,47 +716,43 @@ internal static partial class SalesReturnsEndpoints
 
         database.Entry(salesReturn).CurrentValues.SetValues(updated);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        SalesOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "SalesReturnAuthorized",
+            eventId => new
+            {
                 eventId,
-                "SalesReturnAuthorized",
-                new
+                tenantId,
+                occurredAt = now,
+                salesReturnId = salesReturn.Id,
+                salesReturn.DocumentNumber,
+                salesReturn.SalesOrderId,
+                salesReturn.DeliveryRequestId,
+                salesReturn.LegalEntityId,
+                salesReturn.CustomerId,
+                authorizedAt = now,
+                stockPostingId = movement.PostingId,
+                stockPostingNumber = movement.DocumentNumber,
+                stockStatus = returnStockStatus,
+                dispositionReference,
+                creditNoteId = credit.CreditNoteId,
+                accountingReference = credit.DocumentNumber,
+                lines = lines.Select(x => new
                 {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    salesReturnId = salesReturn.Id,
-                    salesReturn.DocumentNumber,
-                    salesReturn.SalesOrderId,
-                    salesReturn.DeliveryRequestId,
-                    salesReturn.LegalEntityId,
-                    salesReturn.CustomerId,
-                    authorizedAt = now,
-                    stockPostingId = movement.PostingId,
-                    stockPostingNumber = movement.DocumentNumber,
-                    stockStatus = returnStockStatus,
-                    dispositionReference,
-                    creditNoteId = credit.CreditNoteId,
-                    accountingReference = credit.DocumentNumber,
-                    lines = lines.Select(x => new
-                    {
-                        x.SalesOrderLineId,
-                        x.DeliveryRequestLineId,
-                        x.ItemId,
-                        x.Quantity,
-                        x.Uom,
-                        x.LotId,
-                        x.SerialId,
-                        x.StockStatus,
-                        x.DispositionReference
-                    })
-                },
-                now,
-                SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
+                    x.SalesOrderLineId,
+                    x.DeliveryRequestLineId,
+                    x.ItemId,
+                    x.Quantity,
+                    x.Uom,
+                    x.LotId,
+                    x.SerialId,
+                    x.StockStatus,
+                    x.DispositionReference
+                })
+            },
+            now,
+            SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

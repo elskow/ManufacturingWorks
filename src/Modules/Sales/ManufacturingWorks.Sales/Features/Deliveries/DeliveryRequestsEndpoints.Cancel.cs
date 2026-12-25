@@ -108,7 +108,8 @@ internal static partial class DeliveryRequestsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_DELIVERY_POSTED,
                 "A posted delivery cannot be cancelled; use a sales return.",
-                new Dictionary<string, string> { ["status"] = delivery.Status });
+                "status",
+                delivery.Status);
         }
 
         if (delivery.Status != DeliveryRequestStatuses.Open)
@@ -116,7 +117,8 @@ internal static partial class DeliveryRequestsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_DELIVERY_TRANSITION_INVALID,
                 $"A delivery request in {delivery.Status} cannot be cancelled.",
-                new Dictionary<string, string> { ["status"] = delivery.Status });
+                "status",
+                delivery.Status);
         }
 
         var deliveryLines = await DeliveryRequestQueries.LockLinesAsync(
@@ -252,51 +254,48 @@ internal static partial class DeliveryRequestsEndpoints
             now,
             correlationId,
             cancellationToken);
-        var eventId = Guid.NewGuid();
 
-        OutboxWriter<OutboxMessage>.Add(
+        SalesOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "DeliveryCancelled",
+            eventId => new
+            {
                 eventId,
-                "DeliveryCancelled",
-                new
+                tenantId,
+                occurredAt = now,
+                deliveryRequestId = delivery.Id,
+                deliveryNumber = delivery.DocumentNumber,
+                salesOrderId = order.Id,
+                orderNumber = order.DocumentNumber,
+                delivery.LegalEntityId,
+                order.CustomerId,
+                delivery.WarehouseId,
+                reason = updated.CancellationReason,
+                actorUserId = session.UserId,
+                cancelledAt = now,
+                releasedReservations = released,
+                cancelledShipments = cancelledShipments.Select(x => new
                 {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    deliveryRequestId = delivery.Id,
-                    deliveryNumber = delivery.DocumentNumber,
-                    salesOrderId = order.Id,
-                    orderNumber = order.DocumentNumber,
-                    delivery.LegalEntityId,
-                    order.CustomerId,
-                    delivery.WarehouseId,
-                    reason = updated.CancellationReason,
-                    actorUserId = session.UserId,
-                    cancelledAt = now,
-                    releasedReservations = released,
-                    cancelledShipments = cancelledShipments.Select(x => new
-                    {
-                        shipmentId = x.Id,
-                        shipmentNumber = x.ShipmentNumber,
-                        x.Carrier,
-                        x.TrackingNumber,
-                        x.Version
-                    }),
-                    lines = deliveryLines.Select(x => new
-                    {
-                        x.SalesOrderLineId,
-                        x.ItemId,
-                        quantity = x.RequestedQuantity,
-                        x.Uom,
-                        x.LotId,
-                        x.SerialId,
-                        x.StorageLocationId
-                    })
-                },
-                now,
-                correlationId));
+                    shipmentId = x.Id,
+                    shipmentNumber = x.ShipmentNumber,
+                    x.Carrier,
+                    x.TrackingNumber,
+                    x.Version
+                }),
+                lines = deliveryLines.Select(x => new
+                {
+                    x.SalesOrderLineId,
+                    x.ItemId,
+                    quantity = x.RequestedQuantity,
+                    x.Uom,
+                    x.LotId,
+                    x.SerialId,
+                    x.StorageLocationId
+                })
+            },
+            now,
+            correlationId);
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

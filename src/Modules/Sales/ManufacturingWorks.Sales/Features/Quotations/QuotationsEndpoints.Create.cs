@@ -114,44 +114,41 @@ internal static partial class QuotationsEndpoints
         database.QuotationRevisions.Add(revision);
         database.QuotationRevisionLines.AddRange(draft.Lines);
 
-        var eventId = Guid.NewGuid();
-        OutboxWriter<OutboxMessage>.Add(
+        SalesOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "QuotationCreated",
+            eventId => new
+            {
                 eventId,
-                "QuotationCreated",
-                new
+                tenantId,
+                occurredAt = now,
+                quotationId,
+                revisionId,
+                revisionNumber = revision.RevisionNumber,
+                quotation.DocumentNumber,
+                quotation.LegalEntityId,
+                quotation.CustomerId,
+                quotation.QuotationDate,
+                quotation.ValidityEndDate,
+                quotation.Currency,
+                quotation.TotalAmount,
+                lines = draft.Lines.Select(x => new
                 {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    quotationId,
-                    revisionId,
-                    revisionNumber = revision.RevisionNumber,
-                    quotation.DocumentNumber,
-                    quotation.LegalEntityId,
-                    quotation.CustomerId,
-                    quotation.QuotationDate,
-                    quotation.ValidityEndDate,
-                    quotation.Currency,
-                    quotation.TotalAmount,
-                    lines = draft.Lines.Select(x => new
-                    {
-                        x.ItemId,
-                        x.Quantity,
-                        x.Uom,
-                        x.UnitPrice,
-                        x.PriceSource,
-                        x.PriceReferenceId,
-                        x.PriceListCode,
-                        x.PriceBreakMinimumQuantity,
-                        x.DiscountPercent,
-                        x.LineAmount
-                    })
-                },
-                now,
-                SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
+                    x.ItemId,
+                    x.Quantity,
+                    x.Uom,
+                    x.UnitPrice,
+                    x.PriceSource,
+                    x.PriceReferenceId,
+                    x.PriceListCode,
+                    x.PriceBreakMinimumQuantity,
+                    x.DiscountPercent,
+                    x.LineAmount
+                })
+            },
+            now,
+            SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

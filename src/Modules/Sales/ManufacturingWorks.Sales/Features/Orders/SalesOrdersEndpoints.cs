@@ -200,7 +200,8 @@ internal static class SalesOrdersEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A sales order requires at least one line.",
-                new Dictionary<string, string> { ["lines"] = "At least one line." });
+                "lines",
+                "At least one line.");
         }
 
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
@@ -248,7 +249,8 @@ internal static class SalesOrdersEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                     "No quotation matches the identifier in the legal entity.",
-                    new Dictionary<string, string> { ["sourceQuotationId"] = quotationId.ToString() });
+                    "sourceQuotationId",
+                    quotationId.ToString());
             }
 
             if (quotation.CustomerId != body.CustomerId)
@@ -256,7 +258,8 @@ internal static class SalesOrdersEndpoints
                 throw new Rejection(
                     RejectionCodes.SALES_QUOTATION_MISMATCH,
                     "The quotation belongs to another customer.",
-                    new Dictionary<string, string> { ["sourceQuotationId"] = quotationId.ToString() });
+                    "sourceQuotationId",
+                    quotationId.ToString());
             }
 
             if (quotation.Status != QuotationStatuses.Accepted)
@@ -264,7 +267,8 @@ internal static class SalesOrdersEndpoints
                 throw new Rejection(
                     RejectionCodes.SALES_QUOTATION_NOT_ACCEPTED,
                     "A sales order can cite only an accepted quotation.",
-                    new Dictionary<string, string> { ["sourceQuotationId"] = quotationId.ToString() });
+                    "sourceQuotationId",
+                    quotationId.ToString());
             }
 
             quotationRevision = await QuotationQueries.CurrentRevisionAsync(database, tenantId, quotation, cancellationToken)
@@ -288,7 +292,8 @@ internal static class SalesOrdersEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "customerPurchaseOrderDate is not a valid date.",
-                    new Dictionary<string, string> { ["customerPurchaseOrderDate"] = "A calendar date is required." });
+                    "customerPurchaseOrderDate",
+                    "A calendar date is required.");
             }
 
             customerPurchaseOrderDate = purchaseOrderDate;
@@ -395,7 +400,8 @@ internal static class SalesOrdersEndpoints
                     throw new Rejection(
                         RejectionCodes.SALES_DISCOUNT_INVALID,
                         "A quotation-derived order line may not carry a discount.",
-                        new Dictionary<string, string> { [$"{field}.discountPercent"] = "Not permitted for a quotation-derived line." });
+                        $"{field}.discountPercent",
+                        "Not permitted for a quotation-derived line.");
                 }
 
                 unitPrice = quoted.Quantity == 0
@@ -450,7 +456,8 @@ internal static class SalesOrdersEndpoints
                         throw new Rejection(
                             RejectionCodes.SALES_DISCOUNT_OVERRIDE_REQUIRED,
                             $"The discount exceeds the configured maximum of {appliedMaxDiscount:0.0000} percent.",
-                            new Dictionary<string, string> { [$"{field}.discountPercent"] = "Requires sales.discount.override." });
+                            $"{field}.discountPercent",
+                            "Requires sales.discount.override.");
                     }
 
                     overrideReason = Format.Text(
@@ -536,13 +543,15 @@ internal static class SalesOrdersEndpoints
                     throw new Rejection(
                         RejectionCodes.SALES_QUOTATION_REVISION_SUPERSEDED,
                         "The accepted quotation revision has been superseded.",
-                        new Dictionary<string, string> { ["currentRevisionId"] = lockedQuotation.CurrentRevisionId.ToString() });
+                        "currentRevisionId",
+                        lockedQuotation.CurrentRevisionId.ToString());
                 }
 
                 throw new Rejection(
                     RejectionCodes.SALES_QUOTATION_NOT_ACCEPTED,
                     "A sales order can cite only an accepted quotation.",
-                    new Dictionary<string, string> { ["sourceQuotationId"] = quotation.Id.ToString() });
+                    "sourceQuotationId",
+                    quotation.Id.ToString());
             }
 
             var alreadyConverted = await database.SalesOrders
@@ -556,7 +565,8 @@ internal static class SalesOrdersEndpoints
                 throw new Rejection(
                     SalesRejections.QuotationAlreadyConverted,
                     "The accepted quotation has already been converted to a sales order.",
-                    new Dictionary<string, string> { ["sourceQuotationId"] = quotation.Id.ToString() });
+                    "sourceQuotationId",
+                    quotation.Id.ToString());
             }
         }
 
@@ -599,60 +609,56 @@ internal static class SalesOrdersEndpoints
         database.SalesOrders.Add(order);
         database.SalesOrderLines.AddRange(lines);
 
-        var eventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        SalesOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
+            tenantId,
+            "SalesOrderCreated",
+            eventId => new
+            {
                 eventId,
-                "SalesOrderCreated",
-                new
+                tenantId,
+                occurredAt = now,
+                salesOrderId = orderId,
+                order.DocumentNumber,
+                order.LegalEntityId,
+                order.CustomerId,
+                order.SourceQuotationId,
+                order.CustomerPurchaseOrderNumber,
+                order.CustomerPurchaseOrderDate,
+                shipTo = SalesShipTo.View(
+                    shipTo?.Name,
+                    shipTo?.Line1,
+                    shipTo?.Line2,
+                    shipTo?.City,
+                    shipTo?.PostalCode,
+                    shipTo?.CountryCode,
+                    shipTo?.ContactName,
+                    shipTo?.ContactEmail,
+                    shipTo?.ContactPhone),
+                order.OrderDate,
+                order.RequestedDeliveryDate,
+                order.Currency,
+                order.TotalAmount,
+                lines = lines.Select(x => new
                 {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    salesOrderId = orderId,
-                    order.DocumentNumber,
-                    order.LegalEntityId,
-                    order.CustomerId,
-                    order.SourceQuotationId,
-                    order.CustomerPurchaseOrderNumber,
-                    order.CustomerPurchaseOrderDate,
-                    shipTo = SalesShipTo.View(
-                        shipTo?.Name,
-                        shipTo?.Line1,
-                        shipTo?.Line2,
-                        shipTo?.City,
-                        shipTo?.PostalCode,
-                        shipTo?.CountryCode,
-                        shipTo?.ContactName,
-                        shipTo?.ContactEmail,
-                        shipTo?.ContactPhone),
-                    order.OrderDate,
-                    order.RequestedDeliveryDate,
-                    order.Currency,
-                    order.TotalAmount,
-                    lines = lines.Select(x => new
-                    {
-                        x.SourceQuotationLineId,
-                        x.ItemId,
-                        x.WarehouseId,
-                        quantity = x.OrderedQuantity,
-                        x.LotId,
-                        x.SerialId,
-                        x.Uom,
-                        x.UnitPrice,
-                        x.PriceSource,
-                        x.PriceReferenceId,
-                        x.PriceListCode,
-                        x.PriceBreakMinimumQuantity,
-                        x.DiscountPercent,
-                        x.RequiredDate
-                    })
-                },
-                now,
-                SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
+                    x.SourceQuotationLineId,
+                    x.ItemId,
+                    x.WarehouseId,
+                    quantity = x.OrderedQuantity,
+                    x.LotId,
+                    x.SerialId,
+                    x.Uom,
+                    x.UnitPrice,
+                    x.PriceSource,
+                    x.PriceReferenceId,
+                    x.PriceListCode,
+                    x.PriceBreakMinimumQuantity,
+                    x.DiscountPercent,
+                    x.RequiredDate
+                })
+            },
+            now,
+            SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext));
 
         try
         {
@@ -669,7 +675,8 @@ internal static class SalesOrdersEndpoints
             throw new Rejection(
                 SalesRejections.QuotationAlreadyConverted,
                 "The accepted quotation has already been converted to a sales order.",
-                new Dictionary<string, string> { ["sourceQuotationId"] = quotation.Id.ToString() });
+                "sourceQuotationId",
+                quotation.Id.ToString());
         }
 
         await auditTrail.Append(
@@ -728,7 +735,8 @@ internal static class SalesOrdersEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A cancelled or rejected sales order cannot be linked.",
-                new Dictionary<string, string> { ["status"] = order.Status });
+                "status",
+                order.Status);
         }
 
         if (order.IntercompanyPurchaseOrderId is { } existing
@@ -737,7 +745,8 @@ internal static class SalesOrdersEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The sales order is already linked to another purchase order.",
-                new Dictionary<string, string> { ["purchaseOrderId"] = existing.ToString() });
+                "purchaseOrderId",
+                existing.ToString());
         }
 
         await SalesPartners.EnsureIntercompanyAsync(

@@ -106,7 +106,8 @@ internal static class SalesOrderQueries
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "status is not a sales order status.",
-                new Dictionary<string, string> { ["status"] = status });
+                "status",
+                status);
         }
     }
 

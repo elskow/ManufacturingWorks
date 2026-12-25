@@ -19,6 +19,118 @@
             <span>@UiText.T(L, "Brand")</span>
         </div>
 
+        <div class="relative my-auto flex flex-1 items-center justify-center py-6" aria-hidden="true">
+            <svg viewBox="0 0 460 300" fill="none" xmlns="http://www.w3.org/2000/svg"
+                 class="h-auto w-full max-w-[29rem] overflow-visible" focusable="false">
+                <defs>
+                    <linearGradient id="mw-conduit-a" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" stop-color="#2dd4bf" stop-opacity="0.15" />
+                        <stop offset="50%" stop-color="#38bdf8" stop-opacity="0.55" />
+                        <stop offset="100%" stop-color="#0070f2" stop-opacity="0.2" />
+                    </linearGradient>
+                    <linearGradient id="mw-conduit-b" x1="0%" y1="100%" x2="100%" y2="0%">
+                        <stop offset="0%" stop-color="#0070f2" stop-opacity="0.18" />
+                        <stop offset="50%" stop-color="#7dd3fc" stop-opacity="0.5" />
+                        <stop offset="100%" stop-color="#2dd4bf" stop-opacity="0.2" />
+                    </linearGradient>
+                    <linearGradient id="mw-core-fill" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#0070f2" stop-opacity="0.34" />
+                        <stop offset="100%" stop-color="#14b8a6" stop-opacity="0.2" />
+                    </linearGradient>
+                    <radialGradient id="mw-core-glow" cx="50%" cy="50%" r="50%">
+                        <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.34" />
+                        <stop offset="60%" stop-color="#0070f2" stop-opacity="0.08" />
+                        <stop offset="100%" stop-color="#0070f2" stop-opacity="0" />
+                    </radialGradient>
+                </defs>
+
+                <circle cx="230" cy="150" r="118" fill="url(#mw-core-glow)" />
+
+                <circle cx="230" cy="150" r="112" stroke="white" stroke-opacity="0.08" stroke-width="1" />
+                <g transform="translate(230 150)">
+                    <circle r="92" stroke="#38bdf8" stroke-opacity="0.24" stroke-width="1" stroke-dasharray="4 8">
+                        <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="56s" repeatCount="indefinite" />
+                    </circle>
+                    <circle r="68" stroke="#2dd4bf" stroke-opacity="0.2" stroke-width="1" stroke-dasharray="14 10 3 10">
+                        <animateTransform attributeName="transform" type="rotate" from="360" to="0" dur="42s" repeatCount="indefinite" />
+                    </circle>
+                </g>
+
+                <path id="mw-path-inv" d="M 96 76 C 148 76, 152 150, 200 150" stroke="url(#mw-conduit-a)" stroke-width="1.5" stroke-linecap="round" />
+                <path id="mw-path-mfg" d="M 96 224 C 148 224, 152 150, 200 150" stroke="url(#mw-conduit-b)" stroke-width="1.5" stroke-linecap="round" />
+                <path id="mw-path-qa" d="M 260 150 C 308 150, 312 76, 364 76" stroke="url(#mw-conduit-a)" stroke-width="1.5" stroke-linecap="round" />
+                <path id="mw-path-fin" d="M 260 150 C 308 150, 312 224, 364 224" stroke="url(#mw-conduit-b)" stroke-width="1.5" stroke-linecap="round" />
+
+                <circle r="3" fill="#2dd4bf">
+                    <animateMotion dur="4.8s" repeatCount="indefinite">
+                        <mpath href="#mw-path-inv" />
+                    </animateMotion>
+                    <animate attributeName="opacity" values="0;0.95;0.95;0" keyTimes="0;0.15;0.85;1" dur="4.8s" repeatCount="indefinite" />
+                </circle>
+                <circle r="3" fill="#38bdf8">
+                    <animateMotion dur="5.6s" begin="1.2s" repeatCount="indefinite">
+                        <mpath href="#mw-path-mfg" />
+                    </animateMotion>
+                    <animate attributeName="opacity" values="0;0.95;0.95;0" keyTimes="0;0.15;0.85;1" dur="5.6s" begin="1.2s" repeatCount="indefinite" />
+                </circle>
+                <circle r="3" fill="#7dd3fc">
+                    <animateMotion dur="5.2s" begin="0.6s" repeatCount="indefinite">
+                        <mpath href="#mw-path-qa" />
+                    </animateMotion>
+                    <animate attributeName="opacity" values="0;0.95;0.95;0" keyTimes="0;0.15;0.85;1" dur="5.2s" begin="0.6s" repeatCount="indefinite" />
+                </circle>
+                <circle r="3" fill="#2dd4bf">
+                    <animateMotion dur="6s" begin="2.1s" repeatCount="indefinite">
+                        <mpath href="#mw-path-fin" />
+                    </animateMotion>
+                    <animate attributeName="opacity" values="0;0.95;0.95;0" keyTimes="0;0.15;0.85;1" dur="6s" begin="2.1s" repeatCount="indefinite" />
+                </circle>
+
+                <g transform="translate(230 150)">
+                    <polygon points="0,-38 33,-19 33,19 0,38 -33,19 -33,-19"
+                             fill="url(#mw-core-fill)" stroke="#7dd3fc" stroke-opacity="0.65" stroke-width="1.25" />
+                    <polygon points="0,-24 21,-12 21,12 0,24 -21,12 -21,-12"
+                             fill="rgb(15 23 42 / 0.55)" stroke="white" stroke-opacity="0.3" stroke-width="1" />
+                    <rect x="-8" y="-8" width="6.5" height="6.5" rx="1.5" fill="#38bdf8" fill-opacity="0.9" />
+                    <rect x="1.5" y="-8" width="6.5" height="6.5" rx="1.5" fill="#2dd4bf" fill-opacity="0.9" />
+                    <rect x="-8" y="1.5" width="6.5" height="6.5" rx="1.5" fill="white" fill-opacity="0.82" />
+                    <rect x="1.5" y="1.5" width="6.5" height="6.5" rx="1.5" fill="#0070f2" fill-opacity="0.95">
+                        <animate attributeName="fill-opacity" values="0.95;0.45;0.95" dur="3.4s" repeatCount="indefinite" />
+                    </rect>
+                </g>
+
+                <g transform="translate(24 44)">
+                    <rect width="72" height="64" rx="12" fill="rgb(255 255 255 / 0.055)" stroke="white" stroke-opacity="0.16" stroke-width="1" />
+                    <path d="M26 24 L36 18 L46 24 L46 36 L36 42 L26 36 Z M26 24 L36 30 L46 24 M36 30 L36 42"
+                          stroke="#2dd4bf" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" />
+                    <rect x="18" y="50" width="36" height="3" rx="1.5" fill="white" fill-opacity="0.22" />
+                </g>
+
+                <g transform="translate(24 192)">
+                    <rect width="72" height="64" rx="12" fill="rgb(255 255 255 / 0.055)" stroke="white" stroke-opacity="0.16" stroke-width="1" />
+                    <path d="M22 40 V29 L30 33 V29 L38 33 V20 H48 V40 Z"
+                          stroke="#38bdf8" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" />
+                    <rect x="18" y="50" width="36" height="3" rx="1.5" fill="white" fill-opacity="0.22" />
+                </g>
+
+                <g transform="translate(364 44)">
+                    <rect width="72" height="64" rx="12" fill="rgb(255 255 255 / 0.055)" stroke="white" stroke-opacity="0.16" stroke-width="1" />
+                    <path d="M36 18 L47 22 V31 C47 37.5 42.2 42.3 36 44.5 C29.8 42.3 25 37.5 25 31 V22 Z"
+                          stroke="#7dd3fc" stroke-width="1.5" stroke-linejoin="round" />
+                    <path d="M31 31 L34.5 34.5 L41.5 27" stroke="#2dd4bf" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                    <rect x="18" y="50" width="36" height="3" rx="1.5" fill="white" fill-opacity="0.22" />
+                </g>
+
+                <g transform="translate(364 192)">
+                    <rect width="72" height="64" rx="12" fill="rgb(255 255 255 / 0.055)" stroke="white" stroke-opacity="0.16" stroke-width="1" />
+                    <path d="M23 40 V32 M31 40 V25 M39 40 V29 M47 40 V20"
+                          stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round" />
+                    <path d="M23 26 L31 21 L39 24 L47 17" stroke="#2dd4bf" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+                    <rect x="18" y="50" width="36" height="3" rx="1.5" fill="white" fill-opacity="0.22" />
+                </g>
+            </svg>
+        </div>
+
         <div class="relative">
             <p class="mb-4 max-w-[16ch] text-[2.5rem] font-semibold leading-[1.12] tracking-[-0.02em] text-white">@UiText.T(L, "HeroTitle")</p>
             <p class="m-0 max-w-[36ch] text-[0.9375rem] leading-relaxed text-white/75">@UiText.T(L, "HeroText")</p>

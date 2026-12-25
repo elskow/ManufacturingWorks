@@ -37,7 +37,7 @@ internal static class ItemCompanySettingsGetEndpoint
         IScopeAuthorizer scopeAuthorizer,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
 
         var entityId = legalEntityId
             ?? throw new Rejection(
@@ -78,7 +78,7 @@ internal static class ItemCompanySettingsGetByLegalEntityEndpoint
         IScopeAuthorizer scopeAuthorizer,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
 
         await MasterDataSupport.AuthorizeLegalEntity(
             legalEntities,
@@ -192,7 +192,7 @@ internal static class ItemCompanySettingsWrite
         IWarehouseDirectory warehouses,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
         var entity = await MasterDataSupport.AuthorizeLegalEntity(
             legalEntities,
             scopeAuthorizer,

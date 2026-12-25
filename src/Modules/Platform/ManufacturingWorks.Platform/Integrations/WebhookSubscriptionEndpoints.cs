@@ -43,7 +43,7 @@ internal static partial class WebhookSubscriptionEndpoints
     private static Guid Tenant(ClaimsPrincipal principal)
     {
         var session = principal.Session();
-        session.Demand(WebhookValidation.Manage);
+        session.Demand(IntegrationValidation.Manage);
 
         return session.RequiredTenantId;
     }

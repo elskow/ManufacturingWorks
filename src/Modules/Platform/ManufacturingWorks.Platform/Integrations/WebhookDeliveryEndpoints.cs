@@ -18,9 +18,9 @@ internal static class WebhookDeliveryEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(WebhookValidation.Manage);
+        session.Demand(IntegrationValidation.Manage);
         var tenantId = session.RequiredTenantId;
-        await authorizer.DemandScope(WebhookValidation.Manage, ScopeType.Tenant, tenantId, cancellationToken);
+        await authorizer.DemandScope(IntegrationValidation.Manage, ScopeType.Tenant, tenantId, cancellationToken);
 
         var exists = await database.WebhookSubscriptions
             .AsNoTracking()
@@ -68,9 +68,9 @@ internal static class WebhookDeliveryEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(WebhookValidation.Manage);
+        session.Demand(IntegrationValidation.Manage);
         var tenantId = session.RequiredTenantId;
-        await authorizer.DemandScope(WebhookValidation.Manage, ScopeType.Tenant, tenantId, cancellationToken);
+        await authorizer.DemandScope(IntegrationValidation.Manage, ScopeType.Tenant, tenantId, cancellationToken);
 
         var delivery = await database.WebhookDeliveries
             .FirstOrDefaultAsync(x => x.Id == deliveryId && x.TenantId == tenantId, cancellationToken)
@@ -129,9 +129,9 @@ internal static class WebhookDeliveryEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(WebhookValidation.Manage);
+        session.Demand(IntegrationValidation.Manage);
         var tenantId = session.RequiredTenantId;
-        await authorizer.DemandScope(WebhookValidation.Manage, ScopeType.Tenant, tenantId, cancellationToken);
+        await authorizer.DemandScope(IntegrationValidation.Manage, ScopeType.Tenant, tenantId, cancellationToken);
 
         var delivery = await database.WebhookDeliveries
             .AsNoTracking()

@@ -40,7 +40,7 @@ internal static class Invitations
             Request request,
             PlatformDbContext database,
             IPermissionEvaluator evaluator,
-            IInvitationMailer mailer,
+            SmtpInvitationMailer mailer,
             ILoggerFactory loggerFactory,
             ClaimsPrincipal principal,
             HttpContext http,
@@ -94,13 +94,13 @@ internal static class Invitations
                     && x.ExpiresAt > now)
                 .ToListAsync(cancellationToken);
 
-            var token = AccessSupport.CreateInvitationToken();
+            var token = TokenIssuer.CreateOpaqueToken();
             var invitation = new Invitation
             {
                 Id = Guid.NewGuid(),
                 TenantId = tenantId,
                 Email = email,
-                TokenHash = AccessSupport.HashToken(token),
+                TokenHash = TokenIssuer.HashOpaqueToken(token),
                 InvitedByUserId = session.UserId,
                 CreatedAt = now,
                 ExpiresAt = now + AccessSupport.InvitationLifetime
@@ -117,7 +117,7 @@ internal static class Invitations
                     Id = Guid.NewGuid(),
                     TenantId = tenantId,
                     ActorUserId = session.UserId,
-                    ScopeType = session.IsPlatformOperator ? AccessSupport.PlatformScope : AccessSupport.TenantScope,
+                    ScopeType = session.IsPlatformOperator ? SessionClaims.PlatformScope : SessionClaims.TenantScope,
                     ScopeId = session.IsPlatformOperator ? null : tenantId,
                     Action = "invitation.revoked",
                     EntityType = "Invitation",
@@ -135,7 +135,7 @@ internal static class Invitations
                 Id = Guid.NewGuid(),
                 TenantId = tenantId,
                 ActorUserId = session.UserId,
-                ScopeType = session.IsPlatformOperator ? AccessSupport.PlatformScope : AccessSupport.TenantScope,
+                ScopeType = session.IsPlatformOperator ? SessionClaims.PlatformScope : SessionClaims.TenantScope,
                 ScopeId = session.IsPlatformOperator ? null : tenantId,
                 Action = "invitation.created",
                 EntityType = "Invitation",
@@ -163,7 +163,7 @@ internal static class Invitations
                 new InvitationView(
                     invitation.Id,
                     invitation.Email,
-                    AccessSupport.TenantScope,
+                    SessionClaims.TenantScope,
                     tenantId,
                     "pending",
                     invitation.CreatedAt,
@@ -237,7 +237,7 @@ internal static class Invitations
                 .Select(x => new InvitationView(
                     x.Id,
                     x.Email,
-                    AccessSupport.TenantScope,
+                    SessionClaims.TenantScope,
                     x.TenantId,
                     StatusOf(x, now),
                     x.CreatedAt,
@@ -294,7 +294,7 @@ internal static class Invitations
                 tenantId,
                 null,
                 session.UserId,
-                AccessSupport.TenantScope,
+                SessionClaims.TenantScope,
                 tenantId,
                 "invitation.revoked",
                 "Invitation",
@@ -312,7 +312,7 @@ internal static class Invitations
             new(
                 invitation.Id,
                 invitation.Email,
-                AccessSupport.TenantScope,
+                SessionClaims.TenantScope,
                 tenantId,
                 StatusOf(invitation, DateTimeOffset.UtcNow),
                 invitation.CreatedAt,
@@ -346,7 +346,7 @@ internal static class Invitations
                 .FirstOrDefaultAsync(x => x.Id == invitationId, cancellationToken)
                 ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No invitation matches the identifier.");
 
-            if (!AccessSupport.TokenMatches(request.Token, invitation.TokenHash))
+            if (!TokenIssuer.OpaqueTokenMatches(request.Token, invitation.TokenHash))
             {
                 throw new Rejection(RejectionCodes.PLATFORM_CREDENTIALS_INVALID, "The invitation token is not valid.");
             }
@@ -383,7 +383,7 @@ internal static class Invitations
                     : new Rejection(RejectionCodes.PLATFORM_USER_EXISTS, "An account with the email address already exists.");
             }
 
-            var password = AccessSupport.Password(request.Password);
+            var password = PasswordPolicy.Validate(request.Password, "password", RejectionCodes.PLATFORM_SETTING_VALUE_INVALID);
 
             var user = new AppUser
             {
@@ -413,7 +413,7 @@ internal static class Invitations
                 Id = Guid.NewGuid(),
                 TenantId = invitation.TenantId,
                 ActorUserId = user.Id,
-                ScopeType = AccessSupport.TenantScope,
+                ScopeType = SessionClaims.TenantScope,
                 ScopeId = invitation.TenantId,
                 Action = "invitation.accepted",
                 EntityType = "Invitation",

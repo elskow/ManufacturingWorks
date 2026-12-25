@@ -2,12 +2,7 @@ using ManufacturingWorks.Platform.Identity;
 
 namespace ManufacturingWorks.Platform.Access;
 
-internal interface IInvitationMailer
-{
-    Task<bool> SendAsync(string email, Guid invitationId, string token, DateTimeOffset expiresAt, CancellationToken cancellationToken);
-}
-
-internal sealed class SmtpInvitationMailer(EmailOptions options) : IInvitationMailer
+internal sealed class SmtpInvitationMailer(EmailOptions options)
 {
     public async Task<bool> SendAsync(
         string email,

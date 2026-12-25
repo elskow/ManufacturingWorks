@@ -22,7 +22,7 @@ internal static class ItemsTrackingPolicyEndpoint
         IOpenSalesOrderLineReader openSalesOrders,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
 
         var item = await MasterDataSupport.RequireItem(database, tenantId, itemId, cancellationToken);
         var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, item.Version);

@@ -64,7 +64,7 @@ internal static class UomsUpdateEndpoint
         IEnumerable<IUomUsageReader> documentUsage,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.UomManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.UomManage);
         var currentCode = MasterDataSupport.Code(uomCode, "uomCode");
         var uom = await database.Uoms
             .AsNoTracking()
@@ -178,7 +178,7 @@ internal static class UomsDeactivateEndpoint
         IEnumerable<IUomUsageReader> documentUsage,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.UomManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.UomManage);
         var code = MasterDataSupport.Code(uomCode, "uomCode");
         var uom = await database.Uoms
             .AsNoTracking()
@@ -249,7 +249,7 @@ internal static class UomsReactivateEndpoint
         IAuditTrail auditTrail,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.UomManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.UomManage);
         var code = MasterDataSupport.Code(uomCode, "uomCode");
         var uom = await database.Uoms
             .AsNoTracking()

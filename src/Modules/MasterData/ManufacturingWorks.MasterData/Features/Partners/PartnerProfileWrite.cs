@@ -151,68 +151,63 @@ internal static class PartnerProfileWrite
         return Math.Round(value.Value, 2, MidpointRounding.AwayFromZero);
     }
 
-    internal static async Task<CustomerProfile> RequireCustomerProfile(
+    internal static Task<CustomerProfile> RequireCustomerProfile(
         MasterDataDbContext database,
         Guid tenantId,
         Guid partnerId,
         Guid? legalEntityId,
-        CancellationToken cancellationToken)
-    {
-        var profiles = database.CustomerProfiles
-            .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.PartnerId == partnerId);
+        CancellationToken cancellationToken) =>
+        RequireProfile(
+            database.CustomerProfiles
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.PartnerId == partnerId),
+            legalEntityId,
+            "The customer profile does not exist.",
+            "The partner holds customer profiles in more than one legal entity.",
+            cancellationToken);
 
+    internal static Task<SupplierProfile> RequireSupplierProfile(
+        MasterDataDbContext database,
+        Guid tenantId,
+        Guid partnerId,
+        Guid? legalEntityId,
+        CancellationToken cancellationToken) =>
+        RequireProfile(
+            database.SupplierProfiles
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.PartnerId == partnerId),
+            legalEntityId,
+            "The supplier profile does not exist.",
+            "The partner holds supplier profiles in more than one legal entity.",
+            cancellationToken);
+
+    private static async Task<TProfile> RequireProfile<TProfile>(
+        IQueryable<TProfile> profiles,
+        Guid? legalEntityId,
+        string missingMessage,
+        string ambiguousMessage,
+        CancellationToken cancellationToken)
+        where TProfile : class
+    {
         if (legalEntityId is { } entityId)
         {
-            return await profiles.SingleOrDefaultAsync(x => x.LegalEntityId == entityId, cancellationToken)
-                ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The customer profile does not exist.");
+            return await profiles
+                .SingleOrDefaultAsync(x => EF.Property<Guid>(x, "LegalEntityId") == entityId, cancellationToken)
+                ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, missingMessage);
         }
 
         var matches = await profiles
-            .OrderBy(x => x.LegalEntityId)
+            .OrderBy(x => EF.Property<Guid>(x, "LegalEntityId"))
             .Take(2)
             .ToListAsync(cancellationToken);
 
         return matches.Count switch
         {
-            0 => throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The customer profile does not exist."),
+            0 => throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, missingMessage),
             1 => matches[0],
             _ => throw new Rejection(
                 RejectionCodes.MASTERDATA_SETTINGS_SCOPE_INVALID,
-                "The partner holds customer profiles in more than one legal entity.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required when more than one profile exists." })
-        };
-    }
-
-    internal static async Task<SupplierProfile> RequireSupplierProfile(
-        MasterDataDbContext database,
-        Guid tenantId,
-        Guid partnerId,
-        Guid? legalEntityId,
-        CancellationToken cancellationToken)
-    {
-        var profiles = database.SupplierProfiles
-            .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.PartnerId == partnerId);
-
-        if (legalEntityId is { } entityId)
-        {
-            return await profiles.SingleOrDefaultAsync(x => x.LegalEntityId == entityId, cancellationToken)
-                ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The supplier profile does not exist.");
-        }
-
-        var matches = await profiles
-            .OrderBy(x => x.LegalEntityId)
-            .Take(2)
-            .ToListAsync(cancellationToken);
-
-        return matches.Count switch
-        {
-            0 => throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The supplier profile does not exist."),
-            1 => matches[0],
-            _ => throw new Rejection(
-                RejectionCodes.MASTERDATA_SETTINGS_SCOPE_INVALID,
-                "The partner holds supplier profiles in more than one legal entity.",
+                ambiguousMessage,
                 new Dictionary<string, string> { ["legalEntityId"] = "Required when more than one profile exists." })
         };
     }

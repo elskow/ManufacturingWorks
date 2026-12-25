@@ -15,7 +15,7 @@ internal static class IntegrationExternalReferenceEndpoints
         HttpRequest request,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = await AuthorizeAsync(principal, authorizer, cancellationToken);
+        var (_, tenantId) = await IntegrationValidation.AuthorizeAsync(principal, authorizer, cancellationToken);
         var limit = request.Limit();
         var cursor = request.Cursor();
         var query = database.IntegrationExternalReferences
@@ -68,7 +68,7 @@ internal static class IntegrationExternalReferenceEndpoints
         HttpContext http,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = await AuthorizeAsync(principal, authorizer, cancellationToken);
+        var (_, tenantId) = await IntegrationValidation.AuthorizeAsync(principal, authorizer, cancellationToken);
         var reference = await database.IntegrationExternalReferences
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == referenceId && x.TenantId == tenantId, cancellationToken)
@@ -87,7 +87,7 @@ internal static class IntegrationExternalReferenceEndpoints
         HttpContext http,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = await AuthorizeAsync(principal, authorizer, cancellationToken);
+        var (_, tenantId) = await IntegrationValidation.AuthorizeAsync(principal, authorizer, cancellationToken);
         var externalSystem = RequiredQuery(request, "externalSystem", IntegrationValidation.MaxExternalSystemLength);
         var entityType = RequiredQuery(request, "entityType", IntegrationValidation.MaxEntityTypeLength);
         var externalId = RequiredQuery(request, "externalId", IntegrationValidation.MaxExternalIdLength);
@@ -139,7 +139,7 @@ internal static class IntegrationExternalReferenceEndpoints
         HttpContext http,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = await AuthorizeAsync(principal, authorizer, cancellationToken);
+        var (_, tenantId) = await IntegrationValidation.AuthorizeAsync(principal, authorizer, cancellationToken);
         var reference = await registry.UpsertAsync(
             tenantId,
             request.Module ?? "",
@@ -151,18 +151,6 @@ internal static class IntegrationExternalReferenceEndpoints
         http.SetVersionHeader(reference.Version);
 
         return Results.Ok(IntegrationExternalReferenceView.From(reference));
-    }
-
-    private static async Task<(SessionIdentity Session, Guid TenantId)> AuthorizeAsync(
-        ClaimsPrincipal principal,
-        IScopeAuthorizer authorizer,
-        CancellationToken cancellationToken)
-    {
-        var session = principal.Session();
-        session.Demand(IntegrationValidation.Manage);
-        var tenantId = session.RequiredTenantId;
-        await authorizer.DemandScope(IntegrationValidation.Manage, ScopeType.Tenant, tenantId, cancellationToken);
-        return (session, tenantId);
     }
 
     private static string RequiredQuery(HttpRequest request, string field, int maxLength) =>

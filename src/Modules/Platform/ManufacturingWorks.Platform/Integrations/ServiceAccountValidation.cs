@@ -10,7 +10,6 @@ namespace ManufacturingWorks.Platform.Integrations;
 
 internal static class ServiceAccountValidation
 {
-    internal const string Manage = "platform.integration.manage";
     internal const int MaxServiceAccounts = 20;
     internal const int MaxActiveKeys = 10;
     internal const int MaxNameLength = 120;

@@ -18,12 +18,12 @@ internal static class MasterDataSupport
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
-    internal static (SessionIdentity Session, Guid TenantId) Authenticate(HttpContext context, string permission)
+    internal static Guid Authenticate(HttpContext context, string permission)
     {
         var session = context.User.Session();
         var tenantId = session.RequiredTenantId;
         session.Demand(permission);
-        return (session, tenantId);
+        return tenantId;
     }
 
     internal static (bool Present, Guid? Value) OptionalGuid(JsonElement value, string field)
@@ -159,24 +159,6 @@ internal static class MasterDataSupport
         }
 
         return days;
-    }
-
-    internal static decimal? OptionalPositivePrice(decimal? value, string field)
-    {
-        if (value is not { } price)
-        {
-            return null;
-        }
-
-        if (price <= 0m || price >= 100_000_000_000_000m)
-        {
-            throw new Rejection(
-                RejectionCodes.MASTERDATA_VALUE_INVALID,
-                "A price is greater than zero with at most four decimals.",
-                new Dictionary<string, string> { [field] = "Greater than zero, at most four decimals." });
-        }
-
-        return Amounts.RoundMoney(price);
     }
 
     internal static string Code(string? value, string field = "code")
@@ -635,47 +617,8 @@ internal static class MasterDataSupport
     internal static string FactorText(decimal factor) =>
         factor.ToString("0.00000000", CultureInfo.InvariantCulture);
 
-    internal static int RequiredVersion(HttpRequest request, int currentVersion)
-    {
-        var value = IfMatch(request);
-
-        if (value is null)
-        {
-            throw new Rejection(RejectionCodes.PLATFORM_PRECONDITION_REQUIRED, "If-Match is required and must carry the current version.");
-        }
-
-        return ParseVersion(value, currentVersion);
-    }
-
-    private static string? IfMatch(HttpRequest request)
-    {
-        var value = request.Headers.IfMatch.ToString().Trim();
-
-        if (value.Length == 0)
-        {
-            return null;
-        }
-
-        if (value.StartsWith("W/", StringComparison.OrdinalIgnoreCase))
-        {
-            value = value[2..].Trim();
-        }
-
-        return value.Trim('"');
-    }
-
-    private static int ParseVersion(string value, int currentVersion)
-    {
-        if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var version) || version != currentVersion)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
-                $"The record is at version {currentVersion}.",
-                new Dictionary<string, string> { ["version"] = currentVersion.ToString(CultureInfo.InvariantCulture) });
-        }
-
-        return currentVersion;
-    }
+    internal static int RequiredVersion(HttpRequest request, int currentVersion) =>
+        request.RequireVersion(currentVersion);
 
     internal static ItemResponse View(Item item) => new(
         item.Id,

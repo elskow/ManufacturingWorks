@@ -11,17 +11,8 @@ internal static class AccessSupport
     internal const string UserManage = "platform.user.manage";
     internal const string RoleAssign = "platform.role.assign";
     internal const string TenantProvision = "platform.tenant.provision";
-    internal const string TenantScope = "tenant";
-    internal const string PlatformScope = "platform";
 
     internal static readonly TimeSpan InvitationLifetime = TimeSpan.FromDays(7);
-
-    internal static string CreateInvitationToken() => TokenIssuer.CreateOpaqueToken();
-
-    internal static string HashToken(string token) => TokenIssuer.HashOpaqueToken(token);
-
-    internal static bool TokenMatches(string token, string tokenHash) =>
-        TokenIssuer.OpaqueTokenMatches(token, tokenHash);
 
     internal static string Email(string? value)
     {
@@ -42,9 +33,6 @@ internal static class AccessSupport
 
         return email;
     }
-
-    internal static string Password(string? value) =>
-        PasswordPolicy.Validate(value, "password", RejectionCodes.PLATFORM_SETTING_VALUE_INVALID);
 
     internal static string Role(string? value)
     {
@@ -72,7 +60,7 @@ internal static class AccessSupport
     {
         var normalized = NormalizeScopeType(scopeType);
 
-        if (normalized is null or TenantScope)
+        if (normalized is null or SessionClaims.TenantScope)
         {
             if (scopeId is { } explicitTenant && explicitTenant != tenantId)
             {
@@ -101,7 +89,7 @@ internal static class AccessSupport
 
         switch (normalized)
         {
-            case TenantScope:
+            case SessionClaims.TenantScope:
                 if (scopeId is { } explicitTenant && explicitTenant != tenantId)
                 {
                     throw ScopeForbidden();
@@ -206,7 +194,7 @@ internal static class AccessSupport
             return null;
         }
 
-        return normalized is TenantScope or "organization" or "legal_entity" or "facility" or "warehouse"
+        return normalized is SessionClaims.TenantScope or "organization" or "legal_entity" or "facility" or "warehouse"
             ? normalized
             : throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,

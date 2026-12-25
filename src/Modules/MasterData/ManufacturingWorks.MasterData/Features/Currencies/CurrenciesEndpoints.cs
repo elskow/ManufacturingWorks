@@ -90,7 +90,7 @@ internal static class CurrenciesCreateEndpoint
         IAuditTrail auditTrail,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
         var code = (request.Code ?? "").Trim().ToUpperInvariant();
 
         if (!CurrencyCodes.IsIso4217(code))
@@ -165,7 +165,7 @@ internal static class CurrenciesListEndpoint
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
         await CurrencyCatalog.SeedAsync(database, tenantId, cancellationToken);
         var limit = httpContext.Request.Limit();
 
@@ -204,7 +204,7 @@ internal static class CurrenciesUpdateEndpoint
         IAuditTrail auditTrail,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
         var normalized = code.Trim().ToUpperInvariant();
         await CurrencyCatalog.SeedAsync(database, tenantId, cancellationToken);
 
@@ -285,7 +285,7 @@ internal static class CurrenciesDeactivateEndpoint
         IAuditTrail auditTrail,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
         var normalized = code.Trim().ToUpperInvariant();
         await CurrencyCatalog.SeedAsync(database, tenantId, cancellationToken);
 

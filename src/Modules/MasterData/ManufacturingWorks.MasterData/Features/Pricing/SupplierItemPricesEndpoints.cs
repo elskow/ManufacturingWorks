@@ -28,7 +28,7 @@ internal static class SupplierItemPricesListEndpoint
         IScopeAuthorizer scopeAuthorizer,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
 
         if (legalEntityId is { } entityId)
         {
@@ -102,7 +102,7 @@ internal static class SupplierItemPricesCreateEndpoint
         IScopeAuthorizer scopeAuthorizer,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
         var entity = await MasterDataSupport.AuthorizeLegalEntity(
             legalEntities,
             scopeAuthorizer,
@@ -296,7 +296,7 @@ internal static class SupplierItemPricesDeactivateEndpoint
         IScopeAuthorizer scopeAuthorizer,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
         var supplierPrice = await database.SupplierItemPrices
             .AsNoTracking()
             .SingleOrDefaultAsync(

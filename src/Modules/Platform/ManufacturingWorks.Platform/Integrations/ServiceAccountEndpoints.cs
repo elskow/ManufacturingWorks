@@ -33,7 +33,7 @@ internal static partial class ServiceAccountEndpoints
         HttpRequest request,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = await AuthorizeAsync(principal, authorizer, cancellationToken);
+        var (_, tenantId) = await IntegrationValidation.AuthorizeAsync(principal, authorizer, cancellationToken);
         var limit = request.Limit();
         var cursor = request.Cursor();
         var query = database.ServiceAccounts
@@ -59,7 +59,7 @@ internal static partial class ServiceAccountEndpoints
         HttpContext http,
         CancellationToken cancellationToken)
     {
-        var (session, tenantId) = await AuthorizeAsync(principal, authorizer, cancellationToken);
+        var (session, tenantId) = await IntegrationValidation.AuthorizeAsync(principal, authorizer, cancellationToken);
         var name = ServiceAccountValidation.Name(request.Name);
         var description = ServiceAccountValidation.Description(request.Description);
         var permissions = ServiceAccountValidation.Permissions(request.Permissions);
@@ -136,7 +136,7 @@ internal static partial class ServiceAccountEndpoints
         HttpContext http,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = await AuthorizeAsync(principal, authorizer, cancellationToken);
+        var (_, tenantId) = await IntegrationValidation.AuthorizeAsync(principal, authorizer, cancellationToken);
         var account = await database.ServiceAccounts
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == serviceAccountId && x.TenantId == tenantId, cancellationToken)
@@ -156,7 +156,7 @@ internal static partial class ServiceAccountEndpoints
         HttpContext http,
         CancellationToken cancellationToken)
     {
-        var (session, tenantId) = await AuthorizeAsync(principal, authorizer, cancellationToken);
+        var (session, tenantId) = await IntegrationValidation.AuthorizeAsync(principal, authorizer, cancellationToken);
         var account = await database.ServiceAccounts
             .FirstOrDefaultAsync(x => x.Id == serviceAccountId && x.TenantId == tenantId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_SERVICE_ACCOUNT_NOT_FOUND, "The service account does not exist.");
@@ -238,7 +238,7 @@ internal static partial class ServiceAccountEndpoints
         HttpContext http,
         CancellationToken cancellationToken)
     {
-        var (session, tenantId) = await AuthorizeAsync(principal, authorizer, cancellationToken);
+        var (session, tenantId) = await IntegrationValidation.AuthorizeAsync(principal, authorizer, cancellationToken);
         var account = await database.ServiceAccounts
             .FirstOrDefaultAsync(x => x.Id == serviceAccountId && x.TenantId == tenantId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_SERVICE_ACCOUNT_NOT_FOUND, "The service account does not exist.");
@@ -289,18 +289,5 @@ internal static partial class ServiceAccountEndpoints
         http.SetVersionHeader(updated.Version);
 
         return Results.Ok(ServiceAccountView.From(updated));
-    }
-
-    private static async Task<(SessionIdentity Session, Guid TenantId)> AuthorizeAsync(
-        ClaimsPrincipal principal,
-        IScopeAuthorizer authorizer,
-        CancellationToken cancellationToken)
-    {
-        var session = principal.Session();
-        session.Demand(ServiceAccountValidation.Manage);
-        var tenantId = session.RequiredTenantId;
-        await authorizer.DemandScope(ServiceAccountValidation.Manage, ScopeType.Tenant, tenantId, cancellationToken);
-
-        return (session, tenantId);
     }
 }

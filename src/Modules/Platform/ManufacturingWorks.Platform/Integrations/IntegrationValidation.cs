@@ -1,7 +1,9 @@
 using System.Globalization;
+using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 
@@ -19,6 +21,18 @@ internal static class IntegrationValidation
     internal const int MaxPayloadLength = 1_000_000;
     internal const int MaxErrorLength = 1000;
     internal const int MaxDetailLength = 1000;
+
+    internal static async Task<(SessionIdentity Session, Guid TenantId)> AuthorizeAsync(
+        ClaimsPrincipal principal,
+        IScopeAuthorizer authorizer,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        session.Demand(Manage);
+        var tenantId = session.RequiredTenantId;
+        await authorizer.DemandScope(Manage, ScopeType.Tenant, tenantId, cancellationToken);
+        return (session, tenantId);
+    }
 
     internal static string Required(
         string? value,
@@ -247,9 +261,6 @@ internal static class IntegrationValidation
             : value.Length <= maximum
                 ? value
                 : value[..maximum];
-
-    internal static string Truncate(string? value, int maximum) =>
-        value is null ? "" : value.Length <= maximum ? value : value[..maximum];
 
     private static Rejection InvalidPayload() =>
         new(

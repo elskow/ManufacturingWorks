@@ -15,7 +15,7 @@ internal static class ItemsGetEndpoint
         IScopeAuthorizer scopeAuthorizer,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
 
         var item = await MasterDataSupport.RequireItem(database, tenantId, itemId, cancellationToken);
         ItemCompanySetting? settings = null;

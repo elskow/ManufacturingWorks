@@ -18,7 +18,7 @@ internal static class IntegrationInboxEndpoints
         HttpContext http,
         CancellationToken cancellationToken)
     {
-        var (session, tenantId) = await AuthorizeAsync(principal, authorizer, cancellationToken);
+        var (session, tenantId) = await IntegrationValidation.AuthorizeAsync(principal, authorizer, cancellationToken);
         var payload = IntegrationValidation.PayloadFromJsonElement(request.Payload);
         var receipt = await inbox.ReceiveAsync(
             new InboundIntegrationRequest(
@@ -69,7 +69,7 @@ internal static class IntegrationInboxEndpoints
         HttpRequest request,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = await AuthorizeAsync(principal, authorizer, cancellationToken);
+        var (_, tenantId) = await IntegrationValidation.AuthorizeAsync(principal, authorizer, cancellationToken);
         var limit = request.Limit();
         var status = IntegrationValidation.QueryString(request, "status")?.ToLowerInvariant();
 
@@ -156,7 +156,7 @@ internal static class IntegrationInboxEndpoints
         HttpContext http,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = await AuthorizeAsync(principal, authorizer, cancellationToken);
+        var (_, tenantId) = await IntegrationValidation.AuthorizeAsync(principal, authorizer, cancellationToken);
         var message = await database.IntegrationInboxMessages
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == messageId && x.TenantId == tenantId, cancellationToken)
@@ -165,17 +165,5 @@ internal static class IntegrationInboxEndpoints
         http.SetVersionHeader(message.Version);
 
         return Results.Ok(IntegrationInboxMessageView.From(message));
-    }
-
-    private static async Task<(SessionIdentity Session, Guid TenantId)> AuthorizeAsync(
-        ClaimsPrincipal principal,
-        IScopeAuthorizer authorizer,
-        CancellationToken cancellationToken)
-    {
-        var session = principal.Session();
-        session.Demand(IntegrationValidation.Manage);
-        var tenantId = session.RequiredTenantId;
-        await authorizer.DemandScope(IntegrationValidation.Manage, ScopeType.Tenant, tenantId, cancellationToken);
-        return (session, tenantId);
     }
 }

@@ -26,7 +26,7 @@ internal static class SupplierProfilePutEndpoint
         IScopeAuthorizer scopeAuthorizer,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
 
         var partner = await MasterDataSupport.RequirePartner(database, tenantId, partnerId, cancellationToken);
 

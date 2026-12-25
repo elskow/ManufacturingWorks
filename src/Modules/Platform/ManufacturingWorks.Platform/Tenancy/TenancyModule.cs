@@ -1,16 +1,12 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using ManufacturingWorks.SharedKernel;
 
 namespace ManufacturingWorks.Platform.Tenancy;
 
 public static class TenancyModule
 {
-    public static IServiceCollection AddTenancyModule(this IServiceCollection services, IConfiguration configuration) => services;
-
     public static IEndpointRouteBuilder MapTenancyModule(this IEndpointRouteBuilder app)
     {
         app.MapPost("/api/v1/tenants", ProvisionTenant.Handle)

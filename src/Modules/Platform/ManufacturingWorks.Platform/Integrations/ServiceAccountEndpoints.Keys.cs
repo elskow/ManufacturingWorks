@@ -19,7 +19,7 @@ internal static partial class ServiceAccountEndpoints
         HttpRequest request,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = await AuthorizeAsync(principal, authorizer, cancellationToken);
+        var (_, tenantId) = await IntegrationValidation.AuthorizeAsync(principal, authorizer, cancellationToken);
         var exists = await database.ServiceAccounts
             .AsNoTracking()
             .AnyAsync(x => x.Id == serviceAccountId && x.TenantId == tenantId, cancellationToken);
@@ -55,7 +55,7 @@ internal static partial class ServiceAccountEndpoints
         HttpContext http,
         CancellationToken cancellationToken)
     {
-        var (session, tenantId) = await AuthorizeAsync(principal, authorizer, cancellationToken);
+        var (session, tenantId) = await IntegrationValidation.AuthorizeAsync(principal, authorizer, cancellationToken);
         var account = await database.ServiceAccounts
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == serviceAccountId && x.TenantId == tenantId, cancellationToken)
@@ -138,7 +138,7 @@ internal static partial class ServiceAccountEndpoints
         HttpContext http,
         CancellationToken cancellationToken)
     {
-        var (session, tenantId) = await AuthorizeAsync(principal, authorizer, cancellationToken);
+        var (session, tenantId) = await IntegrationValidation.AuthorizeAsync(principal, authorizer, cancellationToken);
         var accountExists = await database.ServiceAccounts
             .AsNoTracking()
             .AnyAsync(x => x.Id == serviceAccountId && x.TenantId == tenantId, cancellationToken);
@@ -202,7 +202,7 @@ internal static partial class ServiceAccountEndpoints
         HttpContext http,
         CancellationToken cancellationToken)
     {
-        var (session, tenantId) = await AuthorizeAsync(principal, authorizer, cancellationToken);
+        var (session, tenantId) = await IntegrationValidation.AuthorizeAsync(principal, authorizer, cancellationToken);
         var account = await database.ServiceAccounts
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == serviceAccountId && x.TenantId == tenantId, cancellationToken)

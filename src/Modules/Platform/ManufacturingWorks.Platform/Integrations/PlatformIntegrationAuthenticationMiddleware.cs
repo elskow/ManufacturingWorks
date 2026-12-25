@@ -196,8 +196,8 @@ internal sealed class PlatformIntegrationAuthenticationMiddleware(
                 TenantId = tenantId,
                 ApiKeyId = apiKeyId,
                 ServiceAccountId = serviceAccountId,
-                Method = Truncate(method, 16),
-                Path = Truncate(path, 2048),
+                Method = WebhookValidation.Truncate(method, 16),
+                Path = WebhookValidation.Truncate(path, 2048),
                 StatusCode = statusCode,
                 OccurredAt = now
             });
@@ -208,9 +208,6 @@ internal sealed class PlatformIntegrationAuthenticationMiddleware(
             logger.LogWarning(exception, "API key request usage could not be recorded for key {ApiKeyId}.", apiKeyId);
         }
     }
-
-    private static string Truncate(string value, int maximum) =>
-        value.Length <= maximum ? value : value[..maximum];
 
     private static Rejection InvalidKey() =>
         new(RejectionCodes.PLATFORM_API_KEY_INVALID, "The API key is missing, invalid, or revoked.");

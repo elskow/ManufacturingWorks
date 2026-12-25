@@ -15,7 +15,7 @@ internal static class CustomerProfileGetEndpoint
         IScopeAuthorizer scopeAuthorizer,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerRead);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerRead);
 
         await MasterDataSupport.RequirePartner(database, tenantId, partnerId, cancellationToken);
 

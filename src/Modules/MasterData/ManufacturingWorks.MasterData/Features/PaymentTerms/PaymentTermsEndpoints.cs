@@ -292,7 +292,7 @@ internal static class PaymentTermsListEndpoint
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PaymentTermRead);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PaymentTermRead);
         var limit = httpContext.Request.Limit();
 
         var query = database.PaymentTerms
@@ -324,7 +324,7 @@ internal static class PaymentTermsCreateEndpoint
         IAuditTrail auditTrail,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PaymentTermManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PaymentTermManage);
 
         var code = MasterDataSupport.Code(request.Code);
         var name = MasterDataSupport.Name(request.Name ?? request.Description, 200);
@@ -401,7 +401,7 @@ internal static class PaymentTermsUpdateEndpoint
         IAuditTrail auditTrail,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PaymentTermManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PaymentTermManage);
         var existing = await database.PaymentTerms
             .AsNoTracking()
             .SingleOrDefaultAsync(x => x.Id == paymentTermId && x.TenantId == tenantId, cancellationToken)
@@ -533,7 +533,7 @@ internal static class PaymentTermsDeactivateEndpoint
         IAuditTrail auditTrail,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PaymentTermManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PaymentTermManage);
         var existing = await database.PaymentTerms
             .AsNoTracking()
             .SingleOrDefaultAsync(x => x.Id == paymentTermId && x.TenantId == tenantId, cancellationToken)

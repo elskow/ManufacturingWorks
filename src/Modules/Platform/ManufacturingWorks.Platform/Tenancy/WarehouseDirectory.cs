@@ -155,32 +155,26 @@ internal sealed class WarehouseDirectory(PlatformDbContext database, IHttpContex
     {
         var session = RequireSession();
         var tenantId = session.RequiredTenantId;
-        var warehouses = await database.Warehouses
+        var query = database.Warehouses
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId
                 && x.LegalEntityId == legalEntityId
-                && x.Status == PlatformStatuses.Active)
-            .ToListAsync(cancellationToken);
+                && x.Status == PlatformStatuses.Active);
 
-        if (warehouses.Count == 0)
+        var ordered = facilityId is { } requestedFacility
+            ? query.OrderBy(x => x.FacilityId == requestedFacility ? 0 : x.FacilityId == null ? 1 : 2)
+            : query.OrderBy(x => x.FacilityId == null ? 0 : 1);
+
+        var warehouse = await ordered
+            .ThenBy(x => x.Code)
+            .ThenBy(x => x.Id)
+            .Select(x => new { x.Id, x.TenantId, x.LegalEntityId })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (warehouse is null)
         {
             return null;
         }
-
-        var warehouse = warehouses
-                .Where(x => facilityId is { } facility && x.FacilityId == facility)
-                .OrderBy(x => x.Code, StringComparer.Ordinal)
-                .ThenBy(x => x.Id)
-                .FirstOrDefault()
-            ?? warehouses
-                .Where(x => x.FacilityId is null)
-                .OrderBy(x => x.Code, StringComparer.Ordinal)
-                .ThenBy(x => x.Id)
-                .FirstOrDefault()
-            ?? warehouses
-                .OrderBy(x => x.Code, StringComparer.Ordinal)
-                .ThenBy(x => x.Id)
-                .First();
 
         var defaultLocationId = await database.StorageLocations
             .AsNoTracking()

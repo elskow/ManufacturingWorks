@@ -53,14 +53,28 @@ public static class RequestConventions
         return new Guid(bytes);
     }
 
-    public static int RequireVersion(this HttpRequest request, int currentVersion)
+    public static int ParseVersion(this HttpRequest request)
     {
-        var raw = request.Headers.IfMatch.ToString().Trim().Trim('"');
+        var raw = request.Headers.IfMatch.ToString().Trim();
 
-        if (!int.TryParse(raw, out var version))
+        if (raw.StartsWith("W/", StringComparison.OrdinalIgnoreCase))
+        {
+            raw = raw[2..].Trim();
+        }
+
+        raw = raw.Trim('"');
+
+        if (!int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var version))
         {
             throw new Rejection(RejectionCodes.PLATFORM_PRECONDITION_REQUIRED, "If-Match is required and must carry the current version.");
         }
+
+        return version;
+    }
+
+    public static int RequireVersion(this HttpRequest request, int currentVersion)
+    {
+        var version = request.ParseVersion();
 
         if (version != currentVersion)
         {

@@ -10,7 +10,7 @@ internal static class UomsListEndpoint
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
         var limit = httpContext.Request.Limit();
 
         var query = database.Uoms

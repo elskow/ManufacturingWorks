@@ -2,14 +2,9 @@ using Microsoft.Extensions.Logging;
 
 namespace ManufacturingWorks.Platform.Identity;
 
-public interface IPasswordResetMailer
-{
-    Task<bool> SendAsync(string email, string token, DateTimeOffset expiresAt, CancellationToken cancellationToken);
-}
-
-internal sealed class SmtpPasswordResetMailer(
+public sealed class SmtpPasswordResetMailer(
     EmailOptions options,
-    ILogger<SmtpPasswordResetMailer> logger) : IPasswordResetMailer
+    ILogger<SmtpPasswordResetMailer> logger)
 {
     public async Task<bool> SendAsync(
         string email,

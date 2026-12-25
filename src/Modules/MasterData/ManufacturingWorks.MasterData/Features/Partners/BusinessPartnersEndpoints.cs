@@ -37,7 +37,7 @@ internal static class BusinessPartnersListEndpoint
         IScopeAuthorizer scopeAuthorizer,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerRead);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerRead);
         var limit = httpContext.Request.Limit();
         var wantsCustomer = customer == true;
         var wantsSupplier = supplier == true;
@@ -144,7 +144,7 @@ internal static class BusinessPartnersCreateEndpoint
         IScopeAuthorizer scopeAuthorizer,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
 
         var code = MasterDataSupport.Code(request.Code);
         var name = MasterDataSupport.Name(request.Name, 200);
@@ -255,7 +255,7 @@ internal static class BusinessPartnersGetEndpoint
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerRead);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerRead);
 
         var partner = await MasterDataSupport.RequirePartner(database, tenantId, partnerId, cancellationToken);
         var hasCustomerProfile = await database.CustomerProfiles
@@ -294,7 +294,7 @@ internal static class BusinessPartnersPatchEndpoint
         IEnumerable<IBusinessPartnerUsageReader> usageReaders,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
 
         var partner = await MasterDataSupport.RequirePartner(database, tenantId, partnerId, cancellationToken);
         var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, partner.Version);

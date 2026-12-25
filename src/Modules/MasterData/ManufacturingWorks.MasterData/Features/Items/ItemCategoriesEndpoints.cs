@@ -56,7 +56,7 @@ internal static class ItemCategoriesListEndpoint
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
         var limit = httpContext.Request.Limit();
 
         var query = database.ItemCategories
@@ -88,7 +88,7 @@ internal static class ItemCategoriesCreateEndpoint
         IAuditTrail auditTrail,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.CategoryManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.CategoryManage);
 
         var code = MasterDataSupport.Code(request.Code);
         var name = MasterDataSupport.Name(request.Name, 200);
@@ -153,7 +153,7 @@ internal static class ItemCategoriesUpdateEndpoint
         IAuditTrail auditTrail,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.CategoryManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.CategoryManage);
         var category = await database.ItemCategories
             .AsNoTracking()
             .SingleOrDefaultAsync(x => x.Id == categoryId && x.TenantId == tenantId, cancellationToken)
@@ -262,7 +262,7 @@ internal static class ItemCategoriesDeactivateEndpoint
         IAuditTrail auditTrail,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.CategoryManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.CategoryManage);
         var category = await database.ItemCategories
             .AsNoTracking()
             .SingleOrDefaultAsync(x => x.Id == categoryId && x.TenantId == tenantId, cancellationToken)

@@ -17,7 +17,7 @@ internal static class PartnerContactsListEndpoint
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerRead);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerRead);
 
         await MasterDataSupport.RequirePartner(database, tenantId, partnerId, cancellationToken);
 
@@ -53,7 +53,7 @@ internal static class PartnerContactsCreateEndpoint
         IAuditTrail auditTrail,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
 
         var partner = await MasterDataSupport.RequirePartner(database, tenantId, partnerId, cancellationToken);
         var contact = PartnerContactWrite.Build(tenantId, partnerId, request);
@@ -97,7 +97,7 @@ internal static class PartnerContactsUpdateEndpoint
         IAuditTrail auditTrail,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
         var partner = await MasterDataSupport.RequirePartner(database, tenantId, partnerId, cancellationToken);
         var existing = await database.PartnerContacts
             .AsNoTracking()
@@ -211,7 +211,7 @@ internal static class PartnerContactsDeactivateEndpoint
         IAuditTrail auditTrail,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
         var partner = await MasterDataSupport.RequirePartner(database, tenantId, partnerId, cancellationToken);
         var existing = await database.PartnerContacts
             .AsNoTracking()

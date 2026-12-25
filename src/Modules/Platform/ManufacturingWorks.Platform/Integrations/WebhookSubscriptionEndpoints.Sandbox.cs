@@ -20,9 +20,9 @@ internal static partial class WebhookSubscriptionEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(WebhookValidation.Manage);
+        session.Demand(IntegrationValidation.Manage);
         var tenantId = session.RequiredTenantId;
-        await authorizer.DemandScope(WebhookValidation.Manage, ScopeType.Tenant, tenantId, cancellationToken);
+        await authorizer.DemandScope(IntegrationValidation.Manage, ScopeType.Tenant, tenantId, cancellationToken);
 
         var subscription = await database.WebhookSubscriptions
             .AsNoTracking()

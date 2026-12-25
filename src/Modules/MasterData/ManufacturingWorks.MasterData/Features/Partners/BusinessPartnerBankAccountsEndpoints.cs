@@ -110,7 +110,7 @@ internal static class BusinessPartnerBankAccountsListEndpoint
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerRead);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerRead);
         await MasterDataSupport.RequirePartner(database, tenantId, partnerId, cancellationToken);
         var limit = httpContext.Request.Limit();
 
@@ -140,7 +140,7 @@ internal static class BusinessPartnerBankAccountsGetEndpoint
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerRead);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerRead);
         await MasterDataSupport.RequirePartner(database, tenantId, partnerId, cancellationToken);
         var account = await RequireAccount(database, tenantId, partnerId, bankAccountId, cancellationToken);
 
@@ -172,7 +172,7 @@ internal static class BusinessPartnerBankAccountsCreateEndpoint
         IAuditTrail auditTrail,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
         var partner = await MasterDataSupport.RequirePartner(database, tenantId, partnerId, cancellationToken);
 
         var bankName = MasterDataSupport.Name(request.BankName, 120, "bankName");
@@ -307,7 +307,7 @@ internal static class BusinessPartnerBankAccountsPatchEndpoint
         IAuditTrail auditTrail,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
         var partner = await MasterDataSupport.RequirePartner(database, tenantId, partnerId, cancellationToken);
         var existing = await BusinessPartnerBankAccountsGetEndpoint.RequireAccount(
             database,
@@ -497,7 +497,7 @@ internal static class BusinessPartnerBankAccountsDeleteEndpoint
         IAuditTrail auditTrail,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
         var partner = await MasterDataSupport.RequirePartner(database, tenantId, partnerId, cancellationToken);
         var existing = await BusinessPartnerBankAccountsGetEndpoint.RequireAccount(
             database,

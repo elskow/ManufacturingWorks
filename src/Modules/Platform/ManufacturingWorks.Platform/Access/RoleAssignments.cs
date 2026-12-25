@@ -198,7 +198,7 @@ internal static class RoleAssignments
                 tenantId,
                 null,
                 session.UserId,
-                AccessSupport.TenantScope,
+                SessionClaims.TenantScope,
                 tenantId,
                 "role-assignment.created",
                 "RoleAssignment",
@@ -247,7 +247,7 @@ internal static class RoleAssignments
 
             var (deleteScopeType, deleteScopeId) = assignment.ScopeType switch
             {
-                AccessSupport.TenantScope => (ScopeType.Tenant, tenantId),
+                SessionClaims.TenantScope => (ScopeType.Tenant, tenantId),
                 "organization" => (ScopeType.Organization, assignment.ScopeId ?? Guid.Empty),
                 "legal_entity" => (ScopeType.LegalEntity, assignment.ScopeId ?? Guid.Empty),
                 "facility" => (ScopeType.Facility, assignment.ScopeId ?? Guid.Empty),
@@ -255,7 +255,7 @@ internal static class RoleAssignments
                 _ => throw new Rejection(RejectionCodes.PLATFORM_SCOPE_FORBIDDEN, "The assignment scope is not recognized.")
             };
 
-            if (deleteScopeId == Guid.Empty && assignment.ScopeType != AccessSupport.TenantScope)
+            if (deleteScopeId == Guid.Empty && assignment.ScopeType != SessionClaims.TenantScope)
             {
                 throw new Rejection(RejectionCodes.PLATFORM_SCOPE_FORBIDDEN, "The assignment scope is not recognized.");
             }
@@ -334,7 +334,7 @@ internal static class RoleAssignments
                 tenantId,
                 null,
                 session.UserId,
-                AccessSupport.TenantScope,
+                SessionClaims.TenantScope,
                 tenantId,
                 "role-assignment.deleted",
                 "RoleAssignment",

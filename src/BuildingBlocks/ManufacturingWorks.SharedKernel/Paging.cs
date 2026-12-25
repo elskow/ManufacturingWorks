@@ -19,4 +19,7 @@ public static class Paging
 
         return (rows, hasMore);
     }
+
+    public static PageMetaView Meta<T>(IReadOnlyList<T> rows, bool hasMore, Func<T, Guid> idSelector) =>
+        new(hasMore && rows.Count > 0 ? CursorCodec.Encode(idSelector(rows[^1])) : null, hasMore);
 }

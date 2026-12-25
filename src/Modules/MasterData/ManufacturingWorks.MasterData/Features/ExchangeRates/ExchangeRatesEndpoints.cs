@@ -101,7 +101,7 @@ internal static class ExchangeRatesCreateEndpoint
         IAuditTrail auditTrail,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
         var fromCurrency = await CurrencyCatalog.RequireActiveAsync(database, tenantId, request.FromCurrency, "fromCurrency", cancellationToken);
         var toCurrency = await CurrencyCatalog.RequireActiveAsync(database, tenantId, request.ToCurrency, "toCurrency", cancellationToken);
 
@@ -174,7 +174,7 @@ internal static class ExchangeRatesListEndpoint
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
         var limit = httpContext.Request.Limit();
 
         var query = database.ExchangeRates
@@ -218,7 +218,7 @@ internal static class ExchangeRatesUpdateEndpoint
         IAuditTrail auditTrail,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
 
         var rate = await database.ExchangeRates
             .AsNoTracking()

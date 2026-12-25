@@ -16,7 +16,7 @@ public static class AccessModule
         services.AddScoped<SessionValidator>();
         services.AddScoped<IMembershipDirectory, MembershipDirectory>();
         services.AddSingleton(_ => configuration.GetSection("Email").Get<EmailOptions>() ?? new EmailOptions());
-        services.AddScoped<IInvitationMailer, SmtpInvitationMailer>();
+        services.AddScoped<SmtpInvitationMailer>();
         SessionValidation.Configure(services);
 
         return services;

@@ -54,7 +54,7 @@ public static class Format
         if (text.Length > maxLength)
         {
             throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                code,
                 $"{field} may not exceed {maxLength} characters.",
                 new Dictionary<string, string> { [field] = $"At most {maxLength} characters." });
         }

@@ -24,7 +24,7 @@ internal static class ItemsCreateEndpoint
         IAuditTrail auditTrail,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
 
         var now = DateTimeOffset.UtcNow;
         var code = MasterDataSupport.Code(request.Code);

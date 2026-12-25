@@ -34,7 +34,7 @@ internal static class ItemBarcodesEndpoints
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
         await MasterDataSupport.RequireItem(database, tenantId, itemId, cancellationToken);
 
         var rows = await database.ItemBarcodes
@@ -55,7 +55,7 @@ internal static class ItemBarcodesEndpoints
         IAuditTrail auditTrail,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
         var item = await MasterDataSupport.RequireItem(database, tenantId, itemId, cancellationToken);
 
         if (!item.IsActive)
@@ -138,7 +138,7 @@ internal static class ItemBarcodesEndpoints
         IAuditTrail auditTrail,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
         await MasterDataSupport.RequireItem(database, tenantId, itemId, cancellationToken);
 
         var barcode = await database.ItemBarcodes
@@ -161,7 +161,7 @@ internal static class ItemBarcodesEndpoints
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
         var raw = code?.Trim() ?? "";
 
         if (raw.Length == 0)

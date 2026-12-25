@@ -16,7 +16,7 @@ public static class IdentityModule
         services.AddSingleton<TokenIssuer>();
         services.AddSingleton(_ => configuration.GetSection("Oidc").Get<OidcOptions>() ?? new OidcOptions());
         services.AddSingleton<OidcClient>();
-        services.AddScoped<IPasswordResetMailer, SmtpPasswordResetMailer>();
+        services.AddScoped<SmtpPasswordResetMailer>();
 
         return services;
     }

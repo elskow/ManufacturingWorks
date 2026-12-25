@@ -15,7 +15,7 @@ internal static class UomConversionsCreateEndpoint
         IAuditTrail auditTrail,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.UomManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.UomManage);
 
         var resolved = await UomConversionWrite.Resolve(
             database,

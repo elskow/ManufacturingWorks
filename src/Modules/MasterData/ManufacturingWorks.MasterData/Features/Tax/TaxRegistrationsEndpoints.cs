@@ -21,7 +21,7 @@ internal static class TaxRegistrationsListEndpoint
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerRead);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerRead);
 
         await MasterDataSupport.RequirePartner(database, tenantId, partnerId, cancellationToken);
 
@@ -57,7 +57,7 @@ internal static class TaxRegistrationsCreateEndpoint
         IAuditTrail auditTrail,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
 
         var partner = await MasterDataSupport.RequirePartner(database, tenantId, partnerId, cancellationToken);
         PartnerProfileWrite.RequirePartnerActive(partner);
@@ -117,7 +117,7 @@ internal static class TaxRegistrationsUpdateEndpoint
         IAuditTrail auditTrail,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
         var partner = await MasterDataSupport.RequirePartner(database, tenantId, partnerId, cancellationToken);
         var existing = await database.TaxRegistrations
             .AsNoTracking()
@@ -230,7 +230,7 @@ internal static class TaxRegistrationsDeactivateEndpoint
         IAuditTrail auditTrail,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
         var partner = await MasterDataSupport.RequirePartner(database, tenantId, partnerId, cancellationToken);
         var existing = await database.TaxRegistrations
             .AsNoTracking()

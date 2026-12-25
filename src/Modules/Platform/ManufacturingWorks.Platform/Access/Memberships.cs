@@ -154,7 +154,7 @@ internal static class Memberships
                 MembershipId = membership.Id,
                 UserId = user.Id,
                 RoleCode = roleCode,
-                ScopeType = AccessSupport.TenantScope,
+                ScopeType = SessionClaims.TenantScope,
                 ScopeId = null,
                 EffectiveFrom = now,
                 CreatedAt = now
@@ -174,7 +174,7 @@ internal static class Memberships
                     tenantId,
                     null,
                     session.UserId,
-                    AccessSupport.TenantScope,
+                    SessionClaims.TenantScope,
                     tenantId,
                     "membership.created",
                     "Membership",
@@ -237,7 +237,7 @@ internal static class Memberships
                 .AnyAsync(
                     x => x.UserId == membership.UserId
                         && x.MembershipId == null
-                        && x.ScopeType == AccessSupport.PlatformScope,
+                        && x.ScopeType == SessionClaims.PlatformScope,
                     cancellationToken);
 
             if (platformRole)
@@ -278,7 +278,7 @@ internal static class Memberships
                     tenantId,
                     null,
                     session.UserId,
-                    AccessSupport.TenantScope,
+                    SessionClaims.TenantScope,
                     tenantId,
                     "membership.suspended",
                     "Membership",
@@ -328,7 +328,7 @@ internal static class Memberships
                     tenantId,
                     null,
                     session.UserId,
-                    AccessSupport.TenantScope,
+                    SessionClaims.TenantScope,
                     tenantId,
                     "membership.reactivated",
                     "Membership",

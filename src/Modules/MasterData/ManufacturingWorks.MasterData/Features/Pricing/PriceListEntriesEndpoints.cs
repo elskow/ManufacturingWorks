@@ -27,7 +27,7 @@ internal static class PriceListEntriesListEndpoint
         IScopeAuthorizer scopeAuthorizer,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
         var priceList = await database.PriceLists
             .AsNoTracking()
             .SingleOrDefaultAsync(
@@ -88,7 +88,7 @@ internal static class PriceListEntriesCreateEndpoint
         IScopeAuthorizer scopeAuthorizer,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
         var priceList = await database.PriceLists
             .AsNoTracking()
             .SingleOrDefaultAsync(
@@ -280,7 +280,7 @@ internal static class PriceListEntriesDeactivateEndpoint
         IScopeAuthorizer scopeAuthorizer,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
         var priceList = await database.PriceLists
             .AsNoTracking()
             .SingleOrDefaultAsync(

@@ -11,7 +11,7 @@ internal static class UomConversionsListEndpoint
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
+        var tenantId = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
         var limit = httpContext.Request.Limit();
         var baseUom = MasterDataSupport.Code(uomCode, "uomCode");
 

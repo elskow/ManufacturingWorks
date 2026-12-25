@@ -7,7 +7,6 @@ namespace ManufacturingWorks.Platform.Integrations;
 
 internal static class WebhookValidation
 {
-    internal const string Manage = "platform.integration.manage";
     internal const int MaxSubscriptions = 20;
     internal const int MaxEventTypes = 64;
 

@@ -154,7 +154,6 @@ file static class ProgramSetup
             .AddTenantRateLimiting(configuration)
             .AddPlatform(configuration)
             .AddIdentityModule(configuration)
-            .AddTenancyModule(configuration)
             .AddControlModule(configuration)
             .AddMasterDataModule(configuration)
             .AddInventoryModule(configuration)
@@ -295,20 +294,17 @@ file static class ProgramSetup
     private static async Task HandleExceptionAsync(HttpContext context, ILogger logger)
     {
         var error = context.Features.Get<IExceptionHandlerFeature>()?.Error;
+        var mapped = error is null ? null : RejectionProblem.FromRequest(error);
 
-        var (rejection, status) = error switch
-        {
-            Rejection value => (value, RejectionProblem.StatusFor(value.Code)),
-            BadHttpRequestException => (
-                new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "The request body is not valid JSON."),
-                StatusCodes.Status400BadRequest),
-            DbUpdateConcurrencyException => (
+        var (rejection, status) = error is DbUpdateConcurrencyException
+            ? (
                 new Rejection(RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT, "The record changed since it was read."),
-                StatusCodes.Status409Conflict),
-            _ => (
-                new Rejection(RejectionCodes.PLATFORM_UNEXPECTED, "The request failed."),
-                StatusCodes.Status500InternalServerError)
-        };
+                StatusCodes.Status409Conflict)
+            : mapped is not null
+                ? (mapped, RejectionProblem.StatusFor(mapped.Code))
+                : (
+                    new Rejection(RejectionCodes.PLATFORM_UNEXPECTED, "The request failed."),
+                    StatusCodes.Status500InternalServerError);
 
         if (status == StatusCodes.Status500InternalServerError)
         {

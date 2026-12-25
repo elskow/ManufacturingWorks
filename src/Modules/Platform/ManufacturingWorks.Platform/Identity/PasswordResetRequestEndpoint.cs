@@ -14,7 +14,7 @@ public static class PasswordResetRequestEndpoint
     public static async Task<IResult> Handle(
         PasswordResetRequest? request,
         PlatformDbContext database,
-        IPasswordResetMailer mailer,
+        SmtpPasswordResetMailer mailer,
         ILoggerFactory loggerFactory,
         HttpContext http,
         CancellationToken cancellationToken)

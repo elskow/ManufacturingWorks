@@ -88,9 +88,9 @@ internal static partial class ProductionDefinitionsEndpoints
 
         var eventId = Guid.NewGuid();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "ProductionDefinitionDeactivated",
@@ -189,9 +189,9 @@ internal static partial class ProductionDefinitionsEndpoints
 
         var eventId = Guid.NewGuid();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "ProductionDefinitionReactivated",

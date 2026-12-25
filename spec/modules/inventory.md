@@ -164,7 +164,7 @@ Reservation stays `active` until full release sets `released` or full consumptio
 - Available is `available` status quantity minus reserved quantity, floored at 0.
 - Availability filters by resolved ownership (default owned) and excludes `in_transit` and `scrap` from on-hand.
 - Availability excludes expired lots and lots without a valid expiry for expiry-controlled items from `available`, `reserved`, and `qualityHeld` quantities while keeping `onHand`, `blocked`, and `inTransit` visible.
-- Availability groups by item, warehouse, location, lot, serial; reports `onHand`, `reserved`, `qualityHeld`, `blocked`, `inTransit`, `available`.
+- Availability groups by item, warehouse, location, lot, serial; reports `onHand`, `reserved`, `qualityHeld`, `blocked`, `inTransit`, `available`, and batch-loaded `lotExpiresAt` on contract rows.
 - Missing `legalEntityId` or `storageLocationId` on availability fails with `INVENTORY_STOCK_KEY_INCOMPLETE`.
 - An issue without reservation requires `quantity - reserved >= issue quantity`, else `INVENTORY_INSUFFICIENT_AVAILABLE`.
 - No setting disables negative-stock or over-allocation checks; non-positive quantity fails with `INVENTORY_QUANTITY_INVALID`.
@@ -228,12 +228,13 @@ Reservation stays `active` until full release sets `released` or full consumptio
 - `POST /stock-postings/{postingId}/retry` requires `Idempotency-Key` and `inventory.stock.post`; it retries only `pending` or `failed` postings with the stored accounting key, returns the current status for posted or not-required postings, and rejects with the accounting error when retry fails.
 - Document views and the inventory postings page surface pending and failed accounting status; document-number lookups report the most severe unresolved posting for that document.
 - Purchase return issue is `not_required` for Accounting.
-- Accounting event types are `inventory.goods_receipt`, `inventory.goods_issue`, `inventory.production_output`, `inventory.production_issue`, `inventory.sales_return_receipt`, `inventory.adjustment_gain`, `inventory.adjustment_loss`, `inventory.scrap`, `inventory.purchase_price_variance_loss`, `inventory.purchase_price_variance_gain`, `inventory.standard_cost_revaluation_loss`, and `inventory.standard_cost_revaluation_gain`.
+- Accounting event types are `inventory.goods_receipt`, `inventory.goods_receipt_reversal`, `inventory.goods_issue`, `inventory.production_output`, `inventory.production_issue`, `inventory.sales_return_receipt`, `inventory.adjustment_gain`, `inventory.adjustment_loss`, `inventory.scrap`, `inventory.purchase_price_variance_loss`, `inventory.purchase_price_variance_gain`, `inventory.standard_cost_revaluation_loss`, and `inventory.standard_cost_revaluation_gain`.
 
 ### Receipts, issues, returns, and production output
 
 - Goods receipt, sales return, production output call `RequiresInspection(itemId, sourceType, legalEntityId)` before status.
-- Gate true posts `quality_hold`; false posts `available`; production output is not held automatically.
+- `PostGoodsReceiptReversal` posts reversal stock movements under kind `goods_receipt_reversal` as a goods issue with no inspection gate, emits `GoodsReceiptReversed`, and uses `inventory.goods_receipt_reversal` accounting.
+- Gate true posts `quality_hold`; false posts `available`.
 - Gate timeout or failure returns `INVENTORY_QUALITY_GATE_UNAVAILABLE` and writes 0 entries.
 - After committing held stock, Inventory calls `OpenInspection` for positive entries and returns `dispositionReference`.
 - Cited reservation must match tenant, entity, stock key, status, and be unreleased, unexpired, open, else `INVENTORY_RESERVATION_NOT_OPEN`.
@@ -467,7 +468,7 @@ Inventory consumes no integration events. It uses synchronous contracts and publ
 | Contract or event | Direction | Counterpart | Meaning |
 |---|---|---|---|
 | `IReserveDemandSource` | Inbound | Sales, Manufacturing | Resolves reservable demand. |
-| `IInspectionGate.RequiresInspection` | Inbound | Quality | Decides `quality_hold` or `available`; false for production output. |
+| `IInspectionGate.RequiresInspection` | Inbound | Quality | Decides `quality_hold` or `available` from active inspection plans. |
 | `IInspectionGate.OpenInspection` | Inbound | Quality | Opens inspection for committed held receipt. |
 | `IQualityReferenceReader.VerifyDisposition` | Inbound | Quality | Verifies inspection or nonconformance reference. |
 | `IItemCatalog` | Inbound | Master Data | Supplies tracking policy, base unit, stock-managed state, and optional shelf life days. |
@@ -481,9 +482,10 @@ Inventory consumes no integration events. It uses synchronous contracts and publ
 | `IAttachmentDirectory` | Inbound | Platform | Verifies evidence attachments. |
 | `IUserDirectory` | Inbound | Platform | Resolves actor email. |
 | `IAccountingPosting.Post` | Inbound | Accounting | Posts stock, scrap, adjustment journals. |
-| `IStockMovementPostings` | Outbound | Procurement, Sales, Manufacturing | Posts receipts, issues, `PostProductionIssue`, `PostProductionOutput`, and `PostProductionReturn`. |
+| `IStockMovementPostings` | Outbound | Procurement, Sales, Manufacturing | Posts receipts, reversals, issues, `PostGoodsReceiptReversal`, `PostProductionIssue`, `PostProductionOutput`, and `PostProductionReturn`. |
 | `IStockReservations` | Outbound | Sales, Manufacturing | `Reserve`, `ReserveMany`, `Release`, `GetActiveByDemand`. |
-| `IStockAvailabilityReader` | Outbound | Sales, Manufacturing, Quality, Master Data | Central `Get` and `GetMany` availability. |
+| `IStockAvailabilityReader` | Outbound | Sales, Manufacturing, Quality, Master Data | Central `Get` and `GetMany` availability including `LotExpiresAt`. |
+| `IItemUnitCostReader` | Outbound | Manufacturing | Returns effective item unit costs (`standard_cost`, `moving_average`, or `fifo`) and cost source for a legal entity. |
 | `IStockStatusApplier` | Outbound | Quality | Applies transition with verified reference. |
 | `IQualitySourceEventReader` | Outbound | Quality | Lists quality-hold source events. |
 | `ILotContextReader` | Outbound | Sales | Returns lot context or null. |
@@ -491,9 +493,9 @@ Inventory consumes no integration events. It uses synchronous contracts and publ
 | `ITrackingDirectory` | Outbound | Procurement, Manufacturing | Resolves lot or serial by code. |
 | `IItemStockMovementReader` | Outbound | Master Data | Reports ledger existence for item. |
 | `IInventoryControlFactsReader` | Outbound | Accounting | Returns valuation excluding scrap; pending postings. |
-| `ILotGenealogyReader` | Outbound | Quality | Returns genealogy links by direction. |
 | `IOpenScopeTransactionReader` | Outbound | Platform | Lists open transfers, adjustments, reservations, non-zero balances. |
 | `GoodsReceiptPosted` | Outbound | Procurement, Accounting, Reporting | Receipt posting, document, lines, accounting status. |
+| `GoodsReceiptReversed` | Outbound | Procurement, Accounting, Reporting | Reversal posting, document, lines, accounting status. |
 | `GoodsIssuePosted` | Outbound | Sales, Manufacturing, Accounting, Reporting | Issue posting, document, lines, accounting status. |
 |`ProductionOutputRecorded` | Outbound | Manufacturing, Quality, Accounting, Reporting | Output posting, document, lines with explicit allocated unit costs, accounting status. |
 | `ProductionIssuePosted` | Outbound | Manufacturing, Accounting, Reporting | Issue posting, document, lines. |

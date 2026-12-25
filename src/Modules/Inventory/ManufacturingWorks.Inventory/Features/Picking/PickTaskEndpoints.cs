@@ -472,11 +472,31 @@ internal static class PickTaskEndpoints
         }
 
         var (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id), request.Limit(), cancellationToken);
-        var views = new List<PickTaskView>();
+        var views = new List<PickTaskView>(rows.Count);
 
-        foreach (var row in rows)
+        if (rows.Count > 0)
         {
-            views.Add(await ViewAsync(database, items, tenantId, row.Id, cancellationToken));
+            var taskIds = rows.Select(x => x.Id).ToArray();
+            var lines = await database.PickTaskLines
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId && taskIds.Contains(x.PickTaskId))
+                .OrderBy(x => x.LineNumber)
+                .ToListAsync(cancellationToken);
+            var linesByTask = lines
+                .GroupBy(x => x.PickTaskId)
+                .ToDictionary(group => group.Key, group => (IReadOnlyList<PickTaskLine>)group.ToList());
+            var catalog = await InventoryItems.SnapshotsAsync(
+                items,
+                tenantId,
+                rows.Select(x => x.ItemId).Distinct(),
+                cancellationToken);
+
+            foreach (var row in rows)
+            {
+                var uom = catalog.GetValueOrDefault(row.ItemId)?.BaseUom ?? "";
+                var taskLines = linesByTask.GetValueOrDefault(row.Id) ?? [];
+                views.Add(MapView(row, taskLines, uom));
+            }
         }
 
         var page = new PageMetaView(
@@ -497,7 +517,7 @@ internal static class PickTaskEndpoints
         Guid? lotId,
         CancellationToken cancellationToken)
     {
-        var balances = await database.StockBalances
+        var balanceQuery = database.StockBalances
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId
                 && x.LegalEntityId == legalEntityId
@@ -505,13 +525,14 @@ internal static class PickTaskEndpoints
                 && x.ItemId == itemId
                 && x.Ownership == StockOwnership.Owned
                 && x.StockStatus == StockStatuses.Available
-                && x.Quantity - x.Reserved > 0)
-            .ToListAsync(cancellationToken);
+                && x.Quantity - x.Reserved > 0);
 
         if (lotId is { } requiredLot)
         {
-            balances = balances.Where(x => x.LotId == requiredLot).ToList();
+            balanceQuery = balanceQuery.Where(x => x.LotId == requiredLot);
         }
+
+        var balances = await balanceQuery.ToListAsync(cancellationToken);
 
         var locations = await warehouseDirectory.ListLocationsAsync(warehouseId, cancellationToken);
         var locationById = locations.ToDictionary(x => x.StorageLocationId);
@@ -565,7 +586,13 @@ internal static class PickTaskEndpoints
             uom = catalog.GetValueOrDefault(task.ItemId)?.BaseUom ?? "";
         }
 
-        return new PickTaskView(
+        return MapView(task, lines, uom);
+    }
+
+    private static PickTaskView MapView(
+        PickTask task,
+        IReadOnlyList<PickTaskLine> lines,
+        string uom) => new(
             task.Id,
             task.Number,
             task.LegalEntityId,
@@ -586,5 +613,4 @@ internal static class PickTaskEndpoints
                 line.SerialId,
                 Format.Quantity(line.Quantity, uom),
                 line.PickedQuantity is { } picked ? Format.Quantity(picked, uom) : null)).ToList());
-    }
 }

@@ -409,6 +409,7 @@ internal static partial class ProductionOrderLifecycle
 
         static StockAvailability? PreferredRow(IEnumerable<StockAvailability> rows, decimal required) =>
             rows.OrderByDescending(x => x.Available >= required)
+                .ThenBy(x => x.LotExpiresAt ?? DateTimeOffset.MaxValue)
                 .ThenByDescending(x => x.Available)
                 .ThenBy(x => x.WarehouseId)
                 .ThenBy(x => x.StorageLocationId)
@@ -782,9 +783,9 @@ internal static partial class ProductionOrderLifecycle
 
             var eventId = Guid.NewGuid();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "ProductionOrderReleased",

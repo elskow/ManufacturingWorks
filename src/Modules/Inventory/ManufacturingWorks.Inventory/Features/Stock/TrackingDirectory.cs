@@ -81,4 +81,44 @@ public sealed class TrackingDirectory(InventoryDbContext database, IHttpContextA
 
         return serial is null ? null : new SerialReference(serial.Id, serial.ItemId, serial.Code, serial.LotId);
     }
+
+    public async Task<IReadOnlyDictionary<Guid, LotReference>> FindLots(
+        IReadOnlyList<Guid> lotIds,
+        CancellationToken cancellationToken)
+    {
+        var session = accessor.HttpContext?.User.Session()
+            ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "The call carries no session.");
+
+        if (lotIds.Count == 0)
+        {
+            return new Dictionary<Guid, LotReference>();
+        }
+
+        var lots = await database.Lots
+            .AsNoTracking()
+            .Where(x => x.TenantId == session.RequiredTenantId && lotIds.Contains(x.Id))
+            .ToListAsync(cancellationToken);
+
+        return lots.ToDictionary(x => x.Id, x => new LotReference(x.Id, x.ItemId, x.Code, x.ExpiresAt));
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, SerialReference>> FindSerials(
+        IReadOnlyList<Guid> serialIds,
+        CancellationToken cancellationToken)
+    {
+        var session = accessor.HttpContext?.User.Session()
+            ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "The call carries no session.");
+
+        if (serialIds.Count == 0)
+        {
+            return new Dictionary<Guid, SerialReference>();
+        }
+
+        var serials = await database.SerialNumbers
+            .AsNoTracking()
+            .Where(x => x.TenantId == session.RequiredTenantId && serialIds.Contains(x.Id))
+            .ToListAsync(cancellationToken);
+
+        return serials.ToDictionary(x => x.Id, x => new SerialReference(x.Id, x.ItemId, x.Code, x.LotId));
+    }
 }

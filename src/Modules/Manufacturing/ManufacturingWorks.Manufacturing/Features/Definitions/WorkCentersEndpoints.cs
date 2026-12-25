@@ -85,9 +85,9 @@ internal static class WorkCentersEndpoints
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
         database.WorkCenters.Add(workCenter);
         var eventId = Guid.NewGuid();
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "WorkCenterCreated",
@@ -327,9 +327,9 @@ internal static class WorkCentersEndpoints
         database.Entry(workCenter).CurrentValues.SetValues(updated);
 
         var eventId = Guid.NewGuid();
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "WorkCenterRateCreated",
@@ -457,9 +457,9 @@ internal static class WorkCentersEndpoints
         database.Entry(workCenter).CurrentValues.SetValues(updated);
 
         var eventId = Guid.NewGuid();
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "WorkCenterUpdated",
@@ -561,9 +561,9 @@ internal static class WorkCentersEndpoints
         database.WorkCenters.Remove(workCenter);
 
         var eventId = Guid.NewGuid();
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "WorkCenterDeleted",
@@ -658,9 +658,9 @@ internal static class WorkCentersEndpoints
         database.Entry(workCenter).CurrentValues.SetValues(updated);
 
         var eventId = Guid.NewGuid();
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "WorkCenterDeactivated",
@@ -738,9 +738,9 @@ internal static class WorkCentersEndpoints
         database.Entry(workCenter).CurrentValues.SetValues(updated);
 
         var eventId = Guid.NewGuid();
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "WorkCenterReactivated",
@@ -873,9 +873,9 @@ internal static class WorkCentersEndpoints
         database.Entry(workCenter).CurrentValues.SetValues(updatedCenter);
 
         var eventId = Guid.NewGuid();
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "WorkCenterRateUpdated",
@@ -957,9 +957,9 @@ internal static class WorkCentersEndpoints
         database.Entry(workCenter).CurrentValues.SetValues(updatedCenter);
 
         var eventId = Guid.NewGuid();
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "WorkCenterRateRemoved",

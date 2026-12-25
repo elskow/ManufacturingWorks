@@ -611,3 +611,53 @@ internal sealed record WorkCenterCapacityView(
 internal sealed record RescheduleProductionOrderRequest(
     DateOnly? PlannedStart,
     DateOnly? PlannedFinish);
+
+internal sealed record ProductionCostRollupMaterialView(
+    int LineNumber,
+    Guid ItemId,
+    QuantityView RequiredQuantity,
+    QuantityView BaseRequiredQuantity,
+    string ScrapFactor,
+    MoneyView? UnitCost,
+    string? CostSource,
+    MoneyView ExtendedCost,
+    bool MissingCost);
+
+internal sealed record ProductionCostRollupOperationView(
+    int Sequence,
+    Guid WorkCenterId,
+    string WorkCenterCode,
+    int SetupMinutes,
+    string RunTimeMinutesPerUnit,
+    string TotalMinutes,
+    MoneyView LaborCost,
+    MoneyView MachineCost,
+    MoneyView OverheadCost,
+    MoneyView TotalCost,
+    bool MissingRate);
+
+internal sealed record ProductionCostRollupOutputView(
+    int LineNumber,
+    Guid ItemId,
+    string OutputType,
+    QuantityView Quantity,
+    string AllocationPercentage,
+    MoneyView AllocatedCost,
+    MoneyView UnitCost);
+
+internal sealed record ProductionCostRollupView(
+    Guid DefinitionId,
+    Guid RevisionId,
+    string RevisionCode,
+    Guid LegalEntityId,
+    DateOnly AsOf,
+    QuantityView BatchQuantity,
+    MoneyView TotalMaterialCost,
+    MoneyView TotalLaborCost,
+    MoneyView TotalMachineCost,
+    MoneyView TotalOverheadCost,
+    MoneyView TotalCost,
+    bool HasMissingCosts,
+    IReadOnlyList<ProductionCostRollupMaterialView> Materials,
+    IReadOnlyList<ProductionCostRollupOperationView> Operations,
+    IReadOnlyList<ProductionCostRollupOutputView> Outputs);

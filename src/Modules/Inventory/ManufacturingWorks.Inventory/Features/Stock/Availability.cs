@@ -164,7 +164,8 @@ public sealed class StockAvailabilityReader(
             Amounts.RoundQuantity(expired ? 0m : Math.Max(0, row.AvailableQuantity - row.AvailableReserved)),
             uom,
             ownership,
-            ownerPartyId);
+            ownerPartyId,
+            row.LotExpiresAt);
     }
 
     private Task<List<AvailabilityAggregate>> QueryAsync(

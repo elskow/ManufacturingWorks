@@ -248,9 +248,9 @@ internal static partial class ProductionOrderLifecycle
 
         var costEventId = Guid.NewGuid();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 costEventId,
                 "ProductionCostFactsReady",
@@ -279,9 +279,9 @@ internal static partial class ProductionOrderLifecycle
 
         var closedEventId = Guid.NewGuid();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 closedEventId,
                 "ProductionOrderClosed",

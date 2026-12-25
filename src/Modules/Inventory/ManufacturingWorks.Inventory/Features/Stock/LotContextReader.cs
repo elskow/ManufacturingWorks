@@ -15,43 +15,95 @@ public sealed class LotContextReader(
         Guid legalEntityId,
         CancellationToken cancellationToken)
     {
-        var tenantId = InventoryRequestContext.TenantId(httpContextAccessor);
-        var lot = await database.Lots
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == lotId, cancellationToken);
+        var contexts = await GetMany([lotId], legalEntityId, cancellationToken);
+        return contexts.GetValueOrDefault(lotId);
+    }
 
-        if (lot is null)
+    public async Task<IReadOnlyDictionary<Guid, LotContext>> GetMany(
+        IReadOnlyList<Guid> lotIds,
+        Guid legalEntityId,
+        CancellationToken cancellationToken)
+    {
+        if (lotIds.Count == 0)
         {
-            return null;
+            return new Dictionary<Guid, LotContext>();
         }
 
-        var balance = await database.StockBalances
+        var tenantId = InventoryRequestContext.TenantId(httpContextAccessor);
+        var distinctLotIds = lotIds.Distinct().ToList();
+        var lots = await database.Lots
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && distinctLotIds.Contains(x.Id))
+            .ToListAsync(cancellationToken);
+
+        if (lots.Count == 0)
+        {
+            return new Dictionary<Guid, LotContext>();
+        }
+
+        var balances = await database.StockBalances
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId
                 && x.LegalEntityId == legalEntityId
-                && x.LotId == lotId
+                && x.LotId != null
+                && distinctLotIds.Contains(x.LotId.Value)
                 && x.Ownership == StockOwnership.Owned)
             .OrderByDescending(x => x.Quantity)
             .ThenBy(x => x.WarehouseId)
             .ThenBy(x => x.StorageLocationId)
             .ThenBy(x => x.StockStatus)
-            .FirstOrDefaultAsync(cancellationToken);
+            .ToListAsync(cancellationToken);
+        var balanceByLotId = new Dictionary<Guid, StockBalance>();
 
-        if (balance is null)
+        foreach (var balance in balances)
         {
-            return null;
+            if (balance.LotId is { } lotId)
+            {
+                balanceByLotId.TryAdd(lotId, balance);
+            }
         }
 
-        var item = await items.Get(tenantId, lot.ItemId, cancellationToken);
+        if (balanceByLotId.Count == 0)
+        {
+            return new Dictionary<Guid, LotContext>();
+        }
 
-        return new LotContext(
-            lotId,
-            lot.ItemId,
-            legalEntityId,
-            balance.WarehouseId,
-            balance.StorageLocationId,
-            balance.StockStatus,
-            balance.Quantity,
-            item.BaseUom);
+        var lotById = lots.ToDictionary(x => x.Id);
+        var matchedLots = balanceByLotId.Keys
+            .Where(lotById.ContainsKey)
+            .Select(lotId => lotById[lotId])
+            .ToList();
+
+        if (matchedLots.Count == 0)
+        {
+            return new Dictionary<Guid, LotContext>();
+        }
+
+        var itemIds = matchedLots.Select(x => x.ItemId).Distinct().ToList();
+        var itemsById = (await items.GetMany(tenantId, itemIds, cancellationToken))
+            .ToDictionary(x => x.ItemId);
+        var contexts = new Dictionary<Guid, LotContext>(matchedLots.Count);
+
+        foreach (var lot in matchedLots)
+        {
+            var balance = balanceByLotId[lot.Id];
+
+            if (!itemsById.TryGetValue(lot.ItemId, out var item))
+            {
+                throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The item does not exist.");
+            }
+
+            contexts[lot.Id] = new LotContext(
+                lot.Id,
+                lot.ItemId,
+                legalEntityId,
+                balance.WarehouseId,
+                balance.StorageLocationId,
+                balance.StockStatus,
+                balance.Quantity,
+                item.BaseUom);
+        }
+
+        return contexts;
     }
 }

@@ -31,6 +31,9 @@ public sealed class StockMovementPostings(
     private static readonly PostingDefinition GoodsReceipt =
         new("goods_receipt", "GoodsReceiptPosted", "goods_receipt", InspectionSourceType.GoodsReceipt, true, InventoryAccounting.GoodsReceipt);
 
+    private static readonly PostingDefinition GoodsReceiptReversal =
+        new("goods_receipt_reversal", "GoodsReceiptReversed", "goods_issue", null, false, InventoryAccounting.GoodsReceiptReversal);
+
     private static readonly PostingDefinition GoodsIssue =
         new("goods_issue", "GoodsIssuePosted", "goods_issue", null, false, InventoryAccounting.GoodsIssue);
 
@@ -116,6 +119,11 @@ public sealed class StockMovementPostings(
         StockMovementRequest request,
         CancellationToken cancellationToken) =>
         PostAsync(request, GoodsReceipt, cancellationToken);
+
+    public Task<StockMovement> PostGoodsReceiptReversal(
+        StockMovementRequest request,
+        CancellationToken cancellationToken) =>
+        PostAsync(request, GoodsReceiptReversal, cancellationToken);
 
     public Task<StockMovement> PostGoodsIssue(
         StockMovementRequest request,
@@ -974,9 +982,9 @@ public sealed class StockMovementPostings(
 
                         var consumedEventId = Guid.NewGuid();
 
-                        Outbox.Add(
+                        OutboxWriter<OutboxMessage>.Add(
                             database,
-                            Outbox.Create(
+                            OutboxWriter<OutboxMessage>.Create(
                                 context.TenantId,
                                 consumedEventId,
                                 "ReservationConsumed",
@@ -1243,7 +1251,7 @@ public sealed class StockMovementPostings(
                 : InventoryAccounting.Pending
         };
 
-        var outbox = Outbox.Create(
+        var outbox = OutboxWriter<OutboxMessage>.Create(
             context.TenantId,
             eventId,
             definition.EventType,
@@ -1284,7 +1292,7 @@ public sealed class StockMovementPostings(
 
         database.StockLedgerEntries.AddRange(entries);
         database.StockPostings.Add(posting);
-        Outbox.Add(database, outbox);
+        OutboxWriter<OutboxMessage>.Add(database, outbox);
 
         return new PostingDraft(accountingRequired, posting, outbox);
     }

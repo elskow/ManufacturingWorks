@@ -319,9 +319,9 @@ internal static class ProductionReportsEndpoints
 
         var reportEventId = Guid.NewGuid();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 reportEventId,
                 "ProductionReportRecorded",
@@ -350,9 +350,9 @@ internal static class ProductionReportsEndpoints
 
         var consumedEventId = Guid.NewGuid();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 consumedEventId,
                 "MaterialConsumed",

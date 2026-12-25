@@ -84,12 +84,18 @@ internal static class CycleCounts
             tenantId,
             body.Lines.Select(x => x.ItemId),
             cancellationToken);
+        var settings = await InventoryItems.SettingsAsync(
+            items,
+            tenantId,
+            body.Lines.Select(x => x.ItemId),
+            body.LegalEntityId,
+            cancellationToken);
 
         foreach (var line in body.Lines)
         {
             var status = StockStatusTransitions.EnsureKnown(line.StockStatus);
             var snapshot = snapshots[line.ItemId];
-            var company = await items.GetCompanySettings(tenantId, line.ItemId, body.LegalEntityId, cancellationToken);
+            var company = settings[line.ItemId];
             InventoryItems.EnsureStockManaged(snapshot, company);
 
             var counted = InventoryFormat.ParseQuantity(line.CountedQuantity, "countedQuantity");

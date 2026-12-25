@@ -463,6 +463,9 @@ namespace ManufacturingWorks.Inventory.Migrations
                     b.HasKey("Id")
                         .HasName("pk_lots");
 
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_lots_tenant_id_id");
+
                     b.HasIndex("TenantId", "ItemId", "Code")
                         .IsUnique()
                         .HasDatabaseName("ix_lots_tenant_id_item_id_code");
@@ -1033,6 +1036,9 @@ namespace ManufacturingWorks.Inventory.Migrations
                     b.HasKey("Id")
                         .HasName("pk_serial_numbers");
 
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_serial_numbers_tenant_id_id");
+
                     b.HasIndex("TenantId", "ItemId", "Code")
                         .IsUnique()
                         .HasDatabaseName("ix_serial_numbers_tenant_id_item_id_code");
@@ -1365,6 +1371,9 @@ namespace ManufacturingWorks.Inventory.Migrations
 
                     b.HasIndex("TenantId", "Id")
                         .HasDatabaseName("ix_stock_balances_tenant_id_id");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "Id")
+                        .HasDatabaseName("ix_stock_balances_tenant_id_legal_entity_id_id");
 
                     b.HasIndex("TenantId", "LegalEntityId", "ItemId", "WarehouseId", "StorageLocationId", "LotId", "SerialId", "StockStatus", "Ownership", "OwnerPartyId")
                         .IsUnique()
@@ -1794,6 +1803,9 @@ namespace ManufacturingWorks.Inventory.Migrations
                         .HasDatabaseName("ix_stock_postings_accounting_pending")
                         .HasFilter("accounting_status IN ('pending', 'failed') AND accounting_event_type <> ''");
 
+                    b.HasIndex("TenantId", "LegalEntityId", "DocumentNumber")
+                        .HasDatabaseName("ix_stock_postings_tenant_id_legal_entity_id_document_number");
+
                     b.HasIndex("TenantId", "LegalEntityId", "PostedAt")
                         .HasDatabaseName("ix_stock_postings_tenant_id_legal_entity_id_posted_at");
 
@@ -1892,6 +1904,9 @@ namespace ManufacturingWorks.Inventory.Migrations
                     b.HasIndex("TenantId", "IdempotencyKey")
                         .IsUnique()
                         .HasDatabaseName("ix_stock_transfers_tenant_id_idempotency_key");
+
+                    b.HasIndex("TenantId", "Status", "Id")
+                        .HasDatabaseName("ix_stock_transfers_tenant_id_status_id");
 
                     b.HasIndex("TenantId", "Status", "PlannedArrivalAt")
                         .HasDatabaseName("ix_stock_transfers_tenant_id_status_planned_arrival_at");

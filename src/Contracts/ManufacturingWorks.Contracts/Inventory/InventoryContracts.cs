@@ -30,21 +30,6 @@ public sealed record StockPostingAccountingStatus(
     string? VarianceJournalEntryNumber = null,
     string? VarianceAccountingCode = null);
 
-public interface IStockPostingAccountingStatusReader
-{
-    Task<IReadOnlyDictionary<Guid, StockPostingAccountingStatus>> FindByPostingIds(
-        Guid tenantId,
-        Guid legalEntityId,
-        IReadOnlyCollection<Guid> postingIds,
-        CancellationToken cancellationToken);
-
-    Task<IReadOnlyDictionary<string, StockPostingAccountingStatus>> FindByDocumentNumbers(
-        Guid tenantId,
-        Guid legalEntityId,
-        IReadOnlyCollection<string> documentNumbers,
-        CancellationToken cancellationToken);
-}
-
 public sealed record StockAvailabilityQuery(
     Guid LegalEntityId,
     Guid ItemId,
@@ -71,7 +56,8 @@ public sealed record StockAvailability(
     decimal Available,
     string Uom,
     string Ownership = "owned",
-    Guid? OwnerPartyId = null);
+    Guid? OwnerPartyId = null,
+    DateTimeOffset? LotExpiresAt = null);
 
 public interface IStockAvailabilityReader
 {
@@ -185,6 +171,11 @@ public interface IStockReservations
         Guid tenantId,
         DocumentReference demand,
         CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<ReservationDetail>> GetActiveByDemands(
+        Guid tenantId,
+        IReadOnlyList<DocumentReference> demands,
+        CancellationToken cancellationToken);
 }
 
 public sealed record LotConsumption(
@@ -245,6 +236,8 @@ public interface IStockMovementPostings
 {
     Task<StockMovement> PostGoodsReceipt(StockMovementRequest request, CancellationToken cancellationToken);
 
+    Task<StockMovement> PostGoodsReceiptReversal(StockMovementRequest request, CancellationToken cancellationToken);
+
     Task<StockMovement> PostGoodsIssue(StockMovementRequest request, CancellationToken cancellationToken);
 
     Task<StockMovement> PostProductionOutput(StockMovementRequest request, CancellationToken cancellationToken);
@@ -277,6 +270,10 @@ public interface ITrackingDirectory
     Task<LotReference?> FindLot(Guid lotId, CancellationToken cancellationToken);
 
     Task<SerialReference?> FindSerial(Guid serialId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyDictionary<Guid, LotReference>> FindLots(IReadOnlyList<Guid> lotIds, CancellationToken cancellationToken);
+
+    Task<IReadOnlyDictionary<Guid, SerialReference>> FindSerials(IReadOnlyList<Guid> serialIds, CancellationToken cancellationToken);
 }
 
 public sealed record DispositionLine(
@@ -352,6 +349,11 @@ public interface ILotContextReader
         Guid lotId,
         Guid legalEntityId,
         CancellationToken cancellationToken);
+
+    Task<IReadOnlyDictionary<Guid, LotContext>> GetMany(
+        IReadOnlyList<Guid> lotIds,
+        Guid legalEntityId,
+        CancellationToken cancellationToken);
 }
 
 public enum GenealogyDirection
@@ -360,19 +362,18 @@ public enum GenealogyDirection
     Forward
 }
 
-public sealed record GenealogyLink(
-    Guid InputLotId,
-    Guid OutputLotId,
-    Guid ProductionOrderId,
-    decimal Quantity,
-    string Uom);
+public sealed record ItemUnitCost(
+    Guid ItemId,
+    decimal UnitCost,
+    string Currency,
+    string Source);
 
-public interface ILotGenealogyReader
+public interface IItemUnitCostReader
 {
-    Task<IReadOnlyList<GenealogyLink>> Read(
-        Guid lotId,
+    Task<IReadOnlyDictionary<Guid, ItemUnitCost>> GetMany(
+        Guid tenantId,
         Guid legalEntityId,
-        GenealogyDirection direction,
+        IReadOnlyCollection<Guid> itemIds,
         CancellationToken cancellationToken);
 }
 

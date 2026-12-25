@@ -222,18 +222,28 @@ internal static partial class MaterialPlanningEndpoints
                 .AsNoTracking()
                 .Where(x => x.TenantId == tenantId && openOrderIds.Contains(x.ProductionOrderId))
                 .ToListAsync(cancellationToken);
+        var openMaterialItemIds = openMaterials.Select(x => x.ItemId).Distinct().ToList();
+        var openMaterialItems = openMaterialItemIds.Count == 0
+            ? new Dictionary<Guid, ItemSnapshot>()
+            : (await items.GetMany(tenantId, openMaterialItemIds, cancellationToken))
+                .ToDictionary(x => x.ItemId);
+
+        var activeByOrder = (await reservations.GetActiveByDemands(
+                tenantId,
+                openOrders.Where(x => x.PlannedStart <= horizonEnd)
+                    .Select(ProductionStockResolution.OrderDemand)
+                    .ToList(),
+                cancellationToken))
+            .GroupBy(x => x.Demand.DocumentId)
+            .ToDictionary(
+                group => group.Key,
+                group => group.GroupBy(x => x.ReservationId).ToDictionary(x => x.Key, x => x.First()));
 
         foreach (var order in openOrders)
         {
             if (order.PlannedStart <= horizonEnd)
             {
                 var needDate = order.PlannedStart < horizonStart ? horizonStart : order.PlannedStart;
-                var activeReservations = (await reservations.GetActiveByDemand(
-                        order.TenantId,
-                        ProductionStockResolution.OrderDemand(order),
-                        cancellationToken))
-                    .GroupBy(x => x.ReservationId)
-                    .ToDictionary(x => x.Key, x => x.First());
 
                 foreach (var material in openMaterials.Where(x => x.ProductionOrderId == order.Id))
                 {
@@ -248,9 +258,11 @@ internal static partial class MaterialPlanningEndpoints
                     var demandUom = material.Uom;
 
                     if (material.ReservationId is { } reservationId
+                        && activeByOrder.TryGetValue(order.Id, out var activeReservations)
                         && activeReservations.TryGetValue(reservationId, out var reservation))
                     {
-                        var item = await items.Get(tenantId, material.ItemId, cancellationToken);
+                        var item = openMaterialItems.GetValueOrDefault(material.ItemId)
+                            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The item does not exist.");
                         var remainingBase = await ManufacturingItems.BaseQuantityAsync(
                             uomConverter,
                             tenantId,
@@ -871,9 +883,9 @@ internal static partial class MaterialPlanningEndpoints
 
         var planEventId = Guid.NewGuid();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 planEventId,
                 "MaterialPlanCompleted",
@@ -913,9 +925,9 @@ internal static partial class MaterialPlanningEndpoints
         {
             var eventId = Guid.NewGuid();
 
-            Outbox.Add(
+            OutboxWriter<OutboxMessage>.Add(
                 database,
-                Outbox.Create(
+                OutboxWriter<OutboxMessage>.Create(
                     tenantId,
                     eventId,
                     "PurchaseRequisitionSuggested",

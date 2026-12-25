@@ -435,7 +435,7 @@ internal static class AdjustmentPoster
                 : InventoryAccounting.NotRequired
         };
 
-        var outbox = Outbox.Create(
+        var outbox = OutboxWriter<OutboxMessage>.Create(
             tenantId,
             eventId,
             "StockAdjusted",
@@ -467,7 +467,7 @@ internal static class AdjustmentPoster
             correlationId);
 
         database.StockPostings.Add(posting);
-        Outbox.Add(database, outbox);
+        OutboxWriter<OutboxMessage>.Add(database, outbox);
 
         return new AdjustmentOutcome(header, line, posting, outbox);
     }

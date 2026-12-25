@@ -164,6 +164,7 @@ Subcontracting and outsourced operations are explicitly out of scope for this re
 - `POST /api/v1/production-definitions/{productionDefinitionId}/deactivate` requires `If-Match` and rejects `MANUFACTURING_DEFINITION_IN_USE` (409) while released or in-progress production orders reference the definition or any of its revisions; it sets status `inactive` and publishes `ProductionDefinitionDeactivated`. `POST .../reactivate` sets status `active` and publishes `ProductionDefinitionReactivated`. Both are idempotent for their target state and return the definition view with `ETag`.
 - An active definition can receive new draft revisions; revision activation atomically deactivates every other active revision and stores the new `activeRevisionId`.
 - `If-Match` failures reject `PLATFORM_PRECONDITION_REQUIRED` when missing and `PLATFORM_CONCURRENCY_CONFLICT` when stale.
+- `GET /api/v1/production-definitions/{productionDefinitionId}/revisions/{revisionId}/cost-rollup` computes a read-only pre-cost / standard cost estimate for a revision at optional `quantity` (default `1`, must be positive else `MANUFACTURING_QUANTITY_INVALID`), optional `asOf` business date (default today in the legal entity time zone for resolving effective work-center rates), and `legalEntityId` (required for tenant-wide definitions; mismatch on entity-scoped definitions answers 404). It requires `manufacturing.read` at the legal entity, reads component unit costs via `IItemUnitCostReader.GetMany`, computes per-material required quantity including scrap and extended cost (flagging `missingCost`), per-operation setup plus run minutes and labor, machine, and overhead cost from effective work-center rates (flagging `missingRate`), grand totals, and per-output allocated total and unit cost using planned yield and cost allocation percentage with the main output absorbing rounding residuals.
 
 ### Bulk import BOMs
 
@@ -241,7 +242,7 @@ Subcontracting and outsourced operations are explicitly out of scope for this re
 - Release requires `manufacturing.order.release` before validation and collects every failed check, rejecting `MANUFACTURING_RELEASE_VALIDATION_FAILED` with keys `definition`, `revision`, `routingRevision`, `model`, `item`, `legalEntity`, `facility`, `dates`, `materials`, `operations`, `output.*`, `operations.{sequence}.workCenterId`, and `materials.{lineNumber}.*`. After those checks pass, release enforces active pinned revisions effective on `plannedStart`; failure rejects `MANUFACTURING_REVISION_NOT_EFFECTIVE`. Every input requirement must resolve to a reservation or be covered by an explicit material request (`materialRequest=true` query); otherwise release rejects with material shortage fields.
 - Release requires active definition, revision, routing revision, and work centers in the order legal entity. It also requires at least one component line and operation, active stock-managed items, and serial-tracked quantities equal one.
 - Requirements equal `plannedQuantity × quantityPerParent × (1 + scrapFactor / 100)`, rounded six decimals, one per input line. Rework reuses or creates one parent-lot requirement.
-- Stock selection prefers a row available at least required. It uses item default warehouse and location, else preferred stock row, else default legal-entity and facility warehouse. Missing warehouse or location rejects `MANUFACTURING_RELEASE_VALIDATION_FAILED`.
+- Stock selection prefers a row available at least required, then earliest `LotExpiresAt` (FEFO, with non-expiring lots last), then highest available quantity, then warehouse, storage location, lot, and serial tie-breakers. It uses item default warehouse and location, else preferred stock row, else default legal-entity and facility warehouse. Missing warehouse or location rejects `MANUFACTURING_RELEASE_VALIDATION_FAILED`.
 - Tracking resolves lot and serial rows. Missing tracking or reservation shortage rejects `MANUFACTURING_RELEASE_VALIDATION_FAILED` with `materials.{lineNumber}.shortage`. A negative reservation outcome releases every created reservation.
 - Release reserves every material through `IStockReservations.ReserveMany` with expiry from `IInventorySettingsReader.Get` `ReservationExpiryDays`. Failure releases created reservations and leaves the order unchanged.
 - Success locks revisions, stores the snapshot, creates operations for the pinned routing (rework selected sequences), increments version, stores `released`, and publishes `ProductionOrderReleased`.
@@ -338,6 +339,14 @@ Subcontracting and outsourced operations are explicitly out of scope for this re
 - Quality-held or blocked stock on the order's own output lots or serials rejects `MANUFACTURING_QUALITY_HOLD_OPEN`; other lots do not block.
 - Complete stores yield as output quantity divided by planned quantity rounded four decimals, increments version, stores `completed` and completion time, and publishes `ProductionOrderCompleted`.
 
+### Short-close
+
+- `POST /api/v1/production-orders/{productionOrderId}/short-close` with `{ reason }` requires `manufacturing.order.complete`, `If-Match` version, and `in_progress` status; `completed` returns HTTP 200 with the order view and `ETag`; other statuses reject `MANUFACTURING_ORDER_STATE_INVALID`.
+- Reason is required, 1 to 500 characters after trim; malformed input rejects `PLATFORM_SETTING_VALUE_INVALID`.
+- Short-close requires executed production facts (consumption, output, or a production report); otherwise rejects `MANUFACTURING_ORDER_STATE_INVALID` directing the caller to cancel instead.
+- Produced output lots or serials with quality-held or blocked stock reject `MANUFACTURING_QUALITY_HOLD_OPEN`.
+- Success releases active reservations in creation-time order, completes non-completed routing operations with completion time, stores `completed` with completion time and yield rounded four decimals (zero when planned quantity is zero), increments version, audits `short_closed`, and publishes `ProductionOrderShortClosed` with reason, released reservation identifiers, quantities, unit, yield, and version.
+
 ### Close and costing
 
 - Close requires `manufacturing.order.close`, `If-Match` version, `Idempotency-Key`, and `completed`; `closed` returns HTTP 200; other statuses reject `MANUFACTURING_ORDER_STATE_INVALID`. Before costing, close rejects unfinished operations with `MANUFACTURING_OPERATIONS_INCOMPLETE`, open quality holds or failed/open inspections or blocked/held output stock with `MANUFACTURING_QUALITY_HOLD_OPEN`, and open nonconformances linked to the order or its lots with `MANUFACTURING_OPEN_NONCONFORMANCE` (both 409). Replayed keys return the original order; reuse rejects `MANUFACTURING_IDEMPOTENCY_KEY_REUSED`.
@@ -383,7 +392,8 @@ Published events also reach platform webhooks.
 |---|---|---|---|
 |`ISalesDemandReader.ReadDemand`|Inbound|Sales|Open sales demand for planning.|
 |`IProcurementSupplyReader.ReadSupply`|Inbound|Procurement|Open purchase supply for planning.|
-|`IStockAvailabilityReader.GetMany`|Inbound|Inventory|Available stock for planning.|
+|`IStockAvailabilityReader.GetMany`|Inbound|Inventory|Available stock with `LotExpiresAt` for planning, FEFO release selection, and output hold checks.|
+|`IItemUnitCostReader.GetMany`|Inbound|Inventory|Effective component unit costs and cost source for revision cost rollup.|
 |`IStockAvailabilityReader.Get`|Inbound|Inventory|Held and blocked quantities on output lots or serials.|
 |`IStockReservations.ReserveMany`|Inbound|Inventory|Reserve materials at release.|
 |`IStockReservations.GetActiveByDemand`|Inbound|Inventory|Active reservations for issue, cancel, planning.|
@@ -427,6 +437,7 @@ Published events also reach platform webhooks.
 |`ProductionOrderPlanned`|Published|Reporting|Planned order with revisions and version.|
 |`ProductionOrderReleased`|Published|Reporting|Released order with revisions, requirements, reservations, operations.|
 |`ProductionOrderCompleted`|Published|Reporting|Completed order with output, scrap, loss, yield.|
+|`ProductionOrderShortClosed`|Published|Reporting|Short-closed order with reason, released reservations, quantities, unit, yield, version.|
 |`ProductionOrderClosed`|Published|Reporting|Closed order with WIP, variance, posting reference.|
 |`ProductionOrderCancelled`|Published|Reporting|Cancelled order with reason, released reservations.|
 |`ProductionOrderHeld`|Published|Reporting|Held order with previous status, reason, version.|

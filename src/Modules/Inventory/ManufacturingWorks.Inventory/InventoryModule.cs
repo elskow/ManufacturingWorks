@@ -32,8 +32,7 @@ public static class InventoryModule
         services.AddScoped<IStockReservations>(provider => provider.GetRequiredService<StockReservations>());
         services.AddScoped<StockMovementPostings>();
         services.AddScoped<IStockMovementPostings>(provider => provider.GetRequiredService<StockMovementPostings>());
-        services.AddScoped<StockPostingStatusReader>();
-        services.AddScoped<IStockPostingAccountingStatusReader>(provider => provider.GetRequiredService<StockPostingStatusReader>());
+        services.AddScoped<IItemUnitCostReader, ItemUnitCostReader>();
         services.AddScoped<StockStatusApplier>();
         services.AddScoped<IStockStatusApplier>(provider => provider.GetRequiredService<StockStatusApplier>());
         services.AddScoped<IInventoryControlFactsReader, InventoryControlFactsReader>();
@@ -41,8 +40,6 @@ public static class InventoryModule
         services.AddScoped<IQualitySourceEventReader>(provider => provider.GetRequiredService<QualitySourceEventReader>());
         services.AddScoped<TrackingDirectory>();
         services.AddScoped<ITrackingDirectory>(provider => provider.GetRequiredService<TrackingDirectory>());
-        services.AddScoped<LotGenealogyReader>();
-        services.AddScoped<ILotGenealogyReader>(provider => provider.GetRequiredService<LotGenealogyReader>());
         services.AddScoped<LotContextReader>();
         services.AddScoped<ILotContextReader>(provider => provider.GetRequiredService<LotContextReader>());
         services.AddScoped<IAttachmentEntityValidator, InventoryAttachmentEntityValidator>();

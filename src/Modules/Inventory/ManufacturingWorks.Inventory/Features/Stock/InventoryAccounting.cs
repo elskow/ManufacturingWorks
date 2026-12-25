@@ -25,6 +25,7 @@ internal static class InventoryAccounting
     internal const string NotRequired = "not_required";
 
     internal const string GoodsReceipt = "inventory.goods_receipt";
+    internal const string GoodsReceiptReversal = "inventory.goods_receipt_reversal";
     internal const string GoodsIssue = "inventory.goods_issue";
     internal const string ProductionOutput = "inventory.production_output";
     internal const string ProductionIssue = "inventory.production_issue";

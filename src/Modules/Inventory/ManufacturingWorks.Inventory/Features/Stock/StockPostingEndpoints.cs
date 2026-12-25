@@ -92,20 +92,37 @@ internal static class StockPostingEndpoints
                 || (x.PostedAt == after.PostedAt && x.Id < after.Id));
         }
 
-        var (rows, hasMore) = await Paging.PageAsync(
-            query.OrderByDescending(x => x.PostedAt).ThenByDescending(x => x.Id),
-            limit,
-            cancellationToken);
+        var projected = query
+            .OrderByDescending(x => x.PostedAt)
+            .ThenByDescending(x => x.Id)
+            .Select(x => new StockPostingAccountingStatus(
+                x.Id,
+                x.LegalEntityId,
+                x.DocumentNumber,
+                x.SourceModule,
+                x.SourceType,
+                x.SourceId,
+                x.AccountingStatus,
+                x.JournalEntryId,
+                x.JournalEntryNumber,
+                x.AccountingCode,
+                x.PostedAt,
+                x.VarianceValue,
+                x.VarianceAccountingEventType,
+                x.VarianceAccountingStatus,
+                x.VarianceJournalEntryId,
+                x.VarianceJournalEntryNumber,
+                x.VarianceAccountingCode));
+
+        var (rows, hasMore) = await Paging.PageAsync(projected, limit, cancellationToken);
 
         var page = new PageMetaView(
             hasMore && rows.Count > 0
-                ? InventoryRequest.EncodeLedgerCursor(rows[^1].PostedAt, rows[^1].Id)
+                ? InventoryRequest.EncodeLedgerCursor(rows[^1].PostedAt, rows[^1].PostingId)
                 : null,
             hasMore);
 
-        return Results.Ok(new PageView<StockPostingAccountingStatus>(
-            rows.Select(StockPostingStatusReader.View).ToList(),
-            page));
+        return Results.Ok(new PageView<StockPostingAccountingStatus>(rows, page));
     }
 
     internal static async Task<IResult> Get(

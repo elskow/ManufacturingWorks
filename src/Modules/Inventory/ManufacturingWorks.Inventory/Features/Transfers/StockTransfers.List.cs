@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.Platform;
@@ -48,28 +49,56 @@ internal static partial class StockTransfers
 
         if (overdue == true)
         {
-            var candidates = await query
-                .Where(x => x.Status == "in_transit")
-                .OrderBy(x => x.Id)
-                .ToListAsync(cancellationToken);
-            var timeoutDays = new Dictionary<Guid, int>();
+            var entityIds = legalEntityId is { } overdueEntityId
+                ? new List<Guid> { overdueEntityId }
+                : await query
+                    .Where(x => x.Status == "in_transit")
+                    .Select(x => x.LegalEntityId)
+                    .Distinct()
+                    .ToListAsync(cancellationToken);
 
-            foreach (var settingEntityId in candidates.Select(x => x.LegalEntityId).Distinct())
+            if (entityIds.Count == 0)
+            {
+                return Results.Ok(new PageView<StockTransferView>(
+                    [],
+                    new PageMetaView(null, false)));
+            }
+
+            var timeoutDays = new Dictionary<Guid, int>(entityIds.Count);
+
+            foreach (var settingEntityId in entityIds)
             {
                 timeoutDays[settingEntityId] = (await inventorySettings.Get(tenantId, settingEntityId, cancellationToken)).TransitTimeoutDays;
             }
 
-            if (cursor is { } overdueAfter)
+            var parameter = Expression.Parameter(typeof(StockTransfer), "x");
+            Expression? body = null;
+
+            foreach (var settingEntityId in entityIds)
             {
-                candidates = candidates.Where(x => x.Id > overdueAfter).ToList();
+                var cutoff = now.AddDays(-timeoutDays[settingEntityId]);
+                var entityMatch = Expression.Equal(
+                    Expression.Property(parameter, nameof(StockTransfer.LegalEntityId)),
+                    Expression.Constant(settingEntityId));
+                var issuedMatch = Expression.LessThan(
+                    Expression.Property(parameter, nameof(StockTransfer.IssuedAt)),
+                    Expression.Constant(cutoff));
+                var branch = Expression.AndAlso(entityMatch, issuedMatch);
+                body = body is null ? branch : Expression.OrElse(body, branch);
             }
 
-            var filtered = candidates
-                .Where(x => x.IssuedAt.AddDays(timeoutDays[x.LegalEntityId]) < now)
-                .OrderBy(x => x.Id)
-                .ToList();
-            hasMore = filtered.Count > limit;
-            rows = filtered.Take(limit).ToList();
+            query = query
+                .Where(x => x.Status == "in_transit")
+                .Where(Expression.Lambda<Func<StockTransfer, bool>>(body!, parameter));
+
+            if (cursor is { } overdueAfter)
+            {
+                query = query.Where(x => x.Id > overdueAfter);
+            }
+
+            (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id),
+                limit,
+                cancellationToken);
         }
         else
         {

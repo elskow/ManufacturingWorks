@@ -191,35 +191,16 @@ internal static partial class ProductionOrderLifecycle
             outputKeys.Add((order.OutputItemId, (Guid?)outputLotId, (Guid?)null));
         }
 
-        var qualityHeld = 0m;
-        var blocked = 0m;
-
-        foreach (var key in outputKeys)
+        if (outputKeys.Count > 0)
         {
-            var heldRows = await availability.Get(
-                new StockAvailabilityQuery(
-                    order.LegalEntityId,
-                    key.ItemId,
-                    LotId: key.LotId,
-                    SerialId: key.SerialId),
-                cancellationToken);
-            var matching = heldRows.Where(x => x.ItemId == key.ItemId
-                && x.LotId == key.LotId
-                && x.SerialId == key.SerialId);
-            qualityHeld += matching.Sum(x => x.QualityHeld);
-            blocked += matching.Sum(x => x.Blocked);
-        }
+            var keySet = outputKeys.ToHashSet();
+            var itemIds = outputKeys.Select(x => x.ItemId).Distinct().ToList();
+            var heldRows = await availability.GetMany(order.LegalEntityId, itemIds, cancellationToken);
+            var (qualityHeld, blocked) = ProductionOrderValidation.SumHeldAndBlocked(
+                heldRows,
+                x => keySet.Contains((x.ItemId, x.LotId, x.SerialId)));
 
-        if (qualityHeld > 0m || blocked > 0m)
-        {
-            throw new Rejection(
-                RejectionCodes.MANUFACTURING_QUALITY_HOLD_OPEN,
-                "The production order output still has quality-held or blocked stock.",
-                new Dictionary<string, string>
-                {
-                    ["qualityHeld"] = Format.QuantityValue(qualityHeld),
-                    ["blocked"] = Format.QuantityValue(blocked)
-                });
+            ProductionOrderValidation.EnsureNotHeldOrBlocked(qualityHeld, blocked);
         }
 
         var yield = Math.Round(order.OutputQuantity / order.PlannedQuantity, 4, MidpointRounding.AwayFromZero);
@@ -237,9 +218,9 @@ internal static partial class ProductionOrderLifecycle
 
         var eventId = Guid.NewGuid();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "ProductionOrderCompleted",

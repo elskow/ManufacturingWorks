@@ -1508,9 +1508,9 @@ internal static class ProductionReportRecorder
         var report = persisted.Report;
         var reportEventId = Guid.NewGuid();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             dependencies.Database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 command.TenantId,
                 reportEventId,
                 "ProductionReportRecorded",
@@ -1582,9 +1582,9 @@ internal static class ProductionReportRecorder
         {
             var consumedEventId = Guid.NewGuid();
 
-            Outbox.Add(
+            OutboxWriter<OutboxMessage>.Add(
                 dependencies.Database,
-                Outbox.Create(
+                OutboxWriter<OutboxMessage>.Create(
                     command.TenantId,
                     consumedEventId,
                     "MaterialConsumed",
@@ -1617,9 +1617,9 @@ internal static class ProductionReportRecorder
         {
             var outputEventId = Guid.NewGuid();
 
-            Outbox.Add(
+            OutboxWriter<OutboxMessage>.Add(
                 dependencies.Database,
-                Outbox.Create(
+                OutboxWriter<OutboxMessage>.Create(
                     command.TenantId,
                     outputEventId,
                     "ProductionOutputRecorded",
@@ -1653,9 +1653,9 @@ internal static class ProductionReportRecorder
         {
             var scrapEventId = Guid.NewGuid();
 
-            Outbox.Add(
+            OutboxWriter<OutboxMessage>.Add(
                 dependencies.Database,
-                Outbox.Create(
+                OutboxWriter<OutboxMessage>.Create(
                     command.TenantId,
                     scrapEventId,
                     "ScrapRecorded",

@@ -9,30 +9,9 @@ namespace ManufacturingWorks.Inventory;
 
 internal sealed record LotGenealogyTrace(IReadOnlyList<LotGenealogy> Edges, int BoundaryRows);
 
-public sealed class LotGenealogyReader(
-    InventoryDbContext database,
-    IHttpContextAccessor httpContextAccessor) : ILotGenealogyReader
+internal static class LotGenealogyReader
 {
     private const int MaxDepth = 20;
-
-    public async Task<IReadOnlyList<GenealogyLink>> Read(
-        Guid lotId,
-        Guid legalEntityId,
-        GenealogyDirection direction,
-        CancellationToken cancellationToken)
-    {
-        var tenantId = InventoryRequestContext.TenantId(httpContextAccessor);
-        var trace = await TraceAsync(database, tenantId, legalEntityId, lotId, direction, cancellationToken);
-
-        return trace.Edges
-            .Select(x => new GenealogyLink(
-                x.InputLotId,
-                x.OutputLotId,
-                x.ProductionOrderId ?? Guid.Empty,
-                x.Quantity,
-                x.Uom))
-            .ToList();
-    }
 
     internal static async Task<LotGenealogyTrace> TraceAsync(
         InventoryDbContext database,

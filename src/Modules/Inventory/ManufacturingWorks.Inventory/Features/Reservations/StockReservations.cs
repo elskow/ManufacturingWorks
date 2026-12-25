@@ -337,9 +337,9 @@ public sealed class StockReservations(
 
         var createdEventId = Guid.NewGuid();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 createdEventId,
                 "ReservationCreated",
@@ -457,10 +457,50 @@ public sealed class StockReservations(
             "sales_cancellation");
     }
 
-    public async Task<IReadOnlyList<ReservationDetail>> GetActiveByDemand(
+    public Task<IReadOnlyList<ReservationDetail>> GetActiveByDemand(
         Guid tenantId,
         DocumentReference demand,
+        CancellationToken cancellationToken) =>
+        GetActiveByDemands(tenantId, [demand], cancellationToken);
+
+    public async Task<IReadOnlyList<ReservationDetail>> GetActiveByDemands(
+        Guid tenantId,
+        IReadOnlyList<DocumentReference> demands,
         CancellationToken cancellationToken)
+    {
+        if (demands.Count == 0)
+        {
+            return [];
+        }
+
+        var normalized = demands.Select(NormalizeDemand).ToList();
+
+        if (tenantId == Guid.Empty)
+        {
+            throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "A tenant identifier is required.");
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var demandIds = normalized.Select(x => x.DocumentId).Distinct().ToList();
+        var rows = await database.Reservations
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId
+                && demandIds.Contains(x.DemandId)
+                && x.ReleasedAt == null
+                && x.ExpiresAt > now
+                && x.Quantity > x.ReleasedQuantity + x.ConsumedQuantity)
+            .OrderBy(x => x.CreatedAt)
+            .ThenBy(x => x.Id)
+            .ToListAsync(cancellationToken);
+        var requested = normalized.ToHashSet();
+
+        return rows
+            .Where(x => requested.Contains((x.DemandModule, x.DemandType, x.DemandId)))
+            .Select(Detail)
+            .ToList();
+    }
+
+    private static (string Module, string DocumentType, Guid DocumentId) NormalizeDemand(DocumentReference demand)
     {
         if (demand is null
             || string.IsNullOrWhiteSpace(demand.Module)
@@ -473,28 +513,7 @@ public sealed class StockReservations(
                 new Dictionary<string, string> { ["demand"] = "module, documentType, and documentId are required." });
         }
 
-        if (tenantId == Guid.Empty)
-        {
-            throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "A tenant identifier is required.");
-        }
-
-        var now = DateTimeOffset.UtcNow;
-        var module = demand.Module.Trim();
-        var documentType = demand.DocumentType.Trim();
-        var rows = await database.Reservations
-            .AsNoTracking()
-            .Where(x => x.TenantId == tenantId
-                && x.DemandModule == module
-                && x.DemandType == documentType
-                && x.DemandId == demand.DocumentId
-                && x.ReleasedAt == null
-                && x.ExpiresAt > now
-                && x.Quantity > x.ReleasedQuantity + x.ConsumedQuantity)
-            .OrderBy(x => x.CreatedAt)
-            .ThenBy(x => x.Id)
-            .ToListAsync(cancellationToken);
-
-        return rows.Select(Detail).ToList();
+        return (demand.Module.Trim(), demand.DocumentType.Trim(), demand.DocumentId);
     }
 
     internal async Task<int> ReleaseExpiredAsync(Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
@@ -739,9 +758,9 @@ public sealed class StockReservations(
 
         var releasedEventId = Guid.NewGuid();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 current.TenantId,
                 releasedEventId,
                 "ReservationReleased",

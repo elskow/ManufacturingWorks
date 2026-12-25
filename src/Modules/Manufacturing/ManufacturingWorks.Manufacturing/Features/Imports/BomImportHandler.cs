@@ -87,9 +87,9 @@ public sealed class BomImportHandler(
             {
                 database.ProductionDefinitions.Add(definition);
                 var createdEventId = Guid.NewGuid();
-                Outbox.Add(
+                OutboxWriter<OutboxMessage>.Add(
                     database,
-                    Outbox.Create(
+                    OutboxWriter<OutboxMessage>.Create(
                         context.TenantId,
                         createdEventId,
                         "ProductionDefinitionCreated",
@@ -132,9 +132,9 @@ public sealed class BomImportHandler(
                 database.RoutingOperations.AddRange(preparedRevision.Operations);
 
                 var revisionEventId = Guid.NewGuid();
-                Outbox.Add(
+                OutboxWriter<OutboxMessage>.Add(
                     database,
-                    Outbox.Create(
+                    OutboxWriter<OutboxMessage>.Create(
                         context.TenantId,
                         revisionEventId,
                         "ProductionDefinitionRevisionCreated",
@@ -168,9 +168,9 @@ public sealed class BomImportHandler(
                 if (string.Equals(revision.Status, RevisionStatuses.Active, StringComparison.Ordinal))
                 {
                     var activatedEventId = Guid.NewGuid();
-                    Outbox.Add(
+                    OutboxWriter<OutboxMessage>.Add(
                         database,
-                        Outbox.Create(
+                        OutboxWriter<OutboxMessage>.Create(
                             context.TenantId,
                             activatedEventId,
                             "ProductionDefinitionRevisionActivated",

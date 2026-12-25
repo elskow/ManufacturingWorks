@@ -270,9 +270,9 @@ internal static partial class StockTransfers
             IdempotencyKey = idempotencyKey
         });
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "StockTransferred",

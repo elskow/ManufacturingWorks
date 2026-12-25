@@ -378,9 +378,9 @@ internal static partial class StockTransfers
         database.StockTransferLines.Add(line);
         database.StockLedgerEntries.AddRange(entries);
         database.StockPostings.Add(posting);
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "StockTransferred",

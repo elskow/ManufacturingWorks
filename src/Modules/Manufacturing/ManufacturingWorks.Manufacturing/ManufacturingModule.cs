@@ -84,6 +84,13 @@ public static class ManufacturingModule
             ProductionDefinitionsEndpoints.ActivateRevision)
             .Produces<ProductionDefinitionView>()
             .WithETag();
+        group.MapGet(
+            "/production-definitions/{productionDefinitionId:guid}/revisions/{revisionId:guid}/cost-rollup",
+            ProductionDefinitionsEndpoints.CostRollup)
+            .Produces<ProductionCostRollupView>(StatusCodes.Status200OK)
+            .WithQueryParameter("quantity", type: "number")
+            .WithQueryParameter("legalEntityId", format: "uuid")
+            .WithQueryParameter("asOf", format: "date");
 
         group.MapGet("/work-centers", WorkCentersEndpoints.List)
             .Produces<PageView<WorkCenterView>>()
@@ -222,6 +229,10 @@ public static class ManufacturingModule
             .Produces<ProductionOrderView>()
             .WithIfMatch()
             .WithIdempotencyKey()
+            .WithETag();
+        group.MapPost("/production-orders/{productionOrderId:guid}/short-close", ProductionOrderLifecycle.ShortClose)
+            .Produces<ProductionOrderView>()
+            .WithIfMatch()
             .WithETag();
         group.MapPost("/production-orders/{productionOrderId:guid}/hold", ProductionOrderLifecycle.Hold)
             .Produces<ProductionOrderView>()

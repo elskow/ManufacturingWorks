@@ -188,22 +188,45 @@ internal static class ProductionOrderValidation
                 });
         }
 
+        if (lotIds.Count == 0)
+        {
+            return;
+        }
+
+        var rows = await availability.GetMany(
+            order.LegalEntityId,
+            [order.OutputItemId],
+            cancellationToken);
+        var (qualityHeld, blocked) = SumHeldAndBlocked(
+            rows,
+            x => x.ItemId == order.OutputItemId && x.LotId is { } lotId && lotIds.Contains(lotId));
+
+        EnsureNotHeldOrBlocked(qualityHeld, blocked);
+    }
+
+    internal static (decimal QualityHeld, decimal Blocked) SumHeldAndBlocked(
+        IEnumerable<StockAvailability> rows,
+        Func<StockAvailability, bool> predicate)
+    {
         var qualityHeld = 0m;
         var blocked = 0m;
 
-        foreach (var lotId in lotIds)
+        foreach (var row in rows)
         {
-            var rows = await availability.Get(
-                new StockAvailabilityQuery(
-                    order.LegalEntityId,
-                    order.OutputItemId,
-                    LotId: lotId),
-                cancellationToken);
-            var matching = rows.Where(x => x.ItemId == order.OutputItemId && x.LotId == lotId);
-            qualityHeld += matching.Sum(x => x.QualityHeld);
-            blocked += matching.Sum(x => x.Blocked);
+            if (!predicate(row))
+            {
+                continue;
+            }
+
+            qualityHeld += row.QualityHeld;
+            blocked += row.Blocked;
         }
 
+        return (qualityHeld, blocked);
+    }
+
+    internal static void EnsureNotHeldOrBlocked(decimal qualityHeld, decimal blocked)
+    {
         if (qualityHeld > 0m || blocked > 0m)
         {
             throw new Rejection(

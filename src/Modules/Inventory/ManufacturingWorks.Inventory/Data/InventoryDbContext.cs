@@ -69,6 +69,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
 
         modelBuilder.Entity<StockBalance>(entity =>
         {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Id });
             entity.HasIndex(x => new
                 {
                     x.TenantId,
@@ -252,6 +253,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
         modelBuilder.Entity<Lot>(entity =>
         {
             entity.ToTable("Lots");
+            entity.HasIndex(x => new { x.TenantId, x.Id });
             entity.HasIndex(x => new { x.TenantId, x.ItemId, x.Code }).IsUnique();
             entity.Property(x => x.Code).HasMaxLength(64);
         });
@@ -259,6 +261,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
         modelBuilder.Entity<SerialNumber>(entity =>
         {
             entity.ToTable("SerialNumbers");
+            entity.HasIndex(x => new { x.TenantId, x.Id });
             entity.HasIndex(x => new { x.TenantId, x.ItemId, x.Code }).IsUnique();
             entity.Property(x => x.Code).HasMaxLength(64);
         });
@@ -276,6 +279,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
         modelBuilder.Entity<StockTransfer>(entity =>
         {
             entity.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.Status, x.Id });
             entity.HasIndex(x => new { x.TenantId, x.Status, x.PlannedArrivalAt });
             entity.Property(x => x.Reference).HasMaxLength(64);
             entity.Property(x => x.Status).HasMaxLength(32);
@@ -342,6 +346,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
 
         modelBuilder.Entity<StockPosting>(entity =>
         {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.DocumentNumber });
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.PostedAt });
             entity.HasIndex(x => x.PostedAt)
                 .HasDatabaseName("ix_stock_postings_accounting_pending")

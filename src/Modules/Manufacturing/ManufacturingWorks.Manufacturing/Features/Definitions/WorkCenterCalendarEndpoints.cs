@@ -480,14 +480,31 @@ internal static class WorkCenterCalendarEndpoints
             .ToListAsync(cancellationToken);
         var workCenterIds = workCenters.Select(x => x.Id).ToList();
 
-        var weeklyByCenter = new Dictionary<Guid, Dictionary<int, decimal>>();
-        var exceptionsByCenter = new Dictionary<Guid, Dictionary<DateOnly, decimal>>();
+        var allDays = workCenterIds.Count == 0
+            ? []
+            : await database.WorkCenterCalendarDays
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId && workCenterIds.Contains(x.WorkCenterId))
+                .ToListAsync(cancellationToken);
+        var allExceptions = workCenterIds.Count == 0
+            ? []
+            : await database.WorkCenterCalendarExceptions
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId && workCenterIds.Contains(x.WorkCenterId))
+                .ToListAsync(cancellationToken);
 
-        foreach (var workCenterId in workCenterIds)
-        {
-            weeklyByCenter[workCenterId] = await WeeklyAsync(database, tenantId, workCenterId, cancellationToken);
-            exceptionsByCenter[workCenterId] = await ExceptionsAsync(database, tenantId, workCenterId, cancellationToken);
-        }
+        var weeklyByCenter = allDays
+            .GroupBy(x => x.WorkCenterId)
+            .ToDictionary(
+                group => group.Key,
+                group => group.ToDictionary(x => x.DayOfWeek, x => x.CapacityMinutes));
+        var exceptionsByCenter = allExceptions
+            .GroupBy(x => x.WorkCenterId)
+            .ToDictionary(
+                group => group.Key,
+                group => group.ToDictionary(x => x.Date, x => x.CapacityMinutes));
+        var emptyWeekly = new Dictionary<int, decimal>();
+        var emptyExceptions = new Dictionary<DateOnly, decimal>();
 
         var operations = await database.ProductionOrders
             .AsNoTracking()
@@ -548,7 +565,10 @@ internal static class WorkCenterCalendarEndpoints
         {
             foreach (var date in Dates(fromDate, toDate))
             {
-                var (available, _) = CapacityCalculator.AvailableOn(date, weeklyByCenter[workCenter.Id], exceptionsByCenter[workCenter.Id]);
+                var (available, _) = CapacityCalculator.AvailableOn(
+                    date,
+                    weeklyByCenter.GetValueOrDefault(workCenter.Id) ?? emptyWeekly,
+                    exceptionsByCenter.GetValueOrDefault(workCenter.Id) ?? emptyExceptions);
                 var planned = plannedByKey.GetValueOrDefault((workCenter.Id, date));
                 rows.Add(new CapacityRowView(
                     workCenter.Id,
@@ -584,9 +604,9 @@ internal static class WorkCenterCalendarEndpoints
         HttpContext context)
     {
         var eventId = Guid.NewGuid();
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "WorkCenterCalendarUpdated",
@@ -683,14 +703,4 @@ internal static class WorkCenterCalendarEndpoints
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.WorkCenterId == workCenterId)
             .ToDictionaryAsync(x => x.DayOfWeek, x => x.CapacityMinutes, cancellationToken);
-
-    private static async Task<Dictionary<DateOnly, decimal>> ExceptionsAsync(
-        ManufacturingDbContext database,
-        Guid tenantId,
-        Guid workCenterId,
-        CancellationToken cancellationToken) =>
-        await database.WorkCenterCalendarExceptions
-            .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.WorkCenterId == workCenterId)
-            .ToDictionaryAsync(x => x.Date, x => x.CapacityMinutes, cancellationToken);
 }

@@ -143,12 +143,7 @@ public sealed class StockStatusApplier(
             Format.EnsureIdentifier(line.WarehouseId, "warehouseId");
 
             var item = snapshots[line.ItemId];
-
-            if (!settings.TryGetValue(line.ItemId, out var company))
-            {
-                company = await items.GetCompanySettings(tenantId, line.ItemId, legalEntityId, cancellationToken);
-            }
-
+            var company = settings[line.ItemId];
             InventoryItems.EnsureStockManaged(item, company);
             var target = StockStatusTransitions.EnsureKnown(line.TargetStatus);
             var (ownership, ownerPartyId) = await StockOwnership.ResolveAsync(
@@ -759,7 +754,7 @@ public sealed class StockStatusApplier(
 
         database.StockPostings.Add(stockPosting);
 
-        var outbox = Outbox.Create(
+        var outbox = OutboxWriter<OutboxMessage>.Create(
             tenantId,
             eventId,
             "StockStatusChanged",
@@ -790,7 +785,7 @@ public sealed class StockStatusApplier(
             },
             now,
             correlationId);
-        Outbox.Add(database, outbox);
+        OutboxWriter<OutboxMessage>.Add(database, outbox);
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

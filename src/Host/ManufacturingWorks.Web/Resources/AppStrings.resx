@@ -17509,4 +17509,37 @@
   <data name="{0} codes" xml:space="preserve">
     <value>{0} codes</value>
   </data>
+  <data name="SignInSubtitle" xml:space="preserve">
+    <value>Sign in with your workspace account.</value>
+  </data>
+  <data name="ResetPasswordHeading" xml:space="preserve">
+    <value>Reset password</value>
+  </data>
+  <data name="BackToSignIn" xml:space="preserve">
+    <value>Back to sign in</value>
+  </data>
+  <data name="ForgotPasswordLink" xml:space="preserve">
+    <value>Forgot password?</value>
+  </data>
+  <data name="ShowPassword" xml:space="preserve">
+    <value>Show</value>
+  </data>
+  <data name="HidePassword" xml:space="preserve">
+    <value>Hide</value>
+  </data>
+  <data name="CapsLockOn" xml:space="preserve">
+    <value>Caps Lock is on.</value>
+  </data>
+  <data name="SignInOptionsSummary" xml:space="preserve">
+    <value>Sign-in options (MFA, tenant, or platform)</value>
+  </data>
+  <data name="TenantHelp" xml:space="preserve">
+    <value>Leave blank if your account belongs to a single tenant.</value>
+  </data>
+  <data name="SigningIn" xml:space="preserve">
+    <value>Signing in...</value>
+  </data>
+  <data name="OrSeparator" xml:space="preserve">
+    <value>or</value>
+  </data>
 </root>

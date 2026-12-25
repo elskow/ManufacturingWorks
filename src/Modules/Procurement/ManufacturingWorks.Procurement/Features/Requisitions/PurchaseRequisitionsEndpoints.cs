@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Procurement;
 
-internal static class PurchaseRequisitionsEndpoints
+internal static partial class PurchaseRequisitionsEndpoints
 {
     internal static async Task<IResult> Create(
         ProcurementDbContext database,
@@ -228,9 +228,9 @@ internal static class PurchaseRequisitionsEndpoints
                 requisition.Id,
                 cancellationToken);
 
-            Outbox.Add(
+            OutboxWriter<OutboxMessage>.Add(
                 database,
-                Outbox.Create(
+                OutboxWriter<OutboxMessage>.Create(
                     tenantId,
                     eventId,
                     "PurchaseRequisitionApproved",

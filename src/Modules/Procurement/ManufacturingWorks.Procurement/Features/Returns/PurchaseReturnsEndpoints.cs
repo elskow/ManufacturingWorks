@@ -198,11 +198,15 @@ internal static class PurchaseReturnsEndpoints
                     new Dictionary<string, string> { ["lotId"] = "The item is not lot-tracked." });
             }
 
-            var lot = await tracking.FindLot(explicitLotId, cancellationToken)
-                ?? throw new Rejection(
+            var explicitLots = await tracking.FindLots([explicitLotId], cancellationToken);
+
+            if (!explicitLots.TryGetValue(explicitLotId, out var lot))
+            {
+                throw new Rejection(
                     RejectionCodes.INVENTORY_LOT_NOT_FOUND,
                     "No lot matches the identifier.",
                     new Dictionary<string, string> { ["lotId"] = explicitLotId.ToString() });
+            }
 
             if (lot.ItemId != orderLine.ItemId)
             {
@@ -245,13 +249,17 @@ internal static class PurchaseReturnsEndpoints
                     });
             }
 
+            var serialReferences = await tracking.FindSerials(serialIds, cancellationToken);
+
             foreach (var serialId in serialIds)
             {
-                var serial = await tracking.FindSerial(serialId, cancellationToken)
-                    ?? throw new Rejection(
+                if (!serialReferences.TryGetValue(serialId, out var serial))
+                {
+                    throw new Rejection(
                         RejectionCodes.INVENTORY_SERIAL_NOT_FOUND,
                         "No serial number matches the identifier.",
                         new Dictionary<string, string> { ["serialIds"] = serialId.ToString() });
+                }
 
                 if (serial.ItemId != orderLine.ItemId)
                 {
@@ -678,9 +686,9 @@ internal static class PurchaseReturnsEndpoints
 
         var eventId = Guid.NewGuid();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "PurchaseReturnPosted",

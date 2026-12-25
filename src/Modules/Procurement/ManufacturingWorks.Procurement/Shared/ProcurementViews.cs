@@ -12,6 +12,12 @@ internal sealed record CreatePurchaseRequisitionRequest(
     string? PeggedDemandRef,
     IReadOnlyList<PurchaseRequisitionLinePayload>? Lines);
 
+internal sealed record CreateReplenishmentRequisitionRequest(
+    Guid LegalEntityId,
+    DateOnly? RequiredDate,
+    IReadOnlyList<Guid>? ItemIds,
+    string? Notes);
+
 internal sealed record PurchaseRequisitionLinePayload(
     Guid ItemId,
     QuantityPayload? Quantity,

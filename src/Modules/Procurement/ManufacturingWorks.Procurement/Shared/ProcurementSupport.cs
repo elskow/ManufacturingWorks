@@ -74,12 +74,14 @@ internal static class GoodsReceiptStatuses
 {
     internal const string Open = "open";
     internal const string Posted = "posted";
+    internal const string Reversed = "reversed";
 }
 
 internal static class ProcurementSources
 {
     internal const string Manual = "manual";
     internal const string PlanningSuggestion = "planning_suggestion";
+    internal const string Replenishment = "replenishment";
     internal const string PurchaseRequisition = "purchase_requisition";
     internal const string SupplierQuotation = "supplier_quotation";
 }
@@ -533,12 +535,7 @@ internal static class ProcurementItems
         IReadOnlyDictionary<Guid, ItemSnapshot> items,
         IReadOnlyDictionary<Guid, ItemCompanySettings> settings)
     {
-        internal async Task<(ItemSnapshot Item, ItemCompanySettings Settings, SerialQuantity Quantity)> EnsureAsync(
-            IUomConverter? converter,
-            Guid itemId,
-            decimal quantity,
-            string uom,
-            CancellationToken cancellationToken)
+        internal (ItemSnapshot Item, ItemCompanySettings Settings) Ensure(Guid itemId)
         {
             if (!items.TryGetValue(itemId, out var item))
             {
@@ -572,6 +569,17 @@ internal static class ProcurementItems
                     new Dictionary<string, string> { ["itemId"] = itemId.ToString() });
             }
 
+            return (item, companySettings);
+        }
+
+        internal async Task<(ItemSnapshot Item, ItemCompanySettings Settings, SerialQuantity Quantity)> EnsureAsync(
+            IUomConverter? converter,
+            Guid itemId,
+            decimal quantity,
+            string uom,
+            CancellationToken cancellationToken)
+        {
+            var (item, companySettings) = Ensure(itemId);
             var value = await BaseQuantityAsync(converter, tenantId, item, quantity, uom, cancellationToken);
             return (item, companySettings, new SerialQuantity(value, item.BaseUom));
         }

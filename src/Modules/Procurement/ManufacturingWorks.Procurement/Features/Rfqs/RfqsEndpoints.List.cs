@@ -58,12 +58,7 @@ internal static partial class RfqsEndpoints
         limit,
         cancellationToken);
 
-        var views = new List<RfqView>(rows.Count);
-
-        foreach (var rfq in rows)
-        {
-            views.Add(await RfqQueries.ViewAsync(database, tenantId, rfq.Id, cancellationToken));
-        }
+        var views = await RfqQueries.ViewsAsync(database, rows, cancellationToken);
 
         var page = new PageMetaView(
             hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,

@@ -26,6 +26,10 @@ public sealed class PurchaseOrderSupplyReader(ProcurementDbContext database) : I
                               && order.LegalEntityId == legalEntityId
                               && OpenOrderStatuses.Contains(order.Status)
                               && line.PromisedDate <= horizonEnd
+                              && line.OrderedQuantity - line.ReceivedQuantity - line.CancelledQuantity - line.WaivedQuantity > 0
+                          orderby line.PromisedDate < horizonStart ? horizonStart : line.PromisedDate,
+                              order.DocumentNumber,
+                              line.Id
                           select new
                           {
                               PurchaseOrderId = order.Id,
@@ -33,12 +37,8 @@ public sealed class PurchaseOrderSupplyReader(ProcurementDbContext database) : I
                               PurchaseOrderLineId = line.Id,
                               line.ItemId,
                               line.Uom,
-                              line.PromisedDate,
-                              line.LineNumber,
-                              line.OrderedQuantity,
-                              line.ReceivedQuantity,
-                              line.CancelledQuantity,
-                              line.WaivedQuantity
+                              PromisedDate = line.PromisedDate < horizonStart ? horizonStart : line.PromisedDate,
+                              OpenQuantity = line.OrderedQuantity - line.ReceivedQuantity - line.CancelledQuantity - line.WaivedQuantity
                           }).ToListAsync(cancellationToken);
 
         return rows
@@ -47,14 +47,10 @@ public sealed class PurchaseOrderSupplyReader(ProcurementDbContext database) : I
                 row.DocumentNumber,
                 row.PurchaseOrderLineId,
                 row.ItemId,
-                Amounts.RoundQuantity(
-                    row.OrderedQuantity - row.ReceivedQuantity - row.CancelledQuantity - row.WaivedQuantity),
+                Amounts.RoundQuantity(row.OpenQuantity),
                 row.Uom,
-                row.PromisedDate < horizonStart ? horizonStart : row.PromisedDate))
+                row.PromisedDate))
             .Where(line => line.Quantity > 0)
-            .OrderBy(line => line.PromisedDate)
-            .ThenBy(line => line.DocumentNumber, StringComparer.Ordinal)
-            .ThenBy(line => line.PurchaseOrderLineId)
             .ToList();
     }
 }

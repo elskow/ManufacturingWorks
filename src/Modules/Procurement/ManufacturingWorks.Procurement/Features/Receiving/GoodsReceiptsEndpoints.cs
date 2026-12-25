@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Procurement;
 
-internal static class GoodsReceiptsEndpoints
+internal static partial class GoodsReceiptsEndpoints
 {
     internal sealed record PreparedReceiptLine(
         Guid PurchaseOrderLineId,
@@ -214,6 +214,13 @@ internal static class GoodsReceiptsEndpoints
         var prepared = new List<PreparedReceiptLine>(body.Lines.Count);
         var acceptedByOrderLine = new Dictionary<Guid, decimal>();
         var seenSerialIds = new HashSet<Guid>();
+        var lotReferences = await tracking.FindLots(
+            body.Lines.Where(x => x.LotId is not null).Select(x => x.LotId!.Value).ToList(),
+            cancellationToken);
+        var serialReferences = (await tracking.FindSerials(
+                body.Lines.SelectMany(x => x.SerialIds ?? []).ToList(),
+                cancellationToken))
+            .ToDictionary(x => x.Key, x => x.Value);
 
         foreach (var line in body.Lines)
         {
@@ -386,11 +393,13 @@ internal static class GoodsReceiptsEndpoints
 
             if (line.LotId is { } explicitLotId)
             {
-                var explicitLot = await tracking.FindLot(explicitLotId, cancellationToken)
-                    ?? throw new Rejection(
+                if (!lotReferences.TryGetValue(explicitLotId, out var explicitLot))
+                {
+                    throw new Rejection(
                         RejectionCodes.INVENTORY_LOT_NOT_FOUND,
                         "No lot matches the identifier.",
                         new Dictionary<string, string> { ["lotId"] = explicitLotId.ToString() });
+                }
 
                 if (explicitLot.ItemId != orderLine.ItemId)
                 {
@@ -450,16 +459,19 @@ internal static class GoodsReceiptsEndpoints
                     true,
                     cancellationToken);
 
+                serialReferences[serial.Id] = serial;
                 serialIds = [serial.Id];
             }
 
             foreach (var serialId in serialIds)
             {
-                var serialReference = await tracking.FindSerial(serialId, cancellationToken)
-                    ?? throw new Rejection(
+                if (!serialReferences.TryGetValue(serialId, out var serialReference))
+                {
+                    throw new Rejection(
                         RejectionCodes.INVENTORY_SERIAL_NOT_FOUND,
                         "No serial number matches the identifier.",
                         new Dictionary<string, string> { ["serialIds"] = serialId.ToString() });
+                }
 
                 if (serialReference.ItemId != orderLine.ItemId)
                 {
@@ -633,9 +645,9 @@ internal static class GoodsReceiptsEndpoints
         {
             var requestedEventId = Guid.NewGuid();
 
-            Outbox.Add(
+            OutboxWriter<OutboxMessage>.Add(
                 database,
-                Outbox.Create(
+                OutboxWriter<OutboxMessage>.Create(
                     tenantId,
                     requestedEventId,
                     "GoodsReceiptRequested",
@@ -1008,6 +1020,9 @@ internal static class GoodsReceiptsEndpoints
             .ToDictionary(x => x.ItemId);
         var receiptBusinessDate = Format.BusinessDate(entity.TimeZone, lockedReceipt.ReceivedAt);
         var lotDefaults = new Dictionary<Guid, (string? LotCode, DateTimeOffset? LotExpiresAt)>();
+        var receiptLots = await tracking.FindLots(
+            trackedLines.Where(x => x.LotId is not null).Select(x => x.LotId!.Value).ToList(),
+            cancellationToken);
 
         foreach (var line in trackedLines)
         {
@@ -1016,9 +1031,7 @@ internal static class GoodsReceiptsEndpoints
                 continue;
             }
 
-            var lot = await tracking.FindLot(lotId, cancellationToken);
-
-            if (lot is null)
+            if (!receiptLots.TryGetValue(lotId, out var lot))
             {
                 continue;
             }

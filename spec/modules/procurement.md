@@ -12,7 +12,7 @@ Queries, document reads, match reads, and delivery performance require `procurem
 
 ### Aggregates
 
-- `PurchaseRequisition`: legal entity, requester, status, source, pegged demand reference, estimated total and currency, approval instance id and number, rejection reason, version, and document number.
+- `PurchaseRequisition`: legal entity, requester, status, source (`manual`, `planning_suggestion`, or `replenishment`), pegged demand reference, estimated total and currency, approval instance id and number, rejection reason, version, and document number.
 - `PurchaseRequisitionLine`: item, base-UOM quantity, estimated unit price and currency, need date, and pegged demand reference.
 - `Rfq`: legal entity, status, response deadline, invited supplier ids, version, and document number. Lines hold requisition line, item, base-UOM quantity, and UOM.
 - `SupplierQuotation`: RFQ, supplier, status, and received time. Lines hold RFQ line, unit price, currency, UOM, delivery date, and payment terms code.
@@ -31,10 +31,10 @@ Money rounds to four decimals, quantities to six decimals, and rates to eight de
 
 ### States
 
-- `PurchaseRequisition` statuses are `draft`, `submitted`, `approved`, `rejected`, and `cancelled`. Creation starts `submitted`; rejection moves `submitted` to `rejected`; explicit submit moves `draft` to `submitted`; revision moves `draft` or `rejected` to `draft`; cancel moves `draft` or `rejected` to `cancelled`. Invalid moves return `PROCUREMENT_REQUISITION_TRANSITION_INVALID`.
+- `PurchaseRequisition` statuses are `draft`, `submitted`, `approved`, `rejected`, and `cancelled`. Manual creation starts `submitted`; planning suggestions and replenishment drafts start `draft`; rejection moves `submitted` to `rejected`; explicit submit moves `draft` to `submitted`; revision moves `draft` or `rejected` to `draft`; cancel moves `draft` or `rejected` to `cancelled`. Invalid moves return `PROCUREMENT_REQUISITION_TRANSITION_INVALID`.
 - `Rfq` statuses are `issued` and `closed`; close is explicit and the deadline does not auto-close.
 - `SupplierQuotation` statuses are `received` and `rejected`. Comparison ranks only received quotations on an issued RFQ when `ReceivedAt` is at or before `ResponseDeadline` and the line uses the legal-entity base currency.
-- `GoodsReceipt` statuses are `open` and `posted`; a posted receipt never returns to open.
+- `GoodsReceipt` statuses are `open`, `posted`, and `reversed`; only a posted receipt may be reversed, and a reversed receipt never returns to open or posted.
 - `PurchaseReturn` statuses are `draft` and `completed`.
 - `SupplierInvoiceMatch` status is `matched`, `passed`, or `exception`; match line status is `passed` or `exception`.
 - Purchase order statuses are `draft`, `submitted`, `pending_approval`, `approved`, `issued`, `partially_received`, `fully_received`, `closed`, `rejected`, and `cancelled`.
@@ -81,6 +81,13 @@ Money rounds to four decimals, quantities to six decimals, and rates to eight de
 2. System → stores one `draft` requisition per new suggestion with `planning_suggestion` source, pegged reference, and zero approvals.
 3. System → stores operation `mrp_purchase_suggestion`; repeated keys return originals and unresolved races return `PLATFORM_CONCURRENCY_CONFLICT`.
 
+### Create a draft requisition from below-minimum replenishment
+1. Buyer with `procurement.requisition.manage` → posts legal entity, optional required date, item ids, and optional notes with `Idempotency-Key` → system validates the entity, item list, and item settings.
+2. System → reads owned stock availability per item and sums `available` in base UOM → computes `shortage = safetyStock - available`.
+3. System → keeps lines with positive shortage, raises each quantity to `MinimumOrderQuantity`, rounds up to a multiple of `LotMultipleQuantity`, and resolves the item default purchase price.
+4. System → stores one `draft` requisition with `replenishment` source, base-UOM lines, zero approvals, and audit reason → returns `201` with ETag.
+5. System → stores operation `purchase_requisition_replenishment`; repeated keys replay the original draft, and concurrent duplicates replay the stored requisition after fingerprint verification.
+
 ### Submit, approve, or reject a purchase requisition
 1. Buyer → submits `draft` with `If-Match` → system opens instance, stores `submitted`, and clears reason.
 2. Procurement manager with `procurement.requisition.approve` → decides `approved` or `rejected` with optional reason ≤500 and `If-Match`.
@@ -125,6 +132,14 @@ Money rounds to four decimals, quantities to six decimals, and rates to eight de
 3. System → stores receipt `open`, emits `GoodsReceiptRequested` per line, and posts Inventory with key `goods-receipt:{goodsReceiptId}`.
 4. Inventory → posts stock movement under the quality gate → Procurement stores `posted`, posting id, locations, rejected and received quantities.
 5. System → stores `fully_received` or `partially_received` → failure leaves the receipt `open` for retry.
+
+### Reverse a posted goods receipt
+1. Warehouse operator with `procurement.receipt.post` at the warehouse → posts a trimmed reason ≤500 and `Idempotency-Key` to `POST /api/v1/goods-receipts/{goodsReceiptId}/reverse`.
+2. System → locks the receipt, returns `PLATFORM_RESOURCE_NOT_FOUND` when absent, demands warehouse permission, returns an already `reversed` receipt unchanged with HTTP 200, and rejects any receipt not `posted` with `PROCUREMENT_PO_TRANSITION_INVALID`.
+3. System → locks the purchase order and its lines and rejects `PROCUREMENT_PO_TRANSITION_INVALID` when a line's invoiced quantity exceeds its received quantity minus the accepted quantity reversed on this receipt.
+4. System → posts accepted-only stock lines through Inventory under key `procurement:gr_reverse:{goodsReceiptId}` with source `Procurement/goods_receipt/{id}`.
+5. System → decrements received quantity by accepted quantity clamped at zero; a `fully_received` or `partially_received` order becomes `issued` when every line has no received quantity and `partially_received` otherwise; order version and updated time advance.
+6. System → stores receipt `reversed`, emits `GoodsReceiptReversed`, and audits `reversed`.
 
 ### Evaluate and clear a three-way match
 1. Accounting or caller → calls `IProcurementMatching.Evaluate` with invoice lines, supplier, currency, and optional order or receipt → system normalizes UOM and verifies a referenced receipt is posted and belongs to the entity, supplier, and order.
@@ -172,6 +187,11 @@ Money rounds to four decimals, quantities to six decimals, and rates to eight de
 - Submit, approve, or reject of any status other than the required source status returns `PROCUREMENT_REQUISITION_TRANSITION_INVALID`; revise or cancel of any other status returns the same code.
 - Planning suggestions require unique keys per request, planned order id, positive quantity, need date, UOM ≤16, and key ≤200.
 - Repeated suggestion keys return the original requisition; concurrent duplicates return existing requisitions or `PLATFORM_CONCURRENCY_CONFLICT`.
+- `POST /api/v1/purchase-requisitions/from-below-minimum` requires `procurement.requisition.manage` at the legal entity, an `Idempotency-Key` ≤200, a non-empty deduplicated `itemIds` list with non-empty ids, and optional `notes` ≤500.
+- Replenishment rejects a missing or inactive entity, unknown or inactive or non-purchasable items, missing item settings, negative replenishment settings, non-base resolved prices, or no selected item below safety stock with existing validation codes.
+- Replenishment sums owned `available` quantity per item in base UOM; shortage rounds to quantity precision; a zero shortage is omitted; a positive shortage uses `Maximum(shortage, MinimumOrderQuantity)` then rounds up to `LotMultipleQuantity` when positive.
+- Replenishment lines use item base UOM, required date (default legal-entity business date), item default purchase price, and the replenishment source; the header stores `draft`, zero approvals, estimated total, and allocated `purchase_requisition` number.
+- Replenishment notes are recorded in the audit entry; a repeated idempotency key replays the stored draft with `201` and its ETag, and a changed payload rejects `PROCUREMENT_IDEMPOTENCY_KEY_REUSED`.
 
 ### RFQs, quotations, and comparison
 - RFQ create requires `procurement.requisition.manage`, active legal entity, future deadline (`PROCUREMENT_RFQ_DEADLINE_INVALID`), and at least one active supplier (`PROCUREMENT_RFQ_SUPPLIER_REQUIRED`, `PROCUREMENT_SUPPLIER_REQUIRED`).
@@ -258,6 +278,12 @@ Money rounds to four decimals, quantities to six decimals, and rates to eight de
 - Posting stores `fully_received` when all lines have no positive remaining; otherwise `issued` becomes `partially_received` when total accepted is positive.
 - Retry posting requires `Idempotency-Key` and replays the same posting key; a `posted` receipt returns unchanged and a failed receipt stays `open`.
 - Repeated create `Idempotency-Key` with the same request fingerprint returns the original receipt; a changed payload for the same key rejects `PROCUREMENT_IDEMPOTENCY_KEY_REUSED` (409); concurrent unique violation resolves to the existing receipt after fingerprint verification.
+- Reverse via `POST /api/v1/goods-receipts/{goodsReceiptId}/reverse` requires `procurement.receipt.post` at the receipt warehouse, `Idempotency-Key`, and a trimmed reason ≤500 (`PLATFORM_SETTING_VALUE_INVALID`).
+- Reverse returns `PLATFORM_RESOURCE_NOT_FOUND` for an unknown receipt, returns the existing view with HTTP 200 for an already `reversed` receipt, and rejects any receipt not `posted` with `PROCUREMENT_PO_TRANSITION_INVALID`.
+- Reverse locks the purchase order and its lines and rejects `PROCUREMENT_PO_TRANSITION_INVALID` when an affected line's invoiced quantity from `PurchaseOrderInvoiceLines` exceeds its received quantity minus the reversed accepted quantity.
+- Reverse builds accepted-only stock lines, expanding serials and allocating landed cost across serials, and calls `PostGoodsReceiptReversal` with key `procurement:gr_reverse:{goodsReceiptId}` and source `Procurement/goods_receipt/{id}`.
+- Reverse decrements received quantity by accepted quantity clamped at zero; a `fully_received` or `partially_received` order becomes `issued` when every line has received quantity zero and `partially_received` otherwise; order version and updated time advance.
+- Reverse stores receipt `reversed`, emits `GoodsReceiptReversed`, and audits `reversed`.
 
 ### Three-way match and tolerances
 - `Evaluate` requires non-empty tenant, invoice, entity, supplier, invoice number ≤64, currency, and a line.
@@ -344,7 +370,9 @@ Money rounds to four decimals, quantities to six decimals, and rates to eight de
 | `PurchaseOrderClosed` | Outbound | Reporting | Order id, number, close time, and ordered, received, cancelled, waived totals. |
 | `PurchaseReturnPosted` | Outbound | Reporting; Accounting | Return id, order line, item, quantity, UOM, reason, posting id, accounting reference. |
 | `GoodsReceiptRequested` | Outbound | Inventory; External subscribers | Per-line request id, order line, quantity, warehouse, location, user. |
+| `GoodsReceiptReversed` | Outbound | Reporting; External subscribers | Receipt id, order id, legal entity, reversal posting id, and reason. |
 | `IStockMovementPostings.PostGoodsReceipt(StockMovementRequest)` | Outbound | Inventory | Post quantities, cost, tracking, landed cost, ownership under key `goods-receipt:{id}`. |
+| `IStockMovementPostings.PostGoodsReceiptReversal(StockMovementRequest)` | Outbound | Inventory | Reverse accepted stock under key `procurement:gr_reverse:{id}`. |
 | `IStockMovementPostings.PostPurchaseReturnIssue(StockMovementRequest)` | Outbound | Inventory | Issue returned goods under key `purchase-return:{id}` and return posting, locations, and value; `GetPostingTotalValueAsync` retrieves stored posting value on resume. |
 | `IPurchaseReturnCrediting.CreditReturn(PurchaseReturnCreditRequest)` | Outbound | Accounting | Credit return quantity, price, tax code, currency, reason, and Inventory movement value under key `purchase-return-credit:{id}`. |
 | `IApprovalWorkflow` | Outbound | Platform | Open, decide, approve, reject `purchase_requisition` and `purchase_order` instances. |

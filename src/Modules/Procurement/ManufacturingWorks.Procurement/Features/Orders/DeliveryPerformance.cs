@@ -81,18 +81,16 @@ internal static class DeliveryPerformanceEndpoint
             rows = rows.Where(x => allowedEntityIds.Contains(x.LegalEntityId)).ToList();
         }
 
-        var timeZones = new Dictionary<Guid, string>();
-
-        foreach (var entityId in rows.Select(x => x.LegalEntityId).Distinct())
-        {
-            timeZones[entityId] = (await legalEntities.Get(entityId, cancellationToken)).TimeZone;
-        }
+        var entityIds = rows.Select(x => x.LegalEntityId).Distinct().ToArray();
+        IReadOnlyDictionary<Guid, LegalEntitySnapshot> entities = entityIds.Length == 0
+            ? new Dictionary<Guid, LegalEntitySnapshot>()
+            : await legalEntities.GetMany(entityIds, cancellationToken);
 
         var classified = rows
             .Select(row => new
             {
                 Row = row,
-                BusinessDate = Format.BusinessDate(timeZones[row.LegalEntityId], row.PostedAt)
+                BusinessDate = Format.BusinessDate(entities[row.LegalEntityId].TimeZone, row.PostedAt)
             })
             .Where(x => from is null || x.BusinessDate >= from)
             .Where(x => to is null || x.BusinessDate <= to)

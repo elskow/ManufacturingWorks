@@ -47,6 +47,10 @@ public static class ProcurementModule
         group.MapPost("/purchase-requisitions", PurchaseRequisitionsEndpoints.Create)
             .Produces<PurchaseRequisitionView>(StatusCodes.Status201Created)
             .WithETag();
+        group.MapPost("/purchase-requisitions/from-below-minimum", PurchaseRequisitionsEndpoints.FromBelowMinimum)
+            .Produces<PurchaseRequisitionView>(StatusCodes.Status201Created)
+            .WithIdempotencyKey()
+            .WithETag();
         group.MapGet("/purchase-requisitions/{purchaseRequisitionId:guid}", PurchaseRequisitionsEndpoints.Get)
             .Produces<PurchaseRequisitionView>()
             .WithETag();
@@ -158,6 +162,9 @@ public static class ProcurementModule
         group.MapGet("/goods-receipts/{goodsReceiptId:guid}", GoodsReceiptsEndpoints.Get)
             .Produces<GoodsReceiptView>();
         group.MapPost("/goods-receipts/{goodsReceiptId:guid}/post", GoodsReceiptsEndpoints.Post)
+            .Produces<GoodsReceiptView>()
+            .WithIdempotencyKey();
+        group.MapPost("/goods-receipts/{goodsReceiptId:guid}/reverse", GoodsReceiptsEndpoints.Reverse)
             .Produces<GoodsReceiptView>()
             .WithIdempotencyKey();
 

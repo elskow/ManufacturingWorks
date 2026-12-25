@@ -1,17 +1,9 @@
 using ManufacturingWorks.Contracts;
-using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using ContractCreditExposure = ManufacturingWorks.Contracts.Accounting.CreditExposure;
-using ContractCustomerInvoiceRequest = ManufacturingWorks.Contracts.Accounting.CustomerInvoiceRequest;
-using ContractCustomerInvoiceResult = ManufacturingWorks.Contracts.Accounting.CustomerInvoiceResult;
-using ContractICreditExposureReader = ManufacturingWorks.Contracts.Accounting.ICreditExposureReader;
-using ContractICustomerInvoicing = ManufacturingWorks.Contracts.Accounting.ICustomerInvoicing;
 
 namespace ManufacturingWorks.Accounting;
 
@@ -187,7 +179,7 @@ internal static partial class CustomerInvoicesEndpoints
             CorrectsInvoiceId = body.CorrectsInvoiceId,
             CreatedByUserId = session.UserId,
             CreatedAt = now,
-            Version = 1,
+            Version = 1
         };
 
         var lines = CustomerInvoicePosting.Lines(invoiceId, tenantId, prepared);
@@ -273,7 +265,7 @@ internal static partial class CustomerInvoicesEndpoints
                     invoice.NetAmount,
                     invoice.TaxAmount,
                     invoice.GrossAmount,
-                    invoice.Status,
+                    invoice.Status
                 }),
             cancellationToken);
 

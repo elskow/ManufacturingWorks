@@ -1,13 +1,12 @@
+using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.Manufacturing;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Quality;
 
@@ -43,7 +42,7 @@ internal static class DispositionEndpoints
                 appliesToStockStatus = body.AppliesToStockStatus,
                 inspectionId = body.InspectionId,
                 quantityValue = body.Quantity?.Value,
-                quantityUom = body.Quantity?.Uom,
+                quantityUom = body.Quantity?.Uom
             }
             : new
             {
@@ -60,8 +59,8 @@ internal static class DispositionEndpoints
                     facilityId = reworkRequest.FacilityId,
                     outputItemId = reworkRequest.OutputItemId,
                     quantityValue = reworkRequest.Quantity?.Value,
-                    quantityUom = reworkRequest.Quantity?.Uom,
-                },
+                    quantityUom = reworkRequest.Quantity?.Uom
+                }
             };
         var fingerprint = QualityRequest.Fingerprint(fingerprintPayload);
         var now = DateTimeOffset.UtcNow;
@@ -127,7 +126,7 @@ internal static class DispositionEndpoints
                 "Only a rework disposition can create a rework production order.",
                 new Dictionary<string, string>
                 {
-                    ["reworkProductionOrder"] = "Allowed only when decision is rework.",
+                    ["reworkProductionOrder"] = "Allowed only when decision is rework."
                 });
         }
 
@@ -150,7 +149,7 @@ internal static class DispositionEndpoints
                     "The rework production order planned start is later than its planned finish.",
                     new Dictionary<string, string>
                     {
-                        ["reworkProductionOrder.plannedFinish"] = "On or after plannedStart.",
+                        ["reworkProductionOrder.plannedFinish"] = "On or after plannedStart."
                     });
             }
         }
@@ -201,7 +200,7 @@ internal static class DispositionEndpoints
                     new Dictionary<string, string>
                     {
                         ["lotId"] = nonconformanceLot.ToString(),
-                        ["inspectionLotId"] = inspectionLot.ToString(),
+                        ["inspectionLotId"] = inspectionLot.ToString()
                     });
             }
         }
@@ -231,7 +230,7 @@ internal static class DispositionEndpoints
                     "The rework production order item must match the nonconformance item.",
                     new Dictionary<string, string>
                     {
-                        ["reworkProductionOrder.outputItemId"] = nonconformance.ItemId.ToString(),
+                        ["reworkProductionOrder.outputItemId"] = nonconformance.ItemId.ToString()
                     });
             }
 
@@ -257,7 +256,7 @@ internal static class DispositionEndpoints
                         "The rework production order quantity must match the disposition quantity.",
                         new Dictionary<string, string>
                         {
-                            ["reworkProductionOrder.quantity"] = QualityFormat.Plain(baseQuantity),
+                            ["reworkProductionOrder.quantity"] = QualityFormat.Plain(baseQuantity)
                         });
                 }
             }
@@ -270,8 +269,8 @@ internal static class DispositionEndpoints
                 "The disposition exceeds the remaining quantity of the nonconformance.",
                 new Dictionary<string, string>
                 {
-                    ["remainingQuantity"] = nonconformance.RemainingQuantity.ToString("0.000000"),
-                    ["requested"] = deduction.ToString("0.000000"),
+                    ["remainingQuantity"] = nonconformance.RemainingQuantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                    ["requested"] = deduction.ToString("0.000000", CultureInfo.InvariantCulture)
                 });
         }
 
@@ -348,7 +347,7 @@ internal static class DispositionEndpoints
             InventoryDispositionId = movement.StockDispositionId,
             InventoryPostingId = movement.PostingId,
             ReworkProductionOrderId = reworkOrder?.Id,
-            ReworkProductionOrderNumber = reworkOrder?.OrderNumber,
+            ReworkProductionOrderNumber = reworkOrder?.OrderNumber
         };
 
         var priorRemaining = nonconformance.RemainingQuantity;
@@ -361,7 +360,7 @@ internal static class DispositionEndpoints
             RemainingQuantity = remaining,
             Status = closed ? QualityStatuses.NonconformanceClosed : QualityStatuses.NonconformanceOpen,
             ClosedAt = closed ? now : nonconformance.ClosedAt,
-            Version = nonconformance.Version + 1,
+            Version = nonconformance.Version + 1
         };
 
         database.Dispositions.Add(disposition);
@@ -395,7 +394,7 @@ internal static class DispositionEndpoints
                     remainingQuantity = remaining,
                     nonconformanceStatus = updated.Status,
                     reworkProductionOrderId = reworkOrder?.Id,
-                    reworkProductionOrderNumber = reworkOrder?.OrderNumber,
+                    reworkProductionOrderNumber = reworkOrder?.OrderNumber
                 },
                 now,
                 correlationId));
@@ -413,7 +412,7 @@ internal static class DispositionEndpoints
                 {
                     remainingQuantity = priorRemaining,
                     status = priorStatus,
-                    version = priorVersion,
+                    version = priorVersion
                 },
                 new
                 {
@@ -424,7 +423,7 @@ internal static class DispositionEndpoints
                     remainingQuantity = remaining,
                     status = updated.Status,
                     reworkProductionOrderId = disposition.ReworkProductionOrderId,
-                    reworkProductionOrderNumber = disposition.ReworkProductionOrderNumber,
+                    reworkProductionOrderNumber = disposition.ReworkProductionOrderNumber
                 }),
             cancellationToken);
 
@@ -459,7 +458,7 @@ internal static class DispositionEndpoints
             appliesToStockStatus = body.AppliesToStockStatus,
             inspectionBodyId = body.InspectionId,
             quantityValue = body.Quantity?.Value,
-            quantityUom = body.Quantity?.Uom,
+            quantityUom = body.Quantity?.Uom
         });
         var now = DateTimeOffset.UtcNow;
 
@@ -571,7 +570,7 @@ internal static class DispositionEndpoints
                 new Dictionary<string, string>
                 {
                     ["expectedResults"] = expectedPairs.ToString(),
-                    ["recordedResults"] = recordedResults.Count.ToString(),
+                    ["recordedResults"] = recordedResults.Count.ToString()
                 });
         }
 
@@ -624,10 +623,10 @@ internal static class DispositionEndpoints
                 "The release exceeds the remaining inspected quantity.",
                 new Dictionary<string, string>
                 {
-                    ["remainingQuantity"] = remainingBase.ToString("0.000000"),
-                    ["releasedQuantity"] = inspection.ReleasedQuantity.ToString("0.000000"),
-                    ["inspectedQuantity"] = inspectedBase.ToString("0.000000"),
-                    ["requested"] = baseQuantity.ToString("0.000000"),
+                    ["remainingQuantity"] = remainingBase.ToString("0.000000", CultureInfo.InvariantCulture),
+                    ["releasedQuantity"] = inspection.ReleasedQuantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                    ["inspectedQuantity"] = inspectedBase.ToString("0.000000", CultureInfo.InvariantCulture),
+                    ["requested"] = baseQuantity.ToString("0.000000", CultureInfo.InvariantCulture)
                 });
         }
 
@@ -667,7 +666,7 @@ internal static class DispositionEndpoints
             RequestFingerprint = fingerprint,
             CorrelationId = correlationId,
             InventoryDispositionId = movement.StockDispositionId,
-            InventoryPostingId = movement.PostingId,
+            InventoryPostingId = movement.PostingId
         };
 
         database.Dispositions.Add(disposition);
@@ -679,7 +678,7 @@ internal static class DispositionEndpoints
         var updatedInspection = inspection with
         {
             ReleasedQuantity = newReleased,
-            Version = inspection.Version + 1,
+            Version = inspection.Version + 1
         };
 
         database.Entry(inspection).CurrentValues.SetValues(updatedInspection);
@@ -709,7 +708,7 @@ internal static class DispositionEndpoints
                     remainingQuantity = Math.Round(inspectedBase - newReleased, 6, MidpointRounding.AwayFromZero),
                     fullyReleased,
                     targetStatus = StockStatuses.Available,
-                    releasedBy = actorUserId,
+                    releasedBy = actorUserId
                 },
                 now,
                 correlationId));
@@ -732,7 +731,7 @@ internal static class DispositionEndpoints
                     inspectedQuantity = inspectedBase,
                     fullyReleased,
                     uom = item.BaseUom,
-                    targetStatus = StockStatuses.Available,
+                    targetStatus = StockStatuses.Available
                 }),
             cancellationToken);
 
@@ -884,7 +883,7 @@ internal static class DispositionEndpoints
         var updatedInspection = inspection with
         {
             ReleasedQuantity = newReleased,
-            Version = inspection.Version + 1,
+            Version = inspection.Version + 1
         };
         database.Entry(inspection).CurrentValues.SetValues(updatedInspection);
         var availability = await stockAvailability.Get(
@@ -929,7 +928,7 @@ internal static class DispositionEndpoints
             ReversalOfDispositionId = release.Id,
             CorrelationId = correlationId,
             InventoryDispositionId = movement.StockDispositionId,
-            InventoryPostingId = movement.PostingId,
+            InventoryPostingId = movement.PostingId
         };
 
         database.Dispositions.Add(reversal);
@@ -958,7 +957,7 @@ internal static class DispositionEndpoints
                     uom = item.BaseUom,
                     releasedQuantity = newReleased,
                     restoredStatus = QualityStockTransitions.QualityHold,
-                    reversedBy = actorUserId,
+                    reversedBy = actorUserId
                 },
                 now,
                 correlationId));
@@ -978,7 +977,7 @@ internal static class DispositionEndpoints
                     quantity = release.Quantity,
                     uom = release.Uom,
                     releasedQuantity = priorReleasedQuantity,
-                    version = priorVersion,
+                    version = priorVersion
                 },
                 new
                 {
@@ -988,7 +987,7 @@ internal static class DispositionEndpoints
                     releasedQuantity = newReleased,
                     restoredStatus = QualityStockTransitions.QualityHold,
                     inventoryDispositionId = movement.StockDispositionId,
-                    inventoryPostingId = movement.PostingId,
+                    inventoryPostingId = movement.PostingId
                 }),
             cancellationToken);
 
@@ -1023,8 +1022,8 @@ internal static class DispositionEndpoints
                      .Where(x => QuantityOf(x) > 0)
                      .OrderBy(x => x.WarehouseId)
                      .ThenBy(x => x.StorageLocationId)
-                     .ThenBy(x => x.LotId?.ToString("N") ?? "")
-                     .ThenBy(x => x.SerialId?.ToString("N") ?? ""))
+                     .ThenBy(x => x.LotId?.ToString("N") ?? "", StringComparer.Ordinal)
+                     .ThenBy(x => x.SerialId?.ToString("N") ?? "", StringComparer.Ordinal))
         {
             if (remaining <= 0)
             {
@@ -1070,8 +1069,8 @@ internal static class DispositionEndpoints
                 new Dictionary<string, string>
                 {
                     ["itemId"] = itemId.ToString(),
-                    ["requested"] = quantity.ToString("0.000000"),
-                    ["unallocated"] = remaining.ToString("0.000000"),
+                    ["requested"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                    ["unallocated"] = remaining.ToString("0.000000", CultureInfo.InvariantCulture)
                 });
         }
 

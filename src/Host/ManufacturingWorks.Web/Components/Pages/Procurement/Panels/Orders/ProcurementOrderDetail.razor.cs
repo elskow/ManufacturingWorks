@@ -7,7 +7,7 @@ namespace ManufacturingWorks.Web.Components.Pages.Procurement.Panels.Orders;
 
 public partial class ProcurementOrderDetail
 {
-    [Parameter, EditorRequired] public PurchaseOrder Order { get; set; } = default!;
+    [Parameter, EditorRequired] public PurchaseOrder Order { get; set; } = null!;
 
     [Parameter, EditorRequired] public IReadOnlyList<Item> Items { get; set; } = [];
 
@@ -49,9 +49,9 @@ public partial class ProcurementOrderDetail
 
     [Parameter] public EventCallback<string> OnUpdated { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     private ApiProblem? _actionProblem;
     private ApiProblem? _formProblem;
@@ -85,21 +85,21 @@ public partial class ProcurementOrderDetail
     private bool _closeBusy;
     private ApiProblem? _closeProblem;
 
-    private bool _canReceiptPost => Session.HasPermission("procurement.receipt.post");
-    private bool _canOrderManage => Session.HasPermission("procurement.order.manage");
-    private bool _canOrderApprove => Session.HasPermission("procurement.order.approve");
-    private bool _canOrderAmend => Session.HasPermission("procurement.po.amend");
-    private bool _canReturnManage => Session.HasPermission("procurement.return.manage");
-    private bool _canSubledgerManage => Session.HasPermission("accounting.subledger.manage");
-    private bool _canLedgerPost => Session.HasPermission("accounting.ledger.post");
+    private bool CanReceiptPost => Session.HasPermission("procurement.receipt.post");
+    private bool CanOrderManage => Session.HasPermission("procurement.order.manage");
+    private bool CanOrderApprove => Session.HasPermission("procurement.order.approve");
+    private bool CanOrderAmend => Session.HasPermission("procurement.po.amend");
+    private bool CanReturnManage => Session.HasPermission("procurement.return.manage");
+    private bool CanSubledgerManage => Session.HasPermission("accounting.subledger.manage");
+    private bool CanLedgerPost => Session.HasPermission("accounting.ledger.post");
 
-    private bool CanIssue => _canOrderManage && Order.Status == "approved";
+    private bool CanIssue => CanOrderManage && Order.Status == "approved";
 
-    private bool AwaitsApprover => _canOrderApprove
+    private bool AwaitsApprover => CanOrderApprove
         && Order.CreatedBy == Session.UserId
         && Order.Status is "submitted" or "pending_approval";
 
-    private bool CanApprove => _canOrderApprove
+    private bool CanApprove => CanOrderApprove
         && Order.Status == "pending_approval"
         && Order.CreatedBy != Session.UserId;
 
@@ -139,45 +139,45 @@ public partial class ProcurementOrderDetail
     private Task Close() => OnClose.InvokeAsync();
 
     private bool CanReceiveAll(PurchaseOrder order) =>
-        _canReceiptPost
+        CanReceiptPost
         && order.Status is "issued" or "partially_received"
         && order.Lines.Any(line => line.RemainingQuantity.Amount > 0);
 
     private bool CanInvoiceReceived(PurchaseOrder order) =>
-        _canSubledgerManage
-        && _canLedgerPost
+        CanSubledgerManage
+        && CanLedgerPost
         && order.Status is "partially_received" or "fully_received"
         && order.Lines.Any(line => line.ReceivedQuantity.Amount - line.InvoicedQuantity.Amount > 0);
 
     private bool CanReject(PurchaseOrder order) =>
-        _canOrderApprove
+        CanOrderApprove
         && order.Status is "submitted" or "pending_approval"
         && order.CreatedBy != Session.UserId;
 
     private bool CanSubmit(PurchaseOrder order) =>
-        _canOrderManage && order.Status == "draft";
+        CanOrderManage && order.Status == "draft";
 
     private bool CanAmend(PurchaseOrder order) =>
-        _canOrderAmend && order.Status is "approved" or "issued" or "partially_received";
+        CanOrderAmend && order.Status is "approved" or "issued" or "partially_received";
 
     private bool CanRevise(PurchaseOrder order) =>
-        _canOrderManage && order.Status is "draft" or "rejected";
+        CanOrderManage && order.Status is "draft" or "rejected";
 
-    private bool _canOrderWaive => Session.HasPermission("procurement.po.waive");
+    private bool CanOrderWaive => Session.HasPermission("procurement.po.waive");
 
     private bool CanWaive(PurchaseOrder order) =>
-        _canOrderWaive
+        CanOrderWaive
         && order.Status == "partially_received"
         && order.Lines.Any(line => line.RemainingQuantity.Amount > 0);
 
     private bool CanCancel(PurchaseOrder order) =>
-        _canOrderManage
+        CanOrderManage
         && order.Status is "draft" or "rejected" or "submitted" or "approved" or "issued" or "partially_received"
         && !HasReceipts
         && order.Lines.All(line => line.ReceivedQuantity.Amount == 0);
 
     private bool CanCloseOrder(PurchaseOrder order) =>
-        _canOrderApprove
+        CanOrderApprove
         && order.Status is "partially_received" or "fully_received";
 
     private bool CanShortClose(PurchaseOrder order) =>
@@ -187,7 +187,7 @@ public partial class ProcurementOrderDetail
         CanCloseOrder(order) && order.Lines.All(line => line.RemainingQuantity.Amount == 0);
 
     private bool CanReturnOrder =>
-        _canReturnManage
+        CanReturnManage
         && HasReceipts
         && Order.Status is "issued" or "partially_received" or "fully_received"
         && Order.Lines.Any(line => line.ReceivedQuantity.Amount > 0);
@@ -370,7 +370,7 @@ public partial class ProcurementOrderDetail
                 Quantity = line.OrderedQuantity.Amount.ToString("0.000000", CultureInfo.InvariantCulture),
                 UnitPrice = line.UnitPrice.AmountValue.ToString("0.0000", CultureInfo.InvariantCulture),
                 TaxCode = line.TaxCode,
-                PromisedDate = line.PromisedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                PromisedDate = line.PromisedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
             })
             .ToList();
         _revising = true;
@@ -481,15 +481,15 @@ public partial class ProcurementOrderDetail
                 quantity = new
                 {
                     value = quantity.ToString("0.000000", CultureInfo.InvariantCulture),
-                    uom = line.OriginalItemId == line.ItemId && !string.IsNullOrWhiteSpace(line.Uom) ? line.Uom : item.BaseUom,
+                    uom = line.OriginalItemId == line.ItemId && !string.IsNullOrWhiteSpace(line.Uom) ? line.Uom : item.BaseUom
                 },
                 taxCode = line.TaxCode.Trim(),
                 promisedDate = line.PromisedDate,
                 unitPrice = new
                 {
                     amount = unitPrice.ToString("0.0000", CultureInfo.InvariantCulture),
-                    currency,
-                },
+                    currency
+                }
             });
         }
 
@@ -508,11 +508,11 @@ public partial class ProcurementOrderDetail
                 {
                     type = Order.Source.Type,
                     documentId = Order.Source.DocumentId,
-                    documentNumber = Order.Source.DocumentNumber,
+                    documentNumber = Order.Source.DocumentNumber
                 },
                 paymentTermsCode = string.IsNullOrWhiteSpace(_revisePaymentTerms) ? null : _revisePaymentTerms.Trim(),
                 promisedDate = _revisePromisedDate,
-                lines,
+                lines
             },
             ifMatch: Order.Version);
 
@@ -547,7 +547,7 @@ public partial class ProcurementOrderDetail
                 OriginalPromisedDate = line.PromisedDate,
                 Quantity = line.OrderedQuantity.Amount.ToString("0.000000", CultureInfo.InvariantCulture),
                 UnitPrice = line.UnitPrice.AmountValue.ToString("0.0000", CultureInfo.InvariantCulture),
-                PromisedDate = line.PromisedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                PromisedDate = line.PromisedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
             })
             .ToList();
         _amending = true;
@@ -589,7 +589,7 @@ public partial class ProcurementOrderDetail
                 edit["orderedQuantity"] = new
                 {
                     value = quantity.ToString("0.000000", CultureInfo.InvariantCulture),
-                    uom = line.Uom,
+                    uom = line.Uom
                 };
             }
 
@@ -605,7 +605,7 @@ public partial class ProcurementOrderDetail
                 edit["unitPrice"] = new
                 {
                     amount = unitPrice.ToString("0.0000", CultureInfo.InvariantCulture),
-                    currency = Order.Currency,
+                    currency = Order.Currency
                 };
             }
 
@@ -672,7 +672,7 @@ public partial class ProcurementOrderDetail
                 ItemId = line.ItemId,
                 Uom = line.Uom,
                 Remaining = line.RemainingQuantity.Amount,
-                WaivedQuantity = line.RemainingQuantity.Amount.ToString("0.000000", CultureInfo.InvariantCulture),
+                WaivedQuantity = line.RemainingQuantity.Amount.ToString("0.000000", CultureInfo.InvariantCulture)
             })
             .ToList();
         _waiving = true;
@@ -724,8 +724,8 @@ public partial class ProcurementOrderDetail
                 waivedQuantity = new
                 {
                     value = quantity.ToString("0.000000", CultureInfo.InvariantCulture),
-                    uom = line.Uom,
-                },
+                    uom = line.Uom
+                }
             });
         }
 

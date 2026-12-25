@@ -1,3 +1,4 @@
+@using System.Globalization
 @inject ApiClient Api
 @inject SessionStore Session
 
@@ -15,9 +16,9 @@
         <h2 id="supplier-notes">@UiText.T("Supplier note list")</h2>
         <div class="flex flex-wrap items-center gap-2">
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@FilteredNotes.Count</span>
-            @if (_canSubledgerManage)
+            @if (CanSubledgerManage)
             {
-                <CreatePanelLink PanelId="create-supplier-note" Label="@UiText.T("New supplier note")" Icon="Lucide.FileMinus" />
+                <CreatePanelLink PanelId="create-supplier-note" Label="@UiText.T("New supplier note")" Icon="FileMinus" />
             }
         </div>
     </div>
@@ -33,13 +34,13 @@
 
     @if (_notes.Count == 0)
     {
-        <EmptyState Icon="Lucide.FileMinus"
+        <EmptyState Icon="FileMinus"
                     Title="@UiText.T("No supplier notes")"
                     Description="@UiText.T("Record a supplier credit or debit note against a posted supplier invoice to correct AP and the invoice outstanding.")">
             <Actions>
-                @if (_canSubledgerManage)
+                @if (CanSubledgerManage)
                 {
-                    <CreatePanelLink PanelId="create-supplier-note" Label="@UiText.T("New supplier note")" Icon="Lucide.FileMinus" />
+                    <CreatePanelLink PanelId="create-supplier-note" Label="@UiText.T("New supplier note")" Icon="FileMinus" />
                 }
             </Actions>
         </EmptyState>
@@ -70,7 +71,7 @@
                     {
                         <tr @key="note.Id" class="cursor-pointer" tabindex="0" data-row-click @onclick="() => OpenNoteAsync(note)">
                             <td class="font-mono text-xs font-semibold">@note.DocumentNumber</td>
-                            <td>@note.NoteDate.ToString("yyyy-MM-dd")</td>
+                            <td>@note.NoteDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
                             <td>@PartnerLabel(note.SupplierId)</td>
                             <td>@KindLabel(note.Kind)</td>
                             <td class="font-mono text-xs">@InvoiceNumber(note.CorrectsInvoiceId)</td>
@@ -96,7 +97,7 @@
                         <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(note.Status)">@Display.Label(note.Status)</span>
                     </div>
                     <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-                        <div><dt class="m-0 text-muted">@UiText.T("Note date")</dt><dd class="m-0 mt-0.5 text-ink">@note.NoteDate.ToString("yyyy-MM-dd")</dd></div>
+                        <div><dt class="m-0 text-muted">@UiText.T("Note date")</dt><dd class="m-0 mt-0.5 text-ink">@note.NoteDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</dd></div>
                         <div><dt class="m-0 text-muted">@UiText.T("Kind")</dt><dd class="m-0 mt-0.5 text-ink">@KindLabel(note.Kind)</dd></div>
                         <div><dt class="m-0 text-muted">@UiText.T("Gross")</dt><dd class="m-0 mt-0.5 font-semibold tabular-nums text-ink">@Display.Money(note.GrossAmount)</dd></div>
                         <div><dt class="m-0 text-muted">@UiText.T("Corrects invoice")</dt><dd class="m-0 mt-0.5 font-mono text-ink">@InvoiceNumber(note.CorrectsInvoiceId)</dd></div>
@@ -113,7 +114,7 @@
     {
         <DetailPanel Eyebrow="@UiText.T("Supplier note")" Title="@selectedNote.DocumentNumber" Status="@selectedNote.Status" OnClose="CloseNote">
             <Actions>
-                @if (selectedNote.Status == "draft" && _canLedgerPost)
+                @if (selectedNote.Status == "draft" && CanLedgerPost)
                 {
                     <ConfirmAction Label="@UiText.T("Post")" Variant="primary"
                                    Prompt="@UiText.T("Post supplier {0} note {1} for {2}? This posts to the ledger, updates AP and the corrected invoice outstanding, and cannot be edited afterwards.", selectedNote.Kind == "credit" ? UiText.T("credit") : UiText.T("debit"), selectedNote.DocumentNumber, Display.Money(selectedNote.GrossAmount))"
@@ -125,7 +126,7 @@
             <Facts>
                 <div><dt>@UiText.T("Supplier")</dt><dd>@PartnerLabel(selectedNote.SupplierId)</dd></div>
                 <div><dt>@UiText.T("Kind")</dt><dd>@KindLabel(selectedNote.Kind)</dd></div>
-                <div><dt>@UiText.T("Note date")</dt><dd>@selectedNote.NoteDate.ToString("yyyy-MM-dd")</dd></div>
+                <div><dt>@UiText.T("Note date")</dt><dd>@selectedNote.NoteDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</dd></div>
                 <div>
                     <dt>@UiText.T("Corrects invoice")</dt>
                     <dd>
@@ -191,7 +192,7 @@
         </DetailPanel>
     }
 
-    @if (_canSubledgerManage)
+    @if (CanSubledgerManage)
     {
         <SupplierNoteCreate EntityId="EntityId" Currency="@Currency" Partners="_partners" SupplierInvoices="_supplierInvoices" Items="_items" TaxCodes="_taxCodes" OnCreated="SupplierNoteCreatedAsync" />
     }

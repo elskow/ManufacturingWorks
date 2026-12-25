@@ -11,7 +11,7 @@
                 <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@UiText.T("{0} rows", DisplayedReservations.Count)</span>
                 @if (CanReserve)
                 {
-                    <CreatePanelLink PanelId="create-reservation" Label="@UiText.T("New reservation")" Icon="Lucide.Bookmark" />
+                    <CreatePanelLink PanelId="create-reservation" Label="@UiText.T("New reservation")" Icon="Bookmark" />
                 }
             </div>
         </div>
@@ -19,7 +19,7 @@
 
         @if (DisplayedReservations.Count == 0)
         {
-            <EmptyState Icon="Lucide.Bookmark"
+            <EmptyState Icon="Bookmark"
                         Title="@UiText.T("No reservations in this scope")"
                         Description="@UiText.T("No reservation exists for {0} at {1} · {2}.", EntityLabel, WarehouseCode(WarehouseId), LocationId is { } reservationLocation ? LocationCode(reservationLocation) : "—")">
                 <Actions>
@@ -150,7 +150,7 @@
 
         @if (CanReserve)
         {
-            <CreatePanel @ref="_reservationPanel" Compact Id="create-reservation" Label="@UiText.T("Create a reservation")" Description="@UiText.T("Choose available stock and the demand document it holds for.")" Icon="Lucide.Bookmark">
+            <CreatePanel @ref="_reservationPanel" Compact Id="create-reservation" Label="@UiText.T("Create a reservation")" Description="@UiText.T("Choose available stock and the demand document it holds for.")" Icon="Bookmark">
                 @if (_actionProblem is not null)
                 {
                     <ProblemAlert Problem="@_actionProblem" />

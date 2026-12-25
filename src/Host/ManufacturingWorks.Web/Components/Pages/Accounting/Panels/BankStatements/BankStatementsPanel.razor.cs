@@ -33,7 +33,7 @@ public partial class BankStatementsPanel
     private int _loadVersion;
     private bool _wasActive;
 
-    private bool _canSubledgerManage => Session.HasPermission("accounting.subledger.manage");
+    private bool CanSubledgerManage => Session.HasPermission("accounting.subledger.manage");
 
     private IReadOnlyList<(string Status, int Count)> StatementStatusGroups =>
         _bankStatements
@@ -113,7 +113,7 @@ public partial class BankStatementsPanel
             .ThenByDescending(x => x.Id)
             .ToList();
 
-        if (_canSubledgerManage)
+        if (CanSubledgerManage)
         {
             var accounts = await Api.GetAllAsync<Account>($"accounts?legalEntityId={entityId}");
 
@@ -197,10 +197,10 @@ public partial class BankStatementsPanel
                     Display.Money(statement.Difference),
                     Display.Money(statement.ClosingBalance),
                     statement.UnmatchedLineCount.ToString(CultureInfo.InvariantCulture),
-                    statement.Lines.Count.ToString(CultureInfo.InvariantCulture),
+                    statement.Lines.Count.ToString(CultureInfo.InvariantCulture)
                 })
                 .ToList();
-            await CsvExport.DownloadAsync(JS, "bank-statements", headers, rows);
+            await CsvExport.DownloadAsync(Js, "bank-statements", headers, rows);
         }
         finally
         {
@@ -242,7 +242,7 @@ public partial class BankStatementsPanel
             "customer_invoice" => $"/accounting/customer-invoices?entity={statement.LegalEntityId}&document={id}",
             "supplier_invoice" => $"/accounting/supplier-invoices?entity={statement.LegalEntityId}&document={id}",
             "journal_entry" => $"/accounting/journals?entity={statement.LegalEntityId}&journal={id}",
-            _ => null,
+            _ => null
         };
     }
 
@@ -255,7 +255,7 @@ public partial class BankStatementsPanel
             "supplier_invoice" => UiText.T("Supplier invoice"),
             "journal_entry" => UiText.T("Journal entry"),
             null or "" => UiText.T("Matched document"),
-            var other => Display.Label(other),
+            var other => Display.Label(other)
         };
 
     private sealed record MatchCandidate(string Type, Guid Id, string Label);
@@ -335,9 +335,9 @@ public partial class BankStatementsPanel
                     {
                         lineId = line.Id,
                         documentType,
-                        documentId,
-                    },
-                },
+                        documentId
+                    }
+                }
             },
             ifMatch: statement.Version);
 

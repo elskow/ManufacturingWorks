@@ -1,12 +1,11 @@
+using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Sales;
 
@@ -52,7 +51,7 @@ internal static partial class QuotationsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_QUOTATION_EXPIRED,
                 "An expired quotation cannot be revised.",
-                new Dictionary<string, string> { ["validityEndDate"] = current.ValidityEndDate.ToString("yyyy-MM-dd") });
+                new Dictionary<string, string> { ["validityEndDate"] = current.ValidityEndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
         }
         var lines = await QuotationQueries.TrackedLinesAsync(database, tenantId, current.Id, cancellationToken);
         var nextNumber = (await database.QuotationRevisions
@@ -80,7 +79,7 @@ internal static partial class QuotationsEndpoints
                 DiscountOverrideActorId = line.DiscountOverrideActorId,
                 DiscountOverrideReason = line.DiscountOverrideReason,
                 Currency = line.Currency,
-                LineAmount = line.LineAmount,
+                LineAmount = line.LineAmount
             })
             .ToList();
         var revision = new QuotationRevision
@@ -98,14 +97,14 @@ internal static partial class QuotationsEndpoints
             TotalAmount = current.TotalAmount,
             CreatedBy = session.UserId,
             CreatedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
         var previousQuotationVersion = quotation.Version;
         var superseded = current with
         {
             Status = QuotationStatuses.Superseded,
             Version = current.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
         database.Entry(current).CurrentValues.SetValues(superseded);
 
@@ -122,7 +121,7 @@ internal static partial class QuotationsEndpoints
             RejectedAt = null,
             RejectionReason = null,
             Version = quotation.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
         database.Entry(quotation).CurrentValues.SetValues(updated);
         database.QuotationRevisions.Add(revision);
@@ -150,7 +149,7 @@ internal static partial class QuotationsEndpoints
                     lineCount = copied.Count,
                     totalAmount = revision.TotalAmount,
                     revision.Currency,
-                    actorUserId = session.UserId,
+                    actorUserId = session.UserId
                 },
                 now,
                 SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
@@ -289,7 +288,7 @@ internal static partial class QuotationsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_QUOTATION_EXPIRED,
                 "An expired quotation revision cannot be edited.",
-                new Dictionary<string, string> { ["validityEndDate"] = revision.ValidityEndDate.ToString("yyyy-MM-dd") });
+                new Dictionary<string, string> { ["validityEndDate"] = revision.ValidityEndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
         }
         var draft = await QuotationComposer.BuildAsync(
             tenantId,
@@ -319,7 +318,7 @@ internal static partial class QuotationsEndpoints
             ValidityEndDate = draft.ValidityEndDate,
             Currency = entity.BaseCurrency,
             TotalAmount = draft.TotalAmount,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
         var updatedQuotation = quotation with
         {
@@ -329,7 +328,7 @@ internal static partial class QuotationsEndpoints
             ValidityEndDate = draft.ValidityEndDate,
             Currency = entity.BaseCurrency,
             TotalAmount = draft.TotalAmount,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
         var previousQuotationVersion = quotation.Version;
         var previousRevisionTotalAmount = revision.TotalAmount;
@@ -401,7 +400,7 @@ internal static partial class QuotationsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_QUOTATION_EXPIRED,
                 "A quotation requires a non-zero validity period before it can be issued.",
-                new Dictionary<string, string> { ["validityEndDate"] = revision.ValidityEndDate.ToString("yyyy-MM-dd") });
+                new Dictionary<string, string> { ["validityEndDate"] = revision.ValidityEndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
         }
 
         if (lines.Count == 0 || lines.All(x => x.UnitPrice <= 0))
@@ -552,7 +551,7 @@ internal static partial class QuotationsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_QUOTATION_EXPIRED,
                 "A quotation requires a non-zero validity period before it can be issued.",
-                new Dictionary<string, string> { ["validityEndDate"] = revision.ValidityEndDate.ToString("yyyy-MM-dd") });
+                new Dictionary<string, string> { ["validityEndDate"] = revision.ValidityEndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
         }
 
         if (lines.Count == 0 || lines.All(x => x.UnitPrice <= 0))
@@ -631,7 +630,7 @@ internal static partial class QuotationsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_QUOTATION_EXPIRED,
                 "The quotation passed its validity end date.",
-                new Dictionary<string, string> { ["validityEndDate"] = revision.ValidityEndDate.ToString("yyyy-MM-dd") });
+                new Dictionary<string, string> { ["validityEndDate"] = revision.ValidityEndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
         }
 
         var previousStatus = revision.Status;
@@ -705,7 +704,7 @@ internal static partial class QuotationsEndpoints
             Status = QuotationStatuses.Rejected,
             RejectionReason = reason.Length == 0 ? null : reason,
             RejectedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
         var updatedQuotation = quotation with
         {
@@ -713,7 +712,7 @@ internal static partial class QuotationsEndpoints
             Status = QuotationStatuses.Rejected,
             RejectionReason = reason.Length == 0 ? null : reason,
             RejectedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
         database.Entry(revision).CurrentValues.SetValues(updatedRevision);
         database.Entry(quotation).CurrentValues.SetValues(updatedQuotation);
@@ -737,7 +736,7 @@ internal static partial class QuotationsEndpoints
                     revisionNumber = revision.RevisionNumber,
                     reason = updatedRevision.RejectionReason,
                     actorUserId = session.UserId,
-                    rejectedAt = now,
+                    rejectedAt = now
                 },
                 now,
                 SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
@@ -803,7 +802,7 @@ internal static partial class QuotationsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_QUOTATION_EXPIRED,
                 "The quotation passed its validity end date.",
-                new Dictionary<string, string> { ["validityEndDate"] = revision.ValidityEndDate.ToString("yyyy-MM-dd") });
+                new Dictionary<string, string> { ["validityEndDate"] = revision.ValidityEndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
         }
 
         var previousStatus = revision.Status;
@@ -870,7 +869,7 @@ internal static partial class QuotationsEndpoints
             Status = QuotationStatuses.Rejected,
             RejectionReason = reason.Length == 0 ? null : reason,
             RejectedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
         var updatedQuotation = quotation with
         {
@@ -878,7 +877,7 @@ internal static partial class QuotationsEndpoints
             Status = QuotationStatuses.Rejected,
             RejectionReason = reason.Length == 0 ? null : reason,
             RejectedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
         database.Entry(revision).CurrentValues.SetValues(updatedRevision);
         database.Entry(quotation).CurrentValues.SetValues(updatedQuotation);
@@ -902,7 +901,7 @@ internal static partial class QuotationsEndpoints
                     revisionNumber = revision.RevisionNumber,
                     reason = updatedRevision.RejectionReason,
                     actorUserId,
-                    rejectedAt = now,
+                    rejectedAt = now
                 },
                 now,
                 SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
@@ -992,8 +991,8 @@ internal static partial class QuotationsEndpoints
                         x.PriceListCode,
                         x.PriceBreakMinimumQuantity,
                         x.DiscountPercent,
-                        x.LineAmount,
-                    }),
+                        x.LineAmount
+                    })
                 },
                 now,
                 SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
@@ -1029,7 +1028,7 @@ internal static partial class QuotationsEndpoints
                     revision.TotalAmount,
                     revision.Currency,
                     actorUserId,
-                    acceptedAt = now,
+                    acceptedAt = now
                 },
                 now,
                 SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));

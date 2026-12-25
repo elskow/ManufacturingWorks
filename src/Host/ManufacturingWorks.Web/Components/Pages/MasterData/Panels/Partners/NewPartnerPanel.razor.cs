@@ -1,18 +1,4 @@
-using System.Globalization;
-using System.Net.Http;
-using System.Net.Http.Json;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.AspNetCore.Components.Forms;
-using Microsoft.AspNetCore.Components.Routing;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.Virtualization;
-using Microsoft.JSInterop;
-using ManufacturingWorks.Web;
-using ManufacturingWorks.Web.Components;
-using ManufacturingWorks.Web.Components.Layout;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.MasterData.Panels.Partners;
@@ -99,7 +85,7 @@ public partial class NewPartnerPanel
                 countryCode = _newAddressCountry.Trim().ToUpperInvariant(),
                 isDefault = _newAddressBilling || _newAddressShipping,
                 isDefaultBilling = _newAddressBilling,
-                isDefaultShipping = _newAddressShipping,
+                isDefaultShipping = _newAddressShipping
             });
         }
 
@@ -111,7 +97,7 @@ public partial class NewPartnerPanel
             {
                 name = _newContactName.Trim(),
                 email = NullIfEmpty(_newContactEmail),
-                phone = NullIfEmpty(_newContactPhone),
+                phone = NullIfEmpty(_newContactPhone)
             });
         }
 
@@ -121,7 +107,7 @@ public partial class NewPartnerPanel
             ["name"] = _newName.Trim(),
             ["countryCode"] = _newCountry.Trim().ToUpperInvariant(),
             ["isCustomer"] = _newIsCustomer,
-            ["isSupplier"] = _newIsSupplier,
+            ["isSupplier"] = _newIsSupplier
         };
 
         if (_newLegalEntityId is { } linkedEntity)

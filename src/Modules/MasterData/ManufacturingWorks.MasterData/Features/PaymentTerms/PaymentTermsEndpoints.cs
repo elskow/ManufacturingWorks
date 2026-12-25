@@ -25,7 +25,7 @@ public static class PaymentTermsSupport
                 shifted.Year,
                 shifted.Month,
                 DateTime.DaysInMonth(shifted.Year, shifted.Month)),
-            _ => throw new ArgumentOutOfRangeException(nameof(rule), rule, "Unknown due-date rule."),
+            _ => throw new ArgumentOutOfRangeException(nameof(rule), rule, "Unknown due-date rule.")
         };
     }
 }
@@ -344,7 +344,7 @@ internal static class PaymentTermsCreateEndpoint
             DiscountDays = discountDays,
             DiscountPercent = normalizedPercent,
             DueDateRule = dueDateRule,
-            IsActive = true,
+            IsActive = true
         };
 
         var now = DateTimeOffset.UtcNow;
@@ -470,7 +470,7 @@ internal static class PaymentTermsUpdateEndpoint
             DiscountDays = discountDays,
             DiscountPercent = discountPercent,
             DueDateRule = dueDateRule,
-            Version = existing.Version + 1,
+            Version = existing.Version + 1
         };
         var now = DateTimeOffset.UtcNow;
         var eventId = Guid.NewGuid();
@@ -558,7 +558,7 @@ internal static class PaymentTermsDeactivateEndpoint
         var after = existing with
         {
             IsActive = false,
-            Version = existing.Version + 1,
+            Version = existing.Version + 1
         };
         var now = DateTimeOffset.UtcNow;
         var eventId = Guid.NewGuid();

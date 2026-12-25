@@ -1,17 +1,5 @@
-using System.Net.Http;
-using System.Net.Http.Json;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.AspNetCore.Components.Forms;
-using Microsoft.AspNetCore.Components.Routing;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.Virtualization;
 using Microsoft.JSInterop;
-using ManufacturingWorks.Web;
-using ManufacturingWorks.Web.Components;
-using ManufacturingWorks.Web.Components.Layout;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Components.Pages.Platform.Panels.Integrations;
 using ManufacturingWorks.Web.Services;
 
@@ -67,7 +55,7 @@ public partial class Integrations
     private ElementReference _secretPanel;
     private bool _focusSecret;
 
-    private bool _canManage => Session.HasPermission("platform.integration.manage");
+    private bool CanManage => Session.HasPermission("platform.integration.manage");
 
     private bool CanCreate => !_busy && !_loading && _catalogLoaded && !_formOpen;
 
@@ -77,7 +65,7 @@ public partial class Integrations
 
     protected override async Task OnInitializedAsync()
     {
-        if (!Session.IsAuthenticated || !_canManage)
+        if (!Session.IsAuthenticated || !CanManage)
         {
             _loading = false;
             return;
@@ -91,7 +79,7 @@ public partial class Integrations
         if (_focusSecret)
         {
             _focusSecret = false;
-            await JS.InvokeVoidAsync("mwShell.focusPanel", _secretPanel);
+            await Js.InvokeVoidAsync("mwShell.focusPanel", _secretPanel);
         }
     }
 
@@ -350,7 +338,7 @@ public partial class Integrations
             return;
         }
 
-        if (!await JS.InvokeAsync<bool>("mwShell.copyText", _secret))
+        if (!await Js.InvokeAsync<bool>("mwShell.copyText", _secret))
         {
             return;
         }

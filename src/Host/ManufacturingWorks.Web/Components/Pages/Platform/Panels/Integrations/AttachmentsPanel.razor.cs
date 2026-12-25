@@ -84,7 +84,7 @@ public partial class AttachmentsPanel
             var fields = new Dictionary<string, string>
             {
                 ["entityType"] = _attEntityType,
-                ["entityId"] = entityId.ToString(),
+                ["entityId"] = entityId.ToString()
             };
 
             if (Session.TenantId is { } tenantId)
@@ -137,7 +137,7 @@ public partial class AttachmentsPanel
             return;
         }
 
-        await JS.InvokeVoidAsync(
+        await Js.InvokeVoidAsync(
             "mwShell.downloadBase64",
             attachment.FileName,
             Convert.ToBase64String(result.Value),
@@ -156,7 +156,7 @@ public partial class AttachmentsPanel
             ".pdf" => "application/pdf",
             ".png" => "image/png",
             ".jpg" or ".jpeg" => "image/jpeg",
-            _ => "application/octet-stream",
+            _ => "application/octet-stream"
         };
     }
 }

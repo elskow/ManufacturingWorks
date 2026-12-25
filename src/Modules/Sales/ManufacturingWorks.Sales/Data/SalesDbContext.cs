@@ -1,6 +1,4 @@
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace ManufacturingWorks.Sales;
 

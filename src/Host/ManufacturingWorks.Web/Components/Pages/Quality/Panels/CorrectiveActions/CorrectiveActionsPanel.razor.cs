@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using ManufacturingWorks.Web.Services;
 
@@ -11,9 +12,9 @@ public partial class CorrectiveActionsPanel
 
     [Parameter] public string Timezone { get; set; } = "";
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     private bool _busy;
     private ApiProblem? _pageProblem;
@@ -34,7 +35,7 @@ public partial class CorrectiveActionsPanel
     private Guid? _defaultOwnerId;
     private Guid? _loadedEntityId;
 
-    private bool _canCapaManage => Session.HasPermission("quality.capa.manage");
+    private bool CanCapaManage => Session.HasPermission("quality.capa.manage");
 
     protected override async Task OnParametersSetAsync()
     {
@@ -252,12 +253,12 @@ public partial class CorrectiveActionsPanel
     private bool MatchesCorrectiveAction(CorrectiveAction action, string query) =>
         action.ActionNumber.Contains(query, StringComparison.OrdinalIgnoreCase)
         || OwnerLabel(action.OwnerId).Contains(query, StringComparison.OrdinalIgnoreCase)
-        || action.DueDate.ToString("yyyy-MM-dd").Contains(query, StringComparison.OrdinalIgnoreCase)
+        || action.DueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture).Contains(query, StringComparison.OrdinalIgnoreCase)
         || (action.RootCause?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
         || (action.ActionTaken?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
         || Display.Label(action.Status).Contains(query, StringComparison.OrdinalIgnoreCase);
 
     private bool IsOverdue(CorrectiveAction action) =>
         action.Status == "open"
-        && string.CompareOrdinal(action.DueDate.ToString("yyyy-MM-dd"), QualitySupport.Today(Timezone)) < 0;
+        && string.CompareOrdinal(action.DueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), QualitySupport.Today(Timezone)) < 0;
 }

@@ -1,7 +1,6 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
-using ManufacturingWorks.Web.Components.Pages.Accounting.Panels;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Accounting.Panels.Journals;
@@ -16,9 +15,9 @@ public partial class JournalCreate
 
     [Parameter] public EventCallback<JournalEntry> OnCreated { get; set; }
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
-    private string _journalDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _journalDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private string _journalCurrency = "";
     private string _journalReason = "";
     private List<JournalLineDraft> _journalDraftLines = [new(), new()];
@@ -124,7 +123,7 @@ public partial class JournalCreate
                 debit = new { amount = hasDebit ? debit : "0.0000", currency },
                 credit = new { amount = hasCredit ? credit : "0.0000", currency },
                 dimensions = new Dictionary<string, string>(),
-                description = AccountingInputs.NullIfEmpty(draft.Description),
+                description = AccountingInputs.NullIfEmpty(draft.Description)
             });
         }
 
@@ -145,7 +144,7 @@ public partial class JournalCreate
                 entryDate = _journalDate,
                 currency,
                 reason = _journalReason.Trim(),
-                lines,
+                lines
             },
             idempotencyKey: _journalKey);
 
@@ -160,7 +159,7 @@ public partial class JournalCreate
         _journalKey = null;
         _journalReason = "";
         _journalDraftLines = [new(), new()];
-        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-manual-journal");
+        await Js.InvokeVoidAsync("mwShell.closeCreatePanel", "create-manual-journal");
         await OnCreated.InvokeAsync(result.Value);
     }
 

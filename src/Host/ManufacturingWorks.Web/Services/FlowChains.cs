@@ -447,10 +447,10 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                         quantity = new
                         {
                             value = Quantity(line.ReservedQuantity.Amount),
-                            uom = line.Uom,
+                            uom = line.Uom
                         },
                         lotId = line.LotId,
-                        storageLocationId = locationId,
+                        storageLocationId = locationId
                     });
                 }
 
@@ -466,7 +466,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                         salesOrderId = fresh.Id,
                         warehouseId,
                         shipDate = today,
-                        lines,
+                        lines
                     },
                     cancellationToken: cancellationToken);
 
@@ -689,7 +689,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                     purchaseOrderLineId = line.Id,
                     quantity = new { value = Quantity(line.RemainingQuantity.Amount), uom = line.Uom },
                     storageLocationId = target.LocationId,
-                    lotCode = item.TrackingPolicy == "lot" ? $"LOT-{po.DocumentNumber}-{line.LineNumber}" : null,
+                    lotCode = item.TrackingPolicy == "lot" ? $"LOT-{po.DocumentNumber}-{line.LineNumber}" : null
                 });
 
                 receivedItems.Add(line.ItemId);
@@ -704,7 +704,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                     warehouseId = target.WarehouseId,
                     storageLocationId = target.LocationId,
                     receivedAt = DateTimeOffset.UtcNow,
-                    lines,
+                    lines
                 },
                 idempotencyKey: $"flow:receive:{po.Id}:{po.Version}",
                 cancellationToken: cancellationToken);
@@ -857,7 +857,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 uom = line.Uom,
                 unitPrice = new { amount = Money(line.UnitPrice.AmountValue), currency = po.Currency },
                 taxCode,
-                accountRole = "gr_ir",
+                accountRole = "gr_ir"
             });
         }
 
@@ -879,7 +879,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 dueDate = today.AddDays(30),
                 paymentTerms = string.IsNullOrWhiteSpace(po.PaymentTermsCode) ? "NET30" : po.PaymentTermsCode,
                 currency = po.Currency,
-                lines,
+                lines
             },
             idempotencyKey: $"flow:supplier-invoice:{po.Id}:{latest.Id}",
             cancellationToken: cancellationToken);
@@ -950,7 +950,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 paymentDate = today,
                 currency = current.Currency,
                 amount,
-                allocations = new[] { new { supplierInvoiceId = current.Id, amount } },
+                allocations = new[] { new { supplierInvoiceId = current.Id, amount } }
             },
             idempotencyKey: $"flow:supplier-payment:{current.Id}",
             cancellationToken: cancellationToken);
@@ -1002,7 +1002,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 valueDate = today,
                 currency = invoice.Currency,
                 amount,
-                allocations = new[] { new { customerInvoiceId = invoice.Id, amount } },
+                allocations = new[] { new { customerInvoiceId = invoice.Id, amount } }
             },
             idempotencyKey: $"flow:customer-receipt:{invoice.Id}",
             cancellationToken: cancellationToken);
@@ -1184,7 +1184,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                     quantity = new { value = Quantity(quantity), uom = material.RequiredQuantity.Uom },
                     warehouseId = source.WarehouseId,
                     storageLocationId = source.StorageLocationId,
-                    lotId = source.LotId,
+                    lotId = source.LotId
                 });
                 consumptionLines.Add(new
                 {
@@ -1194,7 +1194,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                     quantity = new { value = Quantity(quantity), uom = material.RequiredQuantity.Uom },
                     warehouseId = source.WarehouseId,
                     storageLocationId = source.StorageLocationId,
-                    lotId = source.LotId,
+                    lotId = source.LotId
                 });
             }
 
@@ -1272,7 +1272,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                     {
                         operationSequence = operation.Sequence,
                         startedQuantity = new { value = Quantity(quantity), uom = operation.PlannedQuantity.Uom },
-                        completedQuantity = new { value = Quantity(quantity), uom = operation.PlannedQuantity.Uom },
+                        completedQuantity = new { value = Quantity(quantity), uom = operation.PlannedQuantity.Uom }
                     },
                     idempotencyKey: $"flow:production-operation:{po.Id}:{operation.Sequence}:{po.Version}",
                     cancellationToken: cancellationToken);
@@ -1418,9 +1418,9 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                                 quantity = new { value = Quantity(line.Quantity), uom = line.Uom },
                                 warehouseId = target.WarehouseId,
                                 storageLocationId = target.LocationId,
-                                lotCode = line.LotCode,
+                                lotCode = line.LotCode
                             })
-                            .ToArray(),
+                            .ToArray()
                     },
                     idempotencyKey: $"flow:production-output:{po.Id}:{po.Version}",
                     cancellationToken: cancellationToken);

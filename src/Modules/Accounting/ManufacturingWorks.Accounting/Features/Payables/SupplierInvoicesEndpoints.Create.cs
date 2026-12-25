@@ -2,11 +2,8 @@ using ManufacturingWorks.Contracts;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.Contracts.Procurement;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Accounting;
 
@@ -113,7 +110,7 @@ internal static partial class SupplierInvoicesEndpoints
                     new Dictionary<string, string>
                     {
                         ["supplierInvoiceId"] = duplicate.Id.ToString(),
-                        ["documentNumber"] = duplicate.Number,
+                        ["documentNumber"] = duplicate.Number
                     });
             }
 
@@ -154,7 +151,7 @@ internal static partial class SupplierInvoicesEndpoints
             OverrideReason = NormalizeOptional(body.OverrideReason, "overrideReason", 512),
             CreatedByUserId = session.UserId,
             CreatedAt = now,
-            Version = 1,
+            Version = 1
         };
 
         var lines = prepared.Lines.Select((line, index) => new SupplierInvoiceLine
@@ -173,7 +170,7 @@ internal static partial class SupplierInvoicesEndpoints
             TaxRate = line.TaxRate,
             TaxAmount = line.TaxAmount,
             GrossAmount = line.GrossAmount,
-            AccountRole = line.AccountRole,
+            AccountRole = line.AccountRole
         }).ToList();
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -258,7 +255,7 @@ internal static partial class SupplierInvoicesEndpoints
                     invoice.NetAmount,
                     invoice.TaxAmount,
                     invoice.GrossAmount,
-                    invoice.Status,
+                    invoice.Status
                 }),
             cancellationToken);
 

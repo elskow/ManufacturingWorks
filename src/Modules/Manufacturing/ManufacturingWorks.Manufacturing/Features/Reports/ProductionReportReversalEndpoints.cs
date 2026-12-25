@@ -3,7 +3,6 @@ using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -43,7 +42,7 @@ internal static class ProductionReportReversalEndpoints
         {
             productionOrderId,
             reportId,
-            reason = body?.Reason,
+            reason = body?.Reason
         });
         var existingKey = await ManufacturingIdempotency.FindAsync(
             database,
@@ -199,7 +198,7 @@ internal static class ProductionReportReversalEndpoints
                     new DocumentReference("Manufacturing", "production_report", report.Id)
                     {
                         DocumentNumber = report.ReportNumber,
-                        Version = order.Version,
+                        Version = order.Version
                     },
                     outputLines),
                 cancellationToken);
@@ -216,7 +215,7 @@ internal static class ProductionReportReversalEndpoints
                     new DocumentReference("Manufacturing", "production_report", report.Id)
                     {
                         DocumentNumber = report.ReportNumber,
-                        Version = order.Version,
+                        Version = order.Version
                     },
                     returnPlans
                         .Select(plan => new StockMovementLine(
@@ -271,7 +270,7 @@ internal static class ProductionReportReversalEndpoints
             {
                 IssuedQuantity = newIssued,
                 ConsumedQuantity = newConsumed,
-                OverConsumedQuantity = newOverConsumed,
+                OverConsumedQuantity = newOverConsumed
             };
         }
 
@@ -310,7 +309,7 @@ internal static class ProductionReportReversalEndpoints
             LossQuantity = updatedLossQuantity,
             Yield = updatedYield,
             CompletedAt = reopen ? null : order.CompletedAt,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(order).CurrentValues.SetValues(updatedOrder);
@@ -325,7 +324,7 @@ internal static class ProductionReportReversalEndpoints
             ReversalMovementReference = movementReference,
             CreatedBy = session.UserId,
             CreatedAt = now,
-            Version = 1,
+            Version = 1
         };
 
         database.ProductionReportReversals.Add(reversal);
@@ -337,7 +336,7 @@ internal static class ProductionReportReversalEndpoints
             Key = idempotencyKey,
             ResourceId = reversal.Id,
             RequestFingerprint = fingerprint,
-            CreatedAt = now,
+            CreatedAt = now
         });
 
         var eventId = Guid.NewGuid();
@@ -373,7 +372,7 @@ internal static class ProductionReportReversalEndpoints
                         x.LotId,
                         x.SerialId,
                         x.Quantity,
-                        x.Uom,
+                        x.Uom
                     }),
                     consumptions = consumptions.Select(x => new
                     {
@@ -385,8 +384,8 @@ internal static class ProductionReportReversalEndpoints
                         x.Uom,
                         movementQuantity = x.MovementQuantity > 0m
                             ? x.MovementQuantity
-                            : materialIssueReport ? x.Quantity : 0m,
-                    }),
+                            : materialIssueReport ? x.Quantity : 0m
+                    })
                 },
                 now,
                 correlationId));
@@ -444,7 +443,7 @@ internal static class ProductionReportReversalEndpoints
                 {
                     status = order.Status,
                     version = order.Version,
-                    outputQuantity = order.OutputQuantity,
+                    outputQuantity = order.OutputQuantity
                 },
                 new
                 {
@@ -455,7 +454,7 @@ internal static class ProductionReportReversalEndpoints
                     movementReference,
                     orderStatus = updatedOrder.Status,
                     orderVersion = updatedOrder.Version,
-                    reopened = reopen,
+                    reopened = reopen
                 }),
             cancellationToken);
 

@@ -21,7 +21,7 @@ public partial class DetailPanel
     [Parameter] public bool HasNext { get; set; }
     [Parameter] public string? Position { get; set; }
 
-    private readonly string TitleId = $"detail-title-{Guid.NewGuid():N}";
+    private readonly string _titleId = $"detail-title-{Guid.NewGuid():N}";
     private bool _copied;
 
     private async Task CopyTitleAsync()
@@ -31,7 +31,7 @@ public partial class DetailPanel
             return;
         }
 
-        _copied = await JS.InvokeAsync<bool>("mwShell.copyText", Title);
+        _copied = await Js.InvokeAsync<bool>("mwShell.copyText", Title);
 
         if (!_copied)
         {

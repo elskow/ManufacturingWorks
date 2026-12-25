@@ -86,7 +86,7 @@ internal static partial class ServiceAccountEndpoints
             AllowedIpRanges = allowedIpRanges,
             CreatedAt = now,
             UpdatedAt = now,
-            Version = 1,
+            Version = 1
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -203,7 +203,7 @@ internal static partial class ServiceAccountEndpoints
             LegalEntityIds = legalEntityIds,
             AllowedIpRanges = allowedIpRanges,
             UpdatedAt = DateTimeOffset.UtcNow,
-            Version = version + 1,
+            Version = version + 1
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -257,7 +257,7 @@ internal static partial class ServiceAccountEndpoints
         {
             Status = ServiceAccountStatuses.Revoked,
             UpdatedAt = now,
-            Version = version + 1,
+            Version = version + 1
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);

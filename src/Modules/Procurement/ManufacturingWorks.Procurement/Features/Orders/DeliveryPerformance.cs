@@ -2,7 +2,6 @@ using ManufacturingWorks.Contracts;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -93,7 +92,7 @@ internal static class DeliveryPerformanceEndpoint
             .Select(row => new
             {
                 Row = row,
-                BusinessDate = Format.BusinessDate(timeZones[row.LegalEntityId], row.PostedAt),
+                BusinessDate = Format.BusinessDate(timeZones[row.LegalEntityId], row.PostedAt)
             })
             .Where(x => from is null || x.BusinessDate >= from)
             .Where(x => to is null || x.BusinessDate <= to)

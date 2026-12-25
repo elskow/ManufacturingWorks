@@ -8,7 +8,7 @@ public sealed class QualityAttachmentEntityValidator(QualityDbContext database) 
     public bool Supports(string entityType) => entityType switch
     {
         "quality.inspection_plan" or "quality.inspection" or "quality.nonconformance" or "quality.corrective_action" => true,
-        _ => false,
+        _ => false
     };
 
     public async Task<AttachmentEntityScope?> ResolveAsync(
@@ -39,7 +39,7 @@ public sealed class QualityAttachmentEntityValidator(QualityDbContext database) 
                 .Where(x => x.TenantId == tenantId && x.Id == entityId)
                 .Select(x => (Guid?)x.LegalEntityId)
                 .FirstOrDefaultAsync(cancellationToken),
-            _ => null,
+            _ => null
         };
 
         return legalEntityId is { } entity

@@ -3,7 +3,6 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using ManufacturingWorks.SharedKernel;
 
 namespace ManufacturingWorks.Accounting;
 
@@ -30,7 +29,7 @@ internal sealed class DokuPaymentAdapter(DokuCheckoutClient client) : IPaymentPr
                 true,
                 true,
                 256,
-                true),
+                true)
         ],
         [
             new(PaymentMethods.Qris, "QRIS", []),
@@ -51,8 +50,8 @@ internal sealed class DokuPaymentAdapter(DokuCheckoutClient client) : IPaymentPr
                     new("bss", "BSS"),
                     new("bjb", "BJB"),
                     new("sinarmas", "Sinarmas"),
-                    new("doku", "DOKU"),
-                ]),
+                    new("doku", "DOKU")
+                ])
         ]);
 
     public PaymentProviderDescriptor Descriptor => ProviderDescriptor;
@@ -174,13 +173,13 @@ internal sealed class DokuCheckoutClient(HttpClient http)
             {
                 amount,
                 invoice_number = request.Reference,
-                currency = request.Currency,
+                currency = request.Currency
             },
             payment = new
             {
                 payment_due_date = 60,
-                payment_method_types = new[] { methodCode },
-            },
+                payment_method_types = new[] { methodCode }
+            }
         };
         var body = JsonSerializer.SerializeToUtf8Bytes(payload);
         var requestId = Guid.NewGuid().ToString();
@@ -314,8 +313,8 @@ internal sealed class DokuCheckoutClient(HttpClient http)
                 "The virtual account bank code is not supported by the provider adapter.",
                 new Dictionary<string, string>
                 {
-                    ["bankCode"] = "Supported: bca, bni, bri, bsi, cimb, danamon, mandiri, permata, btn, bnc, bss, bjb, sinarmas, doku.",
-                }),
+                    ["bankCode"] = "Supported: bca, bni, bri, bsi, cimb, danamon, mandiri, permata, btn, bnc, bss, bjb, sinarmas, doku."
+                })
         };
     }
 

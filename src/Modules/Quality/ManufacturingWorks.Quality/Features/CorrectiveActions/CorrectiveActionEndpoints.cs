@@ -1,11 +1,9 @@
 using ManufacturingWorks.Contracts;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Quality;
 
@@ -43,7 +41,7 @@ internal static class CorrectiveActionEndpoints
                 new Dictionary<string, string>
                 {
                     ["ownerId"] = body.OwnerId == Guid.Empty ? "Required." : "Present.",
-                    ["dueDate"] = body.DueDate == default ? "Required." : "Present.",
+                    ["dueDate"] = body.DueDate == default ? "Required." : "Present."
                 });
         }
 
@@ -107,7 +105,7 @@ internal static class CorrectiveActionEndpoints
             ClosedAt = null,
             Version = 1,
             ActorUserId = actorUserId,
-            CorrelationId = correlationId,
+            CorrelationId = correlationId
         };
 
         var links = nonconformanceIds.Select(nonconformanceId => new CorrectiveActionNonconformance
@@ -115,7 +113,7 @@ internal static class CorrectiveActionEndpoints
             Id = Guid.NewGuid(),
             TenantId = tenantId,
             CorrectiveActionId = correctiveAction.Id,
-            NonconformanceId = nonconformanceId,
+            NonconformanceId = nonconformanceId
         }).ToList();
 
         database.CorrectiveActions.Add(correctiveAction);
@@ -140,7 +138,7 @@ internal static class CorrectiveActionEndpoints
                     correctiveAction.OwnerId,
                     correctiveAction.DueDate,
                     nonconformanceIds,
-                    correctiveAction.Status,
+                    correctiveAction.Status
                 },
                 now,
                 correlationId));
@@ -160,7 +158,7 @@ internal static class CorrectiveActionEndpoints
                     correctiveAction.ActionNumber,
                     correctiveAction.OwnerId,
                     correctiveAction.DueDate,
-                    nonconformanceIds,
+                    nonconformanceIds
                 }),
             cancellationToken);
 
@@ -312,7 +310,7 @@ internal static class CorrectiveActionEndpoints
         var ownerId = body.OwnerId ?? action.OwnerId;
         var dueDate = body.DueDate ?? action.DueDate;
 
-        if (ownerId == Guid.Empty || dueDate == default(DateOnly))
+        if (ownerId == Guid.Empty || dueDate == default)
         {
             throw new Rejection(
                 RejectionCodes.QUALITY_CAPA_OWNER_REQUIRED,
@@ -320,7 +318,7 @@ internal static class CorrectiveActionEndpoints
                 new Dictionary<string, string>
                 {
                     ["ownerId"] = ownerId == Guid.Empty ? "Required." : "Present.",
-                    ["dueDate"] = dueDate == default(DateOnly) ? "Required." : "Present.",
+                    ["dueDate"] = dueDate == default ? "Required." : "Present."
                 });
         }
 
@@ -360,7 +358,7 @@ internal static class CorrectiveActionEndpoints
             RootCause = rootCause,
             ActionTaken = actionTaken,
             VerificationNote = verificationNote,
-            Version = action.Version + 1,
+            Version = action.Version + 1
         };
 
         database.Entry(action).CurrentValues.SetValues(updated);
@@ -387,7 +385,7 @@ internal static class CorrectiveActionEndpoints
                     updated.ActionTaken,
                     updated.VerificationNote,
                     nonconformanceIds = links,
-                    updatedBy = actorUserId,
+                    updatedBy = actorUserId
                 },
                 now,
                 correlationId));
@@ -407,7 +405,7 @@ internal static class CorrectiveActionEndpoints
                     action.DueDate,
                     action.RootCause,
                     action.ActionTaken,
-                    action.VerificationNote,
+                    action.VerificationNote
                 },
                 new
                 {
@@ -416,7 +414,7 @@ internal static class CorrectiveActionEndpoints
                     updated.RootCause,
                     updated.ActionTaken,
                     updated.VerificationNote,
-                    updated.Version,
+                    updated.Version
                 }),
             cancellationToken);
 
@@ -549,7 +547,7 @@ internal static class CorrectiveActionEndpoints
                 Id = Guid.NewGuid(),
                 TenantId = tenantId,
                 CorrectiveActionId = action.Id,
-                NonconformanceId = nonconformanceId,
+                NonconformanceId = nonconformanceId
             }));
             updatedIds = currentIds.Concat(changedIds).OrderBy(x => x).ToList();
         }
@@ -595,7 +593,7 @@ internal static class CorrectiveActionEndpoints
                     updated.ActionTaken,
                     updated.VerificationNote,
                     nonconformanceIds = updatedIds,
-                    updatedBy = actorUserId,
+                    updatedBy = actorUserId
                 },
                 now,
                 correlationId));
@@ -734,7 +732,7 @@ internal static class CorrectiveActionEndpoints
             Status = QualityStatuses.CorrectiveActionClosed,
             VerificationNote = verificationNote,
             ClosedAt = now,
-            Version = action.Version + 1,
+            Version = action.Version + 1
         };
 
         database.Entry(action).CurrentValues.SetValues(updated);
@@ -760,7 +758,7 @@ internal static class CorrectiveActionEndpoints
                     nonconformanceIds = links,
                     verificationNoteRef = verificationNote,
                     closedBy = actorUserId,
-                    closedAt = now,
+                    closedAt = now
                 },
                 now,
                 correlationId));

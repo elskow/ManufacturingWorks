@@ -2,9 +2,6 @@ using System.Globalization;
 using System.Text.Json;
 using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.JSInterop;
 
 namespace ManufacturingWorks.Web.Components.Pages.Reporting;
 
@@ -29,7 +26,7 @@ public partial class Reports
             new(UiText.T("Planned"), QuantityAggregateText(planned), UiText.T("Planned output")),
             new(UiText.T("Actual output"), QuantityAggregateText(output), UiText.T("Good output reported")),
             new(UiText.T("Scrap"), QuantityAggregateText(scrap), _scrapKpi is null ? UiText.T("Scrapped quantity") : UiText.T("{0} v{1}", _scrapKpi.Code, _scrapKpi.Version), scrap.Value is > 0 ? "warn" : null),
-            new(UiText.T("Yield"), averageYield is null ? "—" : FormatPercent(averageYield.Value), _kpi is null ? UiText.T("Actual output ÷ actual input") : UiText.T("{0} v{1}", _kpi.Code, _kpi.Version)),
+            new(UiText.T("Yield"), averageYield is null ? "—" : FormatPercent(averageYield.Value), _kpi is null ? UiText.T("Actual output ÷ actual input") : UiText.T("{0} v{1}", _kpi.Code, _kpi.Version))
         ];
 
         var (rows, uom, mixed) = CommonUnitRows("plannedQuantity", "actualQuantity");
@@ -83,7 +80,7 @@ public partial class Reports
             new(UiText.T("Output value"), MoneyTotalText(outputValue), UiText.T("Output valued at cost")),
             new(UiText.T("Variance value"), hasVarianceValue ? MoneyTotalText(varianceValue) : "—", hasVarianceValue ? UiText.T("WIP minus output at close") : UiText.T("No closed orders in period"), !hasVarianceValue || varianceValue.Currency is null ? null : varianceValue.Amount > 0 ? "danger" : varianceValue.Amount < 0 ? "success" : null),
             new(UiText.T("Output variance"), variance is null ? UiText.T("Multiple units") : SignedQuantity(variance.Value, varianceUom), UiText.T("Reported minus planned"), variance is null || variance == 0 ? null : variance > 0 ? "success" : "danger"),
-            new(UiText.T("Orders with variance"), ordersWithVariance.ToString(CultureInfo.InvariantCulture), UiText.T("Material or output variance")),
+            new(UiText.T("Orders with variance"), ordersWithVariance.ToString(CultureInfo.InvariantCulture), UiText.T("Material or output variance"))
         ];
 
         var (rows, uom, mixed) = CommonUnitRows("plannedOutputQuantity", "reportedOutputQuantity");
@@ -133,7 +130,7 @@ public partial class Reports
             new(UiText.T("Quantity"), QuantityAggregateText(quantity), UiText.T("Total scrapped or lost")),
             new(UiText.T("Orders"), orders.ToString(CultureInfo.InvariantCulture), UiText.T("Production orders affected")),
             new(UiText.T("Reasons"), reasons.ToString(CultureInfo.InvariantCulture), UiText.T("Distinct reason codes")),
-            new(UiText.T("Avg rate"), averageRate is null ? "—" : FormatPercent(averageRate.Value), _kpi is null ? UiText.T("Scrap ÷ planned output") : UiText.T("{0} v{1}", _kpi.Code, _kpi.Version)),
+            new(UiText.T("Avg rate"), averageRate is null ? "—" : FormatPercent(averageRate.Value), _kpi is null ? UiText.T("Scrap ÷ planned output") : UiText.T("{0} v{1}", _kpi.Code, _kpi.Version))
         ];
 
         var kinds = _rows
@@ -165,7 +162,7 @@ public partial class Reports
                 Records = group.Sum(row => IntValue(row, "recordCount")),
                 Quantity = group
                     .Select(row => TryGet(row, "quantity", out var element) && TryQuantity(element, out var value, out _) ? value : 0m)
-                    .Sum(),
+                    .Sum()
             })
             .ToList();
 

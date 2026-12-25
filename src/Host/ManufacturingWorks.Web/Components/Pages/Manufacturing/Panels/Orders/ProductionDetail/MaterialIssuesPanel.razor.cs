@@ -6,7 +6,7 @@ namespace ManufacturingWorks.Web.Components.Pages.Manufacturing.Panels.Orders.Pr
 
 public partial class MaterialIssuesPanel
 {
-    [Parameter, EditorRequired] public ProductionOrder Order { get; set; } = default!;
+    [Parameter, EditorRequired] public ProductionOrder Order { get; set; } = null!;
 
     [Parameter] public IReadOnlyList<Item> Items { get; set; } = [];
 
@@ -22,7 +22,7 @@ public partial class MaterialIssuesPanel
 
     [Parameter] public EventCallback<ApiProblem?> OnProblem { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
     private ProductionOrder? _preparedOrder;
     private List<StorageLocation> _stockLocations = [];
@@ -59,7 +59,7 @@ public partial class MaterialIssuesPanel
                 ItemId = x.ItemId,
                 Quantity = (x.RequiredQuantity.Amount - x.IssuedQuantity.Amount)
                     .ToString("0.000000", CultureInfo.InvariantCulture),
-                Uom = x.RequiredQuantity.Uom,
+                Uom = x.RequiredQuantity.Uom
             })
             .ToList();
 
@@ -140,7 +140,7 @@ public partial class MaterialIssuesPanel
                 storageLocationId = locationId,
                 lotId = line.LotId,
                 serialId = line.SerialId,
-                overrideReason = string.IsNullOrWhiteSpace(line.OverrideReason) ? null : line.OverrideReason.Trim(),
+                overrideReason = string.IsNullOrWhiteSpace(line.OverrideReason) ? null : line.OverrideReason.Trim()
             });
         }
 

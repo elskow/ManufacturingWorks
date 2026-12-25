@@ -1,3 +1,4 @@
+@using System.Globalization
 @page "/sales/compose"
 
 <PageTitle>@(AppCatalog.TitleFor("sales", "compose")) · ManufacturingWorks</PageTitle>
@@ -20,7 +21,7 @@ else
 
     @if (_accessDenied)
     {
-        <EmptyState Icon="Lucide.Shield"
+        <EmptyState Icon="Shield"
                     Title="@UiText.T("Composing orders is not available to you")"
                     Description="@UiText.T("Your account does not carry sales.order.manage. Ask a tenant administrator for the matching role.")" />
     }
@@ -34,11 +35,11 @@ else
                     <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(created.Status)">@Display.Label(created.Status)</span>
                 </div>
                 <p class="text-muted">
-                    @UiText.T(created.Lines.Count == 1 ? "{0} line · {1} · requested {2}" : "{0} lines · {1} · requested {2}", created.Lines.Count, Display.Money(created.TotalAmount), created.RequestedDeliveryDate.ToString("yyyy-MM-dd"))
+                    @UiText.T(created.Lines.Count == 1 ? "{0} line · {1} · requested {2}" : "{0} lines · {1} · requested {2}", created.Lines.Count, Display.Money(created.TotalAmount), created.RequestedDeliveryDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
                 </p>
                 <div class="flex flex-wrap gap-2">
                     <a class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" href="/flow/order-to-cash">
-                        <Blazicon Svg="@(Lucide.Kanban.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                        <Blazicon Svg="@(Kanban.WithSize("14px"))" aria-hidden="true" focusable="false" />
                         <span>@UiText.T("Open the flow board")</span>
                     </a>
                     <a class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" href="@($"/sales/orders?entity={created.LegalEntityId}&order={created.Id}")">@UiText.T("Open in Sales")</a>
@@ -69,7 +70,7 @@ else
             </section>
 
             <p class="m-0 inline-flex items-center gap-1.5 text-xs text-muted">
-                <Blazicon Svg="@(Lucide.MousePointerClick.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                <Blazicon Svg="@(MousePointerClick.WithSize("13px"))" aria-hidden="true" focusable="false" />
                 <span>@UiText.T("Tap or drag an item into the tray to add a line. Tap a customer card to pin the customer. Adding the same item twice raises its quantity.")</span>
             </p>
             <p class="sr-only" aria-live="polite">@_trayAnnouncement</p>
@@ -157,17 +158,17 @@ else
                         @if (Customer is { } selectedCustomer)
                         {
                             <span class="inline-flex items-center gap-2 text-sm font-semibold text-ink">
-                                <Blazicon Svg="@(Lucide.Users.WithSize("15px"))" aria-hidden="true" focusable="false" />
+                                <Blazicon Svg="@(Users.WithSize("15px"))" aria-hidden="true" focusable="false" />
                                 <span>@selectedCustomer.Code · @selectedCustomer.Name</span>
                             </span>
                             <button type="button" class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="@UiText.T("Clear customer")" @onclick="() => _customerId = null">
-                                <Blazicon Svg="@(Lucide.X.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                                <Blazicon Svg="@(X.WithSize("14px"))" aria-hidden="true" focusable="false" />
                             </button>
                         }
                         else
                         {
                             <span class="inline-flex items-center gap-2 text-[0.8125rem] text-muted">
-                                <Blazicon Svg="@(Lucide.Users.WithSize("16px"))" aria-hidden="true" focusable="false" />
+                                <Blazicon Svg="@(Users.WithSize("16px"))" aria-hidden="true" focusable="false" />
                                 <span>@UiText.T("Drag a customer here, or click one on the shelf.")</span>
                             </span>
                         }
@@ -217,7 +218,7 @@ else
                                             <span class="block text-[0.6875rem] font-normal text-muted">@line.ItemCode</span>
                                         </span>
                                         <button type="button" class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="@UiText.T("Remove {0}", line.ItemName)" @onclick="() => RemoveLine(line)">
-                                            <Blazicon Svg="@(Lucide.X.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                                            <Blazicon Svg="@(X.WithSize("14px"))" aria-hidden="true" focusable="false" />
                                         </button>
                                     </div>
                                     <div class="grid grid-cols-[minmax(6rem,1fr)_2.5rem_minmax(6rem,8rem)_auto] items-center gap-2 max-[960px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">

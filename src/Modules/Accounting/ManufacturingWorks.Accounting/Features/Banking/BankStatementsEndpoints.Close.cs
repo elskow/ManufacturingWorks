@@ -1,6 +1,6 @@
+using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -62,9 +62,9 @@ internal static partial class BankStatementsEndpoints
                 "The statement closing balance differs from its matched line total.",
                 new Dictionary<string, string>
                 {
-                    ["difference"] = difference.ToString("0.0000"),
-                    ["matchedTotal"] = matchedTotal.ToString("0.0000"),
-                    ["unmatchedLineCount"] = unmatchedLineCount.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    ["difference"] = difference.ToString("0.0000", CultureInfo.InvariantCulture),
+                    ["matchedTotal"] = matchedTotal.ToString("0.0000", CultureInfo.InvariantCulture),
+                    ["unmatchedLineCount"] = unmatchedLineCount.ToString(CultureInfo.InvariantCulture)
                 });
         }
 
@@ -75,7 +75,7 @@ internal static partial class BankStatementsEndpoints
             Difference = difference,
             ClosedAt = now,
             ClosedByUserId = session.UserId,
-            Version = statement.Version + 1,
+            Version = statement.Version + 1
         };
 
         database.Entry(statement).CurrentValues.SetValues(closed);
@@ -100,7 +100,7 @@ internal static partial class BankStatementsEndpoints
                     unmatchedLineCount,
                     closedBy = session.UserId,
                     closedAt = now,
-                    occurredAt = now,
+                    occurredAt = now
                 },
                 now,
                 httpContext.TraceIdentifier));
@@ -129,7 +129,7 @@ internal static partial class BankStatementsEndpoints
                     difference,
                     unmatchedLineCount,
                     closedBy = session.UserId,
-                    closedAt = now,
+                    closedAt = now
                 }),
             cancellationToken);
 

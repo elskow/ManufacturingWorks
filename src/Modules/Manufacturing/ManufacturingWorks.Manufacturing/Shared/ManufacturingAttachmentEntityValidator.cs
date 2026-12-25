@@ -8,7 +8,7 @@ public sealed class ManufacturingAttachmentEntityValidator(ManufacturingDbContex
     public bool Supports(string entityType) => entityType switch
     {
         "manufacturing.production_order" or "manufacturing.production_report" => true,
-        _ => false,
+        _ => false
     };
 
     public async Task<AttachmentEntityScope?> ResolveAsync(
@@ -31,7 +31,7 @@ public sealed class ManufacturingAttachmentEntityValidator(ManufacturingDbContex
                     where report.TenantId == tenantId && order.TenantId == tenantId && report.Id == entityId
                     select new AttachmentEntityScope("legal_entity", order.LegalEntityId))
                 .FirstOrDefaultAsync(cancellationToken),
-            _ => null,
+            _ => null
         };
     }
 }

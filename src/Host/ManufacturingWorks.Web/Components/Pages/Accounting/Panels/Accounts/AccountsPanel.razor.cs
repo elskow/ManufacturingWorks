@@ -31,7 +31,7 @@ public partial class AccountsPanel
     private Guid? _loadedEntityId;
     private int _loadVersion;
 
-    private bool _canAccountManage => Session.HasPermission("accounting.account.manage");
+    private bool CanAccountManage => Session.HasPermission("accounting.account.manage");
 
     private string NormalBalance => AccountingInputs.NormalBalanceFor(_newAccountType);
 
@@ -114,7 +114,7 @@ public partial class AccountsPanel
                 legalEntityId = entityId,
                 type = _newAccountType,
                 normalBalance = NormalBalance,
-                controlRole = AccountingInputs.NullIfEmpty(_newAccountControlRole),
+                controlRole = AccountingInputs.NullIfEmpty(_newAccountControlRole)
             },
             idempotencyKey: AccountingInputs.NewKey("account"));
 
@@ -131,7 +131,7 @@ public partial class AccountsPanel
         _newAccountName = "";
         _newAccountType = "asset";
         _newAccountControlRole = "";
-        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-account");
+        await Js.InvokeVoidAsync("mwShell.closeCreatePanel", "create-account");
         await LoadAsync(entityId);
     }
 
@@ -152,7 +152,7 @@ public partial class AccountsPanel
                 UiText.T("Type"),
                 UiText.T("Normal balance"),
                 UiText.T("Control role"),
-                UiText.T("Status"),
+                UiText.T("Status")
             };
             var rows = FilteredAccounts
                 .Select(account => (IReadOnlyList<string>)new[]
@@ -162,10 +162,10 @@ public partial class AccountsPanel
                     AccountingInputs.AccountTypeLabel(account.Type),
                     AccountingInputs.NormalBalanceLabel(account.NormalBalance),
                     account.ControlRole is { Length: > 0 } role ? AccountingInputs.RoleLabel(role) : "",
-                    account.Active ? UiText.T("Active") : UiText.T("Inactive"),
+                    account.Active ? UiText.T("Active") : UiText.T("Inactive")
                 })
                 .ToList();
-            await CsvExport.DownloadAsync(JS, "chart-of-accounts", headers, rows);
+            await CsvExport.DownloadAsync(Js, "chart-of-accounts", headers, rows);
         }
         finally
         {

@@ -1,12 +1,13 @@
+@using System.Globalization
 <DetailPanel Eyebrow="@UiText.T("Corrective action")" Title="@Action.ActionNumber" Status="@Action.Status" OnClose="OnClose">
     <Actions>
-        @if (Action.Status == "open" && _canCapaManage)
+        @if (Action.Status == "open" && CanCapaManage)
         {
             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OnLinkNonconformance.InvokeAsync(Action)" disabled="@Busy">
                 @UiText.T("Link nonconformance")
             </button>
             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-7 px-2.5 text-xs" @onclick="() => OnCloseAction.InvokeAsync(Action)" disabled="@Busy">
-                <Blazicon Svg="@(Lucide.CircleCheck.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                <Blazicon Svg="@(CircleCheck.WithSize("13px"))" aria-hidden="true" focusable="false" />
                 <span>@UiText.T("Close corrective action")</span>
             </button>
         }
@@ -19,7 +20,7 @@
         <div>
             <dt class="text-xs font-semibold text-muted">@UiText.T("Due date")</dt>
             <dd class="m-0 mt-0.5 tabular-nums @(IsOverdue ? "text-danger-text font-semibold" : "")">
-                @Action.DueDate.ToString("yyyy-MM-dd")
+                @Action.DueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
                 @if (IsOverdue)
                 {
                     <span class="ml-1 inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-danger-line bg-danger-bg text-danger-text">@UiText.T("Overdue")</span>

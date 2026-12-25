@@ -1,6 +1,5 @@
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.MasterData;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using ContractCustomerInvoiceRequest = ManufacturingWorks.Contracts.Accounting.CustomerInvoiceRequest;
 
@@ -160,7 +159,7 @@ internal static class CustomerInvoiceWorkflow
                 UnitPrice = Amounts.RoundMoney(SalesFormat.NetUnitPrice(line.UnitPrice, line.DiscountPercent)),
                 LineAmount = SalesFormat.LineAmount(line.DeliveredQuantity, line.UnitPrice, line.DiscountPercent),
                 TaxCode = taxCodes.GetValueOrDefault(line.ItemId),
-                Description = null,
+                Description = null
             })
             .ToList();
         var netAmount = Amounts.RoundMoney(lines.Sum(x => x.LineAmount));
@@ -185,7 +184,7 @@ internal static class CustomerInvoiceWorkflow
             FailureCode = null,
             InvoiceId = null,
             InvoiceNumber = null,
-            CreatedBy = existing?.CreatedBy ?? userId,
+            CreatedBy = existing?.CreatedBy ?? userId
         };
 
         var futureDateFailure = invoiceDate > businessDate ? SalesRejections.InvoiceDateFuture : null;
@@ -351,7 +350,7 @@ internal static class CustomerInvoiceWorkflow
                 Status = CustomerInvoiceRequestStatuses.Failed,
                 FailureCode = attempt.FailureCode ?? RejectionCodes.SALES_INVOICE_UNAVAILABLE,
                 InvoiceId = null,
-                InvoiceNumber = null,
+                InvoiceNumber = null
             };
 
             database.Entry(request).CurrentValues.SetValues(failedRequest);
@@ -389,7 +388,7 @@ internal static class CustomerInvoiceWorkflow
             {
                 SalesOrderLineId = group.Key,
                 Quantity = Amounts.RoundQuantity(group.Sum(x => x.Quantity)),
-                RequestAmount = Amounts.RoundMoney(group.Sum(x => x.LineAmount)),
+                RequestAmount = Amounts.RoundMoney(group.Sum(x => x.LineAmount))
             })
             .ToList();
         var requestedTotal = Amounts.RoundMoney(requestedGroups.Sum(x => x.RequestAmount));
@@ -422,7 +421,7 @@ internal static class CustomerInvoiceWorkflow
             var updatedLine = line with
             {
                 InvoicedQuantity = Amounts.RoundQuantity(line.InvoicedQuantity + group.Quantity),
-                InvoicedAmount = Amounts.RoundMoney(line.InvoicedAmount + allocatedAmounts[group.SalesOrderLineId]),
+                InvoicedAmount = Amounts.RoundMoney(line.InvoicedAmount + allocatedAmounts[group.SalesOrderLineId])
             };
 
             SalesReservations.UpdateLine(database, updatedLine);
@@ -441,7 +440,7 @@ internal static class CustomerInvoiceWorkflow
         {
             Version = bumpOrderVersion ? order.Version + 1 : order.Version,
             Status = nextStatus,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(order).CurrentValues.SetValues(updatedOrder);
@@ -452,7 +451,7 @@ internal static class CustomerInvoiceWorkflow
             InvoiceId = invoice.InvoiceId,
             InvoiceNumber = invoice.Number,
             InvoiceDate = request.InvoiceDate,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(delivery).CurrentValues.SetValues(updatedDelivery);
@@ -466,7 +465,7 @@ internal static class CustomerInvoiceWorkflow
             Currency = invoice.Currency,
             NetAmount = Amounts.RoundMoney(invoice.NetAmount),
             TaxAmount = Amounts.RoundMoney(invoice.TaxAmount),
-            TotalAmount = Amounts.RoundMoney(invoice.TotalAmount),
+            TotalAmount = Amounts.RoundMoney(invoice.TotalAmount)
         };
 
         database.Entry(request).CurrentValues.SetValues(updatedRequest);
@@ -507,8 +506,8 @@ internal static class CustomerInvoiceWorkflow
                         x.Quantity,
                         x.Uom,
                         x.UnitPrice,
-                        x.LineAmount,
-                    }),
+                        x.LineAmount
+                    })
                 },
                 now,
                 resolvedCorrelationId));
@@ -571,8 +570,8 @@ internal static class CustomerInvoiceWorkflow
                         x.Uom,
                         x.LotId,
                         x.SerialId,
-                        x.StorageLocationId,
-                    }),
+                        x.StorageLocationId
+                    })
                 },
                 confirmedEvent.ConfirmedAt,
                 correlationId));

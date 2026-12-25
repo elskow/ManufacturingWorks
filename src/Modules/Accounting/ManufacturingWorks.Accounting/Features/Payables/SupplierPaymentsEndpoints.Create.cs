@@ -2,7 +2,6 @@ using ManufacturingWorks.Contracts;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -123,7 +122,7 @@ internal static partial class SupplierPaymentsEndpoints
             Status = SubledgerStatuses.Draft,
             CreatedByUserId = session.UserId,
             CreatedAt = now,
-            Version = 1,
+            Version = 1
         };
 
         var rows = allocations.Select(allocation => new SupplierPaymentAllocation
@@ -132,7 +131,7 @@ internal static partial class SupplierPaymentsEndpoints
             TenantId = tenantId,
             SupplierPaymentId = paymentId,
             SupplierInvoiceId = allocation.InvoiceId,
-            Amount = allocation.Amount,
+            Amount = allocation.Amount
         }).ToList();
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -207,7 +206,7 @@ internal static partial class SupplierPaymentsEndpoints
                     payment.WithholdingAccountId,
                     payment.NetCashAmount,
                     allocationCount = rows.Count,
-                    payment.Status,
+                    payment.Status
                 }),
             cancellationToken);
 

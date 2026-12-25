@@ -133,7 +133,7 @@ internal static class PartnerContactsUpdateEndpoint
                 new Dictionary<string, string>
                 {
                     ["email"] = "Provide an email address or a telephone number.",
-                    ["phone"] = "Provide an email address or a telephone number.",
+                    ["phone"] = "Provide an email address or a telephone number."
                 });
         }
 
@@ -154,7 +154,7 @@ internal static class PartnerContactsUpdateEndpoint
             Phone = phone,
             Role = role,
             IsActive = isActive,
-            Version = existing.Version + 1,
+            Version = existing.Version + 1
         };
         var now = DateTimeOffset.UtcNow;
 
@@ -231,7 +231,7 @@ internal static class PartnerContactsDeactivateEndpoint
         var after = existing with
         {
             IsActive = false,
-            Version = existing.Version + 1,
+            Version = existing.Version + 1
         };
         var now = DateTimeOffset.UtcNow;
 
@@ -291,7 +291,7 @@ internal static class PartnerContactWrite
                 new Dictionary<string, string>
                 {
                     ["email"] = "Provide an email address or a telephone number.",
-                    ["phone"] = "Provide an email address or a telephone number.",
+                    ["phone"] = "Provide an email address or a telephone number."
                 });
         }
 
@@ -305,7 +305,7 @@ internal static class PartnerContactWrite
             Email = email,
             Phone = phone,
             Role = role,
-            IsActive = true,
+            IsActive = true
         };
     }
 

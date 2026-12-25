@@ -118,7 +118,7 @@ public sealed class PriceResolver(
             new Dictionary<string, string>
             {
                 ["itemId"] = query.ItemId.ToString(),
-                ["legalEntityId"] = query.LegalEntityId.ToString(),
+                ["legalEntityId"] = query.LegalEntityId.ToString()
             });
     }
 
@@ -171,7 +171,7 @@ public sealed class PriceResolver(
             {
                 ["itemId"] = query.ItemId.ToString(),
                 ["supplierId"] = query.PartnerId.ToString(),
-                ["legalEntityId"] = query.LegalEntityId.ToString(),
+                ["legalEntityId"] = query.LegalEntityId.ToString()
             });
     }
 
@@ -198,7 +198,7 @@ public sealed class PriceResolver(
                 new Dictionary<string, string>
                 {
                     ["itemId"] = query.ItemId.ToString(),
-                    ["legalEntityId"] = query.LegalEntityId.ToString(),
+                    ["legalEntityId"] = query.LegalEntityId.ToString()
                 });
     }
 

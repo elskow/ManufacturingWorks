@@ -1,9 +1,4 @@
-using System.Globalization;
-using System.Security.Claims;
-using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
-using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Accounting;
@@ -143,7 +138,7 @@ internal static class CustomerCreditNotePosting
             TaxCode = line.TaxCode,
             NetAmount = line.NetAmount,
             TaxAmount = line.TaxAmount,
-            GrossAmount = line.GrossAmount,
+            GrossAmount = line.GrossAmount
         }).ToList();
 
     internal static async Task<JournalPosting> PostJournalAsync(
@@ -178,7 +173,7 @@ internal static class CustomerCreditNotePosting
             Subledger.Debit(
                 accounts[ControlRoles.Revenue],
                 prepared.NetAmount,
-                $"{number} revenue reversal {invoiceNumber}"),
+                $"{number} revenue reversal {invoiceNumber}")
         };
 
         foreach (var line in prepared.Lines.Where(x => x.TaxAmount > 0m))

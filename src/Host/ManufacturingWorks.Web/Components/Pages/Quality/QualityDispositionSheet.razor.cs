@@ -1,13 +1,12 @@
+using System.Globalization;
 using ManufacturingWorks.Web.Services;
 using Microsoft.AspNetCore.Components;
-using Microsoft.JSInterop;
-using System.Globalization;
 
 namespace ManufacturingWorks.Web.Components.Pages.Quality;
 
 public partial class QualityDispositionSheet
 {
-    [Parameter, EditorRequired] public Inspection Inspection { get; set; } = default!;
+    [Parameter, EditorRequired] public Inspection Inspection { get; set; } = null!;
 
     [Parameter] public IReadOnlyList<Item> Items { get; set; } = [];
 
@@ -15,7 +14,7 @@ public partial class QualityDispositionSheet
 
     [Parameter] public EventCallback OnCancel { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
     private static readonly (string Value, string Label)[] Decisions =
     [
@@ -181,8 +180,8 @@ public partial class QualityDispositionSheet
             return true;
         }
 
-        return DateOnly.TryParse(row.ReworkStart, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out start)
-            && DateOnly.TryParse(row.ReworkFinish, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out finish)
+        return DateOnly.TryParse(row.ReworkStart, CultureInfo.InvariantCulture, DateTimeStyles.None, out start)
+            && DateOnly.TryParse(row.ReworkFinish, CultureInfo.InvariantCulture, DateTimeStyles.None, out finish)
             && start <= finish;
     }
 
@@ -226,7 +225,7 @@ public partial class QualityDispositionSheet
 
         foreach (var row in _rows.Where(row => !row.Posted))
         {
-            var quantity = decimal.Parse(row.Quantity, System.Globalization.CultureInfo.InvariantCulture);
+            var quantity = decimal.Parse(row.Quantity, CultureInfo.InvariantCulture);
             var createRework = row.Decision == "rework" && row.CreateRework;
             _ = TryReworkDates(row, out var reworkStart, out var reworkFinish);
             object payload = createRework
@@ -238,19 +237,19 @@ public partial class QualityDispositionSheet
                     inspectionId = Inspection.Id,
                     reworkProductionOrder = new
                     {
-                        plannedStart = reworkStart.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
-                        plannedFinish = reworkFinish.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                        plannedStart = reworkStart.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                        plannedFinish = reworkFinish.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                         facilityId = row.ReworkFacilityId,
                         outputItemId = row.ItemId,
-                        quantity = new { value = SheetInputs.Quantity(quantity), uom = row.Uom },
-                    },
+                        quantity = new { value = SheetInputs.Quantity(quantity), uom = row.Uom }
+                    }
                 }
                 : new
                 {
                     decision = row.Decision,
                     quantity = new { value = SheetInputs.Quantity(quantity), uom = row.Uom },
                     appliesToStockStatus = TargetFor(row.Decision),
-                    inspectionId = Inspection.Id,
+                    inspectionId = Inspection.Id
                 };
             var result = await Api.PostAsync<Disposition>(
                 $"nonconformances/{row.Id}/dispositions",
@@ -335,9 +334,9 @@ public partial class QualityDispositionSheet
 
         public bool CreateRework { get; set; }
 
-        public string ReworkStart { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+        public string ReworkStart { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-        public string ReworkFinish { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+        public string ReworkFinish { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
         public Guid? ReworkFacilityId { get; set; }
 

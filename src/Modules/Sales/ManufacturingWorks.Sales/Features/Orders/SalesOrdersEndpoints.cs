@@ -3,11 +3,9 @@ using System.Security.Claims;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Sales;
 
@@ -192,7 +190,7 @@ internal static class SalesOrdersEndpoints
                 new Dictionary<string, string>
                 {
                     ["legalEntityId"] = "Required.",
-                    ["customerId"] = "Required.",
+                    ["customerId"] = "Required."
                 });
         }
 
@@ -316,7 +314,7 @@ internal static class SalesOrdersEndpoints
                     new Dictionary<string, string>
                     {
                         [$"{field}.itemId"] = "Required.",
-                        [$"{field}.warehouseId"] = "Required.",
+                        [$"{field}.warehouseId"] = "Required."
                     });
             }
 
@@ -371,7 +369,7 @@ internal static class SalesOrdersEndpoints
                         new Dictionary<string, string>
                         {
                             ["sourceQuotationId"] = quotation.Id.ToString(),
-                            [$"{field}.itemId"] = payload.ItemId.ToString(),
+                            [$"{field}.itemId"] = payload.ItemId.ToString()
                         });
                 }
 
@@ -504,7 +502,7 @@ internal static class SalesOrdersEndpoints
                 DiscountOverrideReason = overrideReason,
                 Currency = currency,
                 LineAmount = lineAmount,
-                InvoicedAmount = 0,
+                InvoicedAmount = 0
             });
         }
 
@@ -520,7 +518,7 @@ internal static class SalesOrdersEndpoints
                 {
                     ["sourceQuotationId"] = quotation.Id.ToString(),
                     ["totalAmount"] = Format.MoneyValue(total),
-                    ["quotationTotalAmount"] = Format.MoneyValue(quotation.TotalAmount),
+                    ["quotationTotalAmount"] = Format.MoneyValue(quotation.TotalAmount)
                 });
         }
 
@@ -596,7 +594,7 @@ internal static class SalesOrdersEndpoints
             TotalAmount = total,
             CreatedBy = session.UserId,
             CreatedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.SalesOrders.Add(order);
@@ -651,8 +649,8 @@ internal static class SalesOrdersEndpoints
                         x.PriceListCode,
                         x.PriceBreakMinimumQuantity,
                         x.DiscountPercent,
-                        x.RequiredDate,
-                    }),
+                        x.RequiredDate
+                    })
                 },
                 now,
                 SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
@@ -714,7 +712,7 @@ internal static class SalesOrdersEndpoints
                 new Dictionary<string, string>
                 {
                     ["purchaseOrderId"] = "Required.",
-                    ["counterpartLegalEntityId"] = "Required.",
+                    ["counterpartLegalEntityId"] = "Required."
                 });
         }
 
@@ -756,7 +754,7 @@ internal static class SalesOrdersEndpoints
             IntercompanyPurchaseOrderId = purchaseOrderId,
             CounterpartLegalEntityId = counterpartEntityId,
             Version = order.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(order).CurrentValues.SetValues(updated);

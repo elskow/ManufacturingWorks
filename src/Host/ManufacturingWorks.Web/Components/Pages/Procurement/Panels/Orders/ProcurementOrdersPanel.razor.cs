@@ -1,7 +1,7 @@
+using System.Globalization;
 using Blazicons;
 using Microsoft.AspNetCore.Components;
 using ManufacturingWorks.Web.Components.Shared;
-using static Blazicons.Lucide;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Procurement.Panels.Orders;
@@ -16,11 +16,11 @@ public partial class ProcurementOrdersPanel
 
     [Parameter] public Guid? QuotationPreselect { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    [Inject] private FlowChains Chains { get; set; } = default!;
+    [Inject] private FlowChains Chains { get; set; } = null!;
 
     private bool _busy;
     private bool _loaded;
@@ -57,11 +57,11 @@ public partial class ProcurementOrdersPanel
     private ChainResult? _chainResult;
     private bool _chainBusy;
 
-    private bool _canOrderManage => Session.HasPermission("procurement.order.manage");
-    private bool _canOrderApprove => Session.HasPermission("procurement.order.approve");
-    private bool _canReceiptPost => Session.HasPermission("procurement.receipt.post");
-    private bool _canReturnManage => Session.HasPermission("procurement.return.manage");
-    private bool _canManageTerms => Session.HasPermission("masterdata.payment-term.manage");
+    private bool CanOrderManage => Session.HasPermission("procurement.order.manage");
+    private bool CanOrderApprove => Session.HasPermission("procurement.order.approve");
+    private bool CanReceiptPost => Session.HasPermission("procurement.receipt.post");
+    private bool CanReturnManage => Session.HasPermission("procurement.return.manage");
+    private bool CanManageTerms => Session.HasPermission("masterdata.payment-term.manage");
 
     private IEnumerable<BusinessPartner> Suppliers =>
         _suppliers.Where(x => x.IsActive && x.IsSupplier).OrderBy(x => x.Code, StringComparer.Ordinal);
@@ -91,7 +91,7 @@ public partial class ProcurementOrdersPanel
         var partners = await Api.GetAllAsync<BusinessPartner>("business-partners");
         var items = await Api.GetAllAsync<Item>("items");
         var memberships = await Api.GetAllAsync<Membership>("memberships");
-        var terms = _canManageTerms
+        var terms = CanManageTerms
             ? await Api.GetAllAsync<PaymentTerms>("payment-terms")
             : new ApiResponse<List<PaymentTerms>>(false, 0, null, null);
 
@@ -487,39 +487,39 @@ public partial class ProcurementOrdersPanel
     }
 
     private bool CanSubmitOrder(PurchaseOrder order) =>
-        _canOrderManage && order.Status == "draft";
+        CanOrderManage && order.Status == "draft";
 
     private bool CanApproveOrder(PurchaseOrder order) =>
-        _canOrderApprove
+        CanOrderApprove
         && order.Status == "pending_approval"
         && order.CreatedBy != Session.UserId;
 
     private bool CanRejectOrder(PurchaseOrder order) =>
-        _canOrderApprove
+        CanOrderApprove
         && order.Status is "submitted" or "pending_approval"
         && order.CreatedBy != Session.UserId;
 
     private bool CanIssueOrder(PurchaseOrder order) =>
-        _canOrderManage && order.Status == "approved";
+        CanOrderManage && order.Status == "approved";
 
     private bool CanReceiveAll(PurchaseOrder order) =>
-        _canReceiptPost
+        CanReceiptPost
         && order.Status is "issued" or "partially_received"
         && order.Lines.Any(line => line.RemainingQuantity.Amount > 0);
 
     private bool CanCancelOrder(PurchaseOrder order) =>
-        _canOrderManage
+        CanOrderManage
         && order.Status is "draft" or "rejected" or "submitted" or "pending_approval" or "approved" or "issued" or "partially_received"
         && order.Lines.All(line => line.ReceivedQuantity.Amount == 0)
         && !_goodsReceipts.Any(receipt => receipt.PurchaseOrderId == order.Id);
 
     private bool CanCloseOrder(PurchaseOrder order) =>
-        _canOrderApprove
+        CanOrderApprove
         && order.Status is "partially_received" or "fully_received"
         && order.Lines.All(line => line.RemainingQuantity.Amount == 0);
 
     private bool CanReturnOrder(PurchaseOrder order) =>
-        _canReturnManage
+        CanReturnManage
         && order.Status is "issued" or "partially_received" or "fully_received"
         && order.Lines.Any(line => line.ReceivedQuantity.Amount > 0);
 
@@ -527,7 +527,7 @@ public partial class ProcurementOrdersPanel
         $"/procurement/returns?entity={order.LegalEntityId}&order={order.Id}";
 
     private bool OrderAwaitsAnotherApprover(PurchaseOrder order) =>
-        _canOrderApprove
+        CanOrderApprove
         && order.CreatedBy == Session.UserId
         && order.Status is "submitted" or "pending_approval";
 
@@ -578,7 +578,7 @@ public partial class ProcurementOrdersPanel
             "status" => order => order.Status,
             "promised" => order => order.PromisedDate,
             "total" => order => order.OrderedTotal.AmountValue,
-            _ => order => order.DocumentNumber,
+            _ => order => order.DocumentNumber
         };
 
         return _orderSortDescending
@@ -616,7 +616,7 @@ public partial class ProcurementOrdersPanel
         order.DocumentNumber.Contains(query, StringComparison.OrdinalIgnoreCase)
         || SupplierLabel(order.SupplierId).Contains(query, StringComparison.OrdinalIgnoreCase)
         || Display.Label(order.Status).Contains(query, StringComparison.OrdinalIgnoreCase)
-        || order.PromisedDate.ToString("yyyy-MM-dd").Contains(query, StringComparison.OrdinalIgnoreCase)
+        || order.PromisedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture).Contains(query, StringComparison.OrdinalIgnoreCase)
         || Display.Money(order.OrderedTotal).Contains(query, StringComparison.OrdinalIgnoreCase);
 
     private static (decimal Total, string Currency) OrderTotals(IReadOnlyList<PurchaseOrder> orders) =>

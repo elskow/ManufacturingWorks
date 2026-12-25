@@ -1,10 +1,8 @@
+using System.Globalization;
 using ManufacturingWorks.Contracts;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Procurement;
 
@@ -87,14 +85,14 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                     new Dictionary<string, string>
                     {
                         ["purchaseOrderLineId"] = line.Id.ToString(),
-                        ["remaining"] = remaining.ToString("0.000000"),
+                        ["remaining"] = remaining.ToString("0.000000", CultureInfo.InvariantCulture)
                     });
             }
 
             var updatedLine = line with
             {
                 WaivedQuantity = Amounts.RoundQuantity(line.WaivedQuantity + quantity.Value),
-                WaivedAt = now,
+                WaivedAt = now
             };
 
             database.Entry(trackedLine).CurrentValues.SetValues(updatedLine);
@@ -104,7 +102,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
         var updated = order with
         {
             Version = order.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(order).CurrentValues.SetValues(updated);
@@ -121,7 +119,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
             ActorUserId = session.UserId,
             Reason = reason,
             ApprovalInstanceId = order.ApprovalInstanceId,
-            CreatedAt = now,
+            CreatedAt = now
         });
 
         await database.SaveChangesAsync(cancellationToken);

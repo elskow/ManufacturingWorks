@@ -1,12 +1,11 @@
+using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Sales;
 
@@ -216,7 +215,7 @@ internal static class PickTaskEndpoints
                 new Dictionary<string, string>
                 {
                     ["pickTaskId"] = activeTask.Id.ToString(),
-                    ["number"] = activeTask.Number,
+                    ["number"] = activeTask.Number
                 });
         }
 
@@ -286,7 +285,7 @@ internal static class PickTaskEndpoints
             WarehouseId = delivery.WarehouseId,
             StorageLocationId = locationIds.Count == 1 ? locationIds[0] : null,
             CreatedBy = session.UserId,
-            CreatedAt = now,
+            CreatedAt = now
         };
         var taskLines = deliveryLines
             .OrderBy(x => x.LineNumber)
@@ -304,7 +303,7 @@ internal static class PickTaskEndpoints
                 Uom = line.Uom,
                 PickedQuantity = 0,
                 StorageLocationId = line.StorageLocationId,
-                Status = PickTaskLineStatuses.Open,
+                Status = PickTaskLineStatuses.Open
             })
             .ToList();
 
@@ -317,7 +316,7 @@ internal static class PickTaskEndpoints
             Operation = CreateOperation,
             Key = idempotencyKey,
             ResourceId = task.Id,
-            CreatedAt = now,
+            CreatedAt = now
         });
 
         var eventId = Guid.NewGuid();
@@ -349,8 +348,8 @@ internal static class PickTaskEndpoints
                         line.SerialId,
                         line.Quantity,
                         line.Uom,
-                        line.StorageLocationId,
-                    }),
+                        line.StorageLocationId
+                    })
                 },
                 now,
                 SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
@@ -370,7 +369,7 @@ internal static class PickTaskEndpoints
                     task.Number,
                     task.DeliveryRequestId,
                     task.WarehouseId,
-                    lineCount = taskLines.Count,
+                    lineCount = taskLines.Count
                 }),
             cancellationToken);
 
@@ -491,8 +490,8 @@ internal static class PickTaskEndpoints
                     "A picked quantity cannot exceed the task line or delivery quantity.",
                     new Dictionary<string, string>
                     {
-                        [$"{field}.quantity.value"] = lineQuantity.ToString("0.000000"),
-                        ["deliveryRequestLineId"] = deliveryLine.Id.ToString(),
+                        [$"{field}.quantity.value"] = lineQuantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["deliveryRequestLineId"] = deliveryLine.Id.ToString()
                     });
             }
 
@@ -505,7 +504,7 @@ internal static class PickTaskEndpoints
                 StorageLocationId = locationId,
                 LotId = lotId,
                 SerialId = serialId,
-                Status = picked == lineQuantity ? PickTaskLineStatuses.Picked : PickTaskLineStatuses.Open,
+                Status = picked == lineQuantity ? PickTaskLineStatuses.Picked : PickTaskLineStatuses.Open
             };
             finalLines[line.Id] = updated;
             fieldsByLine[line.Id] = field;
@@ -576,7 +575,7 @@ internal static class PickTaskEndpoints
         var updatedTask = task with
         {
             Status = PickTaskStatuses.InProgress,
-            Version = task.Version + 1,
+            Version = task.Version + 1
         };
 
         database.Entry(task).CurrentValues.SetValues(updatedTask);
@@ -599,8 +598,8 @@ internal static class PickTaskEndpoints
                         pickedQuantity = finalLines[id].PickedQuantity,
                         finalLines[id].LotId,
                         finalLines[id].SerialId,
-                        finalLines[id].StorageLocationId,
-                    }),
+                        finalLines[id].StorageLocationId
+                    })
                 }),
             cancellationToken);
 
@@ -675,7 +674,7 @@ internal static class PickTaskEndpoints
             if (required <= 0 || picked < required)
             {
                 incompleteFields[$"lines[{line.LineNumber - 1}].pickedQuantity"] =
-                    $"{picked.ToString("0.000000")} of {required.ToString("0.000000")}";
+                    $"{picked.ToString("0.000000", CultureInfo.InvariantCulture)} of {required.ToString("0.000000", CultureInfo.InvariantCulture)}";
             }
         }
 
@@ -708,7 +707,7 @@ internal static class PickTaskEndpoints
                     new Dictionary<string, string>
                     {
                         ["deliveryRequestLineId"] = deliveryLine.Id.ToString(),
-                        ["quantity"] = Amounts.RoundQuantity(deliveryLine.RequestedQuantity).ToString("0.000000"),
+                        ["quantity"] = Amounts.RoundQuantity(deliveryLine.RequestedQuantity).ToString("0.000000", CultureInfo.InvariantCulture)
                     });
             }
         }
@@ -783,13 +782,13 @@ internal static class PickTaskEndpoints
         {
             Status = PickTaskStatuses.Completed,
             CompletedAt = now,
-            Version = task.Version + 1,
+            Version = task.Version + 1
         };
         var updatedDelivery = delivery with
         {
             Status = DeliveryRequestStatuses.PackedReady,
             Version = delivery.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(task).CurrentValues.SetValues(updatedTask);
@@ -825,8 +824,8 @@ internal static class PickTaskEndpoints
                         line.PickedQuantity,
                         line.Quantity,
                         line.Uom,
-                        line.StorageLocationId,
-                    }),
+                        line.StorageLocationId
+                    })
                 },
                 now,
                 SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
@@ -845,7 +844,7 @@ internal static class PickTaskEndpoints
                 {
                     task.Number,
                     task.DeliveryRequestId,
-                    deliveryStatus = updatedDelivery.Status,
+                    deliveryStatus = updatedDelivery.Status
                 }),
             cancellationToken);
 
@@ -893,7 +892,7 @@ internal static class PickTaskEndpoints
         var updated = task with
         {
             Status = PickTaskStatuses.Cancelled,
-            Version = task.Version + 1,
+            Version = task.Version + 1
         };
 
         database.Entry(task).CurrentValues.SetValues(updated);
@@ -911,7 +910,7 @@ internal static class PickTaskEndpoints
                 {
                     task.Number,
                     task.DeliveryRequestId,
-                    reason = string.IsNullOrEmpty(reason) ? null : reason,
+                    reason = string.IsNullOrEmpty(reason) ? null : reason
                 }),
             cancellationToken);
 

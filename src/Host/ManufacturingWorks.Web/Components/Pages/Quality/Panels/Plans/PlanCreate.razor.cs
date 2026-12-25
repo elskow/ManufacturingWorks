@@ -14,7 +14,7 @@ public partial class PlanCreate
 
     [Parameter] public EventCallback<InspectionPlan> OnCreated { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
     private CreatePanel? _panel;
     private bool _busy;
@@ -25,7 +25,7 @@ public partial class PlanCreate
     private int? _planSampleSize;
     private List<CharacteristicDraft> _planCharacteristics = [new()];
 
-    private IEnumerable<Item> ActiveItems => Items.Where(x => x.IsActive).OrderBy(x => x.Code);
+    private IEnumerable<Item> ActiveItems => Items.Where(x => x.IsActive).OrderBy(x => x.Code, StringComparer.Ordinal);
 
     private void AddPlanCharacteristic() => _planCharacteristics.Add(new CharacteristicDraft());
 
@@ -68,7 +68,7 @@ public partial class PlanCreate
             sourceType = _planSourceType,
             samplingRule = _planSamplingRule,
             sampleSize = _planSampleSize,
-            characteristics,
+            characteristics
         });
         _busy = false;
 

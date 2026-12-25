@@ -1,6 +1,5 @@
 @page "/manufacturing"
 @page "/manufacturing/{Section}"
-@using Blazicons
 @using ManufacturingWorks.Web.Components.Pages.Manufacturing.Panels.Definitions
 @using ManufacturingWorks.Web.Components.Pages.Manufacturing.Panels.WorkCenters
 @using ManufacturingWorks.Web.Components.Pages.Manufacturing.Panels.Orders
@@ -31,7 +30,7 @@ else
             <div class="flex flex-wrap items-end gap-2.5 flex-1 min-w-64">
                 <div class="min-w-60 max-w-md flex-1">
                     <label class="flex items-center gap-1.5 mb-1 text-xs font-semibold text-ink" for="manufacturing-entity">
-                        <Blazicon Svg="@(Lucide.Building.WithSize("13px"))" class="text-muted" aria-hidden="true"
+                        <Blazicon Svg="@(Building.WithSize("13px"))" class="text-muted" aria-hidden="true"
                                   focusable="false" />
                         <span>@UiText.T("Legal entity")</span>
                     </label>
@@ -57,7 +56,7 @@ else
             @if (_entityId is null)
             {
                 <p class="m-0 inline-flex items-center gap-1.5 text-xs text-muted">
-                    <Blazicon Svg="@(Lucide.Info.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                    <Blazicon Svg="@(Info.WithSize("14px"))" aria-hidden="true" focusable="false" />
                     <span>@UiText.T("Select an active legal entity to load manufacturing workspaces.")</span>
                 </p>
             }
@@ -107,7 +106,7 @@ else
                         <span
                             class="mt-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-ink"
                             aria-hidden="true">
-                            <Blazicon Svg="@(Lucide.ArrowRight.WithSize("15px"))" focusable="false" />
+                            <Blazicon Svg="@(ArrowRight.WithSize("15px"))" focusable="false" />
                         </span>
                     </a>
                 }

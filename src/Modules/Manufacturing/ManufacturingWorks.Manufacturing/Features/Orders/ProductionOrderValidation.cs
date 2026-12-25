@@ -1,7 +1,6 @@
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.Quality;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Manufacturing;
@@ -46,7 +45,7 @@ internal static class ProductionOrderValidation
                 "The pinned definition and revision must be active for the order item, model, and legal entity.",
                 new Dictionary<string, string>
                 {
-                    [revisionField] = "An active revision of the order item, model, and scope.",
+                    [revisionField] = "An active revision of the order item, model, and scope."
                 });
         }
 
@@ -174,7 +173,7 @@ internal static class ProductionOrderValidation
                 "The production order has an open inspection or quality hold.",
                 new Dictionary<string, string>
                 {
-                    ["inspectionIds"] = string.Join(", ", quality.OpenInspectionIds),
+                    ["inspectionIds"] = string.Join(", ", quality.OpenInspectionIds)
                 });
         }
 
@@ -185,7 +184,7 @@ internal static class ProductionOrderValidation
                 "The production order has an open nonconformance.",
                 new Dictionary<string, string>
                 {
-                    ["nonconformanceIds"] = string.Join(", ", quality.OpenNonconformanceIds),
+                    ["nonconformanceIds"] = string.Join(", ", quality.OpenNonconformanceIds)
                 });
         }
 
@@ -213,7 +212,7 @@ internal static class ProductionOrderValidation
                 new Dictionary<string, string>
                 {
                     ["qualityHeld"] = Format.QuantityValue(qualityHeld),
-                    ["blocked"] = Format.QuantityValue(blocked),
+                    ["blocked"] = Format.QuantityValue(blocked)
                 });
         }
     }

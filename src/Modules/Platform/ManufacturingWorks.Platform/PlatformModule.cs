@@ -42,7 +42,7 @@ public static class PlatformModule
                     UseCookies = false,
                     UseProxy = false,
                     ConnectCallback = (context, cancellationToken) =>
-                        WebhookOutbound.ConnectAsync(context, development, cancellationToken),
+                        WebhookOutbound.ConnectAsync(context, development, cancellationToken)
                 };
             });
 

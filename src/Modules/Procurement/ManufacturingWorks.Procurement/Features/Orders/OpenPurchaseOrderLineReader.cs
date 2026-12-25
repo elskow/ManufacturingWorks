@@ -13,7 +13,7 @@ public sealed class OpenPurchaseOrderLineReader(ProcurementDbContext database) :
         PurchaseOrderStatuses.Approved,
         PurchaseOrderStatuses.Issued,
         PurchaseOrderStatuses.PartiallyReceived,
-        PurchaseOrderStatuses.FullyReceived,
+        PurchaseOrderStatuses.FullyReceived
     ];
 
     public Task<bool> HasOpenLines(Guid tenantId, Guid itemId, CancellationToken cancellationToken) =>

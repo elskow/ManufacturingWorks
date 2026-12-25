@@ -14,19 +14,19 @@ public sealed class SalesUomUsageReader(SalesDbContext database) : IUomUsageRead
         SalesOrderStatuses.PartiallyDelivered,
         SalesOrderStatuses.Delivered,
         SalesOrderStatuses.PartiallyInvoiced,
-        SalesOrderStatuses.Invoiced,
+        SalesOrderStatuses.Invoiced
     ];
 
     private static readonly string[] ActiveQuotationStatuses =
     [
         QuotationStatuses.Draft,
-        QuotationStatuses.Confirmed,
+        QuotationStatuses.Confirmed
     ];
 
     private static readonly string[] ActiveReturnStatuses =
     [
         SalesReturnStatuses.Draft,
-        SalesReturnStatuses.Authorized,
+        SalesReturnStatuses.Authorized
     ];
 
     public async Task<bool> HasActiveDocumentLinesAsync(
@@ -116,19 +116,19 @@ public sealed class SalesBusinessPartnerUsageReader(SalesDbContext database) : I
         SalesOrderStatuses.PartiallyDelivered,
         SalesOrderStatuses.Delivered,
         SalesOrderStatuses.PartiallyInvoiced,
-        SalesOrderStatuses.Invoiced,
+        SalesOrderStatuses.Invoiced
     ];
 
     private static readonly string[] ActiveQuotationStatuses =
     [
         QuotationStatuses.Draft,
-        QuotationStatuses.Confirmed,
+        QuotationStatuses.Confirmed
     ];
 
     private static readonly string[] ActiveReturnStatuses =
     [
         SalesReturnStatuses.Draft,
-        SalesReturnStatuses.Authorized,
+        SalesReturnStatuses.Authorized
     ];
 
     public async Task<bool> HasOpenOrActiveDocumentsAsync(

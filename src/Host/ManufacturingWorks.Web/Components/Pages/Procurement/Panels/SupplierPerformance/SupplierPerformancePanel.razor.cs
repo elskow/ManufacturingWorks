@@ -1,5 +1,5 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Components;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Procurement.Panels.SupplierPerformance;
@@ -8,7 +8,7 @@ public partial class SupplierPerformancePanel
 {
     [Parameter] public Guid EntityId { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
     private ApiProblem? _pageProblem;
     private ApiProblem? _actionProblem;
@@ -21,8 +21,8 @@ public partial class SupplierPerformancePanel
     private DeliveryPerformance? _performance;
     private bool _performanceBusy;
     private Guid? _performanceSupplierId;
-    private string _performanceFrom = DateOnly.FromDateTime(DateTime.UtcNow.AddMonths(-3)).ToString("yyyy-MM-dd");
-    private string _performanceTo = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _performanceFrom = DateOnly.FromDateTime(DateTime.UtcNow.AddMonths(-3)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string _performanceTo = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private IEnumerable<BusinessPartner> Suppliers =>
         _suppliers.Where(x => x.IsActive && x.IsSupplier).OrderBy(x => x.Code, StringComparer.Ordinal);

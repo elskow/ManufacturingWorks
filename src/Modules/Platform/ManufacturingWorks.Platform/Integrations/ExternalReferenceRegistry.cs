@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Platform.Control;
 using ManufacturingWorks.Platform.Tenancy;
@@ -72,7 +71,7 @@ internal sealed class ExternalReferenceRegistry(
                 ExternalId = normalizedExternalId,
                 CreatedAt = now,
                 UpdatedAt = now,
-                Version = 1,
+                Version = 1
             };
 
             database.IntegrationExternalReferences.Add(reference);
@@ -97,7 +96,7 @@ internal sealed class ExternalReferenceRegistry(
         {
             EntityId = normalizedEntityId,
             UpdatedAt = DateTimeOffset.UtcNow,
-            Version = existing.Version + 1,
+            Version = existing.Version + 1
         };
 
         database.Entry(existing).CurrentValues.SetValues(updated);
@@ -201,7 +200,7 @@ internal sealed class ExternalReferenceRegistry(
             BeforeJson = before is null ? null : AuditJson.Serialize(before),
             AfterJson = AuditJson.Serialize(after),
             CorrelationId = "",
-            OccurredAt = DateTimeOffset.UtcNow,
+            OccurredAt = DateTimeOffset.UtcNow
         });
 
         await database.SaveChangesAsync(cancellationToken);

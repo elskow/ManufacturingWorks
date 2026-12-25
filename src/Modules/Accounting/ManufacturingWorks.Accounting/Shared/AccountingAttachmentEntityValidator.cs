@@ -8,7 +8,7 @@ public sealed class AccountingAttachmentEntityValidator(AccountingDbContext data
     public bool Supports(string entityType) => entityType switch
     {
         "accounting.journal_entry" or "accounting.supplier_invoice" or "accounting.customer_invoice" => true,
-        _ => false,
+        _ => false
     };
 
     public async Task<AttachmentEntityScope?> ResolveAsync(
@@ -34,7 +34,7 @@ public sealed class AccountingAttachmentEntityValidator(AccountingDbContext data
                 .Where(x => x.TenantId == tenantId && x.Id == entityId)
                 .Select(x => new AttachmentEntityScope("legal_entity", x.LegalEntityId, x.Status == SubledgerStatuses.Draft))
                 .FirstOrDefaultAsync(cancellationToken),
-            _ => null,
+            _ => null
         };
     }
 }

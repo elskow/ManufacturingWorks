@@ -1,6 +1,6 @@
 <DetailPanel Eyebrow="@UiText.T("Sales return")" Title="@Return.ReturnNumber" Status="@Return.Status" OnClose="OnClose">
     <Actions>
-        @if (Return.Status == "draft" && _canReturn)
+        @if (Return.Status == "draft" && CanReturn)
         {
             <ConfirmAction Label="@UiText.T("Authorize")" Variant="primary"
                            Prompt="@UiText.T("Authorize this return and receive the stock?")"
@@ -20,7 +20,7 @@
                 class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-8 px-3 text-xs"
                 disabled="@(_printBusy || Busy)"
                 @onclick="PrintAsync">
-            <Blazicon Svg="@(Lucide.FileText.WithSize("13px"))" aria-hidden="true" focusable="false" />
+            <Blazicon Svg="@(FileText.WithSize("13px"))" aria-hidden="true" focusable="false" />
             <span>@(_printBusy ? UiText.T("Preparing…") : UiText.T("Print / Download"))</span>
         </button>
     </Actions>

@@ -1,6 +1,6 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
-using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
@@ -88,7 +88,7 @@ internal static class CreateLegalEntity
             TaxOfficeCode = taxOfficeCode,
             RegisteredAddress = registeredAddress,
             Status = PlatformStatuses.Active,
-            CreatedAt = DateTimeOffset.UtcNow,
+            CreatedAt = DateTimeOffset.UtcNow
         };
 
         var series = DocumentSeriesProvisioning
@@ -112,9 +112,9 @@ internal static class CreateLegalEntity
                 legalEntityId = legalEntity.Id,
                 baseCurrency = legalEntity.BaseCurrency,
                 timeZone = legalEntity.TimeZone,
-                provisionDate = TenancySupport.ProvisionDate(legalEntity.TimeZone).ToString("yyyy-MM-dd"),
+                provisionDate = TenancySupport.ProvisionDate(legalEntity.TimeZone).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 actorUserId = session.UserId,
-                occurredAt = legalEntity.CreatedAt,
+                occurredAt = legalEntity.CreatedAt
             },
             legalEntity.CreatedAt,
             http.TraceIdentifier));
@@ -324,7 +324,7 @@ internal static class PatchLegalEntity
             LegalHold = legalHold,
             CreatedAt = legalEntity.CreatedAt,
             DeactivatedAt = deactivatedAt,
-            Version = version + 1,
+            Version = version + 1
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -350,7 +350,7 @@ internal static class PatchLegalEntity
         _ => throw new Rejection(
             RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
             "status must be active or inactive.",
-            new Dictionary<string, string> { ["status"] = "active or inactive." }),
+            new Dictionary<string, string> { ["status"] = "active or inactive." })
     };
 
     internal static async Task EnsureUnusedAsync(
@@ -456,7 +456,7 @@ internal static class DeactivateLegalEntity
         {
             Status = PlatformStatuses.Inactive,
             DeactivatedAt = DateTimeOffset.UtcNow,
-            Version = version + 1,
+            Version = version + 1
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);

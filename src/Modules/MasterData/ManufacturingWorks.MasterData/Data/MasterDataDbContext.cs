@@ -1,7 +1,6 @@
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace ManufacturingWorks.MasterData;
 

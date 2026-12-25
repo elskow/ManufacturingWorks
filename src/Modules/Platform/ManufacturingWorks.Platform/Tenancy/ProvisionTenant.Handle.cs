@@ -3,7 +3,6 @@ using System.Security.Claims;
 using ManufacturingWorks.Platform.Access;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Platform.Tenancy;
 
@@ -71,7 +70,7 @@ internal static partial class ProvisionTenant
             BaseCurrency = baseCurrency,
             Status = PlatformStatuses.Active,
             ProvisionedAt = now,
-            ProvisioningRequestKey = requestKey,
+            ProvisioningRequestKey = requestKey
         };
 
         var organization = new Organization
@@ -82,7 +81,7 @@ internal static partial class ProvisionTenant
             Code = "HQ",
             Name = legalName,
             Status = PlatformStatuses.Active,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         var legalEntity = new LegalEntity
@@ -97,7 +96,7 @@ internal static partial class ProvisionTenant
             BaseCurrency = baseCurrency,
             TimeZone = timeZone,
             Status = PlatformStatuses.Active,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         var facility = new Facility
@@ -114,7 +113,7 @@ internal static partial class ProvisionTenant
             PostalCode = null,
             CountryCode = countryCode,
             Status = PlatformStatuses.Active,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         var warehouse = new Warehouse
@@ -127,7 +126,7 @@ internal static partial class ProvisionTenant
             Code = "MAIN",
             Name = "Main Warehouse",
             Status = PlatformStatuses.Active,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         var storageLocation = new StorageLocation
@@ -140,7 +139,7 @@ internal static partial class ProvisionTenant
             Name = "Default",
             IsDefault = true,
             Status = PlatformStatuses.Active,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         var membership = new Membership
@@ -149,7 +148,7 @@ internal static partial class ProvisionTenant
             TenantId = tenantId,
             UserId = actorUserId,
             Status = PlatformStatuses.Active,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         var assignment = new RoleAssignment
@@ -161,7 +160,7 @@ internal static partial class ProvisionTenant
             ScopeType = "tenant",
             ScopeId = null,
             EffectiveFrom = now,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         var series = DocumentSeriesProvisioning.BuildSeries(tenantId, legalEntityId, DocumentSeriesProvisioning.Year(timeZone, now)).ToList();
@@ -189,7 +188,7 @@ internal static partial class ProvisionTenant
                 AccessTokenMinutes = 15,
                 RefreshTokenHours = 8,
                 IdleTimeoutMinutes = 30,
-                AttachmentMimeAllowlist = ["application/pdf", "image/png", "image/jpeg"],
+                AttachmentMimeAllowlist = ["application/pdf", "image/png", "image/jpeg"]
             });
             database.DocumentSeries.AddRange(series);
 
@@ -207,7 +206,7 @@ internal static partial class ProvisionTenant
                     defaultWarehouseId = warehouseId,
                     baseCurrency,
                     fiscalCalendarId = "",
-                    occurredAt = now,
+                    occurredAt = now
                 },
                 now,
                 http.TraceIdentifier));

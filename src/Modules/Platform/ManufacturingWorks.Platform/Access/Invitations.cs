@@ -103,7 +103,7 @@ internal static class Invitations
                 TokenHash = AccessSupport.HashToken(token),
                 InvitedByUserId = session.UserId,
                 CreatedAt = now,
-                ExpiresAt = now + AccessSupport.InvitationLifetime,
+                ExpiresAt = now + AccessSupport.InvitationLifetime
             };
 
             await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -125,7 +125,7 @@ internal static class Invitations
                     BeforeJson = JsonSerializer.Serialize(new { existing.Email, existing.ExpiresAt, existing.RevokedAt }),
                     AfterJson = JsonSerializer.Serialize(new { existing.Email, existing.ExpiresAt, revoked.RevokedAt }),
                     CorrelationId = http.TraceIdentifier,
-                    OccurredAt = now,
+                    OccurredAt = now
                 });
             }
 
@@ -142,7 +142,7 @@ internal static class Invitations
                 EntityId = invitation.Id,
                 AfterJson = JsonSerializer.Serialize(new { invitation.Email, invitation.ExpiresAt }),
                 CorrelationId = http.TraceIdentifier,
-                OccurredAt = now,
+                OccurredAt = now
             });
             await database.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -220,7 +220,7 @@ internal static class Invitations
                 "revoked" => query.Where(x => x.RevokedAt != null),
                 "consumed" => query.Where(x => x.ConsumedAt != null),
                 "expired" => query.Where(x => x.ConsumedAt == null && x.RevokedAt == null && x.ExpiresAt <= now),
-                _ => query,
+                _ => query
             };
 
             if (cursor is { } after)
@@ -391,7 +391,7 @@ internal static class Invitations
                 Email = invitation.Email,
                 PasswordHash = hashing.Hash(password),
                 IsActive = true,
-                CreatedAt = now,
+                CreatedAt = now
             };
 
             var membership = new Membership
@@ -400,7 +400,7 @@ internal static class Invitations
                 TenantId = invitation.TenantId,
                 UserId = user.Id,
                 Status = PlatformStatuses.Active,
-                CreatedAt = now,
+                CreatedAt = now
             };
 
             await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -420,7 +420,7 @@ internal static class Invitations
                 EntityId = invitation.Id,
                 AfterJson = JsonSerializer.Serialize(new { invitation.Email }),
                 CorrelationId = http.TraceIdentifier,
-                OccurredAt = now,
+                OccurredAt = now
             });
             try
             {

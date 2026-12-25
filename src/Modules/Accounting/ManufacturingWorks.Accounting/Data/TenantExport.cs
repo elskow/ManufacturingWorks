@@ -1,5 +1,4 @@
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 
 namespace ManufacturingWorks.Accounting;
 

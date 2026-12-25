@@ -5,7 +5,6 @@ using ManufacturingWorks.Platform.Tenancy;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Hosting;
 
 namespace ManufacturingWorks.Platform.Integrations;
 
@@ -44,7 +43,7 @@ internal static partial class WebhookSubscriptionEndpoints
             Status = WebhookDeliveryStatus.Pending,
             Attempts = 0,
             NextAttemptAt = now.AddMinutes(5),
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         database.WebhookDeliveries.Add(delivery);
@@ -60,7 +59,7 @@ internal static partial class WebhookSubscriptionEndpoints
             ResponseStatus = outcome.ResponseStatus,
             LastError = outcome.Success ? null : WebhookValidation.Truncate(outcome.Error, 1000),
             NextAttemptAt = null,
-            CompletedAt = attemptedAt,
+            CompletedAt = attemptedAt
         };
 
         database.Entry(delivery).CurrentValues.SetValues(completed);
@@ -87,7 +86,7 @@ internal static partial class WebhookSubscriptionEndpoints
             {
                 subscriptionId = subscription.Id,
                 success = outcome.Success,
-                outcome.ResponseStatus,
+                outcome.ResponseStatus
             },
             cancellationToken);
 

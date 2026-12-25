@@ -22,7 +22,7 @@ public partial class CustomerReceiptCreate
     private Guid? _receiptCustomerId;
     private Guid? _receiptInvoiceId;
     private string _receiptAmount = "";
-    private string _receiptValueDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _receiptValueDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private string _receiptBankAccount = "";
     private string? _receiptKey;
 
@@ -173,9 +173,9 @@ public partial class CustomerReceiptCreate
                     new
                     {
                         customerInvoiceId = invoiceId,
-                        amount = new { amount = formatted, currency },
-                    },
-                },
+                        amount = new { amount = formatted, currency }
+                    }
+                }
             },
             idempotencyKey: _receiptKey);
 
@@ -190,7 +190,7 @@ public partial class CustomerReceiptCreate
         _receiptKey = null;
         _receiptInvoiceId = null;
         _receiptAmount = "";
-        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-customer-receipt");
+        await Js.InvokeVoidAsync("mwShell.closeCreatePanel", "create-customer-receipt");
         await OnCreated.InvokeAsync(result.Value);
     }
 }

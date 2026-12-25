@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -48,7 +47,7 @@ internal static partial class TaxInvoicesEndpoints
             CancellationReason = reason,
             CancelledAt = now,
             CancelledByUserId = session.UserId,
-            Version = invoice.Version + 1,
+            Version = invoice.Version + 1
         };
 
         database.Entry(invoice).CurrentValues.SetValues(updated);

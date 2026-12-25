@@ -1,17 +1,15 @@
 using Blazicons;
-using static Blazicons.Lucide;
 using ManufacturingWorks.Web.Services;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 
 namespace ManufacturingWorks.Web.Components.Shared;
 
 public partial class ProblemAlert
 {
-    [Inject] private NavigationManager Nav { get; set; } = default!;
+    [Inject] private NavigationManager Nav { get; set; } = null!;
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
     private ElementReference _root;
     private ApiProblem? _lastFocused;
@@ -25,7 +23,7 @@ public partial class ProblemAlert
         }
 
         _lastFocused = Problem;
-        await JS.InvokeVoidAsync("mwShell.focusFirstInvalid", _root);
+        await Js.InvokeVoidAsync("mwShell.focusFirstInvalid", _root);
     }
 
     [Parameter] public ApiProblem? Problem { get; set; }

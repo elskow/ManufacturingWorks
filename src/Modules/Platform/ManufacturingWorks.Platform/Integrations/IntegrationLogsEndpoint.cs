@@ -18,7 +18,7 @@ internal static class IntegrationLogsEndpoint
         "failed",
         "pending",
         "received",
-        "processed",
+        "processed"
     };
 
     internal static async Task<IResult> List(
@@ -280,7 +280,7 @@ internal static class IntegrationLogsEndpoint
             {
                 Delivery = delivery,
                 SubscriptionName = subscription.Name,
-                SubscriptionUrl = subscription.Url,
+                SubscriptionUrl = subscription.Url
             };
 
         if (FiltersBySource(source, WebhookDeliveryType, "webhook"))

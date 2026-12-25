@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using ManufacturingWorks.Web.Services;
 
@@ -9,7 +10,7 @@ public partial class QualityOverview
 
     [Parameter] public string Timezone { get; set; } = "";
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
     private Guid? _loadedEntityId;
     private bool _loading = true;
@@ -49,7 +50,7 @@ public partial class QualityOverview
             _openCorrectiveActions = correctiveActions.Value.Count(row => row.Status == "open");
             var today = QualitySupport.Today(Timezone);
             _overdueCorrectiveActions = correctiveActions.Value.Count(row =>
-                row.Status == "open" && string.CompareOrdinal(row.DueDate.ToString("yyyy-MM-dd"), today) < 0);
+                row.Status == "open" && string.CompareOrdinal(row.DueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), today) < 0);
         }
         else
         {

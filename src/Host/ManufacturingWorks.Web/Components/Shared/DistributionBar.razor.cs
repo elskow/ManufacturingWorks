@@ -1,6 +1,5 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
-using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Shared;
 

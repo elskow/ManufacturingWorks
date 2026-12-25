@@ -63,7 +63,7 @@ else
                     <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_lists.Count</span>
                 </div>
 
-                @if (_canManage)
+                @if (CanManage)
                 {
                     <form class="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] items-end gap-3.5 mb-4 rounded-control border border-line bg-page p-3.5" @onsubmit="CreatePriceListAsync" @onsubmit:preventDefault>
                         <div class="min-w-0">
@@ -113,7 +113,7 @@ else
                                         <td>
                                             <div class="flex flex-wrap items-center justify-end gap-1.5">
                                                 <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs" type="button" @onclick="() => SelectListAsync(list)">@UiText.T("Entries")</button>
-                                                @if (_canManage && list.IsActive)
+                                                @if (CanManage && list.IsActive)
                                                 {
                                                     <ConfirmAction Label="@UiText.T("Deactivate")" Prompt="@(UiText.T("Deactivate price list {0}? Existing entries remain visible for audit.", list.Code))" ConfirmLabel="@UiText.T("Deactivate")" Disabled="@_busy" OnConfirm="() => DeactivatePriceListAsync(list)" />
                                                 }
@@ -144,7 +144,7 @@ else
 
                     <p class="mt-0 mb-3 text-xs text-muted">@UiText.T("Entries apply per item base unit. Overlapping active periods for the same item are rejected, quantity breaks set lower unit prices at ascending minimum quantities, and prices use {0}.", SelectedEntity?.BaseCurrency ?? UiText.T("the legal entity currency"))</p>
 
-                    @if (_canManage && activeList.IsActive)
+                    @if (CanManage && activeList.IsActive)
                     {
                         <form class="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] items-end gap-3.5 mb-4 rounded-control border border-line bg-page p-3.5" @onsubmit="CreateEntryAsync" @onsubmit:preventDefault>
                             <div class="min-w-0">
@@ -226,7 +226,7 @@ else
 
                     @if (_entries.Count == 0)
                     {
-                        <EmptyState Icon="Lucide.FileText" Title="@UiText.T("No entries yet")" Description="@UiText.T("Add an item price with an effective date for this price list.")" />
+                        <EmptyState Icon="FileText" Title="@UiText.T("No entries yet")" Description="@UiText.T("Add an item price with an effective date for this price list.")" />
                     }
                     else
                     {
@@ -253,20 +253,20 @@ else
                                             <td>@entry.UomCode</td>
                                             <td class="text-right">@entry.UnitPrice.ToString("0.####", CultureInfo.InvariantCulture) @activeList.CurrencyCode</td>
                                             <td>@BreaksLabel(entry.Breaks)</td>
-                                            <td>@entry.EffectiveFrom.ToString("yyyy-MM-dd")</td>
-                                            <td>@(entry.EffectiveTo is { } to ? to.ToString("yyyy-MM-dd") : UiText.T("Open"))</td>
+                                            <td>@entry.EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
+                                            <td>@(entry.EffectiveTo is { } to ? to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : UiText.T("Open"))</td>
                                             <td><span class="@StatusClass(entry.IsActive)">@StatusLabel(entry.IsActive)</span></td>
                                             <td>
                                                 <div class="flex flex-wrap items-center justify-end gap-1.5">
-                                                    @if (_canManage)
+                                                    @if (CanManage)
                                                     {
                                                         <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => StartEditEntry(entry)" disabled="@_busy">@UiText.T("Edit")</button>
                                                     }
-                                                    @if (_canManage && entry.IsActive)
+                                                    @if (CanManage && entry.IsActive)
                                                     {
                                                         <ConfirmAction Label="@UiText.T("Deactivate")" Prompt="@(UiText.T("Deactivate the {0} entry effective {1}?", ItemLabel(entry.ItemId), entry.EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))" ConfirmLabel="@UiText.T("Deactivate")" Disabled="@_busy" OnConfirm="() => DeactivateEntryAsync(entry)" />
                                                     }
-                                                    else if (_canManage)
+                                                    else if (CanManage)
                                                     {
                                                         <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => ReactivateEntryAsync(entry)" disabled="@_busy">@UiText.T("Reactivate")</button>
                                                     }

@@ -2,7 +2,6 @@ using AntDesign;
 using Blazicons;
 using ManufacturingWorks.Web.Services;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 
 namespace ManufacturingWorks.Web.Components.Shared;
@@ -31,7 +30,7 @@ public partial class DocumentFlow
         }
 
         _lastScrollKey = key;
-        await JS.InvokeVoidAsync("mwShell.scrollProcessStrip", _flow);
+        await Js.InvokeVoidAsync("mwShell.scrollProcessStrip", _flow);
     }
 
     private int CurrentStepIndex

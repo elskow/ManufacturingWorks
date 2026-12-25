@@ -1,10 +1,8 @@
 using System.Globalization;
 using System.Security.Claims;
 using System.Text;
-using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -122,7 +120,7 @@ internal static class FxRevaluationsEndpoints
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
                     $"No {currency}->{entity.BaseCurrency} exchange rate is effective on or before {asOf:yyyy-MM-dd} for revaluation.",
-                    new Dictionary<string, string> { ["asOfDate"] = asOf.ToString("yyyy-MM-dd") });
+                    new Dictionary<string, string> { ["asOfDate"] = asOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
             }
 
             closingRates[currency] = rate.Value;
@@ -191,7 +189,7 @@ internal static class FxRevaluationsEndpoints
                 OpenAmount = invoice.OpenAmount,
                 CarryingBase = target,
                 AsOfDate = asOf,
-                JournalEntryId = snapshot?.JournalEntryId,
+                JournalEntryId = snapshot?.JournalEntryId
             }));
         }
 
@@ -235,7 +233,7 @@ internal static class FxRevaluationsEndpoints
                 OpenAmount = invoice.OpenAmount,
                 CarryingBase = target,
                 AsOfDate = asOf,
-                JournalEntryId = snapshot?.JournalEntryId,
+                JournalEntryId = snapshot?.JournalEntryId
             }));
         }
 
@@ -289,7 +287,7 @@ internal static class FxRevaluationsEndpoints
                 legalEntityId,
                 legalEntityId,
                 null,
-                new { asOfDate = asOf.ToString("yyyy-MM-dd"), journalEntryId, lineCount = rows.Count }),
+                new { asOfDate = asOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), journalEntryId, lineCount = rows.Count }),
             cancellationToken);
 
         return Results.Ok(new FxRevaluationRunView(

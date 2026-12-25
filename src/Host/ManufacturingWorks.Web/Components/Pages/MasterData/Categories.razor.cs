@@ -5,9 +5,9 @@ namespace ManufacturingWorks.Web.Components.Pages.MasterData;
 
 public partial class Categories
 {
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     private bool _loading = true;
     private bool _busy;
@@ -29,7 +29,7 @@ public partial class Categories
     private string _editTracking = "none";
     private string _editReceiptStatus = "available";
 
-    private bool _canManage => Session.HasPermission("masterdata.category.manage");
+    private bool CanManage => Session.HasPermission("masterdata.category.manage");
 
     private IReadOnlyList<ItemCategory> ParentOptions =>
         _categories
@@ -94,7 +94,7 @@ public partial class Categories
                 name,
                 parentCategoryId = _newParentId,
                 defaultTrackingPolicy = _newTracking,
-                defaultReceiptStockStatus = _newReceiptStatus,
+                defaultReceiptStockStatus = _newReceiptStatus
             });
 
         _busy = false;
@@ -158,7 +158,7 @@ public partial class Categories
                 name,
                 parentCategoryId = ApiNull.Guid(_editParentId),
                 defaultTrackingPolicy = _editTracking,
-                defaultReceiptStockStatus = _editReceiptStatus,
+                defaultReceiptStockStatus = _editReceiptStatus
             },
             category.Version);
 
@@ -213,13 +213,13 @@ public partial class Categories
     {
         "lot" => UiText.T("Lot"),
         "serial" => UiText.T("Serial"),
-        _ => UiText.T("No tracking"),
+        _ => UiText.T("No tracking")
     };
 
     private static string ReceiptStatusLabel(string status) => status switch
     {
         "quality_hold" => UiText.T("Quality hold"),
-        _ => UiText.T("Available"),
+        _ => UiText.T("Available")
     };
 
     private static string StatusClass(bool active) =>

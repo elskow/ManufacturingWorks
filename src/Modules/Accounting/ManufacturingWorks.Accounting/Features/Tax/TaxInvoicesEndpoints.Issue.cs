@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -35,7 +34,7 @@ internal static partial class TaxInvoicesEndpoints
         {
             CustomerInvoiceId = customerInvoiceId,
             TransactionCode = body?.TransactionCode,
-            IssueDate = body?.IssueDate,
+            IssueDate = body?.IssueDate
         });
 
         var idempotent = await Subledger.FindIdempotencyAsync(
@@ -250,7 +249,7 @@ internal static partial class TaxInvoicesEndpoints
                     build.Invoice.NetAmount,
                     build.Invoice.TaxAmount,
                     build.Invoice.GrossAmount,
-                    build.Invoice.Status,
+                    build.Invoice.Status
                 }),
             cancellationToken);
 

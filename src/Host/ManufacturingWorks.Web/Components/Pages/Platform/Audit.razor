@@ -138,7 +138,7 @@
             @if (_page.Rows.Count > 0)
             {
                 <a class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border bg-surface border-line-strong px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" href="@ExportPath()">
-                    <Blazicon Svg="@(Lucide.Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <Blazicon Svg="@(Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
                     <span>@UiText.T("Export CSV")</span>
                 </a>
             }
@@ -153,19 +153,19 @@
     {
         @if (_filterProblem is not null)
         {
-            <EmptyState Icon="Lucide.Shield"
+            <EmptyState Icon="Shield"
                         Title="@UiText.T("Check the filters")"
                         Description="@UiText.T("Correct the highlighted filters and apply again.")" />
         }
         else if (HasAppliedFilters)
         {
-            <EmptyState Icon="Lucide.Shield"
+            <EmptyState Icon="Shield"
                         Title="@UiText.T("No audit rows match")"
                         Description="@UiText.T("Change the filters to review another event window.")" />
         }
         else
         {
-            <EmptyState Icon="Lucide.Shield"
+            <EmptyState Icon="Shield"
                         Title="@UiText.T("No audit events yet")"
                         Description="@UiText.T("Changes made in this workspace will appear here.")" />
         }

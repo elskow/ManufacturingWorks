@@ -1,6 +1,4 @@
-using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
-using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.MasterData;
@@ -182,7 +180,7 @@ internal static class PartnerProfileWrite
             _ => throw new Rejection(
                 RejectionCodes.MASTERDATA_SETTINGS_SCOPE_INVALID,
                 "The partner holds customer profiles in more than one legal entity.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required when more than one profile exists." }),
+                new Dictionary<string, string> { ["legalEntityId"] = "Required when more than one profile exists." })
         };
     }
 
@@ -215,7 +213,7 @@ internal static class PartnerProfileWrite
             _ => throw new Rejection(
                 RejectionCodes.MASTERDATA_SETTINGS_SCOPE_INVALID,
                 "The partner holds supplier profiles in more than one legal entity.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required when more than one profile exists." }),
+                new Dictionary<string, string> { ["legalEntityId"] = "Required when more than one profile exists." })
         };
     }
 

@@ -1,9 +1,3 @@
-using System.Security.Claims;
-using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
-using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Procurement;
 
@@ -25,7 +19,7 @@ internal static class PurchaseOrderLifecycle
             [PurchaseOrderStatuses.FullyReceived] = [PurchaseOrderStatuses.Closed],
             [PurchaseOrderStatuses.Rejected] = [PurchaseOrderStatuses.Draft, PurchaseOrderStatuses.Cancelled],
             [PurchaseOrderStatuses.Cancelled] = [],
-            [PurchaseOrderStatuses.Closed] = [],
+            [PurchaseOrderStatuses.Closed] = []
         };
 
     internal static void EnsureTransition(string from, string to)

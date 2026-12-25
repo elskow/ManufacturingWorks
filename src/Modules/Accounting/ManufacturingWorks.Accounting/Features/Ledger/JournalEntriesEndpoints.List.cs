@@ -3,7 +3,6 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -13,6 +12,7 @@ namespace ManufacturingWorks.Accounting;
 internal static partial class JournalEntriesEndpoints
 {
     private static readonly JsonSerializerOptions ExportJsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly string[] ReportMetadata = ["Report", "General ledger journal entries"];
 
     internal static async Task<IResult> List(
         AccountingDbContext database,
@@ -190,14 +190,14 @@ internal static partial class JournalEntriesEndpoints
     {
         var metadata = new List<IReadOnlyList<string?>>
         {
-            new[] { "Report", "General ledger journal entries" },
+            ReportMetadata,
             new[] { "TenantId", tenantId.ToString() },
             new[] { "LegalEntityId", entity.ToString() },
             new[] { "FiscalPeriodId", fiscalPeriodId?.ToString() ?? "" },
             new[] { "Status", status ?? "" },
             new[] { "SourceDocumentId", sourceDocumentId?.ToString() ?? "" },
             new[] { "SourceDeliveryId", sourceDeliveryId?.ToString() ?? "" },
-            new[] { "JournalCount", views.Count.ToString(CultureInfo.InvariantCulture) },
+            new[] { "JournalCount", views.Count.ToString(CultureInfo.InvariantCulture) }
         };
         var rows = new List<IReadOnlyList<string?>>();
 
@@ -236,7 +236,7 @@ internal static partial class JournalEntriesEndpoints
             "Reason",
             "PostedAt",
             "CorrelationId",
-            "ReversesEntryId",
+            "ReversesEntryId"
         };
         var builder = new StringBuilder(CsvFormat.Build(["Field", "Value"], metadata));
         builder.Append('\n');
@@ -267,6 +267,6 @@ internal static partial class JournalEntriesEndpoints
         entry.Reason ?? "",
         entry.PostedAt?.ToString("O", CultureInfo.InvariantCulture) ?? "",
         entry.CorrelationId ?? "",
-        entry.ReversesEntryId?.ToString() ?? "",
+        entry.ReversesEntryId?.ToString() ?? ""
     ];
 }

@@ -72,18 +72,18 @@ public partial class CycleCountsPanel
 
     [Parameter] public IReadOnlyList<StockBalanceRow> Balances { get; set; } = [];
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
     private const string TableClass =
         "w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_th:first-child]:min-w-36 [&_td:first-child]:font-medium";
 
     private static readonly string[] StockStatuses =
     [
-        "available", "quality_hold", "blocked", "scrap",
+        "available", "quality_hold", "blocked", "scrap"
     ];
 
     private sealed class CountLineDraft
@@ -150,7 +150,7 @@ public partial class CycleCountsPanel
         _fieldErrors[fieldId] = message;
 
         await CircuitClosed.IgnoreInteropAsync(
-            () => JS.InvokeVoidAsync("mwShell.focusById", fieldId).AsTask());
+            () => Js.InvokeVoidAsync("mwShell.focusById", fieldId).AsTask());
     }
 
     private void ClearFieldErrors() => _fieldErrors.Clear();
@@ -164,7 +164,7 @@ public partial class CycleCountsPanel
     private string ScopeValidationFieldId =>
         EntityId is null ? "scope-entity" : WarehouseId is null ? "scope-warehouse" : "scope-location";
 
-    private IEnumerable<Item> ActiveItems => Items.Where(x => x.IsActive).OrderBy(x => x.Code);
+    private IEnumerable<Item> ActiveItems => Items.Where(x => x.IsActive).OrderBy(x => x.Code, StringComparer.Ordinal);
 
     private IReadOnlyList<CycleCount> DisplayedCycleCounts =>
         !ScopeReady
@@ -362,7 +362,7 @@ public partial class CycleCountsPanel
                 lotId = line.LotId,
                 serialId = line.SerialId,
                 ownership = NormalizedOwnership(line.Ownership),
-                ownerPartyId = NormalizedOwnerPartyId(line.Ownership, line.OwnerPartyId),
+                ownerPartyId = NormalizedOwnerPartyId(line.Ownership, line.OwnerPartyId)
             });
         }
 
@@ -380,7 +380,7 @@ public partial class CycleCountsPanel
             warehouseId = WarehouseId,
             storageLocationId = LocationId,
             countedAt = DateTimeOffset.UtcNow,
-            lines,
+            lines
         }, idempotencyKey: _countKey);
 
         _busy = false;
@@ -395,7 +395,7 @@ public partial class CycleCountsPanel
         {
             "posted" => UiText.T("Cycle count {0} posted.", result.Value.Number),
             "pending_approval" => UiText.T("Cycle count {0} recorded and awaits approval.", result.Value.Number),
-            _ => UiText.T("Cycle count {0} recorded as {1}.", result.Value.Number, Display.Label(result.Value.Status)),
+            _ => UiText.T("Cycle count {0} recorded as {1}.", result.Value.Number, Display.Label(result.Value.Status))
         });
         ResetCountForm();
         _countPanel?.Close();
@@ -603,7 +603,7 @@ public partial class CycleCountsPanel
         var line = new CountLineDraft
         {
             ItemId = itemId,
-            StockStatus = status,
+            StockStatus = status
         };
         _countLines = [line];
         _countReview = false;

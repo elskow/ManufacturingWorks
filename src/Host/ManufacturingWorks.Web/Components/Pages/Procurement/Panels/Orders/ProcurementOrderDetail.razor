@@ -62,19 +62,19 @@
         {
             <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" href="@($"/procurement/returns?entity={Order.LegalEntityId}&order={Order.Id}")">@UiText.T("Return goods")</a>
         }
-        @if (_canReceiptPost
+        @if (CanReceiptPost
              && (Order.Status is "issued" or "partially_received")
              && Order.Lines.Any(line => line.RemainingQuantity.Amount > 0))
         {
             <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" href="@($"/procurement/receipts?entity={Order.LegalEntityId}&order={Order.Id}")">
-                <Blazicon Svg="@(Lucide.Inbox.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                <Blazicon Svg="@(Inbox.WithSize("13px"))" aria-hidden="true" focusable="false" />
                 <span>@UiText.T("Receive lines")</span>
             </a>
         }
         @if (CanReceiveAll(Order))
         {
             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-7 px-2.5 text-xs" @onclick="() => OnReceiveAll.InvokeAsync(Order)" disabled="@(Busy || _actionBusy)">
-                <Blazicon Svg="@(Lucide.Inbox.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                <Blazicon Svg="@(Inbox.WithSize("13px"))" aria-hidden="true" focusable="false" />
                 <span>@UiText.T("Receive all")</span>
             </button>
         }
@@ -88,7 +88,7 @@
         }
         @if (CanCloseFullyReceived(Order))
         {
-            <ConfirmAction Label="@UiText.T("Close order")" Variant="secondary" Icon="Lucide.Check"
+            <ConfirmAction Label="@UiText.T("Close order")" Variant="secondary" Icon="Check"
                            Prompt="@UiText.T("Close {0}?", Order.DocumentNumber)"
                            ConfirmLabel="@UiText.T("Close order")"
                            Disabled="@(Busy || _actionBusy)"
@@ -292,7 +292,7 @@
                     <p class="m-0 text-xs text-muted">@UiText.T("Each supplier invoice is matched to its purchase order and goods receipt when it is posted. Review persisted per-line results, variances, and override evidence in supplier invoice matching.")</p>
                 </div>
                 <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" href="@($"/procurement/matching?entity={Order.LegalEntityId}")">
-                    <Blazicon Svg="@(Lucide.Scale.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <Blazicon Svg="@(Scale.WithSize("13px"))" aria-hidden="true" focusable="false" />
                     <span>@UiText.T("Open matching")</span>
                 </a>
             </div>
@@ -333,7 +333,7 @@
                             <label class="block mb-1 text-xs font-semibold text-ink" for="po-revise-supplier">@UiText.T("Supplier")</label>
                             <select id="po-revise-supplier" @bind="_reviseSupplierId" required>
                                 <option value="">@UiText.T("Choose a supplier")</option>
-                                @foreach (var supplier in Suppliers.Where(x => x.IsActive && x.IsSupplier).OrderBy(x => x.Code))
+                                @foreach (var supplier in Suppliers.Where(x => x.IsActive && x.IsSupplier).OrderBy(x => x.Code, StringComparer.Ordinal))
                                 {
                                     <option value="@supplier.Id">@supplier.Code · @supplier.Name</option>
                                 }
@@ -383,7 +383,7 @@
                                         <td>
                                             <select @bind="line.ItemId" aria-label="@UiText.T("Revise line {0} item", index + 1)">
                                                 <option value="">@UiText.T("Choose an item")</option>
-                                                @foreach (var item in Items.Where(x => x.IsActive).OrderBy(x => x.Code))
+                                                @foreach (var item in Items.Where(x => x.IsActive).OrderBy(x => x.Code, StringComparer.Ordinal))
                                                 {
                                                     <option value="@item.Id">@item.Code · @item.Name</option>
                                                 }

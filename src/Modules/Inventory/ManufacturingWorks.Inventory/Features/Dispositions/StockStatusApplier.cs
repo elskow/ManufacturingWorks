@@ -1,14 +1,12 @@
-using System.Security.Claims;
+using System.Globalization;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Quality;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Inventory;
 
@@ -49,7 +47,7 @@ public sealed class StockStatusApplier(
                 new Dictionary<string, string>
                 {
                     ["inspectionId"] = "Required when nonconformanceId is absent.",
-                    ["nonconformanceId"] = "Required when inspectionId is absent.",
+                    ["nonconformanceId"] = "Required when inspectionId is absent."
                 });
         }
 
@@ -173,7 +171,7 @@ public sealed class StockStatusApplier(
                 throw new Rejection(
                     RejectionCodes.INVENTORY_QUANTITY_INVALID,
                     "A disposition line requires a positive quantity.",
-                    new Dictionary<string, string> { ["quantity"] = quantity.ToString() });
+                    new Dictionary<string, string> { ["quantity"] = quantity.ToString(CultureInfo.InvariantCulture) });
             }
 
             if (item.Tracking.LotTracked && line.LotId is null)
@@ -197,7 +195,7 @@ public sealed class StockStatusApplier(
                 throw new Rejection(
                     RejectionCodes.INVENTORY_SERIAL_QUANTITY_INVALID,
                     "A serial-tracked line carries a quantity of exactly one.",
-                    new Dictionary<string, string> { ["quantity"] = quantity.ToString("0.000000") });
+                    new Dictionary<string, string> { ["quantity"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture) });
             }
 
             var lot = line.LotId is { } lotId ? lots.GetValueOrDefault(lotId) : null;
@@ -328,7 +326,7 @@ public sealed class StockStatusApplier(
                         new Dictionary<string, string>
                         {
                             ["inspectionId"] = inspectionId?.ToString() ?? "",
-                            ["nonconformanceId"] = nonconformanceId?.ToString() ?? "",
+                            ["nonconformanceId"] = nonconformanceId?.ToString() ?? ""
                         });
                 }
             }
@@ -343,7 +341,7 @@ public sealed class StockStatusApplier(
             Kind = Kind,
             IdempotencyKey = idempotencyKey,
             PostingId = dispositionId,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         if (!await InventoryPostingKeys.TryReserveAsync(database, postingKey, cancellationToken))
@@ -390,15 +388,15 @@ public sealed class StockStatusApplier(
                          x.LotId,
                          x.SerialId,
                          x.Ownership,
-                         x.OwnerPartyId,
+                         x.OwnerPartyId
                      })
                      .OrderBy(x => x.Key.ItemId)
                      .ThenBy(x => x.Key.WarehouseId)
                      .ThenBy(x => x.Key.StorageLocationId)
-                     .ThenBy(x => x.Key.LotId?.ToString("N") ?? "")
-                     .ThenBy(x => x.Key.SerialId?.ToString("N") ?? "")
-                     .ThenBy(x => x.Key.Ownership)
-                     .ThenBy(x => x.Key.OwnerPartyId?.ToString("N") ?? ""))
+                     .ThenBy(x => x.Key.LotId?.ToString("N") ?? "", StringComparer.Ordinal)
+                     .ThenBy(x => x.Key.SerialId?.ToString("N") ?? "", StringComparer.Ordinal)
+                     .ThenBy(x => x.Key.Ownership, StringComparer.Ordinal)
+                     .ThenBy(x => x.Key.OwnerPartyId?.ToString("N") ?? "", StringComparer.Ordinal))
         {
             foreach (var line in group)
             {
@@ -448,7 +446,7 @@ public sealed class StockStatusApplier(
                         new Dictionary<string, string>
                         {
                             ["onHand"] = "0.000000",
-                            ["requested"] = line.Quantity.ToString("0.000000"),
+                            ["requested"] = line.Quantity.ToString("0.000000", CultureInfo.InvariantCulture)
                         });
                 }
 
@@ -463,8 +461,8 @@ public sealed class StockStatusApplier(
                         "The disposition exceeds the on-hand quantity of the stock key.",
                         new Dictionary<string, string>
                         {
-                            ["onHand"] = allowedRows.Max(x => x.Quantity).ToString("0.000000"),
-                            ["requested"] = line.Quantity.ToString("0.000000"),
+                            ["onHand"] = allowedRows.Max(x => x.Quantity).ToString("0.000000", CultureInfo.InvariantCulture),
+                            ["requested"] = line.Quantity.ToString("0.000000", CultureInfo.InvariantCulture)
                         });
                 }
 
@@ -482,7 +480,7 @@ public sealed class StockStatusApplier(
                             new Dictionary<string, string>
                             {
                                 ["inspectionId"] = "Required when releasing quality-held or blocked stock.",
-                                ["nonconformanceId"] = "Required when releasing quality-held or blocked stock.",
+                                ["nonconformanceId"] = "Required when releasing quality-held or blocked stock."
                             });
                     }
                 }
@@ -562,8 +560,8 @@ public sealed class StockStatusApplier(
                             new Dictionary<string, string>
                             {
                                 ["itemId"] = line.ItemId.ToString(),
-                                ["onHand"] = valuation.Quantity.ToString("0.000000"),
-                                ["requested"] = line.Quantity.ToString("0.000000"),
+                                ["onHand"] = valuation.Quantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                                ["requested"] = line.Quantity.ToString("0.000000", CultureInfo.InvariantCulture)
                             });
                     }
 
@@ -585,7 +583,7 @@ public sealed class StockStatusApplier(
                                 ? ValuationFifo.UnitCost(scrapQuantityAfter, scrapValueAfter)
                                 : currentUnitCost,
                         Version = valuation.Version + 1,
-                        UpdatedAt = now,
+                        UpdatedAt = now
                     };
                 }
                 else if (sourceIsTransit)
@@ -604,7 +602,7 @@ public sealed class StockStatusApplier(
                                 line.Quantity,
                                 value),
                         Version = valuation.Version + 1,
-                        UpdatedAt = now,
+                        UpdatedAt = now
                     };
                 }
 
@@ -615,14 +613,14 @@ public sealed class StockStatusApplier(
                     Quantity = Amounts.RoundQuantity(source.Quantity - line.Quantity),
                     Value = Valuation.RoundValue(source.Value - value),
                     AverageCost = source.Quantity == line.Quantity ? 0 : displayAverage,
-                    Version = source.Version + 1,
+                    Version = source.Version + 1
                 };
                 var updatedTarget = target with
                 {
                     Quantity = Amounts.RoundQuantity(target.Quantity + line.Quantity),
                     Value = targetIsScrap ? 0m : Valuation.RoundValue(target.Value + value),
                     AverageCost = targetIsScrap ? 0m : displayAverage,
-                    Version = target.Version + 1,
+                    Version = target.Version + 1
                 };
 
                 InventoryBalances.Set(database, source, updatedSource);
@@ -700,7 +698,7 @@ public sealed class StockStatusApplier(
                     NewStatus = line.TargetStatus,
                     Ownership = line.Ownership,
                     OwnerPartyId = line.OwnerPartyId,
-                    PostingId = postingId,
+                    PostingId = postingId
                 });
             }
         }
@@ -731,7 +729,7 @@ public sealed class StockStatusApplier(
             PostedAt = now,
             ActorUserId = actorUserId,
             EventId = eventId,
-            CorrelationId = correlationId,
+            CorrelationId = correlationId
         };
 
         database.StockDispositions.Add(header);
@@ -756,7 +754,7 @@ public sealed class StockStatusApplier(
             CorrelationId = correlationId,
             IdempotencyKey = idempotencyKey,
             AccountingEventType = hasAccountingScrap ? InventoryAccounting.Scrap : "",
-            AccountingStatus = hasAccountingScrap ? InventoryAccounting.Pending : InventoryAccounting.NotRequired,
+            AccountingStatus = hasAccountingScrap ? InventoryAccounting.Pending : InventoryAccounting.NotRequired
         };
 
         database.StockPostings.Add(stockPosting);
@@ -786,9 +784,9 @@ public sealed class StockStatusApplier(
                     x.PriorStatus,
                     x.NewStatus,
                     x.Ownership,
-                    x.OwnerPartyId,
+                    x.OwnerPartyId
                 }),
-                occurredAt = now,
+                occurredAt = now
             },
             now,
             correlationId);
@@ -976,7 +974,7 @@ public sealed class StockStatusApplier(
         CorrelationId = correlationId,
         PostedAt = now,
         Ownership = line.Ownership,
-        OwnerPartyId = line.OwnerPartyId,
+        OwnerPartyId = line.OwnerPartyId
     };
 
     private sealed record ResolvedDispositionLine(

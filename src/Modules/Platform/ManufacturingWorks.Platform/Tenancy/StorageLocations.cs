@@ -69,7 +69,7 @@ internal static class CreateStorageLocation
             PickPriority = TenancySupport.Priority(request.PickPriority, "pickPriority"),
             IsDefault = false,
             Status = PlatformStatuses.Active,
-            CreatedAt = DateTimeOffset.UtcNow,
+            CreatedAt = DateTimeOffset.UtcNow
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -186,7 +186,7 @@ internal static class DeactivateStorageLocation
         {
             Status = PlatformStatuses.Inactive,
             DeactivatedAt = DateTimeOffset.UtcNow,
-            Version = version + 1,
+            Version = version + 1
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -286,7 +286,7 @@ internal static class PatchStorageLocation
             PickPriority = pickPriority,
             Status = status,
             DeactivatedAt = deactivatedAt,
-            Version = version + 1,
+            Version = version + 1
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -312,6 +312,6 @@ internal static class PatchStorageLocation
         _ => throw new Rejection(
             RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
             "status must be active or inactive.",
-            new Dictionary<string, string> { ["status"] = "active or inactive." }),
+            new Dictionary<string, string> { ["status"] = "active or inactive." })
     };
 }

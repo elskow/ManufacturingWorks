@@ -18,7 +18,7 @@
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted tabular-nums">@_orders.Count</span>
         </div>
         <div class="flex items-center gap-2">
-            @if (_canOrderManage)
+            @if (CanOrderManage)
             {
                 <CreatePanelLink PanelId="create-sales-order" Label="@UiText.T("New order")" />
             }
@@ -124,10 +124,10 @@
                                 <td class="text-right tabular-nums">@Display.Money(order.TotalAmount)</td>
                                 <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation @onkeydown:stopPropagation>
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectOrder(order)" disabled="@_busy">
-                                        <Blazicon Svg="@(Lucide.List.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                        <Blazicon Svg="@(List.WithSize("13px"))" aria-hidden="true" focusable="false" />
                                         <span>@(isSelected ? UiText.T("Hide") : UiText.T("Details"))</span>
                                     </button>
-                                    @if (order.Status == "draft" && _canOrderManage)
+                                    @if (order.Status == "draft" && CanOrderManage)
                                     {
                                         <ConfirmAction Label="@UiText.T("Confirm")" Variant="primary"
                                                        Prompt="@UiText.T("Confirm {0} and run the credit check?", order.OrderNumber)"
@@ -136,7 +136,7 @@
                                                        OnConfirm="@(() => ConfirmOrderAsync(order))" />
                                     }
                                     @if ((order.Status is "confirmed" or "partially_reserved" or "reserved" or "partially_delivered" or "partially_invoiced")
-                                         && _canOrderManage
+                                         && CanOrderManage
                                          && order.Lines.Any(line => SalesPanelHelpers.RemainingToReserve(line) > 0))
                                     {
                                         <ConfirmAction Label="@UiText.T("Reserve")" Variant="secondary"
@@ -145,7 +145,7 @@
                                                        Disabled="@_busy"
                                                        OnConfirm="@(() => ReserveOrderAsync(order))" />
                                     }
-                                    @if ((order.Status is "draft" or "confirmed" or "partially_reserved" or "reserved") && _canOrderManage)
+                                    @if ((order.Status is "draft" or "confirmed" or "partially_reserved" or "reserved") && CanOrderManage)
                                     {
                                         <ConfirmAction Label="@UiText.T("Cancel")"
                                                        Prompt="@UiText.T("Cancel {0}?", order.OrderNumber)"
@@ -191,7 +191,7 @@
                         </div>
                         <div class="flex flex-wrap gap-1.5">
                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectOrder(order)" disabled="@_busy">@UiText.T("Open details")</button>
-                            @if (order.Status == "draft" && _canOrderManage)
+                            @if (order.Status == "draft" && CanOrderManage)
                             {
                                 <ConfirmAction Label="@UiText.T("Confirm")" Variant="primary"
                                                Prompt="@UiText.T("Confirm {0} and run the credit check?", order.OrderNumber)"
@@ -200,7 +200,7 @@
                                                OnConfirm="@(() => ConfirmOrderAsync(order))" />
                             }
                             @if ((order.Status is "confirmed" or "partially_reserved" or "reserved" or "partially_delivered" or "partially_invoiced")
-                                 && _canOrderManage
+                                 && CanOrderManage
                                  && order.Lines.Any(line => SalesPanelHelpers.RemainingToReserve(line) > 0))
                             {
                                 <ConfirmAction Label="@UiText.T("Reserve")" Variant="secondary"
@@ -209,7 +209,7 @@
                                                Disabled="@_busy"
                                                OnConfirm="@(() => ReserveOrderAsync(order))" />
                             }
-                            @if ((order.Status is "draft" or "confirmed" or "partially_reserved" or "reserved") && _canOrderManage)
+                            @if ((order.Status is "draft" or "confirmed" or "partially_reserved" or "reserved") && CanOrderManage)
                             {
                                 <ConfirmAction Label="@UiText.T("Cancel")"
                                                Prompt="@UiText.T("Cancel {0}?", order.OrderNumber)"
@@ -224,7 +224,7 @@
         }
     }
 
-    @if (_canOrderManage)
+    @if (CanOrderManage)
     {
         <OrderCreate @key="EntityId" EntityId="@EntityId" Currency="@Currency" Items="_items" Partners="_partners" Warehouses="_warehouses" Quotations="_quotations"
                      PreselectSourceQuotationId="PreselectSourceQuotationId" OnCreated="OnOrderCreatedAsync" />

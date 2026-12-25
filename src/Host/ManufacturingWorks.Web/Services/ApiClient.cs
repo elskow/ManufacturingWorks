@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text.Json;
 
 namespace ManufacturingWorks.Web.Services;
@@ -110,7 +109,7 @@ public sealed class ApiClient(HttpClient http, SessionStore session)
             if (!response.IsSuccessStatusCode)
             {
                 var problem = await ReadProblemAsync(response, cancellationToken);
-                return new ApiResponse<byte[]>(false, (int)response.StatusCode, default, problem);
+                return new ApiResponse<byte[]>(false, (int)response.StatusCode, null, problem);
             }
 
             var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
@@ -118,7 +117,7 @@ public sealed class ApiClient(HttpClient http, SessionStore session)
         }
         catch (HttpRequestException)
         {
-            return new ApiResponse<byte[]>(false, 0, default, new ApiProblem(
+            return new ApiResponse<byte[]>(false, 0, null, new ApiProblem(
                 "WEB_API_UNREACHABLE",
                 "The service may be having a moment. Check your connection and try again.",
                 0,
@@ -126,7 +125,7 @@ public sealed class ApiClient(HttpClient http, SessionStore session)
         }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return new ApiResponse<byte[]>(false, 0, default, new ApiProblem(
+            return new ApiResponse<byte[]>(false, 0, null, new ApiProblem(
                 "WEB_API_TIMEOUT",
                 "The service is taking too long to answer. Try again in a few seconds.",
                 0,
@@ -300,7 +299,7 @@ public sealed class ApiClient(HttpClient http, SessionStore session)
 
         using var request = new HttpRequestMessage(HttpMethod.Post, "sessions/refresh")
         {
-            Content = JsonContent.Create(new { refreshToken }, options: ApiJson.Options),
+            Content = JsonContent.Create(new { refreshToken }, options: ApiJson.Options)
         };
 
         var result = await SendOnceAsync<SessionTokens>(request, null, cancellationToken);

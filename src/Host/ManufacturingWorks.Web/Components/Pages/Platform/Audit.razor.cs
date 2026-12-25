@@ -1,7 +1,4 @@
-using System.Globalization;
-using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Components;
 using ManufacturingWorks.Web.Services;
 
@@ -13,15 +10,20 @@ public partial class Audit
 
     private static readonly JsonSerializerOptions PrettyJsonOptions = new()
     {
-        WriteIndented = true,
+        WriteIndented = true
     };
 
-    private static readonly IReadOnlyList<EntityTypeOption> KnownEntityTypes =
-        EntityTypeLabels
-            .Select(pair => new EntityTypeOption(pair.Key, pair.Value))
-            .OrderBy(option => option.Label, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(option => option.Value, StringComparer.Ordinal)
-            .ToArray();
+    private static readonly IReadOnlyList<EntityTypeOption> KnownEntityTypes;
+
+    static Audit()
+    {
+        KnownEntityTypes =
+            EntityTypeLabels
+                .Select(pair => new EntityTypeOption(pair.Key, pair.Value))
+                .OrderBy(option => option.Label, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(option => option.Value, StringComparer.Ordinal)
+                .ToArray();
+    }
 
     [SupplyParameterFromQuery] public string? Error { get; set; }
 
@@ -41,7 +43,7 @@ public partial class Audit
 
     [SupplyParameterFromQuery(Name = "tenantId")] public string? TenantIdQuery { get; set; }
 
-    [Inject] private NavigationManager Nav { get; set; } = default!;
+    [Inject] private NavigationManager Nav { get; set; } = null!;
 
     private CursorPage<AuditRecord> _page = null!;
     private int _pageSize = 50;

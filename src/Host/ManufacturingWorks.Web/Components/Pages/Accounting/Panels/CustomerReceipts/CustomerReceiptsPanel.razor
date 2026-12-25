@@ -1,7 +1,7 @@
+@using System.Globalization
 @inject ApiClient Api
 @inject SessionStore Session
-@inject IJSRuntime JS
-@using System.Globalization
+@inject IJSRuntime Js
 
 <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
     <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
@@ -20,11 +20,11 @@
             @if (_customerReceipts.Count > 0)
             {
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ExportReceiptsAsync" disabled="@_exporting">
-                    <Blazicon Svg="@(Lucide.Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <Blazicon Svg="@(Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
                     <span>@(_exporting ? UiText.T("Exporting…") : UiText.T("Export CSV"))</span>
                 </button>
             }
-            @if (_canSubledgerManage)
+            @if (CanSubledgerManage)
             {
                 <CreatePanelLink PanelId="create-customer-receipt" Label="@UiText.T("New receipt")" />
             }
@@ -42,11 +42,11 @@
 
     @if (_customerReceipts.Count == 0)
     {
-        <EmptyState Icon="Lucide.Banknote"
+        <EmptyState Icon="Banknote"
                     Title="@UiText.T("No customer receipts")"
                     Description="@UiText.T("Record a receipt when a customer pays an invoice. Receipts allocate cash to open invoices.")">
             <Actions>
-                @if (_canSubledgerManage)
+                @if (CanSubledgerManage)
                 {
                     <CreatePanelLink PanelId="create-customer-receipt" Label="@UiText.T("New receipt")" />
                 }
@@ -79,14 +79,14 @@
                         <tr @key="receipt.Id" class="cursor-pointer" tabindex="0" data-row-click @onclick="() => OpenReceipt(receipt)">
                             <td class="font-mono text-xs font-semibold">@receipt.DocumentNumber</td>
                             <td>@PartnerLabel(receipt.CustomerId)</td>
-                            <td>@receipt.ValueDate.ToString("yyyy-MM-dd")</td>
+                            <td>@receipt.ValueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
                             <td class="text-right font-semibold tabular-nums">@Display.Money(receipt.ReceivedAmount)</td>
                             <td class="text-right tabular-nums @(receipt.UnappliedAmount.AmountValue > 0 ? "font-semibold text-warn-text" : "text-muted")">@Display.Money(receipt.UnappliedAmount)</td>
                             <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(receipt.Status)">@Display.Label(receipt.Status)</span></td>
                             <td @onclick:stopPropagation>
                                 <div class="flex flex-wrap gap-1.5">
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OpenReceipt(receipt)">@UiText.T("Details")</button>
-                                    @if (receipt.Status == "draft" && _canLedgerPost)
+                                    @if (receipt.Status == "draft" && CanLedgerPost)
                                     {
                                         <ConfirmAction Label="@UiText.T("Post")" Variant="primary"
                                                        Prompt="@UiText.T("Post customer receipt {0} · {1}? This posts the receipt and applies its invoice allocations.", receipt.DocumentNumber, Display.Money(receipt.ReceivedAmount))"
@@ -113,13 +113,13 @@
                         <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(receipt.Status)">@Display.Label(receipt.Status)</span>
                     </div>
                     <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-                        <div><dt class="m-0 text-muted">@UiText.T("Value date")</dt><dd class="m-0 mt-0.5 text-ink">@receipt.ValueDate.ToString("yyyy-MM-dd")</dd></div>
+                        <div><dt class="m-0 text-muted">@UiText.T("Value date")</dt><dd class="m-0 mt-0.5 text-ink">@receipt.ValueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</dd></div>
                         <div><dt class="m-0 text-muted">@UiText.T("Received")</dt><dd class="m-0 mt-0.5 font-semibold tabular-nums text-ink">@Display.Money(receipt.ReceivedAmount)</dd></div>
                         <div><dt class="m-0 text-muted">@UiText.T("Unapplied")</dt><dd class="m-0 mt-0.5 tabular-nums text-ink">@Display.Money(receipt.UnappliedAmount)</dd></div>
                     </dl>
                     <div class="mt-3 flex flex-wrap gap-2">
                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs" @onclick="() => OpenReceipt(receipt)">@UiText.T("Details")</button>
-                        @if (receipt.Status == "draft" && _canLedgerPost)
+                        @if (receipt.Status == "draft" && CanLedgerPost)
                         {
                             <ConfirmAction Label="@UiText.T("Post")" Variant="primary"
                                            Prompt="@UiText.T("Post customer receipt {0} · {1}? This posts the receipt and applies its invoice allocations.", receipt.DocumentNumber, Display.Money(receipt.ReceivedAmount))"
@@ -138,7 +138,7 @@
         <DetailPanel Eyebrow="@UiText.T("Customer receipt")" Title="@selectedReceipt.DocumentNumber" Status="@selectedReceipt.Status" OnClose="CloseReceipt">
             <Facts>
                 <div><dt>@UiText.T("Customer")</dt><dd>@PartnerLabel(selectedReceipt.CustomerId)</dd></div>
-                <div><dt>@UiText.T("Value date")</dt><dd>@selectedReceipt.ValueDate.ToString("yyyy-MM-dd")</dd></div>
+                <div><dt>@UiText.T("Value date")</dt><dd>@selectedReceipt.ValueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</dd></div>
                 <div><dt>@UiText.T("Bank account")</dt><dd class="text-xs">@AccountingInputs.AccountLabel(_accounts, selectedReceipt.BankAccountCode)</dd></div>
                 <div><dt>@UiText.T("Received")</dt><dd class="tabular-nums">@Display.Money(selectedReceipt.ReceivedAmount)</dd></div>
                 <div><dt>@UiText.T("Unapplied")</dt><dd class="tabular-nums">@Display.Money(selectedReceipt.UnappliedAmount)</dd></div>
@@ -185,7 +185,7 @@
         </DetailPanel>
     }
 
-    @if (_canSubledgerManage)
+    @if (CanSubledgerManage)
     {
         <CustomerReceiptCreate EntityId="EntityId" Currency="@Currency" Partners="_partners" CustomerInvoices="_customerInvoices" Accounts="_accounts" OnCreated="CustomerReceiptCreatedAsync" />
     }

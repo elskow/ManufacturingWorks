@@ -6,11 +6,8 @@ using System.Text;
 using System.Text.Json;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
 
 namespace ManufacturingWorks.Inventory;
 
@@ -128,7 +125,7 @@ internal static class InventoryFormat
             payload.DocumentId.Value)
         {
             DocumentNumber = string.IsNullOrWhiteSpace(payload.DocumentNumber) ? null : payload.DocumentNumber.Trim(),
-            Version = payload.Version,
+            Version = payload.Version
         };
     }
 
@@ -398,7 +395,7 @@ internal static class StockOwnership
                     "The consignment owner must be an active supplier business partner.",
                     new Dictionary<string, string>
                     {
-                        ["ownerPartyId"] = consignmentOwnerId.ToString(),
+                        ["ownerPartyId"] = consignmentOwnerId.ToString()
                     });
             }
 
@@ -409,7 +406,7 @@ internal static class StockOwnership
                     "The consignment owner must be an active supplier business partner.",
                     new Dictionary<string, string>
                     {
-                        ["ownerPartyId"] = consignmentOwnerId.ToString(),
+                        ["ownerPartyId"] = consignmentOwnerId.ToString()
                     });
             }
         }
@@ -483,7 +480,7 @@ internal static class InventoryLocations
                 new Dictionary<string, string>
                 {
                     ["warehouseId"] = warehouseId.ToString(),
-                    ["legalEntityId"] = legalEntityId.ToString(),
+                    ["legalEntityId"] = legalEntityId.ToString()
                 });
         }
 
@@ -513,7 +510,7 @@ internal static class InventoryLocations
                     new Dictionary<string, string>
                     {
                         ["warehouseId"] = warehouseId.ToString(),
-                        ["storageLocationId"] = locationId.ToString(),
+                        ["storageLocationId"] = locationId.ToString()
                     });
             }
 
@@ -603,7 +600,7 @@ internal static class InventoryValuations
     {
         var locked = new Dictionary<ValuationKey, StockValuation>();
 
-        foreach (var key in keys.Distinct().OrderBy(x => x.ItemId).ThenBy(x => x.Ownership).ThenBy(x => x.OwnerPartyId?.ToString("N") ?? ""))
+        foreach (var key in keys.Distinct().OrderBy(x => x.ItemId).ThenBy(x => x.Ownership, StringComparer.Ordinal).ThenBy(x => x.OwnerPartyId?.ToString("N") ?? "", StringComparer.Ordinal))
         {
             locked[key] = await LockAsync(database, tenantId, legalEntityId, key.ItemId, now, cancellationToken, key.Ownership, key.OwnerPartyId);
         }
@@ -672,7 +669,7 @@ internal static class InventoryValuations
                     value = after.Value,
                     unitCost = DisplayAverage(after),
                     sourceRef,
-                    occurredAt = now,
+                    occurredAt = now
                 },
                 now,
                 correlationId));
@@ -872,7 +869,7 @@ internal static class InventoryValuationMethods
             _ => throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "valuationMethod must be moving_average, fifo, or standard_cost.",
-                new Dictionary<string, string> { ["valuationMethod"] = "Use moving_average, fifo, or standard_cost." }),
+                new Dictionary<string, string> { ["valuationMethod"] = "Use moving_average, fifo, or standard_cost." })
         };
     }
 
@@ -943,7 +940,7 @@ internal static class InventoryCostLayers
             {
                 RemainingQuantity = allocation.RemainingQuantity,
                 RemainingValue = allocation.RemainingValue,
-                Version = current.Version + 1,
+                Version = current.Version + 1
             };
 
             database.Entry(current).CurrentValues.SetValues(updated);
@@ -958,7 +955,7 @@ internal static class InventoryCostLayers
                 Quantity = allocation.Quantity,
                 UnitCost = allocation.UnitCost,
                 Value = allocation.Value,
-                CreatedAt = now,
+                CreatedAt = now
             });
         }
 
@@ -1004,7 +1001,7 @@ internal static class InventoryCostLayers
             RemainingValue = Valuation.RoundValue(value),
             ReceivedAt = receivedAt,
             CreatedAt = createdAt,
-            Version = 1,
+            Version = 1
         };
 
         database.InventoryCostLayers.Add(layer);

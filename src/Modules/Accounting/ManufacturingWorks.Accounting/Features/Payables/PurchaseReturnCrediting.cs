@@ -1,7 +1,6 @@
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Accounting;
@@ -275,7 +274,7 @@ internal sealed class PurchaseReturnCrediting(
             {
                 OpenAmount = nextOpen,
                 Status = Subledger.InvoiceStatus(locked.GrossAmount, nextOpen),
-                Version = locked.Version + 1,
+                Version = locked.Version + 1
             };
 
             database.Entry(locked).CurrentValues.SetValues(updated);

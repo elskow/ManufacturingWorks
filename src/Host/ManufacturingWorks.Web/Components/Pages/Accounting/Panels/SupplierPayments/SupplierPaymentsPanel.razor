@@ -1,7 +1,7 @@
+@using System.Globalization
 @inject ApiClient Api
 @inject SessionStore Session
-@inject IJSRuntime JS
-@using System.Globalization
+@inject IJSRuntime Js
 
 <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
     <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
@@ -20,11 +20,11 @@
             @if (_supplierPayments.Count > 0)
             {
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ExportPaymentsAsync" disabled="@_exporting">
-                    <Blazicon Svg="@(Lucide.Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <Blazicon Svg="@(Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
                     <span>@(_exporting ? UiText.T("Exporting…") : UiText.T("Export CSV"))</span>
                 </button>
             }
-            @if (_canSubledgerManage)
+            @if (CanSubledgerManage)
             {
                 <CreatePanelLink PanelId="create-supplier-payment" Label="@UiText.T("New payment")" />
             }
@@ -42,11 +42,11 @@
 
     @if (_supplierPayments.Count == 0)
     {
-        <EmptyState Icon="Lucide.CreditCard"
+        <EmptyState Icon="CreditCard"
                     Title="@UiText.T("No supplier payments")"
                     Description="@UiText.T("Record a payment when a supplier invoice is ready to settle. Payments allocate cash to open invoices.")">
             <Actions>
-                @if (_canSubledgerManage)
+                @if (CanSubledgerManage)
                 {
                     <CreatePanelLink PanelId="create-supplier-payment" Label="@UiText.T("New payment")" />
                 }
@@ -80,7 +80,7 @@
                         <tr @key="payment.Id" class="cursor-pointer" tabindex="0" data-row-click @onclick="() => OpenPayment(payment)">
                             <td class="font-mono text-xs font-semibold">@payment.DocumentNumber</td>
                             <td>@PartnerLabel(payment.SupplierId)</td>
-                            <td>@payment.PaymentDate.ToString("yyyy-MM-dd")</td>
+                            <td>@payment.PaymentDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
                             <td class="text-right font-semibold tabular-nums">@Display.Money(payment.PaidAmount)</td>
                             <td class="text-right tabular-nums">@(payment.WithholdingTaxAmount is { } withholding ? Display.Money(withholding) : "—")</td>
                             <td class="text-right tabular-nums">@Display.Money(payment.NetCashAmount)</td>
@@ -88,7 +88,7 @@
                             <td @onclick:stopPropagation>
                                 <div class="flex flex-wrap gap-1.5">
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OpenPayment(payment)">@UiText.T("Details")</button>
-                                    @if (payment.Status == "draft" && _canLedgerPost)
+                                    @if (payment.Status == "draft" && CanLedgerPost)
                                     {
                                         <ConfirmAction Label="@UiText.T("Post")" Variant="primary"
                                                        Prompt="@PostPrompt(payment)"
@@ -115,7 +115,7 @@
                         <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(payment.Status)">@Display.Label(payment.Status)</span>
                     </div>
                     <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-                        <div><dt class="m-0 text-muted">@UiText.T("Payment date")</dt><dd class="m-0 mt-0.5 text-ink">@payment.PaymentDate.ToString("yyyy-MM-dd")</dd></div>
+                        <div><dt class="m-0 text-muted">@UiText.T("Payment date")</dt><dd class="m-0 mt-0.5 text-ink">@payment.PaymentDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</dd></div>
                         <div><dt class="m-0 text-muted">@UiText.T("Amount")</dt><dd class="m-0 mt-0.5 font-semibold tabular-nums text-ink">@Display.Money(payment.PaidAmount)</dd></div>
                         @if (payment.WithholdingTaxAmount is { } withholdingAmount)
                         {
@@ -125,7 +125,7 @@
                     </dl>
                     <div class="mt-3 flex flex-wrap gap-2">
                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs" @onclick="() => OpenPayment(payment)">@UiText.T("Details")</button>
-                        @if (payment.Status == "draft" && _canLedgerPost)
+                        @if (payment.Status == "draft" && CanLedgerPost)
                         {
                             <ConfirmAction Label="@UiText.T("Post")" Variant="primary"
                                            Prompt="@PostPrompt(payment)"
@@ -144,7 +144,7 @@
         <DetailPanel Eyebrow="@UiText.T("Supplier payment")" Title="@selectedPayment.DocumentNumber" Status="@selectedPayment.Status" OnClose="ClosePayment">
             <Facts>
                 <div><dt>@UiText.T("Supplier")</dt><dd>@PartnerLabel(selectedPayment.SupplierId)</dd></div>
-                <div><dt>@UiText.T("Payment date")</dt><dd>@selectedPayment.PaymentDate.ToString("yyyy-MM-dd")</dd></div>
+                <div><dt>@UiText.T("Payment date")</dt><dd>@selectedPayment.PaymentDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</dd></div>
                 <div><dt>@UiText.T("Bank account")</dt><dd class="text-xs">@AccountingInputs.AccountLabel(_accounts, selectedPayment.BankAccountCode)</dd></div>
                 <div><dt>@UiText.T("Paid amount (gross)")</dt><dd class="tabular-nums">@Display.Money(selectedPayment.PaidAmount)</dd></div>
                 @if (selectedPayment.WithholdingTaxAmount is { } withholdingAmount)
@@ -201,7 +201,7 @@
         </DetailPanel>
     }
 
-    @if (_canSubledgerManage)
+    @if (CanSubledgerManage)
     {
         <SupplierPaymentCreate EntityId="EntityId" Currency="@Currency" Partners="_partners" SupplierInvoices="_supplierInvoices" Accounts="_accounts" WithholdingTaxCodes="_withholdingTaxCodes" OnCreated="SupplierPaymentCreatedAsync" />
     }

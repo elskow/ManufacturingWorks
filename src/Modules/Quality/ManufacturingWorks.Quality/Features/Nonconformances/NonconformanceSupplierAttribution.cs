@@ -1,6 +1,5 @@
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Procurement;
-using ManufacturingWorks.SharedKernel;
 
 namespace ManufacturingWorks.Quality;
 
@@ -122,7 +121,7 @@ internal static class NonconformanceSupplierAttributionRules
                     new Dictionary<string, string>
                     {
                         ["supplierId"] = "Required while the nonconformance references a purchase order.",
-                        ["purchaseOrderId"] = purchaseOrder.PurchaseOrderId.ToString(),
+                        ["purchaseOrderId"] = purchaseOrder.PurchaseOrderId.ToString()
                     });
             }
             else if (supplier.Value != purchaseOrder.SupplierId)
@@ -209,7 +208,7 @@ internal static class NonconformanceSupplierAttributionRules
                 new Dictionary<string, string>
                 {
                     ["purchaseOrderId"] = purchaseOrder.PurchaseOrderId.ToString(),
-                    ["legalEntityId"] = legalEntityId.ToString(),
+                    ["legalEntityId"] = legalEntityId.ToString()
                 });
         }
     }
@@ -252,6 +251,6 @@ internal static class NonconformanceSupplierAttributionRules
         {
             ["supplierId"] = supplierId.ToString(),
             ["purchaseOrderId"] = purchaseOrder.PurchaseOrderId.ToString(),
-            ["purchaseOrderSupplierId"] = purchaseOrder.SupplierId.ToString(),
+            ["purchaseOrderSupplierId"] = purchaseOrder.SupplierId.ToString()
         });
 }

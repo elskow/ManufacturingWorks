@@ -38,18 +38,18 @@ public partial class InspectionDetail
 
     [Parameter] public EventCallback<Inspection> OnAmended { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     private IReadOnlyList<string> InspectionProgressSteps =>
         [UiText.T("Pending"), UiText.T("In Progress"), UiText.T("Completed")];
 
-    private bool _canRecord => Session.HasPermission("quality.inspection.record");
+    private bool CanRecord => Session.HasPermission("quality.inspection.record");
 
-    private bool _canDecide => Session.HasPermission("quality.disposition.decide");
+    private bool CanDecide => Session.HasPermission("quality.disposition.decide");
 
-    private bool _canAmend => _canRecord
+    private bool CanAmend => CanRecord
         && Inspection.Status is "passed" or "failed"
         && Inspection.ReleasedQuantity.Amount == 0;
 
@@ -134,7 +134,7 @@ public partial class InspectionDetail
                 reason = _amendReason.Trim(),
                 measuredValue = _amendMeasuredValue.Trim(),
                 observation = _amendObservation.Trim(),
-                inspectedAt,
+                inspectedAt
             },
             ifMatch: Inspection.Version);
 

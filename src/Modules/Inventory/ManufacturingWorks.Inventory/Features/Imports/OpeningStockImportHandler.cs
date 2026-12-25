@@ -5,7 +5,6 @@ using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Inventory;
@@ -33,7 +32,7 @@ public sealed class OpeningStockImportHandler(
         "lotCode",
         "lotExpiryDate",
         "serialCode",
-        "stockStatus",
+        "stockStatus"
     ];
 
     private static readonly string[] ImportRequiredColumns =
@@ -42,7 +41,7 @@ public sealed class OpeningStockImportHandler(
         "warehouseCode",
         "itemCode",
         "quantity",
-        "unitCost",
+        "unitCost"
     ];
 
     public string Kind => "inventory.opening_stock";
@@ -180,7 +179,7 @@ public sealed class OpeningStockImportHandler(
                     row.StorageLocationId,
                     lotId,
                     serialId,
-                    jobId = context.JobId,
+                    jobId = context.JobId
                 }));
             adjustmentIds.Add(outcome.Header.Id);
         }

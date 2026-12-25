@@ -1,10 +1,3 @@
-using System.Globalization;
-using System.Text.Json;
-using ManufacturingWorks.Web.Components.Shared;
-using ManufacturingWorks.Web.Services;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.JSInterop;
 
 namespace ManufacturingWorks.Web.Components.Pages.Reporting;
 
@@ -15,7 +8,7 @@ public partial class Reports
         None,
         AsOf,
         Period,
-        Lot,
+        Lot
     }
 
     private sealed record ReportDefinition(
@@ -64,7 +57,7 @@ public partial class Reports
         new("group-financials", "Group financial summary", "Inventory value, WIP, receivables, payables, and revenue converted to group currency per legal entity with a group total.", ReportFilter.AsOf, false),
         new("intercompany", "Intercompany eliminations", "Open receivable and payable balances per legal-entity pair converted to group currency with a symmetric elimination and linked order counts; ledgers stay untouched.", ReportFilter.AsOf, false),
         new("lot-genealogy", "Lot genealogy", "Parent and child lots traced through production and goods flows.", ReportFilter.Lot, true),
-        new("financial-statements", "Financial statements", "Trial balance, income statement, balance sheet, or cash flow derived from posted entries.", ReportFilter.Period, true, Statement: true),
+        new("financial-statements", "Financial statements", "Trial balance, income statement, balance sheet, or cash flow derived from posted entries.", ReportFilter.Period, true, Statement: true)
     ];
 
 

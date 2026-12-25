@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -81,7 +80,7 @@ internal static partial class FiscalPeriodsEndpoints
                 new Dictionary<string, string>
                 {
                     ["openPeriod"] = AccountingFormat.PeriodMonth(anchor.Year, anchor.Month),
-                    ["periodMonth"] = requestedMonth,
+                    ["periodMonth"] = requestedMonth
                 });
         }
 
@@ -150,7 +149,7 @@ internal static partial class FiscalPeriodsEndpoints
                 Status = "closed",
                 ClosedAt = now,
                 ClosedByUserId = session.UserId,
-                Version = openPeriod.Version + 1,
+                Version = openPeriod.Version + 1
             };
 
             database.Entry(openPeriod).CurrentValues.SetValues(closedOpenPeriod);
@@ -166,7 +165,7 @@ internal static partial class FiscalPeriodsEndpoints
                 Status = "open",
                 ClosedAt = null,
                 ClosedByUserId = null,
-                Version = target.Version + 1,
+                Version = target.Version + 1
             };
 
             database.Entry(target).CurrentValues.SetValues(opened);
@@ -198,7 +197,7 @@ internal static partial class FiscalPeriodsEndpoints
                     Year = year,
                     Month = candidate,
                     Status = candidate == month ? "open" : "closed",
-                    Version = 1,
+                    Version = 1
                 };
 
                 database.FiscalPeriods.Add(row);

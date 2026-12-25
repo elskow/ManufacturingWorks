@@ -5,9 +5,9 @@ namespace ManufacturingWorks.Web.Components.Pages.Sales.Panels.Invoices;
 
 public partial class InvoicesPanel
 {
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     [Parameter] public Guid? EntityId { get; set; }
 
@@ -31,7 +31,7 @@ public partial class InvoicesPanel
     private int _loadedRefreshVersion;
     private bool _loaded;
 
-    private bool _canDelivery => Session.HasPermission("sales.delivery.manage");
+    private bool CanDelivery => Session.HasPermission("sales.delivery.manage");
 
     private string OrderNumber(Guid orderId) => SalesPanelHelpers.OrderNumber(_orders, orderId);
 
@@ -189,7 +189,7 @@ public partial class InvoicesPanel
             new
             {
                 salesOrderId,
-                deliveryRequestId,
+                deliveryRequestId
             },
             idempotencyKey: idempotencyKey);
 

@@ -1,5 +1,3 @@
-@using System.Text.Json
-@using ManufacturingWorks.Web.Services
 
 <div class="fixed inset-0 z-[150] grid place-items-center bg-[rgba(19,30,41,0.48)] p-4">
     <section class="grid max-h-[calc(100vh-2rem)] w-[min(48rem,100%)] gap-3 overflow-y-auto rounded-panel bg-surface p-5 shadow-dialog" role="dialog" aria-modal="true" aria-labelledby="results-sheet-title" @onclick:stopPropagation>
@@ -19,7 +17,7 @@
                 </p>
             </div>
             <button type="button" class="inline-grid place-items-center size-8 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="@UiText.T("Close result entry")" @onclick="CancelAsync">
-                <Blazicon Svg="@(Lucide.X.WithSize("16px"))" aria-hidden="true" focusable="false" />
+                <Blazicon Svg="@(X.WithSize("16px"))" aria-hidden="true" focusable="false" />
             </button>
         </header>
 

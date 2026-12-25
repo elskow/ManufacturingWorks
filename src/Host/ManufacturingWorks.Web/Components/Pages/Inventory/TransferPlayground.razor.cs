@@ -8,13 +8,13 @@ public partial class TransferPlayground : IDisposable
 {
     [SupplyParameterFromQuery(Name = "entity")] public Guid? EntityPreselect { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
-    [Inject] private WorkspaceScope Scope { get; set; } = default!;
+    [Inject] private WorkspaceScope Scope { get; set; } = null!;
 
     private bool _loading = true;
     private bool _busy;

@@ -95,7 +95,7 @@ internal sealed class WebhookSender(IHttpClientFactory clients)
 
         using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
         {
-            Content = new ByteArrayContent(body),
+            Content = new ByteArrayContent(body)
         };
 
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");

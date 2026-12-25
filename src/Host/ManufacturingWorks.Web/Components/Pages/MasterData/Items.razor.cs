@@ -1,16 +1,4 @@
-using System.Net.Http;
-using System.Net.Http.Json;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Routing;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.Virtualization;
-using Microsoft.JSInterop;
-using ManufacturingWorks.Web;
-using ManufacturingWorks.Web.Components;
-using ManufacturingWorks.Web.Components.Layout;
 using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
@@ -21,10 +9,10 @@ public partial class Items
     private static readonly string[] ItemTypes =
     [
         "raw_material", "packaging", "component", "semi_finished",
-        "finished_good", "consumable", "service", "non_stock",
+        "finished_good", "consumable", "service", "non_stock"
     ];
 
-    private bool _canManage => Session.HasPermission("masterdata.item.manage");
+    private bool CanManage => Session.HasPermission("masterdata.item.manage");
 
     private bool _createMode;
     private bool _loading = true;
@@ -87,9 +75,9 @@ public partial class Items
             {
                 "active" => x.IsActive,
                 "inactive" => !x.IsActive,
-                _ => true,
+                _ => true
             })
-            .OrderBy(x => x.Code);
+            .OrderBy(x => x.Code, StringComparer.Ordinal);
 
     private void ToggleTypeFilter(string itemType)
     {
@@ -187,7 +175,7 @@ public partial class Items
             categoryId = _newCategoryId,
             trackingPolicy = _newTracking,
             expiryRequired = _newTracking == "lot" && _newExpiryRequired,
-            shelfLifeDays = _newShelfLifeDays,
+            shelfLifeDays = _newShelfLifeDays
         });
 
         _busy = false;

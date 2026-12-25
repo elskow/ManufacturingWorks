@@ -17,7 +17,7 @@ internal static class ReportFailures
             StatusCodes.Status403Forbidden,
             new Dictionary<string, string>
             {
-                ["legalEntityIds"] = string.Join(", ", legalEntityIds),
+                ["legalEntityIds"] = string.Join(", ", legalEntityIds)
             });
 
     internal static IResult SourceUnavailable<T>(T report) =>

@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using System.Text;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 
 namespace ManufacturingWorks.Reporting;
@@ -176,7 +175,7 @@ internal static partial class InventoryReports
             new("@tenantId", tenantId),
             new("@legalEntityId", legalEntityId),
             new("@fromInstant", fromInstant),
-            new("@toInstant", toInstant),
+            new("@toInstant", toInstant)
         };
         AppendStockCardFilters(sql, parameters, itemId, warehouseId, lotId, serialId, stockStatus, ownership, ownerPartyId);
         sql.AppendLine(
@@ -287,7 +286,7 @@ internal static partial class InventoryReports
             new("@tenantId", tenantId),
             new("@legalEntityId", legalEntityId),
             new("@fromInstant", fromInstant),
-            new("@toInstant", toInstant),
+            new("@toInstant", toInstant)
         };
         AppendStockCardFilters(sql, parameters, itemId, warehouseId, lotId, serialId, stockStatus, ownership, ownerPartyId);
         sql.AppendLine();

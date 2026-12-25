@@ -1,10 +1,3 @@
-using System.Security.Claims;
-using ManufacturingWorks.Contracts.MasterData;
-using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
-using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Quality;
 
@@ -25,6 +18,6 @@ internal static partial class InspectionPlanEndpoints
             CharacteristicType = x.CharacteristicType,
             LowerLimit = x.LowerLimit,
             UpperLimit = x.UpperLimit,
-            Precision = x.Precision,
+            Precision = x.Precision
         }).ToList();
 }

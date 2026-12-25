@@ -17,11 +17,11 @@ public partial class CertificatesPanel
 
     [Parameter] public Guid? CertificatePreselect { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
     private bool _loading = true;
     private bool _busy;
@@ -47,7 +47,7 @@ public partial class CertificatesPanel
     private CertificateOfAnalysis? _voiding;
     private string _voidReason = "";
 
-    private bool _canIssue => Session.HasPermission("quality.certificate.issue");
+    private bool CanIssue => Session.HasPermission("quality.certificate.issue");
 
     private List<Inspection> PassedInspections =>
         _inspections
@@ -444,7 +444,7 @@ public partial class CertificatesPanel
             }
 
             var html = Encoding.UTF8.GetString(result.Value);
-            var opened = await JS.InvokeAsync<bool>("mwShell.printHtml", html);
+            var opened = await Js.InvokeAsync<bool>("mwShell.printHtml", html);
 
             if (!opened)
             {

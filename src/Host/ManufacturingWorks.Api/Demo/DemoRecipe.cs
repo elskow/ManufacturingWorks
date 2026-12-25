@@ -222,7 +222,7 @@ internal static class DemoRecipe
     [
         new("RM-ALG-1200", "KG", "TON", "0.001"),
         new("RM-STL-0800", "KG", "TON", "0.001"),
-        new("RM-PNT-GRY", "KG", "TON", "0.001"),
+        new("RM-PNT-GRY", "KG", "TON", "0.001")
     ];
 
     internal static IReadOnlyList<TaxRegistrationRecipe> TaxRegistrations { get; } =
@@ -236,7 +236,7 @@ internal static class DemoRecipe
         new("SUP-PACK", "ID", "VAT", "012345678901007"),
         new("SUP-COAT", "ID", "VAT", "012345678901008"),
         new("CUST-SG01", "SG", "VAT", "M90012345X"),
-        new("SUP-SG01", "SG", "VAT", "M90012346Y"),
+        new("SUP-SG01", "SG", "VAT", "M90012346Y")
     ];
 
     internal static IReadOnlyList<(string Code, string Name)> Categories { get; } =
@@ -244,7 +244,7 @@ internal static class DemoRecipe
         ("RAW", "Raw Materials"),
         ("PACK", "Packaging"),
         ("FG", "Finished Goods"),
-        ("SVC", "Services"),
+        ("SVC", "Services")
     ];
 
     internal static IReadOnlyList<ItemRecipe> Items { get; } =
@@ -256,7 +256,7 @@ internal static class DemoRecipe
         new("PK-FILM-500", "Stretch Film 500 mm", "packaging", "ROLL", "none"),
         new("FG-BRK-200", "Wall Bracket 200 mm", "finished_good", "PCS", "lot"),
         new("FG-ENC-6040", "Equipment Enclosure 600×400", "finished_good", "PCS", "lot"),
-        new("SV-ASSY-01", "Assembly Service", "service", "PCS", "none"),
+        new("SV-ASSY-01", "Assembly Service", "service", "PCS", "none")
     ];
 
     internal static IReadOnlyList<TaxCodeRecipe> TaxCodesOne { get; } =
@@ -264,13 +264,13 @@ internal static class DemoRecipe
         new("PPN11-OUT", 0.11m, "output"),
         new("PPN11-IN", 0.11m, "input"),
         new("NONE-OUT", 0m, "output"),
-        new("NONE-IN", 0m, "input"),
+        new("NONE-IN", 0m, "input")
     ];
 
     internal static IReadOnlyList<TaxCodeRecipe> TaxCodesTwo { get; } =
     [
         new("GST9-OUT", 0.09m, "output"),
-        new("GST9-IN", 0.09m, "input"),
+        new("GST9-IN", 0.09m, "input")
     ];
 
     internal static IReadOnlyList<ItemSettingRecipe> SettingsOne { get; } =
@@ -282,7 +282,7 @@ internal static class DemoRecipe
         new("PK-FILM-500", true, false, true, "PPN11-IN"),
         new("FG-BRK-200", false, true, true, "PPN11-OUT"),
         new("FG-ENC-6040", false, true, true, "PPN11-OUT"),
-        new("SV-ASSY-01", false, true, false, "PPN11-OUT"),
+        new("SV-ASSY-01", false, true, false, "PPN11-OUT")
     ];
 
     internal static IReadOnlyList<ItemSettingRecipe> SettingsTwo { get; } =
@@ -294,14 +294,14 @@ internal static class DemoRecipe
         new("PK-FILM-500", true, false, true, "GST9-IN"),
         new("FG-BRK-200", false, true, true, "GST9-OUT"),
         new("FG-ENC-6040", false, true, true, "GST9-OUT"),
-        new("SV-ASSY-01", false, true, false, "GST9-OUT"),
+        new("SV-ASSY-01", false, true, false, "GST9-OUT")
     ];
 
     internal static IReadOnlyList<PaymentTermRecipe> PaymentTerms { get; } =
     [
         new("NET30", "Net 30", 30),
         new("NET14", "Net 14", 14),
-        new("COD", "Cash on delivery", 1),
+        new("COD", "Cash on delivery", 1)
     ];
 
     internal static IReadOnlyList<PartnerRecipe> Partners { get; } =
@@ -325,7 +325,7 @@ internal static class DemoRecipe
         new("CUST-SG01", "Jurong Fabrication Pte Ltd", "SG", true, false, 2, 300_000m, "NET30",
             "8 Jurong East Street 21", "Singapore", "609561", "Lim Wei Ming", "weiming@jurongfab.sg", "+65 6562 1188", "purchasing"),
         new("SUP-SG01", "Singapore Metal Supplies Pte Ltd", "SG", false, true, 2, null, "NET30",
-            "22 Tuas Avenue 8", "Singapore", "639245", "Tan Hui Ling", "huiling@sgmetalsupplies.sg", "+65 6861 7744", "sales"),
+            "22 Tuas Avenue 8", "Singapore", "639245", "Tan Hui Ling", "huiling@sgmetalsupplies.sg", "+65 6861 7744", "sales")
     ];
 
     internal static IReadOnlyList<DepartmentRecipe> Departments { get; } =
@@ -336,7 +336,7 @@ internal static class DemoRecipe
         new("one", "SALES", "Sales", "CC-400"),
         new("one", "FIN", "Finance", "CC-500"),
         new("two", "PROD", "Production", "CC-100"),
-        new("two", "SALES", "Sales", "CC-400"),
+        new("two", "SALES", "Sales", "CC-400")
     ];
 
     internal static IReadOnlyList<QualityPlanRecipe> QualityPlans { get; } =
@@ -352,8 +352,8 @@ internal static class DemoRecipe
         new("FG-ENC-6040", "production_output", "100%",
             [
                 new("LENGTH", "mm", "599", "601", 0, "600"),
-                new("WIDTH", "mm", "399", "401", 0, "400"),
-            ]),
+                new("WIDTH", "mm", "399", "401", 0, "400")
+            ])
     ];
 
     internal static IReadOnlyList<PurchaseRecipe> Purchases { get; } =
@@ -366,7 +366,7 @@ internal static class DemoRecipe
         new("demo-pr-film", "SUP-PACK", "PK-FILM-500", 120m, 42_000m, "ROLL", 120m, false, false, false, null),
         new("demo-pr-qa-hold", "SUP-COAT", "RM-PNT-GRY", 5m, 65_000m, "KG", 5m, false, false, false, "QAH", 0m, "failed_hold"),
         new("demo-pr-qa-dispose", "SUP-STEEL", "RM-STL-0800", 5m, 28_000m, "KG", 5m, false, false, false, "QAD", 0m, "failed_dispose"),
-        new("demo-pr-stl-restock", "SUP-STEEL", "RM-STL-0800", 100m, 28_500m, "KG", 100m, false, false, false, "RST"),
+        new("demo-pr-stl-restock", "SUP-STEEL", "RM-STL-0800", 100m, 28_500m, "KG", 100m, false, false, false, "RST")
     ];
 
     internal static PurchaseReturnRecipe PurchaseReturn { get; } =
@@ -378,14 +378,14 @@ internal static class DemoRecipe
     internal static IReadOnlyList<RfqPurchaseRecipe> RfqPurchases { get; } =
     [
         new("demo-pr-pack", "SUP-PACK", "PK-BOX-4030", 500m, 3_400m, "PCS", 1),
-        new("demo-pr-pack-sg", "SUP-SG01", "PK-BOX-4030", 100m, 4.20m, "PCS", 2),
+        new("demo-pr-pack-sg", "SUP-SG01", "PK-BOX-4030", 100m, 4.20m, "PCS", 2)
     ];
 
     internal static IReadOnlyList<WorkCenterRecipe> WorkCenters { get; } =
     [
         new("WC-CUT", "Laser Cutting", 85_000m, 120_000m, 10m),
         new("WC-WELD", "MIG Welding", 75_000m, 45_000m, 10m),
-        new("WC-PACK", "Packing", 45_000m, 0m, 5m),
+        new("WC-PACK", "Packing", 45_000m, 0m, 5m)
     ];
 
     internal static IReadOnlyList<ProductionDefinitionRecipe> Definitions { get; } =
@@ -394,24 +394,24 @@ internal static class DemoRecipe
             [
                 new("RM-ALG-1200", 0.8m),
                 new("RM-STL-0800", 0.2m),
-                new("PK-BOX-4030", 1m),
+                new("PK-BOX-4030", 1m)
             ],
             [
                 new(10, "WC-CUT", 15, 2.5m),
                 new(20, "WC-WELD", 15, 4m),
-                new(30, "WC-PACK", 15, 1m),
+                new(30, "WC-PACK", 15, 1m)
             ]),
         new("DEF-ENC", "Equipment Enclosure 600×400", "FG-ENC-6040",
             [
                 new("RM-STL-0800", 3m),
                 new("RM-PNT-GRY", 0.4m),
-                new("PK-BOX-4030", 1m),
+                new("PK-BOX-4030", 1m)
             ],
             [
                 new(10, "WC-CUT", 15, 5m),
                 new(20, "WC-WELD", 15, 8m),
-                new(30, "WC-PACK", 15, 2m),
-            ]),
+                new(30, "WC-PACK", 15, 2m)
+            ])
     ];
 
     internal static IReadOnlyList<ProductionRecipe> Productions { get; } =
@@ -422,7 +422,7 @@ internal static class DemoRecipe
         new("DEF-BRK", 50m, 3, 8, "draft"),
         new("DEF-BRK", 25m, -1, 4, "released"),
         new("DEF-ENC", 10m, -4, 0, "completed"),
-        new("DEF-ENC", 12m, 2, 6, "cancelled"),
+        new("DEF-ENC", 12m, 2, 6, "cancelled")
     ];
 
     internal static IReadOnlyList<SalesRecipe> Sales { get; } =
@@ -435,19 +435,19 @@ internal static class DemoRecipe
         new("CUST-PRIMA", "FG-ENC-6040", 10m, 1_350_000m, -2, "invoiced", 1),
         new("CUST-MEKT", "FG-ENC-6040", 5m, 1_300_000m, 5, "cancelled", 1),
         new("CUST-ARCH", "FG-BRK-200", 15m, 185_000m, 9, "shipping", 1),
-        new("CUST-SG01", "FG-BRK-200", 5m, 280m, 14, "draft", 2),
+        new("CUST-SG01", "FG-BRK-200", 5m, 280m, 14, "draft", 2)
     ];
 
     internal static IReadOnlyList<DraftQuotationRecipe> DraftQuotations { get; } =
     [
         new("CUST-SINAR", "FG-ENC-6040", 8m, 1_380_000m, 21, 1),
-        new("CUST-SG01", "FG-BRK-200", 4m, 295m, 14, 2),
+        new("CUST-SG01", "FG-BRK-200", 4m, 295m, 14, 2)
     ];
 
     internal static IReadOnlyList<SalesReturnRecipe> SalesReturns { get; } =
     [
         new("CUST-SINAR", 2m, true, "Damaged in transit"),
-        new("CUST-PRIMA", 1m, false, "Finish shade differs from the approved sample"),
+        new("CUST-PRIMA", 1m, false, "Finish shade differs from the approved sample")
     ];
 
     internal static CustomerCreditNoteRecipe CreditNote { get; } =
@@ -456,7 +456,7 @@ internal static class DemoRecipe
     internal static IReadOnlyList<InspectionScenarioRecipe> InspectionScenarios { get; } =
     [
         new("demo-inspection-pending", "FG-ENC-6040", "production_output", 2m, "PCS", null, null),
-        new("demo-inspection-progress", "FG-ENC-6040", "production_output", 1m, "PCS", "LENGTH", "600"),
+        new("demo-inspection-progress", "FG-ENC-6040", "production_output", 1m, "PCS", "LENGTH", "600")
     ];
 
     internal static IReadOnlyList<CorrectiveActionRecipe> CorrectiveActions { get; } =
@@ -472,24 +472,24 @@ internal static class DemoRecipe
             "Incoming stainless steel width exceeded the tolerance.",
             "Quarantined the coil, moved it to scrap, and tightened receiving checks.",
             "Verified the next incoming coil within width tolerance.",
-            true),
+            true)
     ];
 
     internal static IReadOnlyList<StockTransferRecipe> StockTransfers { get; } =
     [
         new("demo-transfer-film-completed", "PK-FILM-500", 10m, true),
-        new("demo-transfer-film-in-transit", "PK-FILM-500", 5m, false),
+        new("demo-transfer-film-in-transit", "PK-FILM-500", 5m, false)
     ];
 
     internal static IReadOnlyList<StockAdjustmentRecipe> StockAdjustments { get; } =
     [
-        new("demo-adjustment-boxes-found", "PK-BOX-4030", 5m, "found"),
+        new("demo-adjustment-boxes-found", "PK-BOX-4030", 5m, "found")
     ];
 
     internal static IReadOnlyList<CycleCountRecipe> CycleCounts { get; } =
     [
         new("demo-count-boxes-posted", "PK-BOX-4030", 1m, true),
-        new("demo-count-boxes-open", "PK-BOX-4030", 0m, false),
+        new("demo-count-boxes-open", "PK-BOX-4030", 0m, false)
     ];
 
     internal static decimal PartialCustomerReceipt => 6_000_000m;
@@ -499,7 +499,7 @@ internal static class DemoRecipe
         [
             new(3_996_000m, "in", "SINAR settlement"),
             new(6_000_000m, "in", "PRIMA settlement"),
-            new(24_975_000m, "out", "ALUM settlement"),
+            new(24_975_000m, "out", "ALUM settlement")
         ]);
 
     internal static string LotCode(string prefix, int year) =>

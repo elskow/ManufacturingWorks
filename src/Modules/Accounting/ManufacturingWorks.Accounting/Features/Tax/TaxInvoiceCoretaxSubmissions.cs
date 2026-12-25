@@ -1,9 +1,7 @@
 using System.Security.Claims;
 using System.Text.Json;
-using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -25,14 +23,14 @@ internal static class CoretaxSubmissionStatuses
         Accepted,
         Rejected,
         Failed,
-        Cancelled,
+        Cancelled
     };
 
     internal static readonly IReadOnlySet<string> Active = new HashSet<string>(StringComparer.Ordinal)
     {
         Pending,
         Submitted,
-        Accepted,
+        Accepted
     };
 }
 
@@ -94,7 +92,7 @@ internal static class CoretaxSubmissionOutbox
                     status = submission.Status,
                     payloadSchema = submission.PayloadSchema,
                     requestedAt = submission.RequestedAt,
-                    occurredAt = now,
+                    occurredAt = now
                 },
                 now,
                 correlationId));
@@ -126,7 +124,7 @@ internal static class CoretaxSubmissionOutbox
                     externalSubmissionId = submission.ExternalSubmissionId,
                     message = submission.Message,
                     completedAt = submission.CompletedAt,
-                    occurredAt = now,
+                    occurredAt = now
                 },
                 now,
                 correlationId));
@@ -256,7 +254,7 @@ internal static partial class TaxInvoicesEndpoints
             RequestedByActorId = session.UserId,
             RequestedAt = now,
             AttemptCount = 0,
-            Version = 1,
+            Version = 1
         };
 
         database.TaxInvoiceCoretaxSubmissions.Add(submission);
@@ -325,7 +323,7 @@ internal static partial class TaxInvoicesEndpoints
                     submission.Provider,
                     submission.Status,
                     submission.PayloadSchema,
-                    submission.RequestedAt,
+                    submission.RequestedAt
                 }),
             cancellationToken);
 
@@ -438,7 +436,7 @@ internal static partial class TaxInvoicesEndpoints
             Status = CoretaxSubmissionStatuses.Cancelled,
             Message = "Cancelled before completion.",
             CompletedAt = now,
-            Version = version + 1,
+            Version = version + 1
         };
 
         database.Entry(submission).CurrentValues.SetValues(updated);
@@ -568,7 +566,7 @@ internal static partial class TaxInvoicesEndpoints
             AttemptCount = submission.AttemptCount + 1,
             ClaimedAt = now,
             ClaimedByActorId = session.UserId,
-            Version = version + 1,
+            Version = version + 1
         };
 
         database.Entry(submission).CurrentValues.SetValues(updated);
@@ -655,7 +653,7 @@ internal static partial class TaxInvoicesEndpoints
             ExternalSubmissionId = targetExternalId,
             Message = message,
             CompletedAt = now,
-            Version = version + 1,
+            Version = version + 1
         };
 
         database.Entry(submission).CurrentValues.SetValues(updated);
@@ -801,6 +799,6 @@ internal static partial class TaxInvoicesEndpoints
             new Dictionary<string, string>
             {
                 ["submissionId"] = submissionId.ToString(),
-                ["status"] = status,
+                ["status"] = status
             });
 }

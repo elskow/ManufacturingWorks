@@ -3,7 +3,6 @@ using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -57,7 +56,7 @@ internal static class MaterialReturnsEndpoints
         var fingerprint = ManufacturingIdempotency.Fingerprint(new
         {
             productionOrderId,
-            body,
+            body
         });
         var existingKey = await ManufacturingIdempotency.FindAsync(
             database,
@@ -247,7 +246,7 @@ internal static class MaterialReturnsEndpoints
                     $"The return exceeds the unreturned issued quantity for material line {material.LineNumber}.",
                     new Dictionary<string, string>
                     {
-                        [$"{field}.quantity"] = $"At most {Format.QuantityValue(material.IssuedQuantity)} {material.Uom}.",
+                        [$"{field}.quantity"] = $"At most {Format.QuantityValue(material.IssuedQuantity)} {material.Uom}."
                     });
             }
 
@@ -371,7 +370,7 @@ internal static class MaterialReturnsEndpoints
                 new DocumentReference("Manufacturing", "material_return", materialReturnId)
                 {
                     DocumentNumber = returnNumber.Value,
-                    Version = order.Version,
+                    Version = order.Version
                 },
                 prepared
                     .Select(line => new StockMovementLine(
@@ -397,7 +396,7 @@ internal static class MaterialReturnsEndpoints
             MovementReference = movement.DocumentNumber,
             CreatedBy = session.UserId,
             CreatedAt = now,
-            Version = 1,
+            Version = 1
         };
         var materialReturnLines = prepared
             .Select(line => new MaterialReturnLine
@@ -417,7 +416,7 @@ internal static class MaterialReturnsEndpoints
                 WarehouseId = line.WarehouseId,
                 StorageLocationId = line.StorageLocationId,
                 Reason = line.Reason,
-                CreatedAt = now,
+                CreatedAt = now
             })
             .ToList();
         var materialUpdates = new Dictionary<Guid, ProductionOrderMaterial>();
@@ -430,7 +429,7 @@ internal static class MaterialReturnsEndpoints
             materialUpdates[line.Material.Id] = current with
             {
                 IssuedQuantity = newIssued,
-                OverConsumedQuantity = Amounts.RoundQuantity(Math.Max(0m, newIssued - current.RequiredQuantity)),
+                OverConsumedQuantity = Amounts.RoundQuantity(Math.Max(0m, newIssued - current.RequiredQuantity))
             };
         }
 
@@ -442,7 +441,7 @@ internal static class MaterialReturnsEndpoints
         var updatedOrder = order with
         {
             Version = order.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(order).CurrentValues.SetValues(updatedOrder);
@@ -456,7 +455,7 @@ internal static class MaterialReturnsEndpoints
             Key = idempotencyKey,
             ResourceId = materialReturnId,
             RequestFingerprint = fingerprint,
-            CreatedAt = now,
+            CreatedAt = now
         });
 
         var eventId = Guid.NewGuid();
@@ -494,8 +493,8 @@ internal static class MaterialReturnsEndpoints
                         x.SerialId,
                         x.WarehouseId,
                         x.StorageLocationId,
-                        x.Reason,
-                    }),
+                        x.Reason
+                    })
                 },
                 now,
                 correlationId));
@@ -547,7 +546,7 @@ internal static class MaterialReturnsEndpoints
                     movementReference = movement.DocumentNumber,
                     movementValue = movement.TotalValue,
                     orderVersion = updatedOrder.Version,
-                    lines = materialReturnLines.Count,
+                    lines = materialReturnLines.Count
                 }),
             cancellationToken);
 

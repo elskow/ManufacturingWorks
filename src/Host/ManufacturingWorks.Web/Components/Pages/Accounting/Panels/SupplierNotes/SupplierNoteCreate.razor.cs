@@ -1,7 +1,6 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
-using ManufacturingWorks.Web.Components.Pages.Accounting.Panels;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Accounting.Panels.SupplierNotes;
@@ -22,7 +21,7 @@ public partial class SupplierNoteCreate
 
     [Parameter] public EventCallback<SupplierNote> OnCreated { get; set; }
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
     private Guid? _supplierId;
     private Guid? _invoiceId;
@@ -194,10 +193,10 @@ public partial class SupplierNoteCreate
                 unitPrice = new
                 {
                     amount = unitPrice.ToString("0.0000", CultureInfo.InvariantCulture),
-                    currency = Currency,
+                    currency = Currency
                 },
                 taxCode,
-                accountRole = line.AccountRole,
+                accountRole = line.AccountRole
             });
         }
 
@@ -214,7 +213,7 @@ public partial class SupplierNoteCreate
                 noteDate = noteDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 currency = Currency,
                 reason,
-                lines = prepared,
+                lines = prepared
             },
             idempotencyKey: _idempotencyKey);
 
@@ -233,7 +232,7 @@ public partial class SupplierNoteCreate
         _reason = "";
         _lines = [new SupplierNoteLineDraft()];
         _idempotencyKey = AccountingInputs.NewKey("supplier-note");
-        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-supplier-note");
+        await Js.InvokeVoidAsync("mwShell.closeCreatePanel", "create-supplier-note");
         await OnCreated.InvokeAsync(result.Value);
     }
 

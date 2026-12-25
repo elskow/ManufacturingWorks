@@ -1,7 +1,5 @@
 using Blazicons;
-using static Blazicons.Lucide;
 using ManufacturingWorks.Web.Services;
-using Microsoft.AspNetCore.Components;
 
 namespace ManufacturingWorks.Web.Components.Shared;
 

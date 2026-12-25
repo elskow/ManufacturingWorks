@@ -1,7 +1,6 @@
 using ManufacturingWorks.Web.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
-using Microsoft.JSInterop;
 
 namespace ManufacturingWorks.Web.Components.Shared;
 

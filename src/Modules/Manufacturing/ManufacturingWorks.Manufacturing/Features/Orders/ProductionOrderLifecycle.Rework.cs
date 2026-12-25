@@ -1,14 +1,9 @@
-using System.Globalization;
 using System.Security.Claims;
-using System.Text.Json;
 using ManufacturingWorks.Contracts;
-using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Manufacturing;
 
@@ -106,7 +101,7 @@ internal static partial class ProductionOrderLifecycle
                     "Rework operations must be a non-empty subset of the parent order's operations.",
                     new Dictionary<string, string>
                     {
-                        ["operationSequences"] = "A non-empty subset of the parent order's operation sequences.",
+                        ["operationSequences"] = "A non-empty subset of the parent order's operation sequences."
                     });
             }
 
@@ -235,7 +230,7 @@ internal static partial class ProductionOrderLifecycle
             ClosedAt = null,
             CreatedBy = session.UserId,
             CreatedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         var parentRequirement = new ProductionOrderMaterial
@@ -254,7 +249,7 @@ internal static partial class ProductionOrderLifecycle
             ScrapFactor = 0,
             IssuePolicy = IssuePolicies.Manual,
             ReservationId = null,
-            RequiredDate = child.PlannedStart,
+            RequiredDate = child.PlannedStart
         };
 
         database.ProductionOrders.Add(child);
@@ -301,9 +296,9 @@ internal static partial class ProductionOrderLifecycle
                             parentRequirement.ItemId,
                             parentRequirement.RequiredQuantity,
                             parentRequirement.Uom,
-                            lotId = parentLotId,
-                        },
-                    },
+                            lotId = parentLotId
+                        }
+                    }
                 },
                 now,
                 ManufacturingRequestContext.CorrelationId(context)));
@@ -320,7 +315,7 @@ internal static partial class ProductionOrderLifecycle
                 parentLotId,
                 child.OutputLotId,
                 operationSequences = selectedSequences,
-                materialLines = 1,
+                materialLines = 1
             }),
             cancellationToken);
 

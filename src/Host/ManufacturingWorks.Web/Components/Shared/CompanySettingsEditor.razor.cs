@@ -1,6 +1,5 @@
 using ManufacturingWorks.Web.Services;
 using Microsoft.AspNetCore.Components;
-using Microsoft.JSInterop;
 using System.Globalization;
 
 namespace ManufacturingWorks.Web.Components.Shared;
@@ -39,9 +38,9 @@ public partial class CompanySettingsEditor
     private LegalEntity? _boundEntity;
     private ItemCompanySettings? _boundSettings;
 
-    [Parameter] public Item Item { get; set; } = default!;
+    [Parameter] public Item Item { get; set; } = null!;
 
-    [Parameter] public LegalEntity Entity { get; set; } = default!;
+    [Parameter] public LegalEntity Entity { get; set; } = null!;
 
     [Parameter] public ItemCompanySettings? Settings { get; set; }
 
@@ -258,7 +257,7 @@ public partial class CompanySettingsEditor
                 basePurchasePrice,
                 safetyStockQuantity,
                 minimumOrderQuantity,
-                lotMultipleQuantity,
+                lotMultipleQuantity
             },
             Settings?.Version);
 

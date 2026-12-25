@@ -1,3 +1,4 @@
+@using System.Globalization
 <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
     <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
         <ProblemAlert Problem="@_pageProblem" />
@@ -11,7 +12,7 @@
         <h2 id="corrective-actions">@UiText.T("Corrective actions")</h2>
         <div class="flex items-center gap-2">
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_correctiveActions.Count</span>
-            @if (_canCapaManage)
+            @if (CanCapaManage)
             {
                 <CreatePanelLink PanelId="create-corrective-action" Label="@UiText.T("New corrective action")" />
             }
@@ -20,7 +21,7 @@
 
     @if (_correctiveActions.Count == 0)
     {
-        <EmptyState Icon="Lucide.Wrench"
+        <EmptyState Icon="Wrench"
                     Title="@UiText.T("No corrective actions")"
                     Description="@UiText.T("Create a corrective action to remove the cause of a nonconformance.")" />
     }
@@ -62,7 +63,7 @@
                             <td class="font-mono">@action.ActionNumber</td>
                             <td>@OwnerLabel(action.OwnerId)</td>
                             <td class="tabular-nums @(IsOverdue(action) ? "text-danger-text font-semibold" : "")">
-                                @action.DueDate.ToString("yyyy-MM-dd")
+                                @action.DueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
                                 @if (IsOverdue(action))
                                 {
                                     <span class="ml-1 inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-danger-line bg-danger-bg text-danger-text">@UiText.T("Overdue")</span>
@@ -92,7 +93,7 @@
                         <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(action.Status)">@Display.Label(action.Status)</span>
                     </div>
                     <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-muted">
-                        <span class="tabular-nums @(IsOverdue(action) ? "text-danger-text font-semibold" : "")">@UiText.T("Due {0}", action.DueDate.ToString("yyyy-MM-dd")) @(IsOverdue(action) ? UiText.T("· Overdue") : "")</span>
+                        <span class="tabular-nums @(IsOverdue(action) ? "text-danger-text font-semibold" : "")">@UiText.T("Due {0}", action.DueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) @(IsOverdue(action) ? UiText.T("· Overdue") : "")</span>
                         <span>@UiText.T("{0} nonconformance(s)", action.NonconformanceIds.Count)</span>
                     </div>
                     <div class="flex flex-wrap gap-1.5">
@@ -109,7 +110,7 @@
         <CorrectiveActionDetail Action="actionDetail" Members="_members" Nonconformances="_nonconformances" Items="_items" Timezone="@Timezone" Busy="_busy" OnClose="() => _selectedAction = null" OnCloseAction="StartClose" OnLinkNonconformance="StartLink" />
     }
 
-    @if (_closingAction is { } closingAction && _canCapaManage)
+    @if (_closingAction is { } closingAction && CanCapaManage)
     {
         <DetailPanel Eyebrow="@UiText.T("Corrective action")" Title="@UiText.T("Close corrective action · {0}", closingAction.ActionNumber)" OnClose="CancelClose" Problem="@_actionProblem">
             <form @onsubmit="CloseCorrectiveActionAsync" @onsubmit:preventDefault>
@@ -130,7 +131,7 @@
         </DetailPanel>
     }
 
-    @if (_linkingAction is { } linkTarget && _canCapaManage)
+    @if (_linkingAction is { } linkTarget && CanCapaManage)
     {
         <DetailPanel Eyebrow="@UiText.T("Corrective action")" Title="@UiText.T("Link nonconformance · {0}", linkTarget.ActionNumber)" OnClose="CancelLink" Problem="@_actionProblem">
             <form @onsubmit="LinkNonconformanceAsync" @onsubmit:preventDefault>
@@ -160,7 +161,7 @@
         </DetailPanel>
     }
 
-    @if (_canCapaManage)
+    @if (CanCapaManage)
     {
         <CorrectiveActionCreate @ref="_correctiveActionCreate" EntityId="EntityId" Members="_members" Nonconformances="_nonconformances" Items="_items" DefaultOwnerId="_defaultOwnerId" Timezone="@Timezone" Compact="true" OnCreated="CorrectiveActionCreatedAsync" />
     }

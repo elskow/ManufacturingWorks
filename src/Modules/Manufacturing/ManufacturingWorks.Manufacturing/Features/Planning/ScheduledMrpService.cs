@@ -1,12 +1,9 @@
 using System.Security.Claims;
-using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Inventory;
-using ManufacturingWorks.Contracts.Manufacturing;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Procurement;
 using ManufacturingWorks.Contracts.Sales;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -103,7 +100,7 @@ internal sealed class ScheduledMrpService(
                     new Claim(SessionClaims.TenantId, target.TenantId.ToString()),
                     new Claim(SessionClaims.MembershipId, membershipId.Value.ToString()),
                     new Claim(SessionClaims.Scope, SessionClaims.TenantScope),
-                    new Claim(SessionClaims.Permission, ManufacturingPermissions.PlanningRun),
+                    new Claim(SessionClaims.Permission, ManufacturingPermissions.PlanningRun)
                 ], "scheduled"));
 
                 var httpContext = new DefaultHttpContext { User = principal };

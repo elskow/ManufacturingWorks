@@ -1,7 +1,6 @@
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.Manufacturing;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;

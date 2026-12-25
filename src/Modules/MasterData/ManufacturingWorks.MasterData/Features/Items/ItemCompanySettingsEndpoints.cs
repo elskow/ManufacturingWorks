@@ -320,7 +320,7 @@ internal static class ItemCompanySettingsWrite
                 SafetyStockQuantity = safetyStockQuantity,
                 MinimumOrderQuantity = minimumOrderQuantity,
                 LotMultipleQuantity = lotMultipleQuantity,
-                Version = 1,
+                Version = 1
             };
 
             database.ItemCompanySettings.Add(settings);
@@ -383,7 +383,7 @@ internal static class ItemCompanySettingsWrite
                 SafetyStockQuantity = safetyStockQuantity,
                 MinimumOrderQuantity = minimumOrderQuantity,
                 LotMultipleQuantity = lotMultipleQuantity,
-                Version = existing.Version + 1,
+                Version = existing.Version + 1
             };
 
             var updated = await database.ItemCompanySettings

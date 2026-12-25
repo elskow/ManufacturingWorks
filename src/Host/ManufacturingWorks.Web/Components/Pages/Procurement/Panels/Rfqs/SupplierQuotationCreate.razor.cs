@@ -1,6 +1,5 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Procurement.Panels.Rfqs;
@@ -17,7 +16,7 @@ public partial class SupplierQuotationCreate
 
     [Parameter] public EventCallback OnCreated { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
     private ApiProblem? _actionProblem;
     private bool _busy;
@@ -27,7 +26,7 @@ public partial class SupplierQuotationCreate
     private string _quotePrice = "";
     private string _quoteCurrency = "";
     private string _quoteUom = "";
-    private string _quoteDeliveryDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(14)).ToString("yyyy-MM-dd");
+    private string _quoteDeliveryDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(14)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private string _quoteTerms = "";
 
     private Rfq? QuoteRfq =>
@@ -103,11 +102,11 @@ public partial class SupplierQuotationCreate
             unitPrice = new
             {
                 amount = unitPrice.ToString("0.0000", CultureInfo.InvariantCulture),
-                currency,
+                currency
             },
             uom = _quoteUom.Trim(),
             deliveryDate,
-            paymentTermsCode = NullIfEmpty(_quoteTerms),
+            paymentTermsCode = NullIfEmpty(_quoteTerms)
         });
 
         _busy = false;

@@ -32,9 +32,9 @@ public partial class SupplierNotesPanel
     private int _loadVersion;
     private bool _wasActive;
 
-    private bool _canSubledgerManage => Session.HasPermission("accounting.subledger.manage");
+    private bool CanSubledgerManage => Session.HasPermission("accounting.subledger.manage");
 
-    private bool _canLedgerPost => Session.HasPermission("accounting.ledger.post");
+    private bool CanLedgerPost => Session.HasPermission("accounting.ledger.post");
 
     private IReadOnlyList<(string Status, int Count)> NoteStatusGroups =>
         _notes
@@ -151,7 +151,7 @@ public partial class SupplierNotesPanel
                 .ToList();
         }
 
-        if (_canSubledgerManage)
+        if (CanSubledgerManage)
         {
             if (_items.Count == 0)
             {

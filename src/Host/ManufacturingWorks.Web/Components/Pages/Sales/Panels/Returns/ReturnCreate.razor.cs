@@ -6,7 +6,7 @@ namespace ManufacturingWorks.Web.Components.Pages.Sales.Panels.Returns;
 
 public partial class ReturnCreate
 {
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
     [Parameter] public IReadOnlyList<SalesOrder> Orders { get; set; } = [];
 
@@ -29,7 +29,7 @@ public partial class ReturnCreate
     private IEnumerable<DeliveryRequest> ReturnableDeliveries =>
         Deliveries
             .Where(delivery => SalesPanelHelpers.IsReturnable(Returns, delivery))
-            .OrderBy(delivery => delivery.DeliveryRequestNumber);
+            .OrderBy(delivery => delivery.DeliveryRequestNumber, StringComparer.Ordinal);
 
     private string OrderNumber(Guid orderId) => SalesPanelHelpers.OrderNumber(Orders, orderId);
 
@@ -100,7 +100,7 @@ public partial class ReturnCreate
                 LotTracked = lotTracked,
                 SerialTracked = serialTracked,
                 LotId = line.LotId,
-                SerialId = line.SerialId,
+                SerialId = line.SerialId
             };
 
             if (lotTracked && line.LotId is { } lotId)
@@ -206,7 +206,7 @@ public partial class ReturnCreate
                 ["itemId"] = draft.ItemId,
                 ["quantity"] = new { value = quantityText, uom = draft.Uom },
                 ["deliveryRequestLineId"] = draft.DeliveryRequestLineId,
-                ["storageLocationId"] = draft.StorageLocationId,
+                ["storageLocationId"] = draft.StorageLocationId
             };
 
             if (draft.LotId is { } lotId)
@@ -234,7 +234,7 @@ public partial class ReturnCreate
             salesOrderId = delivery.SalesOrderId,
             deliveryRequestId = delivery.Id,
             reason = _returnReason,
-            lines,
+            lines
         });
         _busy = false;
 

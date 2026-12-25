@@ -19,17 +19,17 @@ public partial class Quality
     [SupplyParameterFromQuery(Name = "nonconformance")]
     public Guid? NonconformancePreselect { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    [Inject] private WorkspaceScope Scope { get; set; } = default!;
+    [Inject] private WorkspaceScope Scope { get; set; } = null!;
 
-    [Inject] private NavigationManager Nav { get; set; } = default!;
+    [Inject] private NavigationManager Nav { get; set; } = null!;
 
     private static readonly string[] KnownSections =
     [
-        "plans", "inspections", "certificates", "nonconformances", "reason-codes", "corrective-actions", "equipment",
+        "plans", "inspections", "certificates", "nonconformances", "reason-codes", "corrective-actions", "equipment"
     ];
 
     private string? CurrentSection => Section is null

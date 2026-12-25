@@ -74,18 +74,18 @@ public partial class AdjustmentsPanel
 
     private string ApprovalThresholdLabel => UiText.T("1% of the on-hand value of the affected stock key");
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
     private const string TableClass =
         "w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_th:first-child]:min-w-36 [&_td:first-child]:font-medium";
 
     private static readonly string[] StockStatuses =
     [
-        "available", "quality_hold", "blocked", "scrap",
+        "available", "quality_hold", "blocked", "scrap"
     ];
 
     private static readonly ReasonOption[] ReasonOptions =
@@ -97,7 +97,7 @@ public partial class AdjustmentsPanel
         new("receiving_error", "Receiving correction", "Correct a goods receipt quantity."),
         new("issue_error", "Issue correction", "Correct an issue or consumption quantity."),
         new("recount", "Recount correction", "Correct an earlier count entry."),
-        new("other", "Other", "Enter a short reason code."),
+        new("other", "Other", "Enter a short reason code.")
     ];
 
     private sealed record ReasonOption(string Code, string Label, string Description);
@@ -166,7 +166,7 @@ public partial class AdjustmentsPanel
         _fieldErrors[fieldId] = message;
 
         await CircuitClosed.IgnoreInteropAsync(
-            () => JS.InvokeVoidAsync("mwShell.focusById", fieldId).AsTask());
+            () => Js.InvokeVoidAsync("mwShell.focusById", fieldId).AsTask());
     }
 
     private void ClearFieldErrors() => _fieldErrors.Clear();
@@ -180,7 +180,7 @@ public partial class AdjustmentsPanel
     private string ScopeValidationFieldId =>
         EntityId is null ? "scope-entity" : WarehouseId is null ? "scope-warehouse" : "scope-location";
 
-    private IEnumerable<Item> ActiveItems => Items.Where(x => x.IsActive).OrderBy(x => x.Code);
+    private IEnumerable<Item> ActiveItems => Items.Where(x => x.IsActive).OrderBy(x => x.Code, StringComparer.Ordinal);
 
     private IReadOnlyList<StockAdjustment> DisplayedAdjustments =>
         !ScopeReady
@@ -351,7 +351,7 @@ public partial class AdjustmentsPanel
             serialId = _adjustSerialId,
             reversalOf = _adjustReversalOf,
             ownership = NormalizedOwnership(_adjustOwnership),
-            ownerPartyId = NormalizedOwnerPartyId(_adjustOwnership, _adjustOwnerPartyId),
+            ownerPartyId = NormalizedOwnerPartyId(_adjustOwnership, _adjustOwnerPartyId)
         }, idempotencyKey: _adjustKey);
 
         _busy = false;

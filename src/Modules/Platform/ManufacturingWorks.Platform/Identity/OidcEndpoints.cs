@@ -1,7 +1,4 @@
-using System.Net;
-using System.Net.Http.Headers;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -74,7 +71,7 @@ internal sealed class OidcClient
             new KeyValuePair<string, string>("code", code),
             new KeyValuePair<string, string>("redirect_uri", _options.RedirectUri),
             new KeyValuePair<string, string>("client_id", _options.ClientId),
-            new KeyValuePair<string, string>("client_secret", _options.ClientSecret),
+            new KeyValuePair<string, string>("client_secret", _options.ClientSecret)
         ]);
         using var response = await Http.PostAsync(discovery.TokenEndpoint, form, cancellationToken);
         response.EnsureSuccessStatusCode();
@@ -103,7 +100,7 @@ internal sealed class OidcClient
                 ValidateLifetime = true,
                 RequireSignedTokens = true,
                 RequireExpirationTime = true,
-                ClockSkew = TimeSpan.FromMinutes(2),
+                ClockSkew = TimeSpan.FromMinutes(2)
             });
 
         if (!validation.IsValid || validation.ClaimsIdentity is null)
@@ -191,7 +188,7 @@ internal static class OidcEndpoints
         string? error,
         CancellationToken cancellationToken)
     {
-        if (!options.Enabled || string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(error) == false)
+        if (!options.Enabled || string.IsNullOrWhiteSpace(code) || !string.IsNullOrWhiteSpace(error))
         {
             return Results.Redirect($"{options.WebBaseUrl.TrimEnd('/')}/sign-in?error=OIDC_FAILED&detail=Single%20sign-on%20failed.");
         }
@@ -221,7 +218,7 @@ internal static class OidcEndpoints
         var now = DateTimeOffset.UtcNow;
         var user = await ResolveUserAsync(database, hashing, discovery, identity, now, cancellationToken);
 
-        Guid.TryParse(tenantText, out var requestedTenant);
+        var requestedTenant = Guid.TryParse(tenantText, out var parsedTenant) ? parsedTenant : Guid.Empty;
         var memberships = await SessionIssuer.ActiveMemberships(database, user.Id, cancellationToken);
         Guid? tenantId = null;
         var selectionRequired = false;
@@ -248,7 +245,7 @@ internal static class OidcEndpoints
             TenantId = tenantId,
             TenantSelectionRequired = selectionRequired,
             CreatedAt = now,
-            ExpiresAt = now + CodeLifetime,
+            ExpiresAt = now + CodeLifetime
         });
         await database.SaveChangesAsync(cancellationToken);
 
@@ -398,7 +395,7 @@ internal static class OidcEndpoints
                 Email = identity.Email,
                 PasswordHash = hashing.Hash(Guid.NewGuid().ToString("N")),
                 IsActive = true,
-                CreatedAt = now,
+                CreatedAt = now
             };
             database.Users.Add(user);
         }
@@ -413,7 +410,7 @@ internal static class OidcEndpoints
             Provider = discovery.Issuer,
             Subject = identity.Subject,
             UserId = user.Id,
-            CreatedAt = now,
+            CreatedAt = now
         });
         await database.SaveChangesAsync(cancellationToken);
 
@@ -426,7 +423,7 @@ internal static class OidcEndpoints
         Secure = secure,
         SameSite = SameSiteMode.Lax,
         Path = "/api/v1/auth/oidc",
-        Expires = DateTimeOffset.UtcNow.AddMinutes(10),
+        Expires = DateTimeOffset.UtcNow.AddMinutes(10)
     };
 
     private static string RandomToken()

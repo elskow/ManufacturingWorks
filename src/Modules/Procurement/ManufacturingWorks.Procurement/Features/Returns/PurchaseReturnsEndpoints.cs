@@ -1,13 +1,12 @@
+using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Procurement;
 
@@ -48,7 +47,7 @@ internal static class PurchaseReturnsEndpoints
                 new Dictionary<string, string>
                 {
                     ["purchaseOrderId"] = "Required.",
-                    ["purchaseOrderLineId"] = "Required.",
+                    ["purchaseOrderLineId"] = "Required."
                 });
         }
 
@@ -149,8 +148,8 @@ internal static class PurchaseReturnsEndpoints
                 "The return quantity converts to a positive purchase order line quantity.",
                 new Dictionary<string, string>
                 {
-                    ["quantity"] = returnQuantity.ToString("0.000000"),
-                    ["uom"] = orderLine.Uom,
+                    ["quantity"] = returnQuantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                    ["uom"] = orderLine.Uom
                 });
         }
 
@@ -174,8 +173,8 @@ internal static class PurchaseReturnsEndpoints
                 new Dictionary<string, string>
                 {
                     ["purchaseOrderLineId"] = orderLine.Id.ToString(),
-                    ["returnable"] = returnable.ToString("0.000000"),
-                    ["requested"] = returnQuantity.ToString("0.000000"),
+                    ["returnable"] = returnable.ToString("0.000000", CultureInfo.InvariantCulture),
+                    ["requested"] = returnQuantity.ToString("0.000000", CultureInfo.InvariantCulture)
                 });
         }
 
@@ -242,7 +241,7 @@ internal static class PurchaseReturnsEndpoints
                     "A serial-tracked return requires one serial number per returned unit.",
                     new Dictionary<string, string>
                     {
-                        ["serialIds"] = $"Expected {returnQuantity:0} serial numbers.",
+                        ["serialIds"] = $"Expected {returnQuantity:0} serial numbers."
                     });
             }
 
@@ -339,7 +338,7 @@ internal static class PurchaseReturnsEndpoints
                 Ownership = string.IsNullOrWhiteSpace(receiptLine.Ownership)
                     ? "owned"
                     : receiptLine.Ownership.Trim().ToLowerInvariant(),
-                receiptLine.OwnerPartyId,
+                receiptLine.OwnerPartyId
             })
             .Distinct()
             .ToList();
@@ -382,7 +381,7 @@ internal static class PurchaseReturnsEndpoints
             AccountingReference = null,
             CreatedBy = session.UserId,
             CreatedAt = now,
-            PostedAt = null,
+            PostedAt = null
         };
 
         var purchaseReturnLine = new PurchaseReturnLine
@@ -401,7 +400,7 @@ internal static class PurchaseReturnsEndpoints
             LotId = lotId,
             SerialIds = serialIds,
             Ownership = ownership,
-            OwnerPartyId = ownerPartyId,
+            OwnerPartyId = ownerPartyId
         };
 
         database.PurchaseReturns.Add(purchaseReturn);
@@ -576,8 +575,8 @@ internal static class PurchaseReturnsEndpoints
                 new Dictionary<string, string>
                 {
                     ["purchaseOrderLineId"] = orderLine.Id.ToString(),
-                    ["returnable"] = returnable.ToString("0.000000"),
-                    ["requested"] = line.Quantity.ToString("0.000000"),
+                    ["returnable"] = returnable.ToString("0.000000", CultureInfo.InvariantCulture),
+                    ["requested"] = line.Quantity.ToString("0.000000", CultureInfo.InvariantCulture)
                 });
         }
 
@@ -671,7 +670,7 @@ internal static class PurchaseReturnsEndpoints
             Status = PurchaseReturnStatuses.Completed,
             AccountingReference = credit.DocumentNumber,
             PostedAt = now,
-            Version = trackedHeader.Version + 1,
+            Version = trackedHeader.Version + 1
         };
         database.Entry(trackedHeader).CurrentValues.SetValues(completed);
         await database.SaveChangesAsync(cancellationToken);
@@ -701,7 +700,7 @@ internal static class PurchaseReturnsEndpoints
                     warehouseId = line.WarehouseId,
                     storageLocationId = line.StorageLocationId,
                     stockPostingId,
-                    accountingReference = credit.DocumentNumber,
+                    accountingReference = credit.DocumentNumber
                 },
                 now,
                 correlationId));
@@ -724,7 +723,7 @@ internal static class PurchaseReturnsEndpoints
                     line.ReasonCode,
                     warehouseId = line.WarehouseId,
                     stockPostingId,
-                    accountingReference = credit.DocumentNumber,
+                    accountingReference = credit.DocumentNumber
                 }),
             cancellationToken);
 

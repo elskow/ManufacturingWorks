@@ -37,7 +37,7 @@ internal static class DocumentSeriesProvisioning
         ("Quality", "inspection", "QIN", false),
         ("Quality", "nonconformance", "QNC", false),
         ("Quality", "corrective_action", "QCA", false),
-        ("Quality", "certificate_of_analysis", "COA", false),
+        ("Quality", "certificate_of_analysis", "COA", false)
     ];
 
     internal static int Year(string timeZone, DateTimeOffset now) =>
@@ -60,7 +60,7 @@ internal static class DocumentSeriesProvisioning
                 Prefix = prefix,
                 Year = year,
                 NextNumber = 1,
-                Financial = financial,
+                Financial = financial
             };
         }
     }

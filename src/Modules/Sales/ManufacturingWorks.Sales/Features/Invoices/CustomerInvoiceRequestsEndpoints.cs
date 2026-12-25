@@ -3,10 +3,8 @@ using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Sales;
 
@@ -142,7 +140,7 @@ internal static class CustomerInvoiceRequestsEndpoints
                 new Dictionary<string, string>
                 {
                     ["salesOrderId"] = "Required.",
-                    ["deliveryRequestId"] = "Required.",
+                    ["deliveryRequestId"] = "Required."
                 });
         }
 
@@ -267,7 +265,7 @@ internal static class CustomerInvoiceRequestsEndpoints
                 Operation = "customer_invoice_request",
                 Key = idempotencyKey,
                 ResourceId = preparation.Request.Id,
-                CreatedAt = now,
+                CreatedAt = now
             });
 
             try
@@ -330,7 +328,7 @@ internal static class CustomerInvoiceRequestsEndpoints
                     outcome.Request.TotalAmount,
                     outcome.Request.Status,
                     outcome.Request.FailureCode,
-                    deliveryRequestId = lockedDelivery.Id,
+                    deliveryRequestId = lockedDelivery.Id
                 }),
             cancellationToken);
 

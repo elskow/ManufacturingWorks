@@ -1,9 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
-using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Platform.Tenancy;
 

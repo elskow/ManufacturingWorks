@@ -15,7 +15,7 @@ public partial class RolesPanel
         "accounting",
         "quality",
         "sales",
-        "reporting",
+        "reporting"
     ];
 
     private static readonly IReadOnlyDictionary<string, string> PermissionLabels =
@@ -82,7 +82,7 @@ public partial class RolesPanel
             ["sales.order.manage"] = "Manage sales orders",
             ["sales.read"] = "View sales",
             ["sales.return.manage"] = "Manage sales returns",
-            ["reporting.view"] = "View reports",
+            ["reporting.view"] = "View reports"
         };
 
     [Parameter] public IEnumerable<Role> TenantRoles { get; set; } = [];

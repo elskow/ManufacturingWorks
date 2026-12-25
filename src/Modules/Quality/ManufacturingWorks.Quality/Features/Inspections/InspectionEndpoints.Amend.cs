@@ -4,10 +4,8 @@ using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Procurement;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Quality;
 
@@ -59,7 +57,7 @@ internal static partial class InspectionEndpoints
                 "A released inspection cannot be amended until its release is reversed.",
                 new Dictionary<string, string>
                 {
-                    ["releasedQuantity"] = QualityFormat.Plain(inspection.ReleasedQuantity),
+                    ["releasedQuantity"] = QualityFormat.Plain(inspection.ReleasedQuantity)
                 });
         }
 
@@ -116,7 +114,7 @@ internal static partial class InspectionEndpoints
             MeasuredValue = newMeasuredValue,
             Observation = newObservation,
             Passed = newPassed,
-            RecordedAt = inspectedAt ?? result.RecordedAt,
+            RecordedAt = inspectedAt ?? result.RecordedAt
         };
 
         database.Entry(result).CurrentValues.SetValues(updatedResult);
@@ -135,7 +133,7 @@ internal static partial class InspectionEndpoints
             NewObservation = newObservation,
             NewPassed = newPassed,
             AmendedByUserId = actorUserId,
-            AmendedAt = now,
+            AmendedAt = now
         };
 
         database.InspectionResultAmendments.Add(amendment);
@@ -153,7 +151,7 @@ internal static partial class InspectionEndpoints
         var updatedInspection = inspection with
         {
             Status = newStatus,
-            Version = inspection.Version + 1,
+            Version = inspection.Version + 1
         };
 
         database.Entry(inspection).CurrentValues.SetValues(updatedInspection);
@@ -239,7 +237,7 @@ internal static partial class InspectionEndpoints
                     amendedAt = now,
                     nonconformanceId = failureNonconformance?.Id,
                     nonconformanceCreated,
-                    nonconformanceLeftOpen,
+                    nonconformanceLeftOpen
                 },
                 now,
                 correlationId));
@@ -259,7 +257,7 @@ internal static partial class InspectionEndpoints
                     observation = previousObservation,
                     passed = previousPassed,
                     status = priorStatus,
-                    version = priorVersion,
+                    version = priorVersion
                 },
                 new
                 {
@@ -272,7 +270,7 @@ internal static partial class InspectionEndpoints
                     observation = newObservation,
                     passed = newPassed,
                     status = newStatus,
-                    version = updatedInspection.Version,
+                    version = updatedInspection.Version
                 }),
             cancellationToken);
 
@@ -292,7 +290,7 @@ internal static partial class InspectionEndpoints
                         failureNonconformance.CharacteristicId,
                         failureNonconformance.SampleNumber,
                         failureNonconformance.QuantityAffected,
-                        failureNonconformance.ReasonCode,
+                        failureNonconformance.ReasonCode
                     }),
                 cancellationToken);
         }
@@ -309,7 +307,7 @@ internal static partial class InspectionEndpoints
                     {
                         amendmentId = amendment.Id,
                         note = $"Result {result.CharacteristicCode} sample {result.SampleNumber} was amended to passed; the nonconformance remains {failureNonconformance.Status}.",
-                        status = failureNonconformance.Status,
+                        status = failureNonconformance.Status
                     }),
                 cancellationToken);
         }
@@ -398,7 +396,7 @@ internal static partial class InspectionEndpoints
                 $"The measured value carries more than {characteristic.Precision} decimal places.",
                 new Dictionary<string, string>
                 {
-                    ["measuredValue"] = $"At most {characteristic.Precision} decimal places.",
+                    ["measuredValue"] = $"At most {characteristic.Precision} decimal places."
                 });
         }
 

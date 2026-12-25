@@ -1,10 +1,7 @@
 using System.Security.Claims;
-using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Quality;
 
@@ -60,7 +57,7 @@ internal static partial class InspectionPlanEndpoints
         {
             Status = QualityStatuses.PlanInactive,
             Version = plan.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(plan).CurrentValues.SetValues(updated);
@@ -84,7 +81,7 @@ internal static partial class InspectionPlanEndpoints
                     updated.LegalEntityId,
                     updated.SourceType,
                     previousStatus = priorStatus,
-                    updated.Status,
+                    updated.Status
                 },
                 now,
                 QualityRequestContext.CorrelationId(context)));

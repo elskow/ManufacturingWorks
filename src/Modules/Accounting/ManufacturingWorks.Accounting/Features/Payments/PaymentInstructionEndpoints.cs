@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
@@ -139,7 +138,7 @@ internal static class PaymentInstructionEndpoints
                 $"{descriptor.Name} does not support the {method} payment method.",
                 new Dictionary<string, string>
                 {
-                    ["method"] = $"Supported: {string.Join(", ", descriptor.Methods.Select(x => x.Code))}.",
+                    ["method"] = $"Supported: {string.Join(", ", descriptor.Methods.Select(x => x.Code))}."
                 });
         var bankCode = method == PaymentMethods.VirtualAccount
             ? (body.BankCode ?? "").Trim().ToLowerInvariant()
@@ -161,7 +160,7 @@ internal static class PaymentInstructionEndpoints
                 $"{descriptor.Name} does not support the virtual account bank code.",
                 new Dictionary<string, string>
                 {
-                    ["bankCode"] = $"Supported: {string.Join(", ", methodDescriptor.Banks.Select(x => x.Code))}.",
+                    ["bankCode"] = $"Supported: {string.Join(", ", methodDescriptor.Banks.Select(x => x.Code))}."
                 });
         }
 
@@ -241,7 +240,7 @@ internal static class PaymentInstructionEndpoints
             CallbackSecretProtected = protector.Protect(configured.CallbackSecret),
             CreatedAt = now,
             UpdatedAt = now,
-            Version = 1,
+            Version = 1
         };
 
         database.PaymentInstructions.Add(instruction);
@@ -275,7 +274,7 @@ internal static class PaymentInstructionEndpoints
                     currencyCode = instruction.Currency,
                     amount = instruction.Amount,
                     status = instruction.Status,
-                    occurredAt = now,
+                    occurredAt = now
                 },
                 now,
                 httpContext.TraceIdentifier));

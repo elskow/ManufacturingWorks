@@ -172,7 +172,7 @@ internal static class ItemsPatchEndpoint
             ExpiryRequired = expiryRequired,
             ShelfLifeDays = shelfLifeDays,
             Version = item.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);

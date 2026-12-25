@@ -14,7 +14,7 @@ internal static class ReportCsv
     {
         var metadata = new List<IReadOnlyList<string?>>
         {
-            new[] { "Report", reportKey },
+            new[] { "Report", reportKey }
         };
         var properties = report.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance);
         var envelope = properties.FirstOrDefault(property => property.Name == "Envelope")?.GetValue(report);
@@ -352,7 +352,7 @@ internal static class ReportCsv
             DateTimeOffset timestamp => timestamp.ToString("O", CultureInfo.InvariantCulture),
             decimal number => number.ToString(CultureInfo.InvariantCulture),
             IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
-            _ => value.ToString() ?? "",
+            _ => value.ToString() ?? ""
         };
 
     private static bool IsEnumerable(object value) => value is IEnumerable and not string;

@@ -33,7 +33,7 @@ public partial class NonconformanceDetail
 
     [Parameter] public EventCallback<Nonconformance> OnVoid { get; set; }
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     private string OwnerLabel =>
         Nonconformance.OwnerId is not { } ownerId
@@ -65,9 +65,9 @@ public partial class NonconformanceDetail
 
     private IReadOnlyList<string> NonconformanceProgressSteps => [UiText.T("Open"), UiText.T("Closed")];
 
-    private bool _canRecord => Session.HasPermission("quality.nonconformance.record");
+    private bool CanRecord => Session.HasPermission("quality.nonconformance.record");
 
-    private bool _canDecide => Session.HasPermission("quality.disposition.decide");
+    private bool CanDecide => Session.HasPermission("quality.disposition.decide");
 
     private string SuccessorLabel(Guid successorId) =>
         Nonconformances.FirstOrDefault(x => x.Id == successorId)?.NonconformanceNumber

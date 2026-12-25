@@ -1,10 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.JSInterop;
 
 namespace ManufacturingWorks.Web.Components.Pages.Reporting;
 
@@ -180,7 +176,7 @@ public partial class Reports
         {
             ReportFilter.Period => UiText.T("Period {0} → {1}", effectiveFrom, effectiveTo),
             ReportFilter.AsOf => UiText.T("As of {0}", effectiveAsOf),
-            _ => UiText.T("As of {0}", response.Value.Envelope.AsOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+            _ => UiText.T("As of {0}", response.Value.Envelope.AsOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
         };
 
         if (_consolidation == false && !string.IsNullOrWhiteSpace(_eliminations))

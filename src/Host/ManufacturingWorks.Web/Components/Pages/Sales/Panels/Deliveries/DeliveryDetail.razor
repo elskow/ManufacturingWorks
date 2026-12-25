@@ -1,7 +1,7 @@
 @using System.Globalization
 <DetailPanel Eyebrow="@UiText.T("Delivery request")" Title="@Delivery.DeliveryRequestNumber" Status="@Delivery.Status" OnClose="OnClose">
     <Actions>
-        @if (Delivery.Status == "open" && _canDelivery && !IsPickActive)
+        @if (Delivery.Status == "open" && CanDelivery && !IsPickActive)
         {
             <ConfirmAction Label="@UiText.T("Confirm")" Variant="primary"
                            Prompt="@UiText.T("Confirm this delivery, issue stock, and create the customer invoice?")"
@@ -9,7 +9,7 @@
                            Disabled="@Busy"
                            OnConfirm="@(() => OnConfirm.InvokeAsync(Delivery))" />
         }
-        else if (Delivery.Status is "confirmed" or "delivered" && _canDelivery && InvoiceRequestFor(Delivery.Id) is { Status: "requested" })
+        else if (Delivery.Status is "confirmed" or "delivered" && CanDelivery && InvoiceRequestFor(Delivery.Id) is { Status: "requested" })
         {
             <ConfirmAction Label="@UiText.T("Retry invoice")" Variant="primary"
                            Prompt="@UiText.T("Reconfirm this delivery to resume its pending customer invoice with the stored idempotency key?")"
@@ -25,7 +25,7 @@
                            Disabled="@(Busy || _localBusy || string.IsNullOrWhiteSpace(Delivery.Carrier))"
                            OnConfirm="ShipDeliveryAsync" />
         }
-        @if (Delivery.Status == "open" && _canDelivery)
+        @if (Delivery.Status == "open" && CanDelivery)
         {
             <ConfirmAction Label="@UiText.T("Cancel delivery")" Variant="secondary"
                            Prompt="@UiText.T("Cancel delivery request {0} and release its reservations?", Delivery.DeliveryRequestNumber)"
@@ -37,7 +37,7 @@
                 class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-8 px-3 text-xs"
                 disabled="@(_localBusy || Busy)"
                 @onclick="PrintDocumentAsync">
-            <Blazicon Svg="@(Lucide.FileText.WithSize("13px"))" aria-hidden="true" focusable="false" />
+            <Blazicon Svg="@(FileText.WithSize("13px"))" aria-hidden="true" focusable="false" />
             <span>@(_localBusy ? UiText.T("Preparing…") : UiText.T("Print / Download"))</span>
         </button>
     </Actions>
@@ -239,17 +239,17 @@
                                 class="inline-flex items-center justify-center gap-1.5 min-h-7 max-sm:min-h-11 rounded-control border px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-surface border-line-strong text-accent-hover hover:bg-surface-2"
                                 @onclick="PrintPickListAsync"
                                 disabled="@_localBusy">
-                            <Blazicon Svg="@(Lucide.Package.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                            <Blazicon Svg="@(Package.WithSize("13px"))" aria-hidden="true" focusable="false" />
                             <span>@UiText.T("Print pick list")</span>
                         </button>
                     }
-                    @if (Delivery.Status == "open" && !IsPickActive && _canDelivery)
+                    @if (Delivery.Status == "open" && !IsPickActive && CanDelivery)
                     {
                         <button type="button"
                                 class="inline-flex items-center justify-center gap-1.5 min-h-7 max-sm:min-h-11 rounded-control border px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
                                 @onclick="GeneratePickTaskAsync"
                                 disabled="@(Busy || _localBusy)">
-                            <Blazicon Svg="@(Lucide.Clipboard.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                            <Blazicon Svg="@(Clipboard.WithSize("13px"))" aria-hidden="true" focusable="false" />
                             <span>@(_localBusy ? UiText.T("Working…") : UiText.T("Generate pick task"))</span>
                         </button>
                     }
@@ -262,7 +262,7 @@
             }
             else
             {
-                @if (IsPickActive && _canDelivery)
+                @if (IsPickActive && CanDelivery)
                 {
                     <div class="mb-2 max-w-md">
                         <ScanInput Label="@UiText.T("Scan picked item")"
@@ -296,7 +296,7 @@
                                     <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(line.Quantity)</td>
                                     <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(line.PickedQuantity)</td>
                                     <td class="text-right">
-                                        @if (IsPickActive && _canDelivery)
+                                        @if (IsPickActive && CanDelivery)
                                         {
                                             <input class="w-24 text-right" inputmode="decimal" aria-label="@UiText.T("Picked quantity for pick line {0}", line.LineNumber)"
                                                    value="@_pickInputs.GetValueOrDefault(line.Id, "")"
@@ -313,7 +313,7 @@
                         </tbody>
                     </table>
                 </div>
-                @if (IsPickActive && _canDelivery)
+                @if (IsPickActive && CanDelivery)
                 {
                     <div class="mt-2 flex flex-wrap items-center gap-2">
                         <button type="button"

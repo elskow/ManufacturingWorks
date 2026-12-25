@@ -40,7 +40,7 @@ else
                         aria-selected="@(_workspaceTab == "partners" ? "true" : "false")"
                         class="inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-[0.375rem] border-0 px-3 text-xs font-semibold transition-colors @(_workspaceTab == "partners" ? "bg-accent-soft text-accent" : "bg-transparent text-muted hover:text-ink")"
                         @onclick='() => _workspaceTab = "partners"'>
-                    <Blazicon Svg="@(Lucide.Users.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <Blazicon Svg="@(Users.WithSize("13px"))" aria-hidden="true" focusable="false" />
                     <span>@UiText.T("Directory")</span>
                     <span class="font-mono text-[0.6875rem] tabular-nums">@_partners.Count</span>
                 </button>
@@ -50,17 +50,17 @@ else
                         aria-selected="@(_workspaceTab == "terms" ? "true" : "false")"
                         class="inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-[0.375rem] border-0 px-3 text-xs font-semibold transition-colors @(_workspaceTab == "terms" ? "bg-accent-soft text-accent" : "bg-transparent text-muted hover:text-ink")"
                         @onclick='() => _workspaceTab = "terms"'>
-                    <Blazicon Svg="@(Lucide.Receipt.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <Blazicon Svg="@(Receipt.WithSize("13px"))" aria-hidden="true" focusable="false" />
                     <span>@UiText.T("Payment terms")</span>
                     <span class="font-mono text-[0.6875rem] tabular-nums">@_terms.Count</span>
                 </button>
             </div>
 
-            @if (_workspaceTab == "partners" && _canManage)
+            @if (_workspaceTab == "partners" && CanManage)
             {
                 <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-7 px-3 text-xs"
                    href="/partners/new">
-                    <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                    <Blazicon Svg="@(Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
                     <span>@UiText.T("Create partner")</span>
                 </a>
             }
@@ -69,7 +69,7 @@ else
         @if (_workspaceTab == "partners")
         {
             <PartnerDirectoryPanel Partners="_partners"
-                                   CanManage="_canManage"
+                                   CanManage="CanManage"
                                    SelectedPartnerId="_selectedPartner?.Id"
                                    OnPartnerSelected="SelectPartnerFromDirectoryAsync" />
 
@@ -80,7 +80,7 @@ else
                                     ResetTab="_detailResetTab"
                                     Entities="_entities"
                                     Terms="_terms"
-                                    CanManage="_canManage"
+                                    CanManage="CanManage"
                                     ActionProblemChanged="SetActionProblem"
                                     SuccessChanged="SetSuccess"
                                     OnClose="CloseModal"
@@ -92,15 +92,15 @@ else
         {
             <PaymentTermsPanel Terms="_terms"
                                TermsProblem="_termsProblem"
-                               CanReadTerms="_canReadTerms"
-                               CanManageTerms="_canManageTerms"
+                               CanReadTerms="CanReadTerms"
+                               CanManageTerms="CanManageTerms"
                                ActionProblemChanged="SetActionProblem"
                                SuccessChanged="SetSuccess"
                                OnTermsChanged="ReloadTermsAsync" />
         }
     }
 
-    @if (_createMode && _canManage)
+    @if (_createMode && CanManage)
     {
         <NewPartnerPanel Entities="_entities"
                          ActionProblemChanged="SetActionProblem"

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using ManufacturingWorks.Web.Services;
 
@@ -5,11 +6,11 @@ namespace ManufacturingWorks.Web.Components.Pages.Sales;
 
 public partial class ComposeOrder
 {
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    [Inject] private WorkspaceScope Scope { get; set; } = default!;
+    [Inject] private WorkspaceScope Scope { get; set; } = null!;
 
     private bool _loading = true;
     private bool _busy;
@@ -48,21 +49,21 @@ public partial class ComposeOrder
 
             if (string.IsNullOrWhiteSpace(zone))
             {
-                return DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+                return DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             }
 
             try
             {
                 var local = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById(zone));
-                return DateOnly.FromDateTime(local.DateTime).ToString("yyyy-MM-dd");
+                return DateOnly.FromDateTime(local.DateTime).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             }
             catch (TimeZoneNotFoundException)
             {
-                return DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+                return DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             }
             catch (InvalidTimeZoneException)
             {
-                return DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+                return DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             }
         }
     }
@@ -375,8 +376,8 @@ public partial class ComposeOrder
             legalEntityId = entityId,
             customerId,
             sourceQuotationId = (Guid?)null,
-            orderDate = orderDate.ToString("yyyy-MM-dd"),
-            requestedDeliveryDate = deliveryDate.ToString("yyyy-MM-dd"),
+            orderDate = orderDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            requestedDeliveryDate = deliveryDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             lines
         });
         _busy = false;
@@ -429,16 +430,16 @@ public partial class ComposeOrder
             return TodayText;
         }
 
-        return today.AddDays(7).ToString("yyyy-MM-dd");
+        return today.AddDays(7).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 
     private static ApiProblem Problem(string code, string detail) =>
         new(code, detail, 422, new Dictionary<string, string>());
 
-    private static string Amount(decimal value) => value.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+    private static string Amount(decimal value) => value.ToString("0.######", CultureInfo.InvariantCulture);
 
     private static bool TryDecimal(string? raw, out decimal value) =>
-        decimal.TryParse(raw?.Trim(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out value);
+        decimal.TryParse(raw?.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out value);
 
     private sealed class ComposeLine
     {

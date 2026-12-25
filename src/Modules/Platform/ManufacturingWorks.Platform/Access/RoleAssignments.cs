@@ -185,7 +185,7 @@ internal static class RoleAssignments
                 ScopeType = scopeType,
                 ScopeId = scopeId,
                 EffectiveFrom = request.EffectiveFrom ?? now,
-                CreatedAt = now,
+                CreatedAt = now
             };
 
             await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -252,7 +252,7 @@ internal static class RoleAssignments
                 "legal_entity" => (ScopeType.LegalEntity, assignment.ScopeId ?? Guid.Empty),
                 "facility" => (ScopeType.Facility, assignment.ScopeId ?? Guid.Empty),
                 "warehouse" => (ScopeType.Warehouse, assignment.ScopeId ?? Guid.Empty),
-                _ => throw new Rejection(RejectionCodes.PLATFORM_SCOPE_FORBIDDEN, "The assignment scope is not recognized."),
+                _ => throw new Rejection(RejectionCodes.PLATFORM_SCOPE_FORBIDDEN, "The assignment scope is not recognized.")
             };
 
             if (deleteScopeId == Guid.Empty && assignment.ScopeType != AccessSupport.TenantScope)

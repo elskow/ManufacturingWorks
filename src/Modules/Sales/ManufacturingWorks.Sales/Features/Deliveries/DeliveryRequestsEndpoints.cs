@@ -1,12 +1,11 @@
+using System.Globalization;
 using ManufacturingWorks.Contracts;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Sales;
 
@@ -79,7 +78,7 @@ internal static partial class DeliveryRequestsEndpoints
                     "status is not a delivery request status.",
                     new Dictionary<string, string>
                     {
-                        ["status"] = "open, packed_ready, packed, confirmed, delivered, or cancelled.",
+                        ["status"] = "open, packed_ready, packed, confirmed, delivered, or cancelled."
                     });
             }
 
@@ -149,7 +148,7 @@ internal static partial class DeliveryRequestsEndpoints
                 new Dictionary<string, string>
                 {
                     ["salesOrderId"] = "Required.",
-                    ["warehouseId"] = "Required.",
+                    ["warehouseId"] = "Required."
                 });
         }
 
@@ -241,7 +240,7 @@ internal static partial class DeliveryRequestsEndpoints
                     new Dictionary<string, string>
                     {
                         [$"{field}.salesOrderLineId"] = orderLine.Id.ToString(),
-                        ["warehouseId"] = orderLine.WarehouseId.ToString(),
+                        ["warehouseId"] = orderLine.WarehouseId.ToString()
                     });
             }
 
@@ -290,10 +289,10 @@ internal static partial class DeliveryRequestsEndpoints
                     "The delivery quantity exceeds the reserved quantity of the line after open delivery requests.",
                     new Dictionary<string, string>
                     {
-                        [$"{field}.quantity.value"] = deliverable.ToString("0.000000"),
+                        [$"{field}.quantity.value"] = deliverable.ToString("0.000000", CultureInfo.InvariantCulture),
                         ["salesOrderLineId"] = orderLine.Id.ToString(),
-                        ["reserved"] = orderLine.ReservedQuantity.ToString("0.000000"),
-                        ["openRequested"] = alreadyRequested.ToString("0.000000"),
+                        ["reserved"] = orderLine.ReservedQuantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["openRequested"] = alreadyRequested.ToString("0.000000", CultureInfo.InvariantCulture)
                     });
             }
 
@@ -337,7 +336,7 @@ internal static partial class DeliveryRequestsEndpoints
                 UnitPrice = orderLine.UnitPrice,
                 DiscountPercent = orderLine.DiscountPercent,
                 Currency = orderLine.Currency,
-                LineAmount = SalesFormat.LineAmount(quantity.Value, orderLine.UnitPrice, orderLine.DiscountPercent),
+                LineAmount = SalesFormat.LineAmount(quantity.Value, orderLine.UnitPrice, orderLine.DiscountPercent)
             });
         }
 
@@ -368,7 +367,7 @@ internal static partial class DeliveryRequestsEndpoints
             ShipToContactPhone = shipTo?.ContactPhone,
             CreatedBy = session.UserId,
             CreatedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.DeliveryRequests.Add(delivery);
@@ -412,8 +411,8 @@ internal static partial class DeliveryRequestsEndpoints
                         x.Uom,
                         x.LotId,
                         x.SerialId,
-                        x.StorageLocationId,
-                    }),
+                        x.StorageLocationId
+                    })
                 },
                 now,
                 SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));

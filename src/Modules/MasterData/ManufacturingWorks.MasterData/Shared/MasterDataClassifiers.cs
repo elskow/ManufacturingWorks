@@ -1,10 +1,3 @@
-using System.Globalization;
-using System.Text.Json;
-using System.Text.Json.Serialization;
-using ManufacturingWorks.SharedKernel;
-using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace ManufacturingWorks.MasterData;
 
@@ -28,7 +21,7 @@ internal static class ItemTypes
         FinishedGood,
         Consumable,
         Service,
-        NonStock,
+        NonStock
     };
 }
 
@@ -42,7 +35,7 @@ internal static class TrackingPolicies
     {
         None,
         Lot,
-        Serial,
+        Serial
     };
 }
 
@@ -54,7 +47,7 @@ internal static class ReceiptStockStatuses
     internal static IReadOnlySet<string> All { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
         Available,
-        QualityHold,
+        QualityHold
     };
 }
 
@@ -87,7 +80,7 @@ internal static class TaxTypes
         Excise,
         Other,
         Npwp,
-        Nik,
+        Nik
     };
 }
 

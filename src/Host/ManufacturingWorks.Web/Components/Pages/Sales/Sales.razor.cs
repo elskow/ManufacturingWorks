@@ -22,17 +22,17 @@ public partial class Sales
     [SupplyParameterFromQuery(Name = "delivery")]
     public Guid? DeliveryDetailPreselect { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    [Inject] private WorkspaceScope Scope { get; set; } = default!;
+    [Inject] private WorkspaceScope Scope { get; set; } = null!;
 
-    [Inject] private NavigationManager Nav { get; set; } = default!;
+    [Inject] private NavigationManager Nav { get; set; } = null!;
 
     private static readonly string[] KnownSections =
     [
-        "quotations", "orders", "deliveries", "returns", "invoices",
+        "quotations", "orders", "deliveries", "returns", "invoices"
     ];
 
     private bool _loading = true;

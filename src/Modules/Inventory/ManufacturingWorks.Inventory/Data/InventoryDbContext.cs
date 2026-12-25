@@ -1,4 +1,3 @@
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Inventory;
@@ -53,7 +52,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
                     x.SerialId,
                     x.StockStatus,
                     x.Ownership,
-                    x.OwnerPartyId,
+                    x.OwnerPartyId
                 })
                 .HasDatabaseName("ix_stock_ledger_entries_stock_key");
             entity.Property(x => x.StockStatus).HasMaxLength(32);
@@ -81,7 +80,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
                     x.SerialId,
                     x.StockStatus,
                     x.Ownership,
-                    x.OwnerPartyId,
+                    x.OwnerPartyId
                 })
                 .IsUnique()
                 .AreNullsDistinct(false);
@@ -150,7 +149,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
                 x.StockStatus,
                 x.Ownership,
                 x.OwnerPartyId,
-                x.RemainingQuantity,
+                x.RemainingQuantity
             });
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.ItemId, x.ReceivedAt });
             entity.HasOne<StockLedgerEntry>()

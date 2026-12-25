@@ -14,7 +14,7 @@ public sealed class OpenSalesOrderLineReader(SalesDbContext database) : IOpenSal
         SalesOrderStatuses.PartiallyDelivered,
         SalesOrderStatuses.Delivered,
         SalesOrderStatuses.PartiallyInvoiced,
-        SalesOrderStatuses.Invoiced,
+        SalesOrderStatuses.Invoiced
     ];
 
     public Task<bool> HasOpenLines(Guid tenantId, Guid itemId, CancellationToken cancellationToken) =>

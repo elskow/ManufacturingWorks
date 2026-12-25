@@ -27,7 +27,7 @@ public sealed class PlatformAttachmentEntityValidator(PlatformDbContext database
     public bool Supports(string entityType) => entityType switch
     {
         "tenant" or "organization" or "legal_entity" or "facility" or "warehouse" or "storage_location" => true,
-        _ => false,
+        _ => false
     };
 
     public async Task<AttachmentEntityScope?> ResolveAsync(
@@ -61,7 +61,7 @@ public sealed class PlatformAttachmentEntityValidator(PlatformDbContext database
                 .AnyAsync(x => x.Id == entityId && x.TenantId == tenantId, cancellationToken)
                 ? new AttachmentEntityScope("storage_location", entityId)
                 : null,
-            _ => null,
+            _ => null
         };
     }
 

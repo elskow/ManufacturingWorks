@@ -1,6 +1,4 @@
-using Blazicons;
 using System.Globalization;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
@@ -9,15 +7,15 @@ namespace ManufacturingWorks.Web.Components.Pages.Sales.Panels.Quotations;
 
 public partial class QuotationDetail
 {
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    [Inject] private NavigationManager Nav { get; set; } = default!;
+    [Inject] private NavigationManager Nav { get; set; } = null!;
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
-    [Parameter, EditorRequired] public Quotation Quotation { get; set; } = default!;
+    [Parameter, EditorRequired] public Quotation Quotation { get; set; } = null!;
 
     [Parameter] public IReadOnlyList<Item> Items { get; set; } = [];
 
@@ -52,7 +50,7 @@ public partial class QuotationDetail
     private bool _printBusy;
     private ApiProblem? _printProblem;
 
-    private bool _canOrderManage => Session.HasPermission("sales.order.manage");
+    private bool CanOrderManage => Session.HasPermission("sales.order.manage");
 
     private QuotationRevision? SelectedRevision =>
         _revisions.FirstOrDefault(x => x.Id == _selectedRevisionId);
@@ -123,7 +121,7 @@ public partial class QuotationDetail
 
         try
         {
-            _printProblem = await DocumentPrinter.PrintAsync(Api, JS, $"quotations/{Quotation.Id}/document");
+            _printProblem = await DocumentPrinter.PrintAsync(Api, Js, $"quotations/{Quotation.Id}/document");
         }
         finally
         {

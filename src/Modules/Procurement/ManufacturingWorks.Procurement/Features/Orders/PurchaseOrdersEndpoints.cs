@@ -1,13 +1,10 @@
 using ManufacturingWorks.Contracts;
 using System.Security.Claims;
-using System.Text.Json;
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Procurement;
 
@@ -107,7 +104,7 @@ internal static class PurchaseOrdersEndpoints
             ClosedAt = null,
             CreatedAt = now,
             UpdatedAt = now,
-            CreatedBy = session.UserId,
+            CreatedBy = session.UserId
         };
 
         var lines = BuildLines(tenantId, orderId, prepared.Lines);
@@ -122,7 +119,7 @@ internal static class PurchaseOrdersEndpoints
             Reason = null,
             LinesJson = PurchaseOrderQueries.Snapshot(lines),
             ActorUserId = session.UserId,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -186,7 +183,7 @@ internal static class PurchaseOrdersEndpoints
                     order.SourceType,
                     order.SourceDocumentId,
                     lineCount = lines.Count,
-                    order.OrderedTotal,
+                    order.OrderedTotal
                 }),
             cancellationToken);
 
@@ -292,7 +289,7 @@ internal static class PurchaseOrdersEndpoints
             CloseReason = null,
             IssuedAt = null,
             ClosedAt = null,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
         database.Entry(order).CurrentValues.SetValues(updated);
 
@@ -307,7 +304,7 @@ internal static class PurchaseOrdersEndpoints
             Action = "revised",
             ActorUserId = session.UserId,
             ApprovalInstanceId = null,
-            CreatedAt = now,
+            CreatedAt = now
         });
 
         database.PurchaseOrderVersions.Add(new PurchaseOrderVersion
@@ -320,7 +317,7 @@ internal static class PurchaseOrdersEndpoints
             Reason = "revised",
             LinesJson = PurchaseOrderQueries.Snapshot(lines),
             ActorUserId = session.UserId,
-            CreatedAt = now,
+            CreatedAt = now
         });
 
         await database.SaveChangesAsync(cancellationToken);
@@ -343,7 +340,7 @@ internal static class PurchaseOrdersEndpoints
                     order.ApprovalInstanceId,
                     order.ApprovalInstanceNumber,
                     order.RejectionReason,
-                    lineCount = existingLines.Count,
+                    lineCount = existingLines.Count
                 },
                 new
                 {
@@ -356,7 +353,7 @@ internal static class PurchaseOrdersEndpoints
                     updated.ApprovalInstanceId,
                     updated.ApprovalInstanceNumber,
                     updated.RejectionReason,
-                    lineCount = lines.Count,
+                    lineCount = lines.Count
                 }),
             cancellationToken);
 
@@ -474,7 +471,7 @@ internal static class PurchaseOrdersEndpoints
                     new Dictionary<string, string>
                     {
                         ["itemId"] = line.ItemId.ToString(),
-                        ["uom"] = purchasingUom,
+                        ["uom"] = purchasingUom
                     });
             }
 
@@ -532,7 +529,7 @@ internal static class PurchaseOrdersEndpoints
                     {
                         ["itemId"] = line.ItemId.ToString(),
                         ["legalEntityId"] = body.LegalEntityId.ToString(),
-                        ["taxCode"] = "Required from the line or the item company settings purchasing/default tax code.",
+                        ["taxCode"] = "Required from the line or the item company settings purchasing/default tax code."
                     });
             }
 
@@ -546,7 +543,7 @@ internal static class PurchaseOrdersEndpoints
                     new Dictionary<string, string>
                     {
                         ["taxCode"] = taxCode,
-                        ["legalEntityId"] = body.LegalEntityId.ToString(),
+                        ["legalEntityId"] = body.LegalEntityId.ToString()
                     });
             }
 
@@ -602,7 +599,7 @@ internal static class PurchaseOrdersEndpoints
             UnitPrice = line.UnitPrice,
             PriceSource = line.PriceSource,
             PriceReferenceId = line.PriceReferenceId,
-            PromisedDate = line.PromisedDate,
+            PromisedDate = line.PromisedDate
         }).ToList();
 
     private sealed record PreparedPurchaseOrder(
@@ -719,7 +716,7 @@ internal static class PurchaseOrdersEndpoints
                 new Dictionary<string, string>
                 {
                     ["salesOrderId"] = "Required.",
-                    ["counterpartLegalEntityId"] = "Required.",
+                    ["counterpartLegalEntityId"] = "Required."
                 });
         }
 
@@ -757,7 +754,7 @@ internal static class PurchaseOrdersEndpoints
             IntercompanySalesOrderId = salesOrderId,
             CounterpartLegalEntityId = counterpartEntityId,
             Version = order.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(order).CurrentValues.SetValues(updated);

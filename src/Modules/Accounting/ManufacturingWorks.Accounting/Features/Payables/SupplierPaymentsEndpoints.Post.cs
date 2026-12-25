@@ -1,7 +1,7 @@
+using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -121,8 +121,8 @@ internal static partial class SupplierPaymentsEndpoints
                 "The allocations exceed the payment amount.",
                 new Dictionary<string, string>
                 {
-                    ["amount"] = payment.Amount.ToString("0.0000"),
-                    ["allocated"] = totalAllocated.ToString("0.0000"),
+                    ["amount"] = payment.Amount.ToString("0.0000", CultureInfo.InvariantCulture),
+                    ["allocated"] = totalAllocated.ToString("0.0000", CultureInfo.InvariantCulture)
                 });
         }
 
@@ -169,7 +169,7 @@ internal static partial class SupplierPaymentsEndpoints
                     new Dictionary<string, string>
                     {
                         ["supplierInvoiceId"] = invoice.Id.ToString(),
-                        ["openAmount"] = invoice.OpenAmount.ToString("0.0000"),
+                        ["openAmount"] = invoice.OpenAmount.ToString("0.0000", CultureInfo.InvariantCulture)
                     });
             }
 
@@ -177,7 +177,7 @@ internal static partial class SupplierPaymentsEndpoints
             {
                 OpenAmount = open,
                 Status = Subledger.InvoiceStatus(invoice.GrossAmount, open),
-                Version = invoice.Version + 1,
+                Version = invoice.Version + 1
             };
 
             database.Entry(invoice).CurrentValues.SetValues(updated);
@@ -340,7 +340,7 @@ internal static partial class SupplierPaymentsEndpoints
             JournalEntryId = journal.Entry.Id,
             PostedAt = now,
             PostedByUserId = session.UserId,
-            Version = payment.Version + 1,
+            Version = payment.Version + 1
         };
 
         database.Entry(payment).CurrentValues.SetValues(posted);
@@ -368,7 +368,7 @@ internal static partial class SupplierPaymentsEndpoints
                         payment.Number,
                         withholdingAccountId,
                         taxCode.Jurisdiction,
-                        taxCode.ReportCode),
+                        taxCode.ReportCode)
                 ],
                 now);
         }
@@ -395,7 +395,7 @@ internal static partial class SupplierPaymentsEndpoints
                     withholdingTaxAmount = payment.WithholdingTaxAmount,
                     currencyCode = payment.Currency,
                     allocationCount = allocations.Count,
-                    occurredAt = now,
+                    occurredAt = now
                 },
                 now,
                 correlationId));
@@ -446,7 +446,7 @@ internal static partial class SupplierPaymentsEndpoints
                     netCashAmount = payment.NetCashAmount,
                     withholdingTaxCode = payment.WithholdingTaxCode,
                     withholdingTaxAmount = payment.WithholdingTaxAmount,
-                    allocationCount = allocations.Count,
+                    allocationCount = allocations.Count
                 }),
             cancellationToken);
 

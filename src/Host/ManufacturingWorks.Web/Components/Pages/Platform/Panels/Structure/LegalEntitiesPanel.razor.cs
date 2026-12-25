@@ -1,17 +1,5 @@
-using System.Net.Http;
-using System.Net.Http.Json;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.AspNetCore.Components.Forms;
-using Microsoft.AspNetCore.Components.Routing;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.Virtualization;
 using Microsoft.JSInterop;
-using ManufacturingWorks.Web;
-using ManufacturingWorks.Web.Components;
-using ManufacturingWorks.Web.Components.Layout;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
 
@@ -109,7 +97,7 @@ public partial class LegalEntitiesPanel
             taxRegistrationNumber = NullIfEmpty(_newEntityTaxRegistrationNumber),
             isVatRegistered = _newEntityVatRegistered,
             taxOfficeCode = NullIfEmpty(_newEntityTaxOfficeCode),
-            registeredAddress = NullIfEmpty(_newEntityRegisteredAddress),
+            registeredAddress = NullIfEmpty(_newEntityRegisteredAddress)
         });
 
         _busy = false;
@@ -130,7 +118,7 @@ public partial class LegalEntitiesPanel
         _newEntityVatRegistered = false;
         _newEntityTaxOfficeCode = "";
         _newEntityRegisteredAddress = "";
-        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-legal-entity");
+        await Js.InvokeVoidAsync("mwShell.closeCreatePanel", "create-legal-entity");
         await OnReload.InvokeAsync("all");
     }
 
@@ -192,7 +180,7 @@ public partial class LegalEntitiesPanel
                 taxRegistrationNumber = _editEntityTaxRegistrationNumber.Trim(),
                 isVatRegistered = _editEntityVatRegistered,
                 taxOfficeCode = _editEntityTaxOfficeCode.Trim(),
-                registeredAddress = _editEntityRegisteredAddress.Trim(),
+                registeredAddress = _editEntityRegisteredAddress.Trim()
             },
             entity.Version);
 

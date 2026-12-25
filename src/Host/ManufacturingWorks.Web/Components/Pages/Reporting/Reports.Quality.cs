@@ -1,10 +1,6 @@
 using System.Globalization;
-using System.Text.Json;
 using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.JSInterop;
 
 namespace ManufacturingWorks.Web.Components.Pages.Reporting;
 
@@ -22,7 +18,7 @@ public partial class Reports
                 Failed = IntValue(row, "failedInspectionCount"),
                 OpenInspections = IntValue(row, "openInspectionCount"),
                 OpenNcrs = IntValue(row, "openNonconformanceCount"),
-                OverdueCapas = IntValue(row, "overdueCorrectiveActionCount"),
+                OverdueCapas = IntValue(row, "overdueCorrectiveActionCount")
             })
             .ToList();
         var passed = rows.Sum(row => row.Passed);
@@ -40,7 +36,7 @@ public partial class Reports
             new(UiText.T("Pass rate"), passRate is null ? "—" : FormatPercent(passRate.Value), passRate is null ? UiText.T("No completed inspections") : UiText.T("{0} passed · {1} failed", passed, failed), passRate is null ? null : passRate >= 95m ? "success" : "warn"),
             new(UiText.T("Open inspections"), openInspections.ToString(CultureInfo.InvariantCulture), UiText.T("Pending or in progress")),
             new(UiText.T("Open NCRs"), openNcrs.ToString(CultureInfo.InvariantCulture), UiText.T("Nonconformances awaiting disposition"), openNcrs > 0 ? "warn" : null),
-            new(UiText.T("Overdue CAPAs"), overdueCapas.ToString(CultureInfo.InvariantCulture), UiText.T("Open corrective actions past due"), overdueCapas > 0 ? "danger" : null),
+            new(UiText.T("Overdue CAPAs"), overdueCapas.ToString(CultureInfo.InvariantCulture), UiText.T("Open corrective actions past due"), overdueCapas > 0 ? "danger" : null)
         ];
 
         var segments = new List<ReportSegment>();

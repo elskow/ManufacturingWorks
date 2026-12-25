@@ -1,8 +1,6 @@
-using System.Globalization;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Inventory;
@@ -29,23 +27,23 @@ public partial class Stock
 
     [SupplyParameterFromQuery(Name = "reversalOf")] public Guid? ReversalOfPreselect { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
-    [Inject] private WorkspaceScope Scope { get; set; } = default!;
+    [Inject] private WorkspaceScope Scope { get; set; } = null!;
 
     private static readonly string[] KnownSections =
     [
         "availability", "balances", "ledger", "cost-layers", "adjustments",
-        "cycle-counts", "transfers", "reservations", "pick-tasks", "reconciliation", "settings",
+        "cycle-counts", "transfers", "reservations", "pick-tasks", "reconciliation", "settings"
     ];
 
     private static readonly JsonSerializerOptions ScopeJson = new()
     {
-        PropertyNameCaseInsensitive = true,
+        PropertyNameCaseInsensitive = true
     };
 
     private string? CurrentSection => Section is null
@@ -100,7 +98,7 @@ public partial class Stock
 
     private IReadOnlyList<BusinessPartner> ConsignmentPartners => _consignmentPartners;
 
-    private IEnumerable<Item> ActiveItems => _items.Where(x => x.IsActive).OrderBy(x => x.Code);
+    private IEnumerable<Item> ActiveItems => _items.Where(x => x.IsActive).OrderBy(x => x.Code, StringComparer.Ordinal);
 
     private string EntityCurrency =>
         _entities.FirstOrDefault(entity => entity.Id == _entityId)?.BaseCurrency ?? "";
@@ -110,7 +108,7 @@ public partial class Stock
     private List<Warehouse> WarehousesForEntity =>
         _warehouses
             .Where(x => x.LegalEntityId == _entityId && x.Status == "active")
-            .OrderBy(x => x.Code)
+            .OrderBy(x => x.Code, StringComparer.Ordinal)
             .ToList();
 
     private string EntityLabel =>
@@ -144,7 +142,7 @@ public partial class Stock
         _fieldErrors[error.FieldId] = error.Message;
 
         await CircuitClosed.IgnoreInteropAsync(
-            () => JS.InvokeVoidAsync("mwShell.focusById", error.FieldId).AsTask());
+            () => Js.InvokeVoidAsync("mwShell.focusById", error.FieldId).AsTask());
     }
 
     private void SetPageProblem(ApiProblem? problem) => _pageProblem = problem;
@@ -251,7 +249,7 @@ public partial class Stock
         _pendingPanelId = null;
 
         await CircuitClosed.IgnoreInteropAsync(
-            () => JS.InvokeVoidAsync("mwShell.openCreatePanel", panelId).AsTask());
+            () => Js.InvokeVoidAsync("mwShell.openCreatePanel", panelId).AsTask());
     }
 
     private async Task LoadReferenceAsync()
@@ -406,7 +404,7 @@ public partial class Stock
         await CircuitClosed.IgnoreInteropAsync(async () =>
         {
             var value = JsonSerializer.Serialize(new SavedScope(_entityId, _warehouseId, _locationId, _itemFilterId));
-            await JS.InvokeVoidAsync("mwScope.set", "mw-stock-scope", value);
+            await Js.InvokeVoidAsync("mwScope.set", "mw-stock-scope", value);
         });
     }
 
@@ -549,7 +547,7 @@ public partial class Stock
 
         try
         {
-            raw = await JS.InvokeAsync<string?>("mwScope.get", "mw-stock-scope");
+            raw = await Js.InvokeAsync<string?>("mwScope.get", "mw-stock-scope");
         }
         catch (JSException)
         {

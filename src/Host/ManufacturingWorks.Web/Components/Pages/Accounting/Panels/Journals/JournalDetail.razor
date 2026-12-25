@@ -1,3 +1,4 @@
+@using System.Globalization
 @inject SessionStore Session
 
 <DetailPanel Eyebrow="@UiText.T("Journal entry")" Title="@Entry.DocumentNumber" Status="@Entry.Status" OnClose="() => OnClose.InvokeAsync()"
@@ -6,7 +7,7 @@
              HasNext="@HasNext"
              Position="@Position">
     <Actions>
-        @if (Entry.Status == "draft" && _canJournalPost)
+        @if (Entry.Status == "draft" && CanJournalPost)
         {
             <ConfirmAction Label="@UiText.T("Post")" Variant="primary"
                            Prompt="@UiText.T("Post journal {0} · {1}? This posts the entry to the ledger and it cannot be edited afterwards; corrections require a reversal.", Entry.DocumentNumber, Display.Money(Entry.TotalDebit))"
@@ -14,7 +15,7 @@
                            Disabled="@Busy"
                            OnConfirm="@(() => OnPost.InvokeAsync(Entry))" />
         }
-        @if (Entry.Status == "posted" && _canJournalPost)
+        @if (Entry.Status == "posted" && CanJournalPost)
         {
             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OnReverse.InvokeAsync(Entry)" disabled="@Busy">@UiText.T("Reverse")</button>
         }
@@ -22,7 +23,7 @@
     <Facts>
         <div>
             <dt>@UiText.T("Entry date")</dt>
-            <dd>@Entry.EntryDate.ToString("yyyy-MM-dd")</dd>
+            <dd>@Entry.EntryDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</dd>
         </div>
         <div>
             <dt>@UiText.T("Fiscal period")</dt>

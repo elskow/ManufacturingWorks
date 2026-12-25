@@ -5,7 +5,7 @@ namespace ManufacturingWorks.Web.Components.Pages.Manufacturing.Panels.Orders.Pr
 
 public partial class ReportReversalDialog
 {
-    [Parameter, EditorRequired] public ProductionOrder Order { get; set; } = default!;
+    [Parameter, EditorRequired] public ProductionOrder Order { get; set; } = null!;
 
     [Parameter] public ProductionReport? ReversingReport { get; set; }
 
@@ -21,7 +21,7 @@ public partial class ReportReversalDialog
 
     [Parameter] public EventCallback Closed { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
     private Guid? _reversingReportId;
     private int _reverseRequestSeen = -1;

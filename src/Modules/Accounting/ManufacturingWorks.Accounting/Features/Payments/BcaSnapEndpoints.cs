@@ -2,10 +2,8 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
@@ -19,20 +17,20 @@ internal sealed class BcaSnapTokenService(IDataProtectionProvider provider)
     internal const string ExpiresIn = "900";
 
     private const int TtlSeconds = 900;
-    private readonly IDataProtector protector = provider.CreateProtector("ManufacturingWorks.Accounting.BcaSnap.Token.v1");
+    private readonly IDataProtector _protector = provider.CreateProtector("ManufacturingWorks.Accounting.BcaSnap.Token.v1");
 
     internal string Issue(string clientId)
     {
         var expiresAt = DateTimeOffset.UtcNow.AddSeconds(TtlSeconds).ToUnixTimeSeconds();
         var payload = $"{clientId}\n{expiresAt}";
-        return WebEncoders.Base64UrlEncode(protector.Protect(Encoding.UTF8.GetBytes(payload)));
+        return WebEncoders.Base64UrlEncode(_protector.Protect(Encoding.UTF8.GetBytes(payload)));
     }
 
     internal string? Validate(string token)
     {
         try
         {
-            var bytes = protector.Unprotect(WebEncoders.Base64UrlDecode(token));
+            var bytes = _protector.Unprotect(WebEncoders.Base64UrlDecode(token));
             var payload = Encoding.UTF8.GetString(bytes);
             var separator = payload.IndexOf('\n');
 
@@ -300,7 +298,7 @@ internal static class BcaSnapEndpoints
                             new BcaLocalizedTextView("Invoice", "Tagihan"),
                             subCompany,
                             amount,
-                            new Dictionary<string, string>()),
+                            new Dictionary<string, string>())
                     ],
                     [new BcaFreeTextView(documentNumber, documentNumber)]));
             return Results.Ok(response);
@@ -866,7 +864,7 @@ internal static class BcaSnapEndpoints
         {
             JsonValueKind.String => (element.GetString() ?? "").Trim(),
             JsonValueKind.Number => element.GetRawText(),
-            _ => throw Snap(400, service, "01", "Invalid Field Format channelCode"),
+            _ => throw Snap(400, service, "01", "Invalid Field Format channelCode")
         };
 
         if (value.Length == 0)
@@ -903,7 +901,7 @@ internal static class BcaSnapEndpoints
         {
             JsonValueKind.String => (valueElement.GetString() ?? "").Trim(),
             JsonValueKind.Number => valueElement.GetRawText(),
-            _ => throw Snap(400, service, "01", $"Invalid Field Format {name}.value"),
+            _ => throw Snap(400, service, "01", $"Invalid Field Format {name}.value")
         };
 
         if (!decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount))
@@ -973,7 +971,7 @@ internal static class BcaSnapEndpoints
             new Dictionary<string, object?>
             {
                 ["responseCode"] = exception.ResponseCode,
-                ["responseMessage"] = exception.ResponseMessage,
+                ["responseMessage"] = exception.ResponseMessage
             },
             statusCode: exception.Status);
 }

@@ -4,18 +4,18 @@ namespace ManufacturingWorks.Web.Services;
 
 public sealed class WorkspaceScope : IDisposable
 {
-    private readonly SessionStore session;
-    private readonly IJSRuntime js;
-    private readonly ApiClient api;
-    private readonly SemaphoreSlim gate = new(1, 1);
-    private string? loadedKey;
-    private bool disposed;
+    private readonly SessionStore _session;
+    private readonly IJSRuntime _js;
+    private readonly ApiClient _api;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private string? _loadedKey;
+    private bool _disposed;
 
     public WorkspaceScope(SessionStore session, IJSRuntime js, ApiClient api)
     {
-        this.session = session;
-        this.js = js;
-        this.api = api;
+        this._session = session;
+        this._js = js;
+        this._api = api;
         session.Changed += HandleSessionChanged;
     }
 
@@ -24,8 +24,8 @@ public sealed class WorkspaceScope : IDisposable
     public Guid? LegalEntityId { get; private set; }
 
     private string? ScopeKey =>
-        session.IsAuthenticated && session.UserId is { } userId
-            ? $"mw.workspace.entity:{session.TenantId?.ToString("N") ?? "platform"}:{userId:N}"
+        _session.IsAuthenticated && _session.UserId is { } userId
+            ? $"mw.workspace.entity:{_session.TenantId?.ToString("N") ?? "platform"}:{userId:N}"
             : null;
 
     public Guid? Resolve(IReadOnlyList<LegalEntity> entities)
@@ -80,13 +80,13 @@ public sealed class WorkspaceScope : IDisposable
             return;
         }
 
-        await gate.WaitAsync(cancellationToken);
+        await _gate.WaitAsync(cancellationToken);
 
         try
         {
-            if (!string.Equals(loadedKey, key, StringComparison.Ordinal))
+            if (!string.Equals(_loadedKey, key, StringComparison.Ordinal))
             {
-                loadedKey = key;
+                _loadedKey = key;
                 var observed = LegalEntityId;
                 var stored = await ReadAsync(key, cancellationToken);
 
@@ -101,7 +101,7 @@ public sealed class WorkspaceScope : IDisposable
 
             if (directory is null)
             {
-                var result = await api.GetAllAsync<LegalEntity>("legal-entities", cancellationToken);
+                var result = await _api.GetAllAsync<LegalEntity>("legal-entities", cancellationToken);
 
                 if (!result.Ok || result.Value is null)
                 {
@@ -138,7 +138,7 @@ public sealed class WorkspaceScope : IDisposable
         }
         finally
         {
-            gate.Release();
+            _gate.Release();
         }
     }
 
@@ -146,9 +146,9 @@ public sealed class WorkspaceScope : IDisposable
     {
         var key = ScopeKey;
 
-        if (!string.Equals(loadedKey, key, StringComparison.Ordinal))
+        if (!string.Equals(_loadedKey, key, StringComparison.Ordinal))
         {
-            loadedKey = null;
+            _loadedKey = null;
 
             if (LegalEntityId is not null)
             {
@@ -181,15 +181,15 @@ public sealed class WorkspaceScope : IDisposable
 
     private async Task PersistAsync(string? key, Guid? value)
     {
-        if (key is null || disposed)
+        if (key is null || _disposed)
         {
             return;
         }
 
         await CircuitClosed.IgnoreInteropAsync(() =>
             value is { } entityId
-                ? js.InvokeVoidAsync("localStorage.setItem", key, entityId.ToString("N")).AsTask()
-                : js.InvokeVoidAsync("localStorage.removeItem", key).AsTask());
+                ? _js.InvokeVoidAsync("localStorage.setItem", key, entityId.ToString("N")).AsTask()
+                : _js.InvokeVoidAsync("localStorage.removeItem", key).AsTask());
     }
 
     private async Task<Guid?> ReadAsync(string key, CancellationToken cancellationToken)
@@ -198,7 +198,7 @@ public sealed class WorkspaceScope : IDisposable
 
         await CircuitClosed.IgnoreInteropAsync(async () =>
         {
-            raw = await js.InvokeAsync<string?>("localStorage.getItem", cancellationToken, key);
+            raw = await _js.InvokeAsync<string?>("localStorage.getItem", cancellationToken, key);
         });
 
         return Guid.TryParse(raw, out var entityId) ? entityId : null;
@@ -207,17 +207,17 @@ public sealed class WorkspaceScope : IDisposable
     private async Task RemoveAsync(string key, CancellationToken cancellationToken)
     {
         await CircuitClosed.IgnoreInteropAsync(() =>
-            js.InvokeVoidAsync("localStorage.removeItem", cancellationToken, key).AsTask());
+            _js.InvokeVoidAsync("localStorage.removeItem", cancellationToken, key).AsTask());
     }
 
     public void Dispose()
     {
-        if (disposed)
+        if (_disposed)
         {
             return;
         }
 
-        disposed = true;
-        session.Changed -= HandleSessionChanged;
+        _disposed = true;
+        _session.Changed -= HandleSessionChanged;
     }
 }

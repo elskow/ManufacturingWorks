@@ -2,7 +2,6 @@ using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Accounting;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -81,7 +80,7 @@ internal static class TaxCodesEndpoints
     {
         "input",
         "output",
-        WithholdingKind,
+        WithholdingKind
     };
 
     internal static async Task<IResult> Create(
@@ -160,7 +159,7 @@ internal static class TaxCodesEndpoints
             IsActive = true,
             Jurisdiction = jurisdiction,
             ReportCode = reportCode,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         database.TaxCodes.Add(taxCode);
@@ -514,7 +513,7 @@ internal static class TaxCodesEndpoints
             IsActive = isActive,
             Jurisdiction = jurisdiction,
             ReportCode = reportCode,
-            Version = taxCode.Version + 1,
+            Version = taxCode.Version + 1
         };
 
         database.Entry(taxCode).CurrentValues.SetValues(updated);
@@ -545,7 +544,7 @@ internal static class TaxCodesEndpoints
                     taxCode.IsInclusive,
                     taxCode.IsActive,
                     taxCode.Jurisdiction,
-                    taxCode.ReportCode,
+                    taxCode.ReportCode
                 },
                 new
                 {
@@ -558,7 +557,7 @@ internal static class TaxCodesEndpoints
                     updated.IsActive,
                     updated.Jurisdiction,
                     updated.ReportCode,
-                    updated.Version,
+                    updated.Version
                 }),
             cancellationToken);
 

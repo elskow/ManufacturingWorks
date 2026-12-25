@@ -1,8 +1,7 @@
+using System.Globalization;
 using ManufacturingWorks.Contracts;
-using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Procurement;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Procurement;
@@ -129,7 +128,7 @@ public sealed class ProcurementMatching(
                     new Dictionary<string, string>
                     {
                         ["goodsReceiptId"] = receipt.Id.ToString(),
-                        ["purchaseOrderId"] = explicitOrderId.ToString(),
+                        ["purchaseOrderId"] = explicitOrderId.ToString()
                     });
             }
 
@@ -166,7 +165,7 @@ public sealed class ProcurementMatching(
                     new Dictionary<string, string>
                     {
                         ["purchaseOrderId"] = order.Id.ToString(),
-                        ["supplierId"] = order.SupplierId.ToString(),
+                        ["supplierId"] = order.SupplierId.ToString()
                     });
             }
 
@@ -196,7 +195,7 @@ public sealed class ProcurementMatching(
                     new Dictionary<string, string>
                     {
                         ["goodsReceiptId"] = receipt.Id.ToString(),
-                        ["status"] = receipt.Status,
+                        ["status"] = receipt.Status
                     });
             }
 
@@ -214,7 +213,7 @@ public sealed class ProcurementMatching(
                     new Dictionary<string, string>
                     {
                         ["goodsReceiptId"] = receipt.Id.ToString(),
-                        ["purchaseOrderId"] = receipt.PurchaseOrderId.ToString(),
+                        ["purchaseOrderId"] = receipt.PurchaseOrderId.ToString()
                     });
             }
 
@@ -249,7 +248,7 @@ public sealed class ProcurementMatching(
                 throw new Rejection(
                     RejectionCodes.PROCUREMENT_QUANTITY_INVALID,
                     "A supplier invoice match line requires a positive quantity.",
-                    new Dictionary<string, string> { ["quantity"] = line.Quantity.ToString() });
+                    new Dictionary<string, string> { ["quantity"] = line.Quantity.ToString(CultureInfo.InvariantCulture) });
             }
 
             var item = snapshots.GetValueOrDefault(line.ItemId);
@@ -278,7 +277,7 @@ public sealed class ProcurementMatching(
                 throw new Rejection(
                     RejectionCodes.PROCUREMENT_QUANTITY_INVALID,
                     "A supplier invoice match line converts to a positive base quantity.",
-                    new Dictionary<string, string> { ["quantity"] = baseQuantity.ToString() });
+                    new Dictionary<string, string> { ["quantity"] = baseQuantity.ToString(CultureInfo.InvariantCulture) });
             }
 
             decimal? baseUnitPrice = null;
@@ -289,7 +288,7 @@ public sealed class ProcurementMatching(
                     throw new Rejection(
                         RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                         "A supplier invoice unit price must not be negative.",
-                        new Dictionary<string, string> { ["unitPrice"] = suppliedPrice.ToString() });
+                        new Dictionary<string, string> { ["unitPrice"] = suppliedPrice.ToString(CultureInfo.InvariantCulture) });
                 }
 
                 baseUnitPrice = Amounts.RoundMoney(suppliedPrice * quantity / baseQuantity);
@@ -453,7 +452,7 @@ public sealed class ProcurementMatching(
                         {
                             ["purchaseOrderId"] = order.Id.ToString(),
                             ["itemId"] = input.ItemId.ToString(),
-                            ["remaining"] = remaining.ToString("0.000000"),
+                            ["remaining"] = remaining.ToString("0.000000", CultureInfo.InvariantCulture)
                         });
                 }
 
@@ -565,7 +564,7 @@ public sealed class ProcurementMatching(
             Currency = currency,
             Status = resultStatus,
             ComparedAt = now,
-            Version = (existingMatch?.Version ?? 0) + 1,
+            Version = (existingMatch?.Version ?? 0) + 1
         };
 
         var matchLines = computed
@@ -591,7 +590,7 @@ public sealed class ProcurementMatching(
                 WithinTolerance = line.WithinTolerance,
                 OverrideReason = line.OverrideReason,
                 OverrideActorUserId = line.OverrideActorUserId,
-                OverriddenAt = line.OverriddenAt,
+                OverriddenAt = line.OverriddenAt
             })
             .ToList();
 
@@ -724,7 +723,7 @@ public sealed class ProcurementMatching(
                 Status = "passed",
                 OverrideReason = reason,
                 OverrideActorUserId = actorUserId,
-                OverriddenAt = now,
+                OverriddenAt = now
             };
             database.Entry(matchLine).CurrentValues.SetValues(cleared);
             updatedLines[lineId] = cleared;
@@ -743,7 +742,7 @@ public sealed class ProcurementMatching(
         var updatedMatch = match with
         {
             Status = status,
-            Version = match.Version + 1,
+            Version = match.Version + 1
         };
         database.Entry(match).CurrentValues.SetValues(updatedMatch);
 

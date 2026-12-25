@@ -1,10 +1,7 @@
 using System.Security.Claims;
-using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Quality;
 
@@ -67,12 +64,12 @@ internal static partial class InspectionPlanEndpoints
         {
             SamplingRule = prepared.SamplingRule,
             SampleSize = prepared.SampleSize,
-            Version = revision.Version + 1,
+            Version = revision.Version + 1
         };
         var updatedPlan = plan with
         {
             Version = plan.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(revision).CurrentValues.SetValues(updatedRevision);
@@ -97,7 +94,7 @@ internal static partial class InspectionPlanEndpoints
                     revision.RevisionNumber,
                     samplingRule = updatedRevision.SamplingRule,
                     sampleSize = updatedRevision.SampleSize,
-                    characteristicCount = characteristics.Count,
+                    characteristicCount = characteristics.Count
                 },
                 now,
                 QualityRequestContext.CorrelationId(context)));

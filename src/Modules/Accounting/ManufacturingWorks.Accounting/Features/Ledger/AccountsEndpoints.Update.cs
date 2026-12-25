@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -135,7 +134,7 @@ internal static partial class AccountsEndpoints
             IsControl = controlKind is { Length: > 0 },
             ControlKind = controlKind is { Length: > 0 } ? controlKind : null,
             IsActive = active,
-            Version = account.Version + 1,
+            Version = account.Version + 1
         };
 
         database.Entry(account).CurrentValues.SetValues(updated);

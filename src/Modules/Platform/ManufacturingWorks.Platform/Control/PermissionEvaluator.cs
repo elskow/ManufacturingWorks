@@ -268,7 +268,7 @@ public sealed class PermissionEvaluator(PlatformDbContext database, IHttpContext
             ScopeType.Tenant => (scopeId ?? sessionTenantId) == entityTenantId,
             ScopeType.Organization => scopeId == organizationId,
             ScopeType.LegalEntity => scopeId == legalEntityId,
-            _ => false,
+            _ => false
         };
 
     public async Task DemandScope(
@@ -491,7 +491,7 @@ public sealed class PermissionEvaluator(PlatformDbContext database, IHttpContext
                     : new ScopeResolution(organization.TenantId,
                     [
                         new ScopeNode(ScopeType.Tenant, organization.TenantId),
-                        new ScopeNode(ScopeType.Organization, organization.Id),
+                        new ScopeNode(ScopeType.Organization, organization.Id)
                     ]);
             }
 
@@ -509,7 +509,7 @@ public sealed class PermissionEvaluator(PlatformDbContext database, IHttpContext
                     [
                         new ScopeNode(ScopeType.Tenant, entity.TenantId),
                         new ScopeNode(ScopeType.Organization, entity.OrganizationId),
-                        new ScopeNode(ScopeType.LegalEntity, entity.Id),
+                        new ScopeNode(ScopeType.LegalEntity, entity.Id)
                     ]);
             }
 
@@ -532,7 +532,7 @@ public sealed class PermissionEvaluator(PlatformDbContext database, IHttpContext
                         new ScopeNode(ScopeType.Tenant, facility.TenantId),
                         new ScopeNode(ScopeType.Organization, facility.OrganizationId),
                         new ScopeNode(ScopeType.LegalEntity, facility.LegalEntityId),
-                        new ScopeNode(ScopeType.Facility, facility.Id),
+                        new ScopeNode(ScopeType.Facility, facility.Id)
                     ]);
             }
 
@@ -557,7 +557,7 @@ public sealed class PermissionEvaluator(PlatformDbContext database, IHttpContext
                 {
                     new(ScopeType.Tenant, warehouse.TenantId),
                     new(ScopeType.Organization, warehouse.OrganizationId),
-                    new(ScopeType.LegalEntity, warehouse.LegalEntityId),
+                    new(ScopeType.LegalEntity, warehouse.LegalEntityId)
                 };
 
                 if (warehouse.FacilityId is { } facilityId)
@@ -584,7 +584,7 @@ public sealed class PermissionEvaluator(PlatformDbContext database, IHttpContext
                         warehouse.TenantId,
                         warehouse.LegalEntityId,
                         warehouse.FacilityId,
-                        entity.OrganizationId,
+                        entity.OrganizationId
                     })
                     .SingleOrDefaultAsync(cancellationToken);
 
@@ -597,7 +597,7 @@ public sealed class PermissionEvaluator(PlatformDbContext database, IHttpContext
                 {
                     new(ScopeType.Tenant, location.TenantId),
                     new(ScopeType.Organization, location.OrganizationId),
-                    new(ScopeType.LegalEntity, location.LegalEntityId),
+                    new(ScopeType.LegalEntity, location.LegalEntityId)
                 };
 
                 if (location.FacilityId is { } facilityId)
@@ -624,7 +624,7 @@ public sealed class PermissionEvaluator(PlatformDbContext database, IHttpContext
         "facility" => ScopeType.Facility,
         "warehouse" => ScopeType.Warehouse,
         "storage_location" or "storagelocation" => ScopeType.StorageLocation,
-        _ => null,
+        _ => null
     };
 
     private sealed record ScopeNode(ScopeType Type, Guid Id);

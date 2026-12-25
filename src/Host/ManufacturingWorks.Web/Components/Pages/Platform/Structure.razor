@@ -51,7 +51,7 @@ else
                             </span>
                             <span class="text-lg font-semibold leading-none tabular-nums text-ink">@area.Count</span>
                             <span class="text-muted">
-                                <Blazicon Svg="@(Lucide.ChevronRight.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                                <Blazicon Svg="@(ChevronRight.WithSize("14px"))" aria-hidden="true" focusable="false" />
                             </span>
                         </a>
                     }
@@ -80,7 +80,7 @@ else
                     <p class="m-0 mb-2 text-[0.6875rem] font-bold uppercase tracking-[0.06em] text-muted">@UiText.T("Facilities and warehouses by legal entity")</p>
                     @if (_entities.Count == 0)
                     {
-                        <EmptyState Icon="Lucide.Building"
+                        <EmptyState Icon="Building"
                                     Title="@UiText.T("No legal entities yet")"
                                     Description="@UiText.T("Create the first legal entity to start mapping facilities and warehouses.")">
                             <Actions>
@@ -90,7 +90,7 @@ else
                     }
                     else if (EntityFootprint.Count == 0)
                     {
-                        <EmptyState Icon="Lucide.Factory"
+                        <EmptyState Icon="Factory"
                                     Title="@UiText.T("No facilities or warehouses yet")"
                                     Description="@UiText.T("Create a facility under an active legal entity to start the footprint.")">
                             <Actions>

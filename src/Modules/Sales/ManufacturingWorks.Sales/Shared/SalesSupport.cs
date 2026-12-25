@@ -1,18 +1,13 @@
 using ManufacturingWorks.Contracts;
 using System.Globalization;
-using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
 
 namespace ManufacturingWorks.Sales;
 
@@ -155,7 +150,7 @@ internal static class SalesShipTo
             payload.CountryCode,
             payload.ContactName,
             payload.ContactEmail,
-            payload.ContactPhone,
+            payload.ContactPhone
         }.Any(value => !string.IsNullOrWhiteSpace(value));
 
         if (!any)
@@ -285,7 +280,7 @@ internal static class SalesOrderLineValidation
                 new Dictionary<string, string>
                 {
                     [$"{field}.warehouseId"] = "Must belong to the legal entity.",
-                    ["legalEntityId"] = legalEntityId.ToString(),
+                    ["legalEntityId"] = legalEntityId.ToString()
                 });
         }
 
@@ -325,7 +320,7 @@ internal static class SalesOrderLineValidation
                     new Dictionary<string, string>
                     {
                         [$"{field}.storageLocationId"] = "Must belong to the selected warehouse.",
-                        [$"{field}.warehouseId"] = warehouseId.ToString(),
+                        [$"{field}.warehouseId"] = warehouseId.ToString()
                     });
             }
 
@@ -584,7 +579,7 @@ internal static class SalesPricing
         return resolved with
         {
             UnitPrice = Amounts.RoundMoney(resolved.UnitPrice),
-            CurrencyCode = currency,
+            CurrencyCode = currency
         };
     }
 }
@@ -629,7 +624,7 @@ internal static class SalesPartners
             new Dictionary<string, string>
             {
                 ["counterpartLegalEntityId"] = "Required together with the counterpart document.",
-                [documentField] = "Required together with counterpartLegalEntityId.",
+                [documentField] = "Required together with counterpartLegalEntityId."
             });
     }
 
@@ -696,7 +691,7 @@ internal static class SalesPartners
                 new Dictionary<string, string>
                 {
                     ["customerId"] = customerId.ToString(),
-                    ["legalEntityId"] = legalEntityId.ToString(),
+                    ["legalEntityId"] = legalEntityId.ToString()
                 });
     }
 }
@@ -838,7 +833,7 @@ internal static class SalesItems
                 new Dictionary<string, string>
                 {
                     ["itemId"] = itemId.ToString(),
-                    ["legalEntityId"] = legalEntityId.ToString(),
+                    ["legalEntityId"] = legalEntityId.ToString()
                 });
         }
 
@@ -882,7 +877,7 @@ internal static class SalesItems
                 new Dictionary<string, string>
                 {
                     ["itemId"] = itemId.ToString(),
-                    ["legalEntityId"] = legalEntityId.ToString(),
+                    ["legalEntityId"] = legalEntityId.ToString()
                 });
         }
 

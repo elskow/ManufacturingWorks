@@ -103,7 +103,7 @@ internal static class WebhookDeliveryEndpoints
             NextAttemptAt = now,
             LastAttemptAt = null,
             LastError = null,
-            CompletedAt = null,
+            CompletedAt = null
         };
 
         var entry = database.Entry(delivery);
@@ -182,7 +182,7 @@ internal static class WebhookDeliveryEndpoints
             NextAttemptAt = now,
             CreatedAt = now,
             ReplayOfDeliveryId = delivery.Id,
-            Sandbox = delivery.Sandbox,
+            Sandbox = delivery.Sandbox
         };
 
         database.WebhookDeliveries.Add(replay);
@@ -205,7 +205,7 @@ internal static class WebhookDeliveryEndpoints
                 delivery.Module,
                 delivery.EventId,
                 delivery.EventType,
-                delivery.Sandbox,
+                delivery.Sandbox
             },
             cancellationToken);
 

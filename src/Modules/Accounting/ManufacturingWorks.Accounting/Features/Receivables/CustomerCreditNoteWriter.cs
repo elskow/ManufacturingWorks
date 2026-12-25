@@ -2,7 +2,6 @@ using ManufacturingWorks.Contracts;
 using System.Globalization;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Accounting;
@@ -124,7 +123,7 @@ internal static class CustomerCreditNoteWriter
                 "The credit note gross amount exceeds the invoice gross amount less the amount already credited.",
                 new Dictionary<string, string>
                 {
-                    ["remainingCreditableAmount"] = remaining.ToString("0.0000", CultureInfo.InvariantCulture),
+                    ["remainingCreditableAmount"] = remaining.ToString("0.0000", CultureInfo.InvariantCulture)
                 });
         }
 
@@ -180,7 +179,7 @@ internal static class CustomerCreditNoteWriter
             PostedByUserId = actorUserId,
             CreatedByUserId = actorUserId,
             CreatedAt = now,
-            Version = 1,
+            Version = 1
         };
 
         var lines = CustomerCreditNotePosting.Lines(creditNoteId, tenantId, prepared);
@@ -232,7 +231,7 @@ internal static class CustomerCreditNoteWriter
             CreditedAmount = Amounts.RoundMoney(invoice.CreditedAmount + prepared.GrossAmount),
             OpenAmount = nextOpen,
             Status = Subledger.InvoiceStatus(invoice.GrossAmount, nextOpen),
-            Version = invoice.Version + 1,
+            Version = invoice.Version + 1
         };
 
         database.Entry(invoice).CurrentValues.SetValues(creditedInvoice);
@@ -259,7 +258,7 @@ internal static class CustomerCreditNoteWriter
                     grossAmount = creditNote.GrossAmount,
                     currencyCode = creditNote.Currency,
                     invoiceStatus = creditedInvoice.Status,
-                    occurredAt = now,
+                    occurredAt = now
                 },
                 now,
                 correlationId));
@@ -310,7 +309,7 @@ internal static class CustomerCreditNoteWriter
                     creditNote.TaxAmount,
                     creditNote.GrossAmount,
                     creditNote.Status,
-                    journalEntryId = journal.Entry.Id,
+                    journalEntryId = journal.Entry.Id
                 }),
             cancellationToken);
 

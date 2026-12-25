@@ -3,7 +3,6 @@ using ManufacturingWorks.Platform.Control;
 using ManufacturingWorks.Platform.Integrations;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace ManufacturingWorks.Platform;
 

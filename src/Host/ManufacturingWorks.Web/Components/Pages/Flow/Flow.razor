@@ -28,7 +28,7 @@ else
 
     @if (_accessDenied)
     {
-        <EmptyState Icon="Lucide.Shield" Title="@UiText.T("This process is not available to you")"
+        <EmptyState Icon="Shield" Title="@UiText.T("This process is not available to you")"
                     Description="@UiText.T("Your account does not carry read access for this process. Ask a tenant administrator for the matching role.")" />
     }
     else if (_pageProblem is null)
@@ -73,7 +73,7 @@ else
                                     style="top: 0; bottom: 0; right: 0.25rem;"
                                     aria-label="@UiText.T("Clear search")"
                                     @onclick="ClearSearch">
-                                <Blazicon Svg="@(Lucide.X.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                <Blazicon Svg="@(X.WithSize("13px"))" aria-hidden="true" focusable="false" />
                             </button>
                         }
                     </div>
@@ -104,13 +104,13 @@ else
                             class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-3 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-ink hover:bg-surface-2"
                             title="@UiText.T("Refresh board")"
                             @onclick="RefreshAsync">
-                        <Blazicon Svg="@(Lucide.RefreshCw.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                        <Blazicon Svg="@(RefreshCw.WithSize("14px"))" aria-hidden="true" focusable="false" />
                         <span>@UiText.T("Refresh")</span>
                     </button>
 
                     <a class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-3.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
                        href="@ModuleHref">
-                        <Blazicon Svg="@(Lucide.ArrowUpRight.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                        <Blazicon Svg="@(ArrowUpRight.WithSize("14px"))" aria-hidden="true" focusable="false" />
                         <span>@ModuleLabel</span>
                     </a>
                 </div>
@@ -122,7 +122,7 @@ else
                     @if (_dragCard is { } activeDrag)
                     {
                         <span class="inline-flex items-center gap-1.5 font-medium text-accent">
-                            <Blazicon Svg="@(Lucide.GripVertical.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                            <Blazicon Svg="@(GripVertical.WithSize("13px"))" aria-hidden="true" focusable="false" />
                             <span>@UiText.T("Dragging {0}. Drop it on a highlighted lane.", activeDrag.Number)</span>
                         </span>
                     }
@@ -144,7 +144,7 @@ else
         @if (Cards.Count == 0)
         {
             var onlyEndedHidden = !_showEnded && AllCards.Any(card => card.StageKey == "ended");
-            <EmptyState Icon="Lucide.Kanban"
+            <EmptyState Icon="Kanban"
                         Title="@(onlyEndedHidden ? UiText.T("Only ended documents") : HasActiveFilters ? UiText.T("No matching documents") : UiText.T("Nothing is moving yet"))"
                         Description="@(onlyEndedHidden ? UiText.T("Show Ended to review cancelled or rejected documents.") : !HasActiveFilters ? UiText.T("This board fills as documents are created. Open the module to start the first one.") : UiText.T("No documents match your filter. Clear the filters or switch legal entities."))"
                         Href="@ModuleHref"
@@ -228,7 +228,7 @@ else
                                             }
                                             <span class="inline-flex items-center text-muted opacity-40 transition-all group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-accent group-hover:opacity-100"
                                                   aria-hidden="true">
-                                                <Blazicon Svg="@(Lucide.ArrowUpRight.WithSize("14px"))" focusable="false" />
+                                                <Blazicon Svg="@(ArrowUpRight.WithSize("14px"))" focusable="false" />
                                             </span>
                                         </div>
                                     </div>
@@ -317,7 +317,7 @@ else
                                                             aria-label="@UiText.T("All actions for {0}", card.Number)"
                                                             aria-expanded="@(isMenuOpen ? "true" : "false")"
                                                             @onclick="() => ToggleCardMenu(card.Key)">
-                                                        <Blazicon Svg="@(Lucide.Ellipsis.WithSize("15px"))" aria-hidden="true" focusable="false" />
+                                                        <Blazicon Svg="@(Ellipsis.WithSize("15px"))" aria-hidden="true" focusable="false" />
                                                     </button>
 
                                                     @if (isMenuOpen)
@@ -326,7 +326,7 @@ else
                                                             <a href="@card.OpenHref"
                                                                class="flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium text-ink no-underline hover:bg-row-hover hover:no-underline">
                                                                 <span>@UiText.T("Open document")</span>
-                                                                <Blazicon Svg="@(Lucide.ArrowUpRight.WithSize("12px"))" aria-hidden="true" focusable="false" />
+                                                                <Blazicon Svg="@(ArrowUpRight.WithSize("12px"))" aria-hidden="true" focusable="false" />
                                                             </a>
 
                                                             @if (card.ChainLabel is not null)
@@ -400,7 +400,7 @@ else
     {
         <div class="fixed right-5 bottom-5 z-[150] flex max-w-[min(26rem,calc(100vw-2.5rem))] items-center gap-3 rounded-lg border border-success-line border-l-[3px] border-l-success bg-surface px-3.5 py-3 shadow-popover [transition:opacity_180ms_ease-out,translate_180ms_ease-out] starting:opacity-0 starting:translate-y-2 motion-reduce:transition-none"
              role="status" aria-live="polite">
-            <Blazicon Svg="@(Lucide.CircleCheck.WithSize("16px"))" aria-hidden="true" focusable="false" />
+            <Blazicon Svg="@(CircleCheck.WithSize("16px"))" aria-hidden="true" focusable="false" />
             <p class="m-0 text-[0.8125rem] text-ink">@_toast</p>
             @if (_toastHref is not null)
             {
@@ -410,7 +410,7 @@ else
                     class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                     aria-label="@UiText.T("Dismiss message")"
                     @onclick="DismissToast">
-                <Blazicon Svg="@(Lucide.X.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                <Blazicon Svg="@(X.WithSize("14px"))" aria-hidden="true" focusable="false" />
             </button>
         </div>
     }

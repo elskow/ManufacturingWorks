@@ -28,7 +28,7 @@ public partial class PeriodsPanel
     private string _reopenReason = "";
     private ApiProblem? _reopenProblem;
 
-    private string _newPeriodMonth = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM");
+    private string _newPeriodMonth = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM", CultureInfo.InvariantCulture);
 
     private CloseChecklist? _checklist;
     private CloseChecklist? _openChecklist;
@@ -39,8 +39,8 @@ public partial class PeriodsPanel
     private Guid? _loadedEntityId;
     private int _loadVersion;
 
-    private bool _canClosePeriod => Session.HasPermission("accounting.period.close");
-    private bool _canReopenPeriod => Session.HasPermission("accounting.period.reopen");
+    private bool CanClosePeriod => Session.HasPermission("accounting.period.close");
+    private bool CanReopenPeriod => Session.HasPermission("accounting.period.reopen");
 
     private IReadOnlyList<(string Status, int Count)> PeriodStatusGroups =>
         _periods
@@ -219,7 +219,7 @@ public partial class PeriodsPanel
         }
 
         _success = UiText.T("Fiscal period {0} opened.", result.Value.PeriodMonth);
-        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-period");
+        await Js.InvokeVoidAsync("mwShell.closeCreatePanel", "create-period");
         await LoadAsync(entityId);
     }
 
@@ -244,7 +244,7 @@ public partial class PeriodsPanel
                 UiText.T("Period"),
                 UiText.T("Status"),
                 UiText.T("Closed by"),
-                UiText.T("Closed at"),
+                UiText.T("Closed at")
             };
             var rows = FilteredPeriods
                 .Select(period => (IReadOnlyList<string>)new[]
@@ -252,10 +252,10 @@ public partial class PeriodsPanel
                     period.PeriodMonth,
                     AccountingInputs.StatusLabel(period.Status),
                     period.ClosedBy?.ToString() ?? "",
-                    period.ClosedAt?.ToString("O") ?? "",
+                    period.ClosedAt?.ToString("O", CultureInfo.InvariantCulture) ?? ""
                 })
                 .ToList();
-            await CsvExport.DownloadAsync(JS, "fiscal-periods", headers, rows);
+            await CsvExport.DownloadAsync(Js, "fiscal-periods", headers, rows);
         }
         finally
         {
@@ -293,7 +293,7 @@ public partial class PeriodsPanel
         _reopenPeriod = period;
         _reopenReason = "";
         _reopenProblem = null;
-        await JS.InvokeVoidAsync("mwShell.openCreatePanel", "reopen-period");
+        await Js.InvokeVoidAsync("mwShell.openCreatePanel", "reopen-period");
     }
 
     private async Task CancelReopenAsync()
@@ -301,7 +301,7 @@ public partial class PeriodsPanel
         _reopenPeriod = null;
         _reopenReason = "";
         _reopenProblem = null;
-        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "reopen-period");
+        await Js.InvokeVoidAsync("mwShell.closeCreatePanel", "reopen-period");
     }
 
     private async Task ReopenPeriodAsync()
@@ -340,7 +340,7 @@ public partial class PeriodsPanel
         _success = UiText.T("Fiscal period {0} reopened.", result.Value.PeriodMonth);
         _reopenPeriod = null;
         _reopenReason = "";
-        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "reopen-period");
+        await Js.InvokeVoidAsync("mwShell.closeCreatePanel", "reopen-period");
         await LoadAsync(period.LegalEntityId);
     }
 
@@ -374,7 +374,7 @@ public partial class PeriodsPanel
         "clear" or "reconciled" => Display.BadgeClass("reconciled"),
         "blocked" or "mismatch" or "control_account_missing" => Display.BadgeClass("blocked"),
         "attention" => Display.BadgeClass("pending"),
-        _ => Display.BadgeClass(status),
+        _ => Display.BadgeClass(status)
     };
 
     private static string ShortId(Guid? id) => AccountingInputs.ShortId(id);

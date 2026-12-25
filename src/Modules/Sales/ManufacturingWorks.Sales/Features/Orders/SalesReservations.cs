@@ -25,7 +25,7 @@ internal static class SalesReservations
             new DocumentReference("Sales", "sales_order", order.Id)
             {
                 DocumentNumber = order.DocumentNumber,
-                Version = order.Version,
+                Version = order.Version
             },
             cancellationToken);
         var activeById = active.ToDictionary(x => x.ReservationId);
@@ -57,7 +57,7 @@ internal static class SalesReservations
                 Quantity = Amounts.RoundQuantity(activeById[legacyReservationId].RemainingQuantity),
                 LotId = activeById[legacyReservationId].LotId,
                 SerialId = activeById[legacyReservationId].SerialId,
-                CreatedAt = DateTimeOffset.UtcNow,
+                CreatedAt = DateTimeOffset.UtcNow
             };
 
             database.SalesOrderLineReservations.Add(legacyRow);
@@ -137,7 +137,7 @@ internal static class SalesReservations
                 BackorderQuantity = backorderQuantity,
                 ReservationId = reservationId,
                 LotId = lotId,
-                SerialId = serialId,
+                SerialId = serialId
             };
 
             UpdateLine(database, updatedLine);

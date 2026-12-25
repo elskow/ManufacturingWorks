@@ -5,7 +5,6 @@ using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Quality;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -127,7 +126,7 @@ internal static class ProductionReportsEndpoints
                     new Dictionary<string, string>
                     {
                         [$"lines.{index}.warehouseId"] = "Required.",
-                        [$"lines.{index}.storageLocationId"] = "Required.",
+                        [$"lines.{index}.storageLocationId"] = "Required."
                     });
             }
 
@@ -219,7 +218,7 @@ internal static class ProductionReportsEndpoints
                 new DocumentReference("Manufacturing", "production_order", order.Id)
                 {
                     DocumentNumber = order.OrderNumber,
-                    Version = order.Version,
+                    Version = order.Version
                 },
                 prepared.SelectMany(x => x.MovementLines).ToList()),
             cancellationToken);
@@ -254,7 +253,7 @@ internal static class ProductionReportsEndpoints
             Currency = movement.Currency,
             ReportedBy = session.UserId,
             ReportedAt = now,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         var consumptions = new List<ProductionReportConsumption>(prepared.Count);
@@ -285,14 +284,14 @@ internal static class ProductionReportsEndpoints
                 OverConsumptionQuantity = entry.OverConsumption,
                 OverrideReason = entry.OverrideReason,
                 MovementReference = movement.DocumentNumber,
-                CreatedAt = now,
+                CreatedAt = now
             });
 
             database.Entry(line).CurrentValues.SetValues(line with
             {
                 IssuedQuantity = Amounts.RoundQuantity(line.IssuedQuantity + entry.IssuedQuantity),
                 OverConsumedQuantity = Amounts.RoundQuantity(
-                    Math.Max(line.OverConsumedQuantity, entry.OverConsumption)),
+                    Math.Max(line.OverConsumedQuantity, entry.OverConsumption))
             });
         }
 
@@ -302,7 +301,7 @@ internal static class ProductionReportsEndpoints
             Status = order.Status == ProductionOrderStatuses.Released
                 ? ProductionOrderStatuses.InProgress
                 : order.Status,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(order).CurrentValues.SetValues(updated);
@@ -315,7 +314,7 @@ internal static class ProductionReportsEndpoints
             Operation = "production_material_issue",
             Key = idempotencyKey,
             ResourceId = report.Id,
-            CreatedAt = now,
+            CreatedAt = now
         });
 
         var reportEventId = Guid.NewGuid();
@@ -343,8 +342,8 @@ internal static class ProductionReportsEndpoints
                         x.Quantity,
                         x.Uom,
                         x.LotId,
-                        x.OverConsumptionQuantity,
-                    }),
+                        x.OverConsumptionQuantity
+                    })
                 },
                 now,
                 correlationId));
@@ -374,8 +373,8 @@ internal static class ProductionReportsEndpoints
                         x.LotId,
                         x.Quantity,
                         x.Uom,
-                        x.OverConsumptionQuantity,
-                    }),
+                        x.OverConsumptionQuantity
+                    })
                 },
                 now,
                 correlationId));
@@ -414,7 +413,7 @@ internal static class ProductionReportsEndpoints
                 reportId = report.Id,
                 reportNumber = report.ReportNumber,
                 movementValue = movement.TotalValue,
-                lines = consumptions.Count,
+                lines = consumptions.Count
             }),
             cancellationToken);
 

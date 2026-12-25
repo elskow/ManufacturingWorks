@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
@@ -85,9 +84,9 @@ internal static class PaymentInstructionStatuses
 
 internal sealed class PaymentSecretProtector(IDataProtectionProvider provider)
 {
-    private readonly IDataProtector protector = provider.CreateProtector("ManufacturingWorks.Accounting.PaymentProvider.v1");
+    private readonly IDataProtector _protector = provider.CreateProtector("ManufacturingWorks.Accounting.PaymentProvider.v1");
 
-    internal string Protect(string value) => protector.Protect(value);
+    internal string Protect(string value) => _protector.Protect(value);
 
     internal string Unprotect(string value)
     {
@@ -98,7 +97,7 @@ internal sealed class PaymentSecretProtector(IDataProtectionProvider provider)
 
         try
         {
-            return protector.Unprotect(value);
+            return _protector.Unprotect(value);
         }
         catch (CryptographicException)
         {
@@ -152,7 +151,7 @@ internal sealed record PaymentProviderDescriptor(
                 new(
                     "Callback URL",
                     CallbackPath,
-                    "Register this URL in the provider dashboard for payment callbacks."),
+                    "Register this URL in the provider dashboard for payment callbacks.")
             ];
 
     internal PaymentProviderCredentialField? FindField(string key) =>
@@ -221,28 +220,28 @@ internal interface IPaymentProviderAdapter
 
 internal sealed class PaymentProviderRegistry
 {
-    private readonly IReadOnlyDictionary<string, IPaymentProviderAdapter> adapters;
+    private readonly IReadOnlyDictionary<string, IPaymentProviderAdapter> _adapters;
 
     internal PaymentProviderRegistry(IEnumerable<IPaymentProviderAdapter> adapters)
     {
-        this.adapters = adapters.ToDictionary(x => x.Descriptor.Code, StringComparer.OrdinalIgnoreCase);
+        this._adapters = adapters.ToDictionary(x => x.Descriptor.Code, StringComparer.OrdinalIgnoreCase);
     }
 
     internal IReadOnlyList<IPaymentProviderAdapter> All =>
-        adapters.Values.OrderBy(x => x.Descriptor.Name, StringComparer.Ordinal).ToList();
+        _adapters.Values.OrderBy(x => x.Descriptor.Name, StringComparer.Ordinal).ToList();
 
     internal IPaymentProviderAdapter Require(string? provider)
     {
         var code = (provider ?? "").Trim().ToLowerInvariant();
 
-        if (code.Length == 0 || !adapters.TryGetValue(code, out var adapter))
+        if (code.Length == 0 || !_adapters.TryGetValue(code, out var adapter))
         {
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PAYMENT_PROVIDER_UNSUPPORTED,
                 "The payment provider is not supported.",
                 new Dictionary<string, string>
                 {
-                    ["provider"] = $"Supported: {string.Join(", ", adapters.Keys.Order(StringComparer.Ordinal))}.",
+                    ["provider"] = $"Supported: {string.Join(", ", _adapters.Keys.Order(StringComparer.Ordinal))}."
                 });
         }
 
@@ -252,7 +251,7 @@ internal sealed class PaymentProviderRegistry
     internal IPaymentProviderAdapter? Find(string? provider)
     {
         var code = (provider ?? "").Trim();
-        return adapters.TryGetValue(code, out var adapter) ? adapter : null;
+        return _adapters.TryGetValue(code, out var adapter) ? adapter : null;
     }
 }
 
@@ -331,7 +330,7 @@ internal static class PaymentProviderCredentials
         {
             return new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["serverKey"] = decrypted,
+                ["serverKey"] = decrypted
             };
         }
 
@@ -438,7 +437,7 @@ internal static class PaymentIntegrationStore
                 new Dictionary<string, string>
                 {
                     ["provider"] = adapter.Descriptor.Code,
-                    ["environment"] = environment,
+                    ["environment"] = environment
                 });
         }
 
@@ -473,7 +472,7 @@ internal static class PaymentJson
         {
             JsonValueKind.String => element.GetString() ?? "",
             JsonValueKind.Number => element.GetRawText(),
-            _ => "",
+            _ => ""
         };
 
         if (value.Length == 0 || value.Length > maxLength)

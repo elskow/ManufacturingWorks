@@ -33,8 +33,8 @@ public partial class CustomerInvoicesPanel
     private int _loadVersion;
     private bool _wasActive;
 
-    private bool _canSubledgerManage => Session.HasPermission("accounting.subledger.manage");
-    private bool _canLedgerPost => Session.HasPermission("accounting.ledger.post");
+    private bool CanSubledgerManage => Session.HasPermission("accounting.subledger.manage");
+    private bool CanLedgerPost => Session.HasPermission("accounting.ledger.post");
 
     private IReadOnlyList<(string Status, int Count)> InvoiceStatusGroups =>
         _customerInvoices
@@ -236,8 +236,8 @@ public partial class CustomerInvoicesPanel
     }
 
     private bool CanSettleCustomerInvoice(CustomerInvoice invoice) =>
-        _canSubledgerManage
-        && _canLedgerPost
+        CanSubledgerManage
+        && CanLedgerPost
         && invoice.Status is "posted" or "partially_paid"
         && invoice.OutstandingAmount.AmountValue > 0;
 
@@ -275,10 +275,10 @@ public partial class CustomerInvoicesPanel
                     Display.Money(invoice.NetAmount),
                     Display.Money(invoice.TaxAmount),
                     Display.Money(invoice.GrossAmount),
-                    Display.Money(invoice.OutstandingAmount),
+                    Display.Money(invoice.OutstandingAmount)
                 })
                 .ToList();
-            await CsvExport.DownloadAsync(JS, "customer-invoices", headers, rows);
+            await CsvExport.DownloadAsync(Js, "customer-invoices", headers, rows);
         }
         finally
         {
@@ -299,7 +299,7 @@ public partial class CustomerInvoicesPanel
 
         try
         {
-            _actionProblem = await DocumentPrinter.PrintAsync(Api, JS, $"customer-invoices/{invoice.Id}/document");
+            _actionProblem = await DocumentPrinter.PrintAsync(Api, Js, $"customer-invoices/{invoice.Id}/document");
 
             if (_actionProblem is null)
             {

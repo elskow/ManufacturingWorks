@@ -2,9 +2,6 @@ using System.Globalization;
 using System.Text.Json;
 using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.JSInterop;
 
 namespace ManufacturingWorks.Web.Components.Pages.Reporting;
 
@@ -44,7 +41,7 @@ public partial class Reports
                 .Select(row => new
                 {
                     Name = TextValue(row, "stockStatus"),
-                    Value = TryGet(row, "value", out var value) && TryMoney(value, out var amount, out _) ? amount : 0m,
+                    Value = TryGet(row, "value", out var value) && TryMoney(value, out var amount, out _) ? amount : 0m
                 })
                 .GroupBy(row => row.Name)
                 .Select(group => (Name: group.Key, Count: group.Count(), Value: group.Sum(row => row.Value)))
@@ -79,7 +76,7 @@ public partial class Reports
             new(UiText.T("Available"), FormatMoney(available.Value, totalCurrency), UiText.T("{0} rows", available.Count)),
             new(UiText.T("Non-available"), FormatMoney(nonAvailableValue, totalCurrency), nonAvailableNames.Length > 0 ? nonAvailableNames : UiText.T("None"), nonAvailableValue > 0 ? "warn" : null),
             new(UiText.T("Tracked items"), itemCount.ToString(CultureInfo.InvariantCulture), UiText.T("Items with balance")),
-            new(UiText.T("Reconciliation"), !hasReconciliation ? "—" : reconciled ? UiText.T("Reconciled") : FormatMoney(difference, totalCurrency), !hasReconciliation ? UiText.T("No control balance") : reconciled ? UiText.T("Matches Accounting control") : UiText.T("Differs from Accounting control"), !hasReconciliation ? null : reconciled ? "success" : "danger"),
+            new(UiText.T("Reconciliation"), !hasReconciliation ? "—" : reconciled ? UiText.T("Reconciled") : FormatMoney(difference, totalCurrency), !hasReconciliation ? UiText.T("No control balance") : reconciled ? UiText.T("Matches Accounting control") : UiText.T("Differs from Accounting control"), !hasReconciliation ? null : reconciled ? "success" : "danger")
         ];
 
         var availableRows = _rows
@@ -88,7 +85,7 @@ public partial class Reports
             {
                 Code = TextValue(row, "itemCode"),
                 Name = TextValue(row, "itemName"),
-                Value = TryGet(row, "value", out var value) && TryMoney(value, out var amount, out _) ? amount : 0m,
+                Value = TryGet(row, "value", out var value) && TryMoney(value, out var amount, out _) ? amount : 0m
             })
             .Where(row => row.Code.Length > 0)
             .GroupBy(row => row.Code)
@@ -96,7 +93,7 @@ public partial class Reports
             {
                 group.First().Code,
                 Name = group.First().Name,
-                Value = group.Sum(row => row.Value),
+                Value = group.Sum(row => row.Value)
             })
             .Where(group => group.Value != 0)
             .OrderByDescending(group => group.Value)
@@ -127,7 +124,7 @@ public partial class Reports
             new(UiText.T("Movements"), _rows.Count.ToString(CultureInfo.InvariantCulture), UiText.T("Posted stock movements")),
             new(UiText.T("Value moved"), FormatMoney(valueTotal, _envelope?.Currency), UiText.T("Absolute posting value")),
             new(UiText.T("Documents"), documents.ToString(CultureInfo.InvariantCulture), UiText.T("Source documents")),
-            new(UiText.T("Items"), items.ToString(CultureInfo.InvariantCulture), UiText.T("Items moved")),
+            new(UiText.T("Items"), items.ToString(CultureInfo.InvariantCulture), UiText.T("Items moved"))
         ];
 
         var zone = ResolveZone(CurrentTimezone);
@@ -241,7 +238,7 @@ public partial class Reports
             {
                 Key = TextValue(bucket, "bucket"),
                 Value = TryGet(bucket, "value", out var value) && TryMoney(value, out var amount, out _) ? amount : 0m,
-                Keys = TryGet(bucket, "stockKeyCount", out var keyCount) && TryNumber(keyCount, out var keyValue) ? (int)keyValue : 0,
+                Keys = TryGet(bucket, "stockKeyCount", out var keyCount) && TryNumber(keyCount, out var keyValue) ? (int)keyValue : 0
             })
             .ToList();
 
@@ -252,7 +249,7 @@ public partial class Reports
                 {
                     Key = TextValue(row, "bucket"),
                     Value = TryGet(row, "value", out var value) && TryMoney(value, out var amount, out _) ? amount : 0m,
-                    Keys = 1,
+                    Keys = 1
                 })
                 .GroupBy(row => row.Key)
                 .Select(group => new { Key = group.Key, Value = group.Sum(row => row.Value), Keys = group.Sum(row => row.Keys) })
@@ -266,7 +263,7 @@ public partial class Reports
                 new(UiText.T("Valuation total"), FormatMoney(valuation, currency), UiText.T("Stock ledger valuation")),
                 new(UiText.T("Control balance"), FormatMoney(control, currency), UiText.T("Accounting control account")),
                 new(UiText.T("Difference"), reconciled ? UiText.T("Reconciled") : FormatMoney(difference, currency), reconciliationDetail ?? (reconciled ? UiText.T("Valuation matches control") : UiText.T("Valuation does not match control")), reconciled ? "success" : "danger"),
-                new(UiText.T("Stock keys"), buckets.Sum(bucket => bucket.Keys).ToString(CultureInfo.InvariantCulture), UiText.T("Across aging buckets")),
+                new(UiText.T("Stock keys"), buckets.Sum(bucket => bucket.Keys).ToString(CultureInfo.InvariantCulture), UiText.T("Across aging buckets"))
             ];
         }
         else
@@ -274,7 +271,7 @@ public partial class Reports
             _metrics =
             [
                 new(UiText.T("Stock keys"), _rows.Count.ToString(CultureInfo.InvariantCulture), UiText.T("Aged stock keys")),
-                new(UiText.T("Valuation total"), FormatMoney(buckets.Sum(bucket => bucket.Value), currency), UiText.T("Across aging buckets")),
+                new(UiText.T("Valuation total"), FormatMoney(buckets.Sum(bucket => bucket.Value), currency), UiText.T("Across aging buckets"))
             ];
         }
 

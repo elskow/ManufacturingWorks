@@ -1,10 +1,7 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Http;
-using System.Security.Claims;
-using ManufacturingWorks.Contracts.Accounting;
-using ManufacturingWorks.Platform.Access;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Platform.Tenancy;
 
@@ -38,9 +35,9 @@ internal static partial class ProvisionTenant
                 legalEntityId,
                 baseCurrency = tenant.BaseCurrency,
                 timeZone = tenant.TimeZone,
-                provisionDate = TenancySupport.ProvisionDate(tenant.TimeZone).ToString("yyyy-MM-dd"),
+                provisionDate = TenancySupport.ProvisionDate(tenant.TimeZone).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 actorUserId,
-                occurredAt = now,
+                occurredAt = now
             },
             now,
             http.TraceIdentifier));

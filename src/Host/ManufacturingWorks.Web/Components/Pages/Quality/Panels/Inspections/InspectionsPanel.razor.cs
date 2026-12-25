@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
@@ -17,11 +16,11 @@ public partial class InspectionsPanel
 
     [Parameter] public string Timezone { get; set; } = "";
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
     private bool _busy;
     private ApiProblem? _pageProblem;
@@ -52,9 +51,9 @@ public partial class InspectionsPanel
     private string _historyTo = "";
     private InspectionHistory? _selectedHistory;
 
-    private bool _canRecord => Session.HasPermission("quality.inspection.record");
+    private bool CanRecord => Session.HasPermission("quality.inspection.record");
 
-    private bool _canHistory => Session.HasPermission("quality.history.read");
+    private bool CanHistory => Session.HasPermission("quality.history.read");
 
     private IReadOnlyList<DistributionBar.Segment> InspectionOutcomes =>
     [
@@ -154,7 +153,7 @@ public partial class InspectionsPanel
         _items = items.Value;
         _lots = lots.Ok && lots.Value is not null ? lots.Value : [];
         _plans = plans.Value;
-        _inspections = inspections.Value.OrderByDescending(x => x.InspectionNumber).ToList();
+        _inspections = inspections.Value.OrderByDescending(x => x.InspectionNumber, StringComparer.Ordinal).ToList();
         _certificates = certificates.Ok && certificates.Value is not null ? certificates.Value : [];
         _nonconformances = nonconformances.Value;
     }
@@ -199,7 +198,7 @@ public partial class InspectionsPanel
             {
                 decision = "accept",
                 appliesToStockStatus = "available",
-                quantity = new { value = request.Quantity.Trim(), uom = releaseUom },
+                quantity = new { value = request.Quantity.Trim(), uom = releaseUom }
             };
         var quantityKey = string.IsNullOrWhiteSpace(request.Quantity) ? "remaining" : request.Quantity.Trim();
         var result = await Api.PostAsync<Disposition>(
@@ -368,7 +367,7 @@ public partial class InspectionsPanel
 
     private async Task LoadHistoryAsync()
     {
-        if (!_canHistory || EntityId is null || _historyBusy)
+        if (!CanHistory || EntityId is null || _historyBusy)
         {
             return;
         }
@@ -396,7 +395,7 @@ public partial class InspectionsPanel
 
     private async Task ExportHistoryAsync()
     {
-        if (!_canHistory || EntityId is null || _historyBusy)
+        if (!CanHistory || EntityId is null || _historyBusy)
         {
             return;
         }
@@ -414,7 +413,7 @@ public partial class InspectionsPanel
             }
 
             var text = Encoding.UTF8.GetString(result.Value);
-            await JS.InvokeVoidAsync(
+            await Js.InvokeVoidAsync(
                 "mwShell.downloadText",
                 $"inspection-history-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}.csv",
                 text,

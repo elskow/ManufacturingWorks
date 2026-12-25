@@ -1,16 +1,10 @@
-using ManufacturingWorks.Contracts;
 using System.Globalization;
-using System.Security.Claims;
+using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.MasterData;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using ReservationEntity = ManufacturingWorks.Inventory.Reservation;
 using ReservationContract = ManufacturingWorks.Contracts.Inventory.Reservation;
 
@@ -227,7 +221,7 @@ public sealed class StockReservations(
             throw new Rejection(
                 RejectionCodes.INVENTORY_QUANTITY_INVALID,
                 "A reservation requires a positive quantity.",
-                new Dictionary<string, string> { ["quantity"] = quantity.ToString() });
+                new Dictionary<string, string> { ["quantity"] = quantity.ToString(CultureInfo.InvariantCulture) });
         }
 
         InventoryItems.EnsureTracking(snapshot, quantity, request.LotId, request.SerialId, lot, serial, now);
@@ -272,7 +266,7 @@ public sealed class StockReservations(
             Kind = CreatedKind,
             IdempotencyKey = request.IdempotencyKey,
             PostingId = reservationId,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         if (!await InventoryPostingKeys.TryReserveAsync(database, postingKey, cancellationToken))
@@ -301,15 +295,15 @@ public sealed class StockReservations(
                 "The reservation exceeds the eligible available quantity.",
                 new Dictionary<string, string>
                 {
-                    ["available"] = available.ToString("0.000000"),
-                    ["requested"] = quantity.ToString("0.000000"),
+                    ["available"] = available.ToString("0.000000", CultureInfo.InvariantCulture),
+                    ["requested"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture)
                 });
         }
 
         var updatedBalance = balance with
         {
             Reserved = Amounts.RoundQuantity(balance.Reserved + quantity),
-            Version = balance.Version + 1,
+            Version = balance.Version + 1
         };
 
         InventoryBalances.Set(database, balance, updatedBalance);
@@ -336,7 +330,7 @@ public sealed class StockReservations(
             IdempotencyKey = request.IdempotencyKey,
             ExpiresAt = request.ExpiresAt.ToUniversalTime(),
             CreatedAt = now,
-            Version = 1,
+            Version = 1
         };
 
         database.Reservations.Add(reservation);
@@ -370,10 +364,10 @@ public sealed class StockReservations(
                         documentType = request.Demand.DocumentType,
                         documentId = request.Demand.DocumentId,
                         request.Demand.DocumentNumber,
-                        request.Demand.Version,
+                        request.Demand.Version
                     },
                     expiresAt = reservation.ExpiresAt,
-                    occurredAt = now,
+                    occurredAt = now
                 },
                 now,
                 correlationId));
@@ -629,7 +623,7 @@ public sealed class StockReservations(
                 "The release quantity must be positive.",
                 new Dictionary<string, string>
                 {
-                    ["quantity"] = "Must be positive.",
+                    ["quantity"] = "Must be positive."
                 });
         }
 
@@ -640,8 +634,8 @@ public sealed class StockReservations(
                 "The release quantity cannot exceed the reserved quantity.",
                 new Dictionary<string, string>
                 {
-                    ["remaining"] = remaining.ToString("0.000000"),
-                    ["requested"] = quantity.ToString("0.000000"),
+                    ["remaining"] = remaining.ToString("0.000000", CultureInfo.InvariantCulture),
+                    ["requested"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture)
                 });
         }
 
@@ -664,7 +658,7 @@ public sealed class StockReservations(
             Kind = ReleasedKind,
             IdempotencyKey = idempotencyKey,
             PostingId = reservation.Id,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         if (!await InventoryPostingKeys.TryReserveAsync(database, postingKey, cancellationToken))
@@ -697,8 +691,8 @@ public sealed class StockReservations(
                 "The release quantity cannot exceed the reserved quantity.",
                 new Dictionary<string, string>
                 {
-                    ["remaining"] = remainingNow.ToString("0.000000"),
-                    ["requested"] = quantity.ToString("0.000000"),
+                    ["remaining"] = remainingNow.ToString("0.000000", CultureInfo.InvariantCulture),
+                    ["requested"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture)
                 });
         }
 
@@ -719,7 +713,7 @@ public sealed class StockReservations(
         var updatedBalance = balance with
         {
             Reserved = Math.Max(0, Amounts.RoundQuantity(balance.Reserved - quantity)),
-            Version = balance.Version + 1,
+            Version = balance.Version + 1
         };
 
         InventoryBalances.Set(database, balance, updatedBalance);
@@ -730,7 +724,7 @@ public sealed class StockReservations(
             ReleasedAt = fullyReleased ? now : current.ReleasedAt,
             ReleaseReason = releaseReason,
             ReleasedBy = actor,
-            Version = current.Version + 1,
+            Version = current.Version + 1
         };
 
         database.Entry(current).CurrentValues.SetValues(updated);
@@ -740,7 +734,7 @@ public sealed class StockReservations(
             TenantId = current.TenantId,
             ReservationId = current.Id,
             Quantity = quantity,
-            CreatedAt = now,
+            CreatedAt = now
         });
 
         var releasedEventId = Guid.NewGuid();
@@ -763,7 +757,7 @@ public sealed class StockReservations(
                     quantity,
                     releaseReason,
                     releasedBy = actor,
-                    occurredAt = now,
+                    occurredAt = now
                 },
                 now,
                 correlationId));
@@ -784,7 +778,7 @@ public sealed class StockReservations(
                     remaining = Amounts.RoundQuantity(remainingNow - quantity),
                     releaseReason,
                     releasedBy = actor,
-                    status = fullyReleased ? "released" : "active",
+                    status = fullyReleased ? "released" : "active"
                 },
                 current.TenantId,
                 actorUserId == Guid.Empty ? (Guid?)null : actorUserId,

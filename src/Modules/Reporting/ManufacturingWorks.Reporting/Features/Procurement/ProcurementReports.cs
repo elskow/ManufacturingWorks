@@ -184,7 +184,7 @@ internal static partial class ProcurementReports
                     {
                         ReceiptCount = existing.ReceiptCount + row.ReceiptCount,
                         OnTimeCount = existing.OnTimeCount + row.OnTimeCount,
-                        DaysLateTotal = existing.DaysLateTotal + row.DaysLateTotal,
+                        DaysLateTotal = existing.DaysLateTotal + row.DaysLateTotal
                     };
                 }
                 else
@@ -255,7 +255,7 @@ internal static partial class ProcurementReports
             new("@legalEntityId", legalEntityId),
             new("@entityCurrency", entityCurrency),
             new("@fromInstant", fromInstant),
-            new("@toInstant", toInstant),
+            new("@toInstant", toInstant)
         };
 
         if (supplierId is { } supplier)
@@ -315,7 +315,7 @@ internal static partial class ProcurementReports
             new("@legalEntityId", legalEntityId),
             new("@entityCurrency", entityCurrency),
             new("@fromInstant", fromInstant),
-            new("@toInstant", toInstant),
+            new("@toInstant", toInstant)
         };
 
         if (supplierId is { } supplier)
@@ -423,7 +423,7 @@ internal static partial class ProcurementReports
             new("@legalEntityId", legalEntityId),
             new("@fromInstant", fromInstant),
             new("@toInstant", toInstant),
-            new("@timeZone", timeZone),
+            new("@timeZone", timeZone)
         };
 
         if (supplierId is { } supplier)
@@ -468,7 +468,7 @@ internal static partial class ProcurementReports
         {
             Currency = currency,
             OrderedValue = ordered ? row.OrderedValue : 0m,
-            ReceivedValue = ordered ? 0m : row.ReceivedValue,
+            ReceivedValue = ordered ? 0m : row.ReceivedValue
         };
     }
 

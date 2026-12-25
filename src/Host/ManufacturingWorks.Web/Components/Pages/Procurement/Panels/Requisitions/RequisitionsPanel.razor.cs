@@ -2,7 +2,6 @@ using Blazicons;
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using ManufacturingWorks.Web.Components.Shared;
-using static Blazicons.Lucide;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Procurement.Panels.Requisitions;
@@ -13,9 +12,9 @@ public partial class RequisitionsPanel
 
     [Parameter] public Guid? RequisitionPreselect { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     private bool _busy;
     private PurchaseRequisition? _rejecting;
@@ -49,11 +48,11 @@ public partial class RequisitionsPanel
     private string _requisitionSort = "action";
     private bool _requisitionSortDescending;
 
-    private bool _canRequisitionManage => Session.HasPermission("procurement.requisition.manage");
+    private bool CanRequisitionManage => Session.HasPermission("procurement.requisition.manage");
 
-    private bool _canRequisitionApprove => Session.HasPermission("procurement.requisition.approve");
+    private bool CanRequisitionApprove => Session.HasPermission("procurement.requisition.approve");
 
-    private bool _canOrderManage => Session.HasPermission("procurement.order.manage");
+    private bool CanOrderManage => Session.HasPermission("procurement.order.manage");
 
     private bool _loaded;
 
@@ -61,7 +60,7 @@ public partial class RequisitionsPanel
         _entities.FirstOrDefault(x => x.Id == EntityId)?.BaseCurrency ?? "";
 
     private IEnumerable<Department> DepartmentsForEntity =>
-        _departments.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code);
+        _departments.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code, StringComparer.Ordinal);
 
     protected override async Task OnInitializedAsync()
     {
@@ -160,10 +159,10 @@ public partial class RequisitionsPanel
         _selectedRequisition = _selectedRequisition?.Id == requisition.Id ? null : requisition;
 
     private bool CanReviseRequisition(PurchaseRequisition requisition) =>
-        _canRequisitionManage && requisition.Status is "draft" or "rejected";
+        CanRequisitionManage && requisition.Status is "draft" or "rejected";
 
     private bool CanCancelRequisition(PurchaseRequisition requisition) =>
-        _canRequisitionManage && requisition.Status is "draft" or "rejected";
+        CanRequisitionManage && requisition.Status is "draft" or "rejected";
 
     private void BeginRevise(PurchaseRequisition requisition)
     {
@@ -180,7 +179,7 @@ public partial class RequisitionsPanel
                 Quantity = line.Quantity.Amount.ToString("0.000000", CultureInfo.InvariantCulture),
                 EstimatedUnitPrice = line.EstimatedUnitPrice.AmountValue.ToString("0.0000", CultureInfo.InvariantCulture),
                 NeedDate = line.NeedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                PeggedDemandRef = line.PeggedDemandRef ?? "",
+                PeggedDemandRef = line.PeggedDemandRef ?? ""
             })
             .ToList();
 
@@ -281,7 +280,7 @@ public partial class RequisitionsPanel
                 estimatedPrice = new
                 {
                     amount = price.ToString("0.0000", CultureInfo.InvariantCulture),
-                    currency = EntityCurrency,
+                    currency = EntityCurrency
                 };
             }
 
@@ -290,7 +289,7 @@ public partial class RequisitionsPanel
                 ["itemId"] = itemId,
                 ["quantity"] = new { value = quantity, uom = item.BaseUom },
                 ["needDate"] = draft.NeedDate,
-                ["peggedDemandRef"] = string.IsNullOrWhiteSpace(draft.PeggedDemandRef) ? null : draft.PeggedDemandRef.Trim(),
+                ["peggedDemandRef"] = string.IsNullOrWhiteSpace(draft.PeggedDemandRef) ? null : draft.PeggedDemandRef.Trim()
             };
 
             if (estimatedPrice is not null)
@@ -311,7 +310,7 @@ public partial class RequisitionsPanel
                 departmentId = _reviseDepartmentId,
                 requiredDate = _reviseRequiredDate,
                 peggedDemandRef = string.IsNullOrWhiteSpace(_revisePeggedDemandRef) ? null : _revisePeggedDemandRef.Trim(),
-                lines,
+                lines
             },
             ifMatch: requisition.Version);
 
@@ -504,7 +503,7 @@ public partial class RequisitionsPanel
             "required" => requisition => requisition.RequiredDate,
             "status" => requisition => requisition.Status,
             "total" => requisition => requisition.EstimatedTotal.AmountValue,
-            _ => requisition => requisition.DocumentNumber,
+            _ => requisition => requisition.DocumentNumber
         };
 
         return _requisitionSortDescending
@@ -516,7 +515,7 @@ public partial class RequisitionsPanel
         requisition.DocumentNumber.Contains(query, StringComparison.OrdinalIgnoreCase)
         || DepartmentLabel(requisition.DepartmentId).Contains(query, StringComparison.OrdinalIgnoreCase)
         || Display.Label(requisition.Status).Contains(query, StringComparison.OrdinalIgnoreCase)
-        || requisition.RequiredDate.ToString("yyyy-MM-dd").Contains(query, StringComparison.OrdinalIgnoreCase)
+        || requisition.RequiredDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture).Contains(query, StringComparison.OrdinalIgnoreCase)
         || Display.Money(requisition.EstimatedTotal).Contains(query, StringComparison.OrdinalIgnoreCase);
 
     private string DepartmentLabel(Guid? departmentId) =>
@@ -533,12 +532,12 @@ public partial class RequisitionsPanel
             ?? UiText.T("Another user");
 
     private bool CanApproveRequisition(PurchaseRequisition requisition) =>
-        _canRequisitionApprove
+        CanRequisitionApprove
         && requisition.Status == "submitted"
         && requisition.RequesterId != Session.UserId;
 
     private bool RequisitionAwaitsAnotherApprover(PurchaseRequisition requisition) =>
-        _canRequisitionApprove
+        CanRequisitionApprove
         && requisition.Status == "submitted"
         && requisition.RequesterId == Session.UserId;
 

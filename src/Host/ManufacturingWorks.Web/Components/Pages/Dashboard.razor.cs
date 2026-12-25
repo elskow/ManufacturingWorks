@@ -375,9 +375,8 @@ public partial class Dashboard
         EnsureAppOrder();
         var name = AppName(key);
 
-        if (_favorites.Contains(key))
+        if (_favorites.Remove(key))
         {
-            _favorites.Remove(key);
             _announcement = UiText.T("{0} unpinned from favorites.", name);
         }
         else
@@ -387,13 +386,13 @@ public partial class Dashboard
         }
 
         await CircuitClosed.IgnoreAsync(
-            () => JS.InvokeVoidAsync("mwShell.saveFavorites", new object[] { _favorites.ToArray() }).AsTask());
+            () => Js.InvokeVoidAsync("mwShell.saveFavorites", new object[] { _favorites.ToArray() }).AsTask());
     }
 
     private async Task SaveAppOrderAsync()
     {
         await CircuitClosed.IgnoreAsync(
-            () => JS.InvokeVoidAsync("mwShell.saveAppOrder", new object[] { _appOrder.ToArray() }).AsTask());
+            () => Js.InvokeVoidAsync("mwShell.saveAppOrder", new object[] { _appOrder.ToArray() }).AsTask());
     }
 
     private static PipelineRow Pipeline(string label, string href, IEnumerable<string> statuses)
@@ -560,7 +559,7 @@ public partial class Dashboard
 
         await CircuitClosed.IgnoreAsync(async () =>
         {
-            var favorites = await JS.InvokeAsync<string[]>("mwShell.favoriteApps");
+            var favorites = await Js.InvokeAsync<string[]>("mwShell.favoriteApps");
 
             if (favorites is not null)
             {
@@ -570,7 +569,7 @@ public partial class Dashboard
                 }
             }
 
-            var order = await JS.InvokeAsync<string[]>("mwShell.appOrder");
+            var order = await Js.InvokeAsync<string[]>("mwShell.appOrder");
 
             if (order is not null)
             {

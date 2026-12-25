@@ -21,7 +21,7 @@ public sealed class WebhookDeliveryWorker(
         TimeSpan.FromHours(1),
         TimeSpan.FromHours(6),
         TimeSpan.FromHours(12),
-        TimeSpan.FromHours(24),
+        TimeSpan.FromHours(24)
     ];
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -139,7 +139,7 @@ public sealed class WebhookDeliveryWorker(
                     ResponseStatus = outcome.ResponseStatus,
                     LastError = outcome.Success ? null : WebhookValidation.Truncate(outcome.Error, 1000),
                     NextAttemptAt = terminal ? null : attemptedAt + Backoff[Math.Min(attempts - 1, Backoff.Length - 1)],
-                    CompletedAt = terminal ? attemptedAt : null,
+                    CompletedAt = terminal ? attemptedAt : null
                 };
 
                 var deliveryEntry = database.Entry(delivery);
@@ -165,7 +165,7 @@ public sealed class WebhookDeliveryWorker(
                     latestSubscriptions[subscription.Id] = currentSubscription with
                     {
                         LastSuccessAt = lastSuccessAt,
-                        LastFailureAt = lastFailureAt,
+                        LastFailureAt = lastFailureAt
                     };
                 }
 
@@ -196,7 +196,7 @@ public sealed class WebhookDeliveryWorker(
             Status = WebhookDeliveryStatus.Failed,
             LastError = reason,
             NextAttemptAt = null,
-            CompletedAt = now,
+            CompletedAt = now
         };
 
         var entry = database.Entry(delivery);

@@ -2,10 +2,8 @@ using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Accounting;
-using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -182,14 +180,14 @@ internal static class StandardCostEndpoints
                 Version = 1,
                 UpdatedByUserId = session.UserId,
                 CreatedAt = now,
-                UpdatedAt = now,
+                UpdatedAt = now
             }
             : existing with
             {
                 UnitCost = unitCost,
                 Version = existing.Version + 1,
                 UpdatedByUserId = session.UserId,
-                UpdatedAt = now,
+                UpdatedAt = now
             };
 
         if (existing is null)
@@ -232,7 +230,7 @@ internal static class StandardCostEndpoints
                 new Dictionary<string, string>
                 {
                     ["itemId"] = itemId.ToString(),
-                    ["version"] = (existing?.Version ?? 0).ToString(CultureInfo.InvariantCulture),
+                    ["version"] = (existing?.Version ?? 0).ToString(CultureInfo.InvariantCulture)
                 });
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
@@ -258,7 +256,7 @@ internal static class StandardCostEndpoints
                     updated.UnitCost,
                     updated.Version,
                     revaluationDelta = ownedDelta,
-                    revaluationPostingId = posting?.Id,
+                    revaluationPostingId = posting?.Id
                 }),
             cancellationToken);
 
@@ -332,7 +330,7 @@ internal static class StandardCostEndpoints
                 {
                     Value = value,
                     AverageCost = balance.Quantity == 0 ? 0 : updated.UnitCost,
-                    Version = balance.Version + 1,
+                    Version = balance.Version + 1
                 });
             }
 
@@ -374,7 +372,7 @@ internal static class StandardCostEndpoints
                 Value = valueAfter,
                 AverageCost = valuation.Quantity == 0 ? 0 : updated.UnitCost,
                 Version = valuation.Version + 1,
-                UpdatedAt = now,
+                UpdatedAt = now
             };
 
             database.Entry(valuation).CurrentValues.SetValues(updatedValuation);
@@ -427,7 +425,7 @@ internal static class StandardCostEndpoints
                 ? InventoryAccounting.Pending
                 : InventoryAccounting.NotRequired,
             VarianceValue = 0m,
-            VarianceAccountingStatus = InventoryAccounting.NotRequired,
+            VarianceAccountingStatus = InventoryAccounting.NotRequired
         };
         database.StockPostings.Add(posting);
 
@@ -458,7 +456,7 @@ internal static class StandardCostEndpoints
                 ActorUserId = actorUserId,
                 EventId = eventId,
                 CorrelationId = correlationId,
-                PostedAt = now,
+                PostedAt = now
             });
         }
 

@@ -2,10 +2,8 @@ using ManufacturingWorks.Contracts;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Procurement;
 internal static partial class RfqsEndpoints
@@ -111,7 +109,7 @@ internal static partial class RfqsEndpoints
                 RfqId = rfq.Id,
                 SupplierId = body.SupplierId,
                 Status = "received",
-                ReceivedAt = now,
+                ReceivedAt = now
             };
 
             database.SupplierQuotations.Add(quotation);
@@ -136,7 +134,7 @@ internal static partial class RfqsEndpoints
                 Currency = price.Currency,
                 Uom = uom,
                 DeliveryDate = body.DeliveryDate,
-                PaymentTermsCode = Format.Text(body.PaymentTermsCode, "paymentTermsCode", 32, false),
+                PaymentTermsCode = Format.Text(body.PaymentTermsCode, "paymentTermsCode", 32, false)
             };
 
             database.SupplierQuotationLines.Add(line);
@@ -148,7 +146,7 @@ internal static partial class RfqsEndpoints
                 UnitPrice = price.Amount,
                 Currency = price.Currency,
                 DeliveryDate = body.DeliveryDate,
-                PaymentTermsCode = Format.Text(body.PaymentTermsCode, "paymentTermsCode", 32, false),
+                PaymentTermsCode = Format.Text(body.PaymentTermsCode, "paymentTermsCode", 32, false)
             });
         }
 
@@ -169,7 +167,7 @@ internal static partial class RfqsEndpoints
                     price = price.Amount,
                     currency = price.Currency,
                     uom,
-                    body.DeliveryDate,
+                    body.DeliveryDate
                 }),
             cancellationToken);
 
@@ -231,7 +229,7 @@ internal static partial class RfqsEndpoints
             RfqId = rfq.Id,
             SupplierId = body.SupplierId,
             Status = "rejected",
-            ReceivedAt = now,
+            ReceivedAt = now
         };
 
         if (existing is null)
@@ -263,7 +261,7 @@ internal static partial class RfqsEndpoints
                 Currency = price.Currency,
                 Uom = uom,
                 DeliveryDate = body.DeliveryDate == default ? DateOnly.FromDateTime(now.UtcDateTime) : body.DeliveryDate,
-                PaymentTermsCode = Format.Text(body.PaymentTermsCode, "paymentTermsCode", 32, false),
+                PaymentTermsCode = Format.Text(body.PaymentTermsCode, "paymentTermsCode", 32, false)
             });
         }
         else
@@ -274,7 +272,7 @@ internal static partial class RfqsEndpoints
                 Currency = price.Currency,
                 Uom = uom,
                 DeliveryDate = body.DeliveryDate == default ? DateOnly.FromDateTime(now.UtcDateTime) : body.DeliveryDate,
-                PaymentTermsCode = Format.Text(body.PaymentTermsCode, "paymentTermsCode", 32, false),
+                PaymentTermsCode = Format.Text(body.PaymentTermsCode, "paymentTermsCode", 32, false)
             });
         }
 
@@ -293,7 +291,7 @@ internal static partial class RfqsEndpoints
                     rfqLineId = rfqLine.Id,
                     price = price.Amount,
                     currency = price.Currency,
-                    uom,
+                    uom
                 }),
             cancellationToken);
     }

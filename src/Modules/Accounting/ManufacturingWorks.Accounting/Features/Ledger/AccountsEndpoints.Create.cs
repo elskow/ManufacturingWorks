@@ -1,7 +1,6 @@
 using ManufacturingWorks.Contracts;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -109,7 +108,7 @@ internal static partial class AccountsEndpoints
             IsControl = controlKind.Length > 0,
             ControlKind = controlKind.Length > 0 ? controlKind : null,
             IsActive = true,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         database.Accounts.Add(account);

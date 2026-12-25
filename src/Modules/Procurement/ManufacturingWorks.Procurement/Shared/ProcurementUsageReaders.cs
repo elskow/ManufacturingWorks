@@ -13,14 +13,14 @@ public sealed class ProcurementUomUsageReader(ProcurementDbContext database) : I
         PurchaseOrderStatuses.Approved,
         PurchaseOrderStatuses.Issued,
         PurchaseOrderStatuses.PartiallyReceived,
-        PurchaseOrderStatuses.FullyReceived,
+        PurchaseOrderStatuses.FullyReceived
     ];
 
     private static readonly string[] OpenRequisitionStatuses =
     [
         PurchaseRequisitionStatuses.Draft,
         PurchaseRequisitionStatuses.Submitted,
-        PurchaseRequisitionStatuses.Approved,
+        PurchaseRequisitionStatuses.Approved
     ];
 
     public async Task<bool> HasActiveDocumentLinesAsync(
@@ -102,7 +102,7 @@ public sealed class ProcurementBusinessPartnerUsageReader(ProcurementDbContext d
         PurchaseOrderStatuses.Approved,
         PurchaseOrderStatuses.Issued,
         PurchaseOrderStatuses.PartiallyReceived,
-        PurchaseOrderStatuses.FullyReceived,
+        PurchaseOrderStatuses.FullyReceived
     ];
 
     public async Task<bool> HasOpenOrActiveDocumentsAsync(

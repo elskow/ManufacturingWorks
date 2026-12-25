@@ -1,5 +1,4 @@
 using ManufacturingWorks.Contracts.Sales;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Sales;
@@ -12,7 +11,7 @@ public sealed class SalesDemandReader(SalesDbContext database) : ISalesDemandRea
         SalesOrderStatuses.PartiallyReserved,
         SalesOrderStatuses.Reserved,
         SalesOrderStatuses.PartiallyDelivered,
-        SalesOrderStatuses.PartiallyInvoiced,
+        SalesOrderStatuses.PartiallyInvoiced
     ];
 
     public async Task<IReadOnlyList<SalesDemandLine>> ReadDemand(
@@ -41,7 +40,7 @@ public sealed class SalesDemandReader(SalesDbContext database) : ISalesDemandRea
                               line.LineNumber,
                               line.OrderedQuantity,
                               line.DeliveredQuantity,
-                              line.CancelledQuantity,
+                              line.CancelledQuantity
                           }).ToListAsync(cancellationToken);
 
         return rows

@@ -5,11 +5,9 @@ using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Sales;
 
@@ -212,7 +210,7 @@ internal static class DeliveryPosting
                                 resumeOutcome.Request.TotalAmount,
                                 resumeOutcome.Request.Status,
                                 resumeOutcome.Request.FailureCode,
-                                deliveryRequestId = delivery.Id,
+                                deliveryRequestId = delivery.Id
                             }),
                         cancellationToken);
                 }
@@ -272,7 +270,7 @@ internal static class DeliveryPosting
                         new Dictionary<string, string>
                         {
                             ["pickTaskId"] = activePickTask.Id.ToString(),
-                            ["number"] = activePickTask.Number,
+                            ["number"] = activePickTask.Number
                         });
                 }
             }
@@ -287,7 +285,7 @@ internal static class DeliveryPosting
                         new Dictionary<string, string>
                         {
                             ["status"] = delivery.Status,
-                            ["requiredStatus"] = DeliveryRequestStatuses.Packed,
+                            ["requiredStatus"] = DeliveryRequestStatuses.Packed
                         });
                 }
 
@@ -325,7 +323,7 @@ internal static class DeliveryPosting
                     new Dictionary<string, string>
                     {
                         ["deliveryRequestId"] = delivery.Id.ToString(),
-                        ["legalEntityId"] = delivery.LegalEntityId.ToString(),
+                        ["legalEntityId"] = delivery.LegalEntityId.ToString()
                     });
             }
 
@@ -445,8 +443,8 @@ internal static class DeliveryPosting
                         new Dictionary<string, string>
                         {
                             ["salesOrderLineId"] = orderLineId.ToString(),
-                            ["reserved"] = deliverable.ToString("0.000000"),
-                            ["requested"] = requested.ToString("0.000000"),
+                            ["reserved"] = deliverable.ToString("0.000000", CultureInfo.InvariantCulture),
+                            ["requested"] = requested.ToString("0.000000", CultureInfo.InvariantCulture)
                         });
                 }
             }
@@ -575,7 +573,7 @@ internal static class DeliveryPosting
                                 new Dictionary<string, string>
                                 {
                                     ["deliveryRequestLineId"] = line.Id.ToString(),
-                                    ["uncovered"] = need.ToString("0.000000"),
+                                    ["uncovered"] = need.ToString("0.000000", CultureInfo.InvariantCulture)
                                 });
                         }
                     }
@@ -630,7 +628,7 @@ internal static class DeliveryPosting
                             new Dictionary<string, string>
                             {
                                 ["salesOrderLineId"] = line.SalesOrderLineId.ToString(),
-                                ["uncovered"] = need.ToString("0.000000"),
+                                ["uncovered"] = need.ToString("0.000000", CultureInfo.InvariantCulture)
                             });
                     }
                 }
@@ -643,7 +641,7 @@ internal static class DeliveryPosting
                     new DocumentReference("Sales", "delivery", delivery.Id)
                     {
                         DocumentNumber = delivery.DocumentNumber,
-                        Version = delivery.Version,
+                        Version = delivery.Version
                     },
                     movementLines),
                 cancellationToken);
@@ -657,7 +655,7 @@ internal static class DeliveryPosting
                     new Dictionary<string, string>
                     {
                         ["expectedLines"] = movementLines.Count.ToString(CultureInfo.InvariantCulture),
-                        ["returnedLines"] = movement.Lines.Count.ToString(CultureInfo.InvariantCulture),
+                        ["returnedLines"] = movement.Lines.Count.ToString(CultureInfo.InvariantCulture)
                     });
             }
 
@@ -678,7 +676,7 @@ internal static class DeliveryPosting
                         "The Inventory issue result omitted a requested delivery movement line.",
                         new Dictionary<string, string>
                         {
-                            ["lineIndex"] = index.ToString(CultureInfo.InvariantCulture),
+                            ["lineIndex"] = index.ToString(CultureInfo.InvariantCulture)
                         });
                 }
 
@@ -702,7 +700,7 @@ internal static class DeliveryPosting
                             ["lineIndex"] = index.ToString(CultureInfo.InvariantCulture),
                             ["requested"] = requestedQuantity.ToString("0.000000", CultureInfo.InvariantCulture),
                             ["accepted"] = acceptedQuantity.ToString("0.000000", CultureInfo.InvariantCulture),
-                            ["rejected"] = rejectedQuantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                            ["rejected"] = rejectedQuantity.ToString("0.000000", CultureInfo.InvariantCulture)
                         });
                 }
 
@@ -725,7 +723,7 @@ internal static class DeliveryPosting
                         {
                             ["deliveryRequestLineId"] = line.Id.ToString(),
                             ["requested"] = Amounts.RoundQuantity(line.RequestedQuantity).ToString("0.000000", CultureInfo.InvariantCulture),
-                            ["accepted"] = deliveredQuantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                            ["accepted"] = deliveredQuantity.ToString("0.000000", CultureInfo.InvariantCulture)
                         });
                 }
 
@@ -782,7 +780,7 @@ internal static class DeliveryPosting
                     Operation = ShipOperation,
                     Key = shipIdempotencyKey!,
                     ResourceId = delivery.Id,
-                    CreatedAt = now,
+                    CreatedAt = now
                 });
             }
 
@@ -830,7 +828,7 @@ internal static class DeliveryPosting
                             shipmentSync.Shipment.Carrier,
                             shipmentSync.Shipment.TrackingNumber,
                             shipmentSync.Shipment.Status,
-                            shipmentSync.Shipment.Version,
+                            shipmentSync.Shipment.Version
                         }),
                     cancellationToken);
             }
@@ -846,7 +844,7 @@ internal static class DeliveryPosting
                         : new
                         {
                             status = ShipmentStatuses.Planned,
-                            version = shipmentSync.Shipment.Version - 1,
+                            version = shipmentSync.Shipment.Version - 1
                         },
                     new
                     {
@@ -854,7 +852,7 @@ internal static class DeliveryPosting
                         shipmentSync.Shipment.Version,
                         shipmentSync.Shipment.ShippedAt,
                         shipmentSync.Shipment.Carrier,
-                        shipmentSync.Shipment.TrackingNumber,
+                        shipmentSync.Shipment.TrackingNumber
                     }),
                 cancellationToken);
         }
@@ -874,7 +872,7 @@ internal static class DeliveryPosting
                     goodsIssueDate = confirmedEvent.GoodsIssueDate,
                     stockPostingId = confirmedEvent.StockPostingId,
                     invoiceId = outcome.Request.InvoiceId,
-                    orderStatus = outcome.OrderStatus,
+                    orderStatus = outcome.OrderStatus
                 }),
             cancellationToken);
 
@@ -891,7 +889,7 @@ internal static class DeliveryPosting
                     outcome.Request.TotalAmount,
                     outcome.Request.Status,
                     outcome.Request.FailureCode,
-                    deliveryRequestId = delivery.Id,
+                    deliveryRequestId = delivery.Id
                 }),
             cancellationToken);
 
@@ -961,7 +959,7 @@ internal static class DeliveryPosting
                         line.OrderedQuantity
                         - line.ReservedQuantity
                         - deliveredQuantity
-                        - line.CancelledQuantity)),
+                        - line.CancelledQuantity))
             };
 
             SalesReservations.UpdateLine(database, updatedLine);
@@ -980,7 +978,7 @@ internal static class DeliveryPosting
         {
             Version = order.Version + 1,
             Status = nextStatus,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(order).CurrentValues.SetValues(updatedOrder);
@@ -1017,7 +1015,7 @@ internal static class DeliveryPosting
             StockPostingId = stockPostingId,
             StockPostingNumber = stockPostingNumber,
             InvoiceDate = invoicePreparation.Request.InvoiceDate,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(delivery).CurrentValues.SetValues(updatedDelivery);

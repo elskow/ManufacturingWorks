@@ -180,7 +180,7 @@ internal static class ReportScope
                 new Dictionary<string, string>
                 {
                     ["from"] = "Must not be after to.",
-                    ["to"] = "Must not be before from.",
+                    ["to"] = "Must not be before from."
                 });
         }
 
@@ -196,7 +196,7 @@ internal static class ReportScope
                     new Dictionary<string, string>
                     {
                         ["from"] = $"Range must not exceed {maximum} days.",
-                        ["to"] = $"Range must not exceed {maximum} days.",
+                        ["to"] = $"Range must not exceed {maximum} days."
                     });
             }
         }
@@ -277,7 +277,7 @@ internal static class ReportScope
                 [
                     new ReportParameter("@tenantId", tenantId),
                     new ReportParameter("@id", requestedWarehouse),
-                    new ReportParameter("@legalEntityIds", entityIds),
+                    new ReportParameter("@legalEntityIds", entityIds)
                 ],
                 cancellationToken);
 
@@ -305,7 +305,7 @@ internal static class ReportScope
                 [
                     new ReportParameter("@tenantId", tenantId),
                     new ReportParameter("@id", requestedItem),
-                    new ReportParameter("@legalEntityIds", entityIds),
+                    new ReportParameter("@legalEntityIds", entityIds)
                 ],
                 cancellationToken);
 
@@ -349,7 +349,7 @@ internal static class ReportScope
                 [
                     new ReportParameter("@tenantId", tenantId),
                     new ReportParameter("@id", requestedLot),
-                    new ReportParameter("@legalEntityIds", entityIds),
+                    new ReportParameter("@legalEntityIds", entityIds)
                 ],
                 cancellationToken);
 
@@ -387,7 +387,7 @@ internal static class ReportScope
                 [
                     new ReportParameter("@tenantId", tenantId),
                     new ReportParameter("@id", requestedSerial),
-                    new ReportParameter("@legalEntityIds", entityIds),
+                    new ReportParameter("@legalEntityIds", entityIds)
                 ],
                 cancellationToken);
 
@@ -414,7 +414,7 @@ internal static class ReportScope
                 [
                     new ReportParameter("@tenantId", tenantId),
                     new ReportParameter("@id", requestedSupplier),
-                    new ReportParameter("@legalEntityIds", entityIds),
+                    new ReportParameter("@legalEntityIds", entityIds)
                 ],
                 cancellationToken);
 
@@ -441,7 +441,7 @@ internal static class ReportScope
                 [
                     new ReportParameter("@tenantId", tenantId),
                     new ReportParameter("@id", requestedCustomer),
-                    new ReportParameter("@legalEntityIds", entityIds),
+                    new ReportParameter("@legalEntityIds", entityIds)
                 ],
                 cancellationToken);
 
@@ -483,7 +483,7 @@ internal static class ReportScope
             new Dictionary<string, string>
             {
                 [field] = $"On or after {RetainedFrom:yyyy-MM-dd}.",
-                ["retainedFrom"] = RetainedFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                ["retainedFrom"] = RetainedFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
             });
     }
 

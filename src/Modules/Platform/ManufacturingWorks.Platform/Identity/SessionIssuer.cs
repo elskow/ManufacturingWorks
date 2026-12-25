@@ -64,7 +64,7 @@ internal static class SessionIssuer
             AccessExpiresAt = accessToken.ExpiresAt,
             RefreshExpiresAt = now + TimeSpan.FromHours(refreshHours),
             IdleExpiresAt = now + TimeSpan.FromMinutes(idleMinutes),
-            LastActivityAt = now,
+            LastActivityAt = now
         };
 
         database.Sessions.Add(session);

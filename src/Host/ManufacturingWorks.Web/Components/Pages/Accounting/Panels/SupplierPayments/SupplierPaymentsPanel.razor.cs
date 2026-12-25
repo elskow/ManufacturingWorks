@@ -33,8 +33,8 @@ public partial class SupplierPaymentsPanel
     private int _loadVersion;
     private bool _wasActive;
 
-    private bool _canSubledgerManage => Session.HasPermission("accounting.subledger.manage");
-    private bool _canLedgerPost => Session.HasPermission("accounting.ledger.post");
+    private bool CanSubledgerManage => Session.HasPermission("accounting.subledger.manage");
+    private bool CanLedgerPost => Session.HasPermission("accounting.ledger.post");
 
     private IReadOnlyList<(string Status, int Count)> PaymentStatusGroups =>
         _supplierPayments
@@ -154,7 +154,7 @@ public partial class SupplierPaymentsPanel
             .ThenByDescending(x => x.DocumentNumber, StringComparer.Ordinal)
             .ToList();
 
-        if (_canSubledgerManage)
+        if (CanSubledgerManage)
         {
             var accounts = await Api.GetAllAsync<Account>($"accounts?legalEntityId={entityId}");
 
@@ -226,10 +226,10 @@ public partial class SupplierPaymentsPanel
                     Display.Money(payment.PaidAmount),
                     payment.WithholdingTaxCode ?? "",
                     payment.WithholdingTaxAmount is { } withholdingAmount ? Display.Money(withholdingAmount) : "",
-                    Display.Money(payment.NetCashAmount),
+                    Display.Money(payment.NetCashAmount)
                 })
                 .ToList();
-            await CsvExport.DownloadAsync(JS, "supplier-payments", headers, rows);
+            await CsvExport.DownloadAsync(Js, "supplier-payments", headers, rows);
         }
         finally
         {

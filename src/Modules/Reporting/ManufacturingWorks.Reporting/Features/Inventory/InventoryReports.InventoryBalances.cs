@@ -128,7 +128,7 @@ internal static partial class InventoryReports
             ["quality_hold"] = entries.Sum(entry => entry.QualityHoldValue),
             ["blocked"] = entries.Sum(entry => entry.BlockedValue),
             ["in_transit"] = entries.Sum(entry => entry.InTransitValue),
-            ["scrap"] = 0m,
+            ["scrap"] = 0m
         };
         var totals = new[]
             {
@@ -136,7 +136,7 @@ internal static partial class InventoryReports
                 ("quality_hold", entries.Sum(entry => entry.QualityHold)),
                 ("blocked", entries.Sum(entry => entry.Blocked)),
                 ("in_transit", entries.Sum(entry => entry.InTransit)),
-                ("scrap", entries.Sum(entry => entry.Scrap)),
+                ("scrap", entries.Sum(entry => entry.Scrap))
             }
             .Where(status => status.Item2 > 0m)
             .Select(status => new StockStatusTotal(
@@ -182,6 +182,6 @@ internal static partial class InventoryReports
         "blocked" => entry.Blocked,
         "in_transit" => entry.InTransit,
         "scrap" => entry.Scrap,
-        _ => 0m,
+        _ => 0m
     };
 }

@@ -1,4 +1,3 @@
-using ManufacturingWorks.Platform.Control;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -47,7 +46,7 @@ public static class PasswordResetRequestEndpoint
             TokenHash = TokenIssuer.HashOpaqueToken(token),
             CreatedAt = now,
             ExpiresAt = now + TokenLifetime,
-            RequestedByIp = http.Connection.RemoteIpAddress?.ToString(),
+            RequestedByIp = http.Connection.RemoteIpAddress?.ToString()
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);

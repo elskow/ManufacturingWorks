@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Components;
-using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Procurement;
 
@@ -25,12 +24,12 @@ public partial class Procurement
     [SupplyParameterFromQuery(Name = "invoice")]
     public Guid? InvoicePreselect { get; set; }
 
-    [Inject] private NavigationManager Nav { get; set; } = default!;
+    [Inject] private NavigationManager Nav { get; set; } = null!;
 
     private static readonly string[] KnownSections =
     [
         "requisitions", "rfqs", "orders", "receipts",
-        "returns", "matching", "settings", "supplier-performance",
+        "returns", "matching", "settings", "supplier-performance"
     ];
 
     private Guid? _entityId;

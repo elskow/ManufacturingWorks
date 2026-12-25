@@ -1,7 +1,6 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Procurement.Panels.Orders;
@@ -26,9 +25,9 @@ public partial class PurchaseOrderFromQuotationCreate
 
     [Parameter] public Guid? Preselect { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
     private ApiProblem? _actionProblem;
     private bool _busy;
@@ -37,7 +36,7 @@ public partial class PurchaseOrderFromQuotationCreate
     private string _awardCurrency = "";
     private string _awardTerms = "";
     private string _awardMirrorSalesOrderId = "";
-    private string _awardPromisedDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(14)).ToString("yyyy-MM-dd");
+    private string _awardPromisedDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(14)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private bool _preselectApplied;
     private bool _pendingOpen;
 
@@ -72,7 +71,7 @@ public partial class PurchaseOrderFromQuotationCreate
         }
 
         _pendingOpen = false;
-        await JS.InvokeVoidAsync("mwShell.openCreatePanel", "create-po-quotation");
+        await Js.InvokeVoidAsync("mwShell.openCreatePanel", "create-po-quotation");
     }
 
     private void OrderQuotationChanged()
@@ -108,7 +107,7 @@ public partial class PurchaseOrderFromQuotationCreate
                 Quantity = line.Quantity.Value,
                 Uom = line.Quantity.Uom,
                 UnitPrice = quotation.UnitPrice.Amount,
-                TaxCode = "",
+                TaxCode = ""
             });
         }
     }
@@ -174,7 +173,7 @@ public partial class PurchaseOrderFromQuotationCreate
                 quantity = new { value = quantity.ToString("0.000000", CultureInfo.InvariantCulture), uom = draft.Uom },
                 taxCode = draft.TaxCode.Trim(),
                 promisedDate = _awardPromisedDate,
-                unitPrice = new { amount = unitPrice, currency },
+                unitPrice = new { amount = unitPrice, currency }
             });
         }
 
@@ -214,11 +213,11 @@ public partial class PurchaseOrderFromQuotationCreate
                 {
                     type = "supplier_quotation",
                     documentId = option.SupplierQuotationId,
-                    documentNumber = option.Rfq.DocumentNumber,
+                    documentNumber = option.Rfq.DocumentNumber
                 },
                 paymentTermsCode = NullIfEmpty(_awardTerms),
                 promisedDate = _awardPromisedDate,
-                lines,
+                lines
             },
             idempotencyKey: NewKey("purchase_order"));
 

@@ -19,7 +19,7 @@ public sealed class PriceListEntryImportHandler(
         "unitPrice",
         "effectiveFrom",
         "effectiveTo",
-        "isActive",
+        "isActive"
     ];
 
     private static readonly string[] ImportRequiredColumns =
@@ -28,7 +28,7 @@ public sealed class PriceListEntryImportHandler(
         "priceListCode",
         "itemCode",
         "unitPrice",
-        "effectiveFrom",
+        "effectiveFrom"
     ];
 
     public string Kind => "masterdata.price_list_entries";
@@ -319,7 +319,7 @@ public sealed class PriceListEntryImportHandler(
                     UnitPrice = unitPrice,
                     EffectiveFrom = candidate.EffectiveFrom,
                     EffectiveTo = candidate.EffectiveTo,
-                    IsActive = candidate.IsActive,
+                    IsActive = candidate.IsActive
                 },
                 entity.LegalEntityId));
         }

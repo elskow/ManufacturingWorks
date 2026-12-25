@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using ManufacturingWorks.Web.Services;
 
@@ -12,17 +11,17 @@ public partial class Flow : IDisposable
     [SupplyParameterFromQuery(Name = "entity")]
     public Guid? EntityPreselect { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    [Inject] private NavigationManager Nav { get; set; } = default!;
+    [Inject] private NavigationManager Nav { get; set; } = null!;
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
-    [Inject] private WorkspaceScope Scope { get; set; } = default!;
+    [Inject] private WorkspaceScope Scope { get; set; } = null!;
 
-    [Inject] private FlowChains Chains { get; set; } = default!;
+    [Inject] private FlowChains Chains { get; set; } = null!;
 
     private bool _loading = true;
     private bool _accessDenied;
@@ -357,7 +356,7 @@ public partial class Flow : IDisposable
     }
 
     private async Task CloseFlowMenusAsync() =>
-        await CircuitClosed.IgnoreAsync(() => JS.InvokeVoidAsync("mwShell.closeFlowMenus").AsTask());
+        await CircuitClosed.IgnoreAsync(() => Js.InvokeVoidAsync("mwShell.closeFlowMenus").AsTask());
 
     private static string NewKey(string kind) => $"flow:{kind}:{Guid.NewGuid():N}:1";
 

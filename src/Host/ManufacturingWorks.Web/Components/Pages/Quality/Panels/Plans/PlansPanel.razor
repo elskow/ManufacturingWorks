@@ -11,7 +11,7 @@
         <h2 id="plans">@UiText.T("Inspection plans")</h2>
         <div class="flex items-center gap-2">
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_plans.Count</span>
-            @if (_canPlanManage && _revisionPlan is null)
+            @if (CanPlanManage && _revisionPlan is null)
             {
                 <CreatePanelLink PanelId="create-inspection-plan" Label="@UiText.T("New inspection plan")" />
             }
@@ -20,7 +20,7 @@
 
     @if (_plans.Count == 0)
     {
-        <EmptyState Icon="Lucide.ClipboardCheck"
+        <EmptyState Icon="ClipboardCheck"
                     Title="@UiText.T("No inspection plans")"
                     Description="@UiText.T("Create an inspection plan to define the checks required for an item or operation.")" />
     }
@@ -70,7 +70,7 @@
                             <td class="tabular-nums">@(current?.Characteristics.Count ?? 0)</td>
                             <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation>
                                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectPlan(plan)" disabled="@_busy">@UiText.T("Revisions")</button>
-                                @if (_canPlanManage)
+                                @if (CanPlanManage)
                                 {
                                     if (current is not null && !plan.CurrentRevisionPinned)
                                     {
@@ -111,7 +111,7 @@
                     </div>
                     <div class="flex flex-wrap gap-1.5">
                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectPlan(plan)" disabled="@_busy">@UiText.T("Revisions")</button>
-                        @if (_canPlanManage)
+                        @if (CanPlanManage)
                         {
                             if (current is not null && !plan.CurrentRevisionPinned)
                             {
@@ -139,7 +139,7 @@
         <PlanDetail Plan="planDetail" Items="_items" Timezone="@Timezone" OnClose="() => _selectedPlan = null" />
     }
 
-    @if (_revisionPlan is { } revisionPlan && _canPlanManage)
+    @if (_revisionPlan is { } revisionPlan && CanPlanManage)
     {
         <DetailPanel Eyebrow="@UiText.T("Inspection plan")" Title="@RevisionPanelTitle" OnClose="CancelRevision" Problem="@_actionProblem">
             <form @onsubmit="CreateRevisionAsync" @onsubmit:preventDefault>
@@ -223,7 +223,7 @@
         </DetailPanel>
     }
 
-    @if (_canPlanManage && _revisionPlan is null)
+    @if (CanPlanManage && _revisionPlan is null)
     {
         <PlanCreate @ref="_planCreate" EntityId="EntityId" Items="_items" Compact="true" OnCreated="PlanCreatedAsync" />
     }

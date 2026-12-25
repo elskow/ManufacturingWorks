@@ -1,8 +1,8 @@
+@using System.Globalization
 @inject ApiClient Api
 @inject SessionStore Session
 @inject FlowChains Chains
-@inject IJSRuntime JS
-@using System.Globalization
+@inject IJSRuntime Js
 
 <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
     <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
@@ -21,7 +21,7 @@
             @if (_customerInvoices.Count > 0)
             {
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ExportAsync" disabled="@_exporting">
-                    <Blazicon Svg="@(Lucide.Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <Blazicon Svg="@(Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
                     <span>@(_exporting ? UiText.T("Exporting…") : UiText.T("Export CSV"))</span>
                 </button>
             }
@@ -62,7 +62,7 @@
 
     @if (_customerInvoices.Count == 0)
     {
-        <EmptyState Icon="Lucide.FileText"
+        <EmptyState Icon="FileText"
                     Title="@UiText.T("No customer invoices")"
                     Description="@UiText.T("A customer invoice is posted when a delivery request is confirmed.")" />
     }
@@ -92,7 +92,7 @@
                             <td class="font-mono text-xs font-semibold">@invoice.DocumentNumber</td>
                             <td>@PartnerLabel(invoice.CustomerId)</td>
                             <td>
-                                <p class="m-0">@invoice.DueDate.ToString("yyyy-MM-dd")</p>
+                                <p class="m-0">@invoice.DueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</p>
                                 <p class="m-0 mt-0.5 text-xs @(IsOverdue(invoice) ? "font-semibold text-danger-text" : "text-muted")">@DueIndicator(invoice)</p>
                             </td>
                             <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(invoice.Status)">@Display.Label(invoice.Status)</span></td>
@@ -127,7 +127,7 @@
                         <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(invoice.Status)">@Display.Label(invoice.Status)</span>
                     </div>
                     <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-                        <div><dt class="m-0 text-muted">@UiText.T("Due date")</dt><dd class="m-0 mt-0.5 text-ink">@invoice.DueDate.ToString("yyyy-MM-dd") · @DueIndicator(invoice)</dd></div>
+                        <div><dt class="m-0 text-muted">@UiText.T("Due date")</dt><dd class="m-0 mt-0.5 text-ink">@invoice.DueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) · @DueIndicator(invoice)</dd></div>
                         <div><dt class="m-0 text-muted">@UiText.T("Outstanding")</dt><dd class="m-0 mt-0.5 font-semibold tabular-nums text-ink">@Display.Money(invoice.OutstandingAmount)</dd></div>
                     </dl>
                     <div class="mt-3 flex flex-wrap gap-2">
@@ -151,8 +151,8 @@
         <DetailPanel Eyebrow="@UiText.T("Customer invoice")" Title="@selectedInvoice.DocumentNumber" Status="@selectedInvoice.Status" OnClose="CloseInvoice">
             <Facts>
                 <div><dt>@UiText.T("Customer")</dt><dd>@PartnerLabel(selectedInvoice.CustomerId)</dd></div>
-                <div><dt>@UiText.T("Invoice date")</dt><dd>@selectedInvoice.InvoiceDate.ToString("yyyy-MM-dd")</dd></div>
-                <div><dt>@UiText.T("Due date")</dt><dd>@selectedInvoice.DueDate.ToString("yyyy-MM-dd")</dd></div>
+                <div><dt>@UiText.T("Invoice date")</dt><dd>@selectedInvoice.InvoiceDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</dd></div>
+                <div><dt>@UiText.T("Due date")</dt><dd>@selectedInvoice.DueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</dd></div>
                 <div>
                     <dt>@UiText.T("Delivery")</dt>
                     <dd>
@@ -188,10 +188,10 @@
 
             <div class="mt-4 flex flex-wrap items-center gap-2">
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => PrintInvoiceAsync(selectedInvoice)" disabled="@_printBusy">
-                    <Blazicon Svg="@(Lucide.Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <Blazicon Svg="@(Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
                     <span>@(_printBusy ? UiText.T("Preparing…") : UiText.T("Print / Download"))</span>
                 </button>
-                @if (_canSubledgerManage && selectedInvoice.Status is "posted" or "partially_paid" or "paid")
+                @if (CanSubledgerManage && selectedInvoice.Status is "posted" or "partially_paid" or "paid")
                 {
                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick='() => IssueTaxInvoiceAsync(selectedInvoice)' disabled="@_busy">@UiText.T("Issue tax invoice")</button>
                 }
@@ -236,7 +236,7 @@
                     {
                         <a class="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line px-3 py-2 text-xs text-ink no-underline hover:bg-surface-2" href="@($"/accounting/customer-credit-notes?entity={selectedInvoice.LegalEntityId}&document={note.Id}")">
                             <span class="font-mono font-semibold">@note.DocumentNumber</span>
-                            <span class="text-muted">@note.CreditDate.ToString("yyyy-MM-dd") · @note.Reason</span>
+                            <span class="text-muted">@note.CreditDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) · @note.Reason</span>
                             <span class="font-semibold tabular-nums">@Display.Money(note.GrossAmount)</span>
                         </a>
                     }

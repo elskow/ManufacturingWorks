@@ -1,6 +1,5 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Procurement.Panels.Rfqs;
@@ -15,12 +14,12 @@ public partial class RfqCreate
 
     [Parameter] public EventCallback<Rfq> OnCreated { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
     private ApiProblem? _actionProblem;
     private bool _busy;
     private Guid? _rfqRequisitionId;
-    private string _rfqDeadline = DateTimeOffset.UtcNow.AddDays(7).ToString("yyyy-MM-ddTHH:mm");
+    private string _rfqDeadline = DateTimeOffset.UtcNow.AddDays(7).ToString("yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture);
     private HashSet<Guid> _rfqSupplierIds = [];
 
     private PurchaseRequisition? RfqRequisition =>
@@ -76,8 +75,8 @@ public partial class RfqCreate
             {
                 purchaseRequisitionLineId = line.Id,
                 itemId = line.ItemId,
-                quantity = new { value = line.Quantity.Value, uom = line.Quantity.Uom },
-            }).ToArray(),
+                quantity = new { value = line.Quantity.Value, uom = line.Quantity.Uom }
+            }).ToArray()
         });
 
         _busy = false;

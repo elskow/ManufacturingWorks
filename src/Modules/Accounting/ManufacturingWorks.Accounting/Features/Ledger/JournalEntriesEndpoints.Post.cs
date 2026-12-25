@@ -1,7 +1,7 @@
+using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -93,7 +93,7 @@ internal static partial class JournalEntriesEndpoints
                 new Dictionary<string, string>
                 {
                     ["createdByUserId"] = entry.CreatedByUserId.ToString(),
-                    ["postedByUserId"] = session.UserId.ToString(),
+                    ["postedByUserId"] = session.UserId.ToString()
                 });
         }
 
@@ -118,7 +118,7 @@ internal static partial class JournalEntriesEndpoints
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PERIOD_CLOSED,
                 "The fiscal period of the entry is closed.",
-                new Dictionary<string, string> { ["entryDate"] = entry.EntryDate.ToString("yyyy-MM-dd") });
+                new Dictionary<string, string> { ["entryDate"] = entry.EntryDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
         }
 
         var entity = await legalEntities.Get(entry.LegalEntityId, cancellationToken);
@@ -141,7 +141,7 @@ internal static partial class JournalEntriesEndpoints
                     $"No {entry.Currency}->{baseCurrency} exchange rate is effective on or before {entry.EntryDate:yyyy-MM-dd}.",
                     new Dictionary<string, string>
                     {
-                        ["currency"] = $"An exchange rate {entry.Currency}->{baseCurrency} effective on or before the entry date.",
+                        ["currency"] = $"An exchange rate {entry.Currency}->{baseCurrency} effective on or before the entry date."
                     });
             }
 
@@ -204,8 +204,8 @@ internal static partial class JournalEntriesEndpoints
                 "Total debits must equal total credits before a journal is posted.",
                 new Dictionary<string, string>
                 {
-                    ["totalDebit"] = totalDebit.ToString("0.0000"),
-                    ["totalCredit"] = totalCredit.ToString("0.0000"),
+                    ["totalDebit"] = totalDebit.ToString("0.0000", CultureInfo.InvariantCulture),
+                    ["totalCredit"] = totalCredit.ToString("0.0000", CultureInfo.InvariantCulture)
                 });
         }
 
@@ -225,7 +225,7 @@ internal static partial class JournalEntriesEndpoints
                 {
                     Debit = Amounts.ConvertCurrency(line.Debit, exchangeRate),
                     Credit = Amounts.ConvertCurrency(line.Credit, exchangeRate),
-                    Currency = baseCurrency,
+                    Currency = baseCurrency
                 };
                 converted[line.Id] = convertedLine;
                 database.Entry(line).CurrentValues.SetValues(convertedLine);
@@ -259,7 +259,7 @@ internal static partial class JournalEntriesEndpoints
             PostedAt = now,
             PostedByUserId = session.UserId,
             IdempotencyKey = idempotencyKey,
-            Version = entry.Version + 1,
+            Version = entry.Version + 1
         };
 
         database.Entry(entry).CurrentValues.SetValues(posted);
@@ -291,7 +291,7 @@ internal static partial class JournalEntriesEndpoints
                     totalCredit = postedTotalCredit,
                     postingRuleVersion = posted.PostingRuleVersion,
                     sourceDeliveryId = entry.SourceDeliveryId,
-                    occurredAt = now,
+                    occurredAt = now
                 },
                 now,
                 AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext)));

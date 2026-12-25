@@ -18,7 +18,7 @@ public sealed class ItemImportHandler(
         "trackingPolicy",
         "expiryRequired",
         "shelfLifeDays",
-        "description",
+        "description"
     ];
 
     private static readonly string[] ImportRequiredColumns =
@@ -26,7 +26,7 @@ public sealed class ItemImportHandler(
         "code",
         "name",
         "itemType",
-        "baseUom",
+        "baseUom"
     ];
 
     public string Kind => "masterdata.items";
@@ -261,7 +261,7 @@ public sealed class ItemImportHandler(
                 ShelfLifeDays = candidate.ShelfLifeDays,
                 IsActive = true,
                 CreatedAt = DateTimeOffset.UtcNow,
-                UpdatedAt = DateTimeOffset.UtcNow,
+                UpdatedAt = DateTimeOffset.UtcNow
             });
         }
 

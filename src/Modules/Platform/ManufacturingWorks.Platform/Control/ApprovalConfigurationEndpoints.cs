@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Platform.Identity;
@@ -239,7 +238,7 @@ public static class ApprovalConfigurationEndpoints
             SegregationRequired = body.SegregationRequired ?? false,
             IsActive = true,
             CreatedAt = now,
-            Version = 1,
+            Version = 1
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -255,7 +254,7 @@ public static class ApprovalConfigurationEndpoints
             database.Entry(prior).CurrentValues.SetValues(prior with
             {
                 IsActive = false,
-                Version = prior.Version + 1,
+                Version = prior.Version + 1
             });
         }
 
@@ -279,7 +278,7 @@ public static class ApprovalConfigurationEndpoints
                 docType = configuration.DocumentType,
                 threshold = configuration.Threshold,
                 approverRole = configuration.ApproverRoleCode,
-                effectiveFrom = configuration.EffectiveFrom,
+                effectiveFrom = configuration.EffectiveFrom
             },
             now,
             httpContext.TraceIdentifier));
@@ -301,7 +300,7 @@ public static class ApprovalConfigurationEndpoints
                         configuration.Threshold,
                         configuration.ApproverRoleCode,
                         configuration.EffectiveFrom,
-                        configuration.SegregationRequired,
+                        configuration.SegregationRequired
                     }),
                 cancellationToken);
 
@@ -534,7 +533,7 @@ public static class ApprovalConfigurationEndpoints
             MinAmount = minAmount,
             EffectiveFrom = effectiveFrom,
             CreatedAt = now,
-            Version = 1,
+            Version = 1
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -549,7 +548,7 @@ public static class ApprovalConfigurationEndpoints
                 LegalEntityId = body.LegalEntityId,
                 BandId = band.Id,
                 StepOrder = index + 1,
-                ApproverRoleCode = roleCode,
+                ApproverRoleCode = roleCode
             });
         }
 
@@ -566,7 +565,7 @@ public static class ApprovalConfigurationEndpoints
                 docType = band.DocumentType,
                 minAmount = band.MinAmount,
                 steps = roles,
-                effectiveFrom = band.EffectiveFrom,
+                effectiveFrom = band.EffectiveFrom
             },
             now,
             httpContext.TraceIdentifier));
@@ -587,7 +586,7 @@ public static class ApprovalConfigurationEndpoints
                         band.DocumentType,
                         band.MinAmount,
                         Steps = roles,
-                        band.EffectiveFrom,
+                        band.EffectiveFrom
                     }),
                 cancellationToken);
 
@@ -608,7 +607,7 @@ public static class ApprovalConfigurationEndpoints
             {
                 BandId = band.Id,
                 StepOrder = position + 1,
-                ApproverRoleCode = role,
+                ApproverRoleCode = role
             }).ToList()));
     }
 

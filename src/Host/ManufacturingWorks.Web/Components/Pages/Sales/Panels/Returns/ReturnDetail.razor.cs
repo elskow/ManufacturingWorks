@@ -3,19 +3,18 @@ using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
-using static Blazicons.Lucide;
 
 namespace ManufacturingWorks.Web.Components.Pages.Sales.Panels.Returns;
 
 public partial class ReturnDetail
 {
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
-    [Parameter, EditorRequired] public SalesReturn Return { get; set; } = default!;
+    [Parameter, EditorRequired] public SalesReturn Return { get; set; } = null!;
 
     [Parameter] public IReadOnlyList<SalesOrder> Orders { get; set; } = [];
 
@@ -39,10 +38,10 @@ public partial class ReturnDetail
     private bool _printBusy;
     private ApiProblem? _printProblem;
 
-    private bool _canReturn => Session.HasPermission("sales.return.manage");
+    private bool CanReturn => Session.HasPermission("sales.return.manage");
 
     private bool CanCancel =>
-        _canReturn
+        CanReturn
         && (Return.Status == "draft"
             || (Return.Status == "authorized"
                 && Return.StockPostingId is null
@@ -70,7 +69,7 @@ public partial class ReturnDetail
 
         try
         {
-            _printProblem = await DocumentPrinter.PrintAsync(Api, JS, $"sales-returns/{Return.Id}/document");
+            _printProblem = await DocumentPrinter.PrintAsync(Api, Js, $"sales-returns/{Return.Id}/document");
         }
         finally
         {

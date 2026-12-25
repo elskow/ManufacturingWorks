@@ -16,7 +16,7 @@ public partial class InspectionCreate
 
     [Parameter] public EventCallback<Inspection> OnCreated { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
     private CreatePanel? _panel;
     private bool _busy;
@@ -245,7 +245,7 @@ public partial class InspectionCreate
                 sourceEventId,
                 sourceDocumentId = manualSourceDocumentId,
                 lotId = _manualLotId,
-                quantity,
+                quantity
             }
             : new
             {
@@ -255,7 +255,7 @@ public partial class InspectionCreate
                 sourceEventId,
                 sourceDocumentId = selectedSourceEvent.SourceDocumentId,
                 lotId = selectedSourceEvent.LotId,
-                quantity,
+                quantity
             };
 
         _busy = true;

@@ -18,7 +18,7 @@
 
     <p class="m-0 mb-3 text-xs text-muted">@UiText.T("Straight-line depreciation from the placed-in-service month. Acquisition entries are posted through payables or manual journals against the asset account; runs and disposals post their own journals.")</p>
 
-    @if (_canManage)
+    @if (CanManage)
     {
         <form class="grid gap-3 border border-line rounded-control bg-surface-2 px-4 py-3 mb-3" @onsubmit="CreateAsync" @onsubmit:preventDefault>
             <div class="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] items-end gap-3">
@@ -97,7 +97,7 @@
         </form>
     }
 
-    @if (_canPost)
+    @if (CanPost)
     {
         <form class="flex flex-wrap items-end gap-3 mb-3" @onsubmit="RunDepreciationAsync" @onsubmit:preventDefault>
             <div class="min-w-0">
@@ -149,7 +149,7 @@
     }
     else if (_assets.Count == 0)
     {
-        <EmptyState Icon="Lucide.Building" Title="@UiText.T("No fixed assets")" Description="@UiText.T("Record an asset to start its depreciation schedule.")" />
+        <EmptyState Icon="Building" Title="@UiText.T("No fixed assets")" Description="@UiText.T("Record an asset to start its depreciation schedule.")" />
     }
     else
     {
@@ -164,7 +164,7 @@
                         <th scope="col" class="text-right">@UiText.T("Accumulated")</th>
                         <th scope="col" class="text-right">@UiText.T("Net book value")</th>
                         <th scope="col">@UiText.T("Status")</th>
-                        @if (_canManage || _canPost)
+                        @if (CanManage || CanPost)
                         {
                             <th scope="col">@UiText.T("Actions")</th>
                         }
@@ -180,11 +180,11 @@
                             <td class="text-right">@Display.Money(asset.AccumulatedDepreciation)</td>
                             <td class="text-right">@Display.Money(asset.NetBookValue)</td>
                             <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(asset.Status)">@Display.Label(asset.Status)</span></td>
-                            @if (_canManage || _canPost)
+                            @if (CanManage || CanPost)
                             {
                                 <td>
                                     <div class="flex flex-wrap gap-1.5">
-                                        @if (_canManage && asset.Status == "active")
+                                        @if (CanManage && asset.Status == "active")
                                         {
                                             <ConfirmAction Label="@UiText.T("Retire")" Variant="secondary"
                                                            Prompt="@UiText.T("Retire {0}? Depreciation stops; the asset stays on the register until disposed.", asset.Code)"
@@ -192,7 +192,7 @@
                                                            Disabled="@_busy"
                                                            OnConfirm="@(() => RetireAsync(asset))" />
                                         }
-                                        @if (_canPost && asset.Status != "disposed")
+                                        @if (CanPost && asset.Status != "disposed")
                                         {
                                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => BeginDispose(asset)" disabled="@_busy">@UiText.T("Dispose")</button>
                                         }

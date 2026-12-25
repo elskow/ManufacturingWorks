@@ -3,7 +3,6 @@ using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.Manufacturing;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Accounting;
@@ -229,7 +228,7 @@ internal sealed class PeriodCloseService(
                 report.PendingPostingRequestCount,
                 report.PendingPostingRequestCount == 0
                     ? "No stock posting is waiting for accounting."
-                    : $"{report.PendingPostingRequestCount} stock posting(s) are waiting for accounting."),
+                    : $"{report.PendingPostingRequestCount} stock posting(s) are waiting for accounting.")
         };
 
         checks.Add(ReconciliationCheck(report, ControlRoles.Ap, "AP control reconciled to open items", "Accounts payable"));
@@ -331,7 +330,7 @@ internal sealed class PeriodCloseService(
                 Difference = row.Difference,
                 Code = row.Code!,
                 RecordedByUserId = actorUserId,
-                RecordedAt = now,
+                RecordedAt = now
             });
 
             var eventId = Guid.NewGuid();
@@ -356,7 +355,7 @@ internal sealed class PeriodCloseService(
                         subledgerBalance = row.SubledgerBalance,
                         difference = row.Difference,
                         code = row.Code,
-                        occurredAt = now,
+                        occurredAt = now
                     },
                     now,
                     correlationId));
@@ -372,7 +371,7 @@ internal sealed class PeriodCloseService(
                 .Select(x => x.Key)),
             ["draftJournals"] = evaluation.DraftJournalCount.ToString(CultureInfo.InvariantCulture),
             ["unpostedPostingRequests"] = evaluation.PendingPostingRequestCount.ToString(CultureInfo.InvariantCulture),
-            ["controlDifferences"] = evaluation.ControlDifferenceCount.ToString(CultureInfo.InvariantCulture),
+            ["controlDifferences"] = evaluation.ControlDifferenceCount.ToString(CultureInfo.InvariantCulture)
         };
 
         return fields;
@@ -604,7 +603,7 @@ internal sealed class PeriodCloseService(
                     line.Debit,
                     line.Credit,
                     entry.SourceType,
-                    entry.EventType,
+                    entry.EventType
                 })
             .ToListAsync(cancellationToken);
 
@@ -689,7 +688,7 @@ internal sealed class PeriodCloseService(
                     line.Credit,
                     entry.SourceType,
                     entry.SourceId,
-                    line.Dimensions,
+                    line.Dimensions
                 })
             .ToListAsync(cancellationToken);
 

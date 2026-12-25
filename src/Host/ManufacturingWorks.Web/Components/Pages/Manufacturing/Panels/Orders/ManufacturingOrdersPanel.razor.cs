@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
@@ -12,9 +13,9 @@ public partial class ManufacturingOrdersPanel
 
     [Parameter] public Guid? OrderId { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     private bool _loading;
     private bool _busy;
@@ -40,18 +41,18 @@ public partial class ManufacturingOrdersPanel
     private Guid? _loadedEntityId;
     private bool _referenceLoaded;
 
-    private bool _canOrderManage => Session.HasPermission("manufacturing.order.manage");
-    private bool _canOrderCreate => Session.HasPermission("manufacturing.order.create");
-    private bool _canOrderRelease => Session.HasPermission("manufacturing.order.release");
-    private bool _canReport => _canOrderManage
+    private bool CanOrderManage => Session.HasPermission("manufacturing.order.manage");
+    private bool CanOrderCreate => Session.HasPermission("manufacturing.order.create");
+    private bool CanOrderRelease => Session.HasPermission("manufacturing.order.release");
+    private bool CanReport => CanOrderManage
         && (Session.HasPermission("manufacturing.progress.record")
             || Session.HasPermission("manufacturing.consumption.record"));
 
     private IEnumerable<Facility> FacilitiesForEntity =>
-        _facilities.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code);
+        _facilities.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code, StringComparer.Ordinal);
 
     private IEnumerable<Warehouse> WarehousesForEntity =>
-        _warehouses.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code);
+        _warehouses.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code, StringComparer.Ordinal);
 
     private List<(string Status, int Count)> OrderStatusGroups =>
         _orders.GroupBy(order => order.Status)
@@ -386,7 +387,7 @@ public partial class ManufacturingOrdersPanel
             "start" => order => order.PlannedStart,
             "finish" => order => order.PlannedFinish,
             "revision" => order => order.RevisionCode,
-            _ => order => order.OrderNumber,
+            _ => order => order.OrderNumber
         };
 
         return _orderSortDescending
@@ -416,8 +417,8 @@ public partial class ManufacturingOrdersPanel
         order.OrderNumber.Contains(query, StringComparison.OrdinalIgnoreCase)
         || ItemLabel(order.OutputItemId).Contains(query, StringComparison.OrdinalIgnoreCase)
         || Display.Label(order.Status).Contains(query, StringComparison.OrdinalIgnoreCase)
-        || order.PlannedStart.ToString("yyyy-MM-dd").Contains(query, StringComparison.OrdinalIgnoreCase)
-        || order.PlannedFinish.ToString("yyyy-MM-dd").Contains(query, StringComparison.OrdinalIgnoreCase)
+        || order.PlannedStart.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture).Contains(query, StringComparison.OrdinalIgnoreCase)
+        || order.PlannedFinish.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture).Contains(query, StringComparison.OrdinalIgnoreCase)
         || order.RevisionCode.Contains(query, StringComparison.OrdinalIgnoreCase);
 
     private string ItemLabel(Guid itemId)

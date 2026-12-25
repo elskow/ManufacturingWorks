@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text.Json.Serialization;
 
 namespace ManufacturingWorks.Web.Services;
 public sealed record Account(Guid Id, string Code, string Name, Guid LegalEntityId, string Type, string NormalBalance, string? ControlRole, bool Active, int Version);

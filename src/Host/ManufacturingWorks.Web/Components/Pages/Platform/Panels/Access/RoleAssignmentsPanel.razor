@@ -1,3 +1,4 @@
+@using System.Globalization
 @inject ApiClient Api
 
 @if (Membership is { } assignmentMember)
@@ -46,7 +47,7 @@
                                     <div class="text-xs text-muted">@ScopeTypeLabel(assignment.ScopeType)</div>
                                     <div>@AssignmentScopeLabel(assignment)</div>
                                 </td>
-                                <td class="text-xs text-muted">@assignment.CreatedAt.ToString("yyyy-MM-dd")</td>
+                                <td class="text-xs text-muted">@assignment.CreatedAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
                                 <td>
                                     <ConfirmAction Label="@UiText.T("Remove")"
                                                    Prompt="@UiText.T("Remove the {0} role at {1} {2} from {3}?", RoleName(assignment.RoleCode), ScopeTypeLabel(assignment.ScopeType), AssignmentScopeLabel(assignment), assignmentMember.Email)"

@@ -11,9 +11,9 @@ public partial class PlansPanel
 
     [Parameter] public string Timezone { get; set; } = "";
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     private bool _busy;
     private ApiProblem? _pageProblem;
@@ -35,7 +35,7 @@ public partial class PlansPanel
     private List<CharacteristicDraft> _revisionCharacteristics = [new()];
     private Guid? _loadedEntityId;
 
-    private bool _canPlanManage => Session.HasPermission("quality.plan.manage");
+    private bool CanPlanManage => Session.HasPermission("quality.plan.manage");
 
     protected override async Task OnParametersSetAsync()
     {
@@ -177,7 +177,7 @@ public partial class PlansPanel
                 CharacteristicType = string.IsNullOrWhiteSpace(x.CharacteristicType) ? "numeric" : x.CharacteristicType,
                 LowerLimit = x.LowerLimit ?? "",
                 UpperLimit = x.UpperLimit ?? "",
-                Precision = x.Precision,
+                Precision = x.Precision
             })
             .ToList();
     }

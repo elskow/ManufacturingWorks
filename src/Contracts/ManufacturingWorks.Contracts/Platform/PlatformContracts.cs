@@ -10,7 +10,7 @@ public enum ScopeType
     LegalEntity,
     Facility,
     Warehouse,
-    StorageLocation,
+    StorageLocation
 }
 
 public sealed record OpenScopeDocument(

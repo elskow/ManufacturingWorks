@@ -1,7 +1,6 @@
 using ManufacturingWorks.Web.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.JSInterop;
 
 namespace ManufacturingWorks.Web.Components.Shared;
 
@@ -12,7 +11,7 @@ public partial class ScanInput
     private bool _busy;
     private string? _problem;
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
     [Parameter] public string Label { get; set; } = UiText.T("Scan barcode");
 

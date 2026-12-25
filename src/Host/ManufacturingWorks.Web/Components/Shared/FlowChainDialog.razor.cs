@@ -5,7 +5,7 @@ namespace ManufacturingWorks.Web.Components.Shared;
 
 public partial class FlowChainDialog
 {
-    [Parameter, EditorRequired] public ChainPlan Plan { get; set; } = default!;
+    [Parameter, EditorRequired] public ChainPlan Plan { get; set; } = null!;
 
     [Parameter] public IReadOnlyList<ChainStepResult>? Progress { get; set; }
 

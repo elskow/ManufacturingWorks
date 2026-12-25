@@ -6,9 +6,9 @@ namespace ManufacturingWorks.Web.Components.Pages.MasterData;
 
 public partial class Currencies
 {
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     private bool _loading = true;
     private bool _busy;
@@ -33,7 +33,7 @@ public partial class Currencies
     private string _editMinorUnits = "";
     private bool _editIsActive;
 
-    private bool _canManage => Session.HasPermission("masterdata.item.manage");
+    private bool CanManage => Session.HasPermission("masterdata.item.manage");
 
     protected override async Task OnInitializedAsync()
     {
@@ -95,7 +95,7 @@ public partial class Currencies
                 fromCurrency = _rateFrom,
                 toCurrency = _rateTo,
                 rate = rate.ToString("0.00000000", CultureInfo.InvariantCulture),
-                effectiveFrom = _rateEffectiveOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                effectiveFrom = _rateEffectiveOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
             });
         _busy = false;
 
@@ -129,7 +129,7 @@ public partial class Currencies
             {
                 code = _newCode.Trim().ToUpperInvariant(),
                 minorUnits,
-                isActive = _newIsActive,
+                isActive = _newIsActive
             });
         _busy = false;
 
@@ -180,7 +180,7 @@ public partial class Currencies
             new
             {
                 minorUnits,
-                isActive = _editIsActive,
+                isActive = _editIsActive
             },
             currency.Version);
 

@@ -8,13 +8,13 @@ public partial class QualityPlayground : IDisposable
     [SupplyParameterFromQuery(Name = "entity")]
     public Guid? EntityPreselect { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private NavigationManager Nav { get; set; } = default!;
+    [Inject] private NavigationManager Nav { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    [Inject] private WorkspaceScope Scope { get; set; } = default!;
+    [Inject] private WorkspaceScope Scope { get; set; } = null!;
 
 
     private static readonly QualityLane[] Lanes =
@@ -60,7 +60,7 @@ public partial class QualityPlayground : IDisposable
     {
         "Record results" => CanRecord,
         "Release stock" or "Record disposition" or "Dispose" => CanDecide,
-        _ => false,
+        _ => false
     };
 
     private IReadOnlyList<QualityCard> Cards
@@ -198,7 +198,7 @@ public partial class QualityPlayground : IDisposable
     {
         "pending" or "in_progress" => CanRecord,
         "passed" or "failed" => CanDecide,
-        _ => false,
+        _ => false
     };
 
     private static string CardTone(QualityCard card) => card.Stage switch
@@ -398,7 +398,7 @@ public partial class QualityPlayground : IDisposable
             {
                 decision = "accept",
                 appliesToStockStatus = "available",
-                quantity = new { value = quantity.Trim(), uom = releaseUom },
+                quantity = new { value = quantity.Trim(), uom = releaseUom }
             };
         var quantityKey = string.IsNullOrWhiteSpace(quantity) ? "remaining" : quantity.Trim();
         var result = await Api.PostAsync<Disposition>(

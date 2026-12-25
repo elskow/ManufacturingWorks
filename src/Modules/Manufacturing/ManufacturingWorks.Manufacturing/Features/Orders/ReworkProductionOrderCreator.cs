@@ -1,12 +1,10 @@
+using System.Globalization;
 using ManufacturingWorks.Contracts;
-using System.Security.Claims;
 using ManufacturingWorks.Contracts.Manufacturing;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Manufacturing;
 
@@ -52,7 +50,7 @@ public sealed class ReworkProductionOrderCreator(
             request.FacilityId,
             request.NonconformanceId,
             request.NonconformanceNumber,
-            request.Reason,
+            request.Reason
         });
 
         var existingKey = await ManufacturingIdempotency.FindAsync(
@@ -75,7 +73,7 @@ public sealed class ReworkProductionOrderCreator(
                 new Dictionary<string, string>
                 {
                     ["legalEntityId"] = "Required.",
-                    ["outputItemId"] = "Required.",
+                    ["outputItemId"] = "Required."
                 });
         }
 
@@ -173,7 +171,7 @@ public sealed class ReworkProductionOrderCreator(
                 new Dictionary<string, string>
                 {
                     ["outputItemId"] = request.OutputItemId.ToString(),
-                    ["plannedStart"] = plannedStart.ToString("yyyy-MM-dd"),
+                    ["plannedStart"] = plannedStart.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
                 });
         }
 
@@ -199,7 +197,7 @@ public sealed class ReworkProductionOrderCreator(
                 "The rework production order requires an active facility of the legal entity.",
                 new Dictionary<string, string>
                 {
-                    ["facilityId"] = "An active facility of the legal entity.",
+                    ["facilityId"] = "An active facility of the legal entity."
                 });
         }
 
@@ -267,7 +265,7 @@ public sealed class ReworkProductionOrderCreator(
             ClosedAt = null,
             CreatedBy = actorUserId,
             CreatedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -280,7 +278,7 @@ public sealed class ReworkProductionOrderCreator(
             Key = idempotencyKey,
             ResourceId = order.Id,
             RequestFingerprint = fingerprint,
-            CreatedAt = now,
+            CreatedAt = now
         });
 
         var eventId = Guid.NewGuid();
@@ -308,7 +306,7 @@ public sealed class ReworkProductionOrderCreator(
                     definitionRevisionId = revision.Id,
                     revisionCode = revision.RevisionCode,
                     sourceNonconformanceId = order.SourceNonconformanceId,
-                    sourceNonconformanceNumber = order.SourceNonconformanceNumber,
+                    sourceNonconformanceNumber = order.SourceNonconformanceNumber
                 },
                 now,
                 correlationId));
@@ -352,7 +350,7 @@ public sealed class ReworkProductionOrderCreator(
                     order.ProductionModel,
                     order.DefinitionRevisionId,
                     sourceNonconformanceId = order.SourceNonconformanceId,
-                    sourceNonconformanceNumber = order.SourceNonconformanceNumber,
+                    sourceNonconformanceNumber = order.SourceNonconformanceNumber
                 }),
             cancellationToken);
 

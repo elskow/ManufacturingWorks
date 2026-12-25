@@ -3,10 +3,7 @@ using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Procurement;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Quality;
 
@@ -109,7 +106,7 @@ internal static partial class NonconformanceEndpoints
             PurchaseOrderNumber = attribution.PurchaseOrderNumber,
             SupplierCode = attribution.SupplierCode,
             SupplierName = attribution.SupplierName,
-            Version = nonconformance.Version + 1,
+            Version = nonconformance.Version + 1
         };
 
         database.Entry(nonconformance).CurrentValues.SetValues(updated);
@@ -133,7 +130,7 @@ internal static partial class NonconformanceEndpoints
                     nonconformance.SupplierName,
                     nonconformance.PurchaseOrderId,
                     nonconformance.PurchaseOrderNumber,
-                    version = priorVersion,
+                    version = priorVersion
                 },
                 new
                 {
@@ -146,7 +143,7 @@ internal static partial class NonconformanceEndpoints
                     updated.SupplierName,
                     updated.PurchaseOrderId,
                     updated.PurchaseOrderNumber,
-                    version = updated.Version,
+                    version = updated.Version
                 }),
             cancellationToken);
 

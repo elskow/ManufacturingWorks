@@ -1,14 +1,14 @@
 <DetailPanel Eyebrow="@UiText.T("Quality inspection")" Title="@Inspection.InspectionNumber" Status="@Inspection.Status" OnClose="OnClose">
     <Actions>
-        @if ((Inspection.Status is "pending" or "in_progress") && _canRecord)
+        @if ((Inspection.Status is "pending" or "in_progress") && CanRecord)
         {
             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-7 px-2.5 text-xs" @onclick="() => OnRecordResult.InvokeAsync(Inspection)" disabled="@Busy">@UiText.T("Record results")</button>
         }
-        @if (Inspection.Status == "passed" && _canDecide && Inspection.ReleaseDispositionId is not null)
+        @if (Inspection.Status == "passed" && CanDecide && Inspection.ReleaseDispositionId is not null)
         {
             <ConfirmAction Label="@UiText.T("Reverse latest release")" Variant="danger" Prompt="@ReverseReleasePrompt" ConfirmLabel="@UiText.T("Return to quality hold")" Disabled="@Busy" OnConfirm="() => OnReverseRelease.InvokeAsync(Inspection)" />
         }
-        @if (Inspection.Status is "passed" or "failed" && _canRecord)
+        @if (Inspection.Status is "passed" or "failed" && CanRecord)
         {
             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ReinspectAsync" disabled="@Busy">@UiText.T("Re-inspect")</button>
         }
@@ -49,7 +49,7 @@
         }
     </Facts>
     <ChildContent>
-    @if (Inspection.Status == "passed" && _canDecide && Inspection.ReleasedAt is null)
+    @if (Inspection.Status == "passed" && CanDecide && Inspection.ReleasedAt is null)
     {
         <div class="mb-3 rounded-control border border-line bg-surface-2 p-3">
             <p class="m-0 mb-2 text-xs font-semibold text-ink">@UiText.T("Release remaining stock")</p>
@@ -199,7 +199,7 @@
                                             {
                                                 <div class="text-xs">@(string.IsNullOrWhiteSpace(result.MeasuredValue) ? result.Observation : $"{result.MeasuredValue} {result.Uom}")</div>
                                                 <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(result.Passed ? "border-success-line bg-success-bg text-success" : "border-danger-line bg-danger-bg text-danger-text")">@(result.Passed ? UiText.T("Pass") : UiText.T("Fail"))</span>
-                                                @if (_canAmend)
+                                                @if (CanAmend)
                                                 {
                                                     <button type="button" class="mt-1 inline-flex items-center min-h-6 rounded-control border border-line-strong bg-surface px-1.5 text-[0.6875rem] font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => BeginAmend(result)" disabled="@Busy">@UiText.T("Amend")</button>
                                                 }
@@ -244,7 +244,7 @@ else
                         <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(result.Passed ? "border-success-line bg-success-bg text-success before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1" : "border-danger-line bg-danger-bg text-danger-text before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1")">@(result.Passed ? UiText.T("Pass") : UiText.T("Fail"))</span></td>
                         <td>@QualitySupport.Timestamp(result.RecordedAt, Timezone)</td>
                         <td>
-                            @if (_canAmend)
+                            @if (CanAmend)
                             {
                                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-line-strong bg-surface text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => BeginAmend(result)" disabled="@Busy">@UiText.T("Amend")</button>
                             }
@@ -301,7 +301,7 @@ else
                     <p class="mt-1 mb-0 text-xs text-muted">@UiText.T("The original result stays in the amendment trail. Pass is recomputed from the pinned plan characteristic limits.")</p>
                 </div>
                 <button type="button" class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40" aria-label="@UiText.T("Close amendment")" @onclick="CancelAmend" disabled="@_amendBusy">
-                    <Blazicon Svg="@(Lucide.X.WithSize("16px"))" aria-hidden="true" focusable="false" />
+                    <Blazicon Svg="@(X.WithSize("16px"))" aria-hidden="true" focusable="false" />
                 </button>
             </header>
             <ProblemAlert Problem="@_amendProblem" />

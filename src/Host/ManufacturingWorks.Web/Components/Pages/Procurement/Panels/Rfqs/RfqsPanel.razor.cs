@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Components;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Procurement.Panels.Rfqs;
@@ -8,9 +7,9 @@ public partial class RfqsPanel
 {
     [Parameter] public Guid EntityId { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     private bool _busy;
     private ApiProblem? _pageProblem;
@@ -25,7 +24,7 @@ public partial class RfqsPanel
 
     private RfqComparison? _rfqComparison;
 
-    private bool _canRequisitionManage => Session.HasPermission("procurement.requisition.manage");
+    private bool CanRequisitionManage => Session.HasPermission("procurement.requisition.manage");
 
     private IEnumerable<BusinessPartner> Suppliers =>
         _suppliers.Where(x => x.IsActive && x.IsSupplier).OrderBy(x => x.Code, StringComparer.Ordinal);

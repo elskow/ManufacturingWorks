@@ -1,9 +1,7 @@
 using System.Globalization;
 using System.Security.Claims;
-using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -72,7 +70,7 @@ internal static class PaymentSettlement
                         invoice.Id,
                         new MoneyPayload(
                             allocationAmount.ToString("0.0000", CultureInfo.InvariantCulture),
-                            intent.Currency)),
+                            intent.Currency))
                 }
                 : [];
 
@@ -157,7 +155,7 @@ internal static class PaymentSettlement
                 PaidAt = paidAt,
                 FailureReason = null,
                 UpdatedAt = now,
-                Version = intent.Version + 1,
+                Version = intent.Version + 1
             };
             database.Entry(intent).CurrentValues.SetValues(updated);
             var eventId = Guid.NewGuid();
@@ -184,7 +182,7 @@ internal static class PaymentSettlement
                         currencyCode = intent.Currency,
                         amount = intent.Amount,
                         paidAt,
-                        occurredAt = now,
+                        occurredAt = now
                     },
                     now,
                     httpContext.TraceIdentifier));
@@ -238,7 +236,7 @@ internal static class PaymentSettlement
                 ? null
                 : callback.FailureReason ?? callback.Status,
             UpdatedAt = DateTimeOffset.UtcNow,
-            Version = intent.Version + 1,
+            Version = intent.Version + 1
         };
         database.Entry(intent).CurrentValues.SetValues(updatedStatus);
 
@@ -277,7 +275,7 @@ internal static class PaymentSettlement
             new(SessionClaims.AllowedLegalEntityId, legalEntityId.ToString()),
             new(SessionClaims.Actor, provider),
             new(SessionClaims.Permission, AccountingPermissions.SubledgerManage),
-            new(SessionClaims.Permission, AccountingPermissions.LedgerPost),
+            new(SessionClaims.Permission, AccountingPermissions.LedgerPost)
         };
 
         return new ClaimsPrincipal(new ClaimsIdentity(claims, "payment-callback"));

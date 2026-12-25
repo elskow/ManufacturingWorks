@@ -1,3 +1,4 @@
+@using System.Globalization
 @page "/platform"
 @inject ApiClient Api
 @inject SessionStore Session
@@ -62,7 +63,7 @@
                             <td>@tenant.CountryCode</td>
                             <td>@tenant.BaseCurrency</td>
                             <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@tenant.Status</span></td>
-                            <td>@tenant.ProvisionedAt.ToString("yyyy-MM-dd")</td>
+                            <td>@tenant.ProvisionedAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
                         </tr>
                     }
                 </tbody>

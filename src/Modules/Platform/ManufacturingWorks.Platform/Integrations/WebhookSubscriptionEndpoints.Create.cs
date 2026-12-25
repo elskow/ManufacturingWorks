@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using System.Text.Json;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Platform.Tenancy;
 using ManufacturingWorks.SharedKernel;
@@ -41,7 +40,7 @@ internal static partial class WebhookSubscriptionEndpoints
             Active = request.Active ?? true,
             Version = 1,
             CreatedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);

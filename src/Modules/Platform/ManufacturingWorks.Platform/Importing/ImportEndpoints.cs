@@ -22,7 +22,7 @@ internal static class ImportEndpoints
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        PropertyNameCaseInsensitive = true,
+        PropertyNameCaseInsensitive = true
     };
 
     internal static IResult Kinds(IEnumerable<IBulkImportHandler> handlers, ClaimsPrincipal principal)
@@ -68,7 +68,7 @@ internal static class ImportEndpoints
                 new Dictionary<string, string>
                 {
                     ["rowCount"] = parsed.Rows.Count.ToString(CultureInfo.InvariantCulture),
-                    ["maxRows"] = maxRows.ToString(CultureInfo.InvariantCulture),
+                    ["maxRows"] = maxRows.ToString(CultureInfo.InvariantCulture)
                 });
         }
 
@@ -97,7 +97,7 @@ internal static class ImportEndpoints
             IssuesJson = SerializeIssues(issues),
             CreatedByUserId = session.UserId,
             CreatedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.ImportJobs.Add(job);
@@ -218,7 +218,7 @@ internal static class ImportEndpoints
                 new Dictionary<string, string>
                 {
                     ["jobId"] = job.Id.ToString(),
-                    ["errors"] = $"{issues.Count} issues; first: {FormatIssue(issues[0])}",
+                    ["errors"] = $"{issues.Count} issues; first: {FormatIssue(issues[0])}"
                 });
         }
 
@@ -328,7 +328,7 @@ internal static class ImportEndpoints
             IssuesJson = "[]",
             UpdatedAt = committedAt,
             CommittedAt = committedAt,
-            CommitIdempotencyKey = idempotencyKey,
+            CommitIdempotencyKey = idempotencyKey
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -352,11 +352,11 @@ internal static class ImportEndpoints
                     fileName = job.FileName,
                     rowCount = job.RowCount,
                     importedCount = imported,
-                    idempotencyKey,
+                    idempotencyKey
                 },
                 JsonOptions),
             CorrelationId = request.HttpContext.TraceIdentifier,
-            OccurredAt = committedAt,
+            OccurredAt = committedAt
         });
 
         await database.SaveChangesAsync(cancellationToken);

@@ -245,7 +245,7 @@ internal static partial class GroupReports
             [
                 new ReportParameter("@tenantId", tenantId),
                 new ReportParameter("@seller", sellerLegalEntityId),
-                new ReportParameter("@buyer", buyerLegalEntityId),
+                new ReportParameter("@buyer", buyerLegalEntityId)
             ],
             reader => (reader.Integer(0), reader.Integer(1)),
             cancellationToken);

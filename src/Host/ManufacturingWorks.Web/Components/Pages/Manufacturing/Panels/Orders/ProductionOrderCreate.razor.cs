@@ -17,9 +17,9 @@ public partial class ProductionOrderCreate
 
     [Parameter] public EventCallback<ProductionOrder> OnCreated { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
     private bool _busy;
     private bool _initialized;
@@ -28,11 +28,11 @@ public partial class ProductionOrderCreate
     private Guid? _newDefinitionId;
     private Guid? _newFacilityId;
     private string _newQuantity = "";
-    private string _newStart = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
-    private string _newFinish = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)).ToString("yyyy-MM-dd");
+    private string _newStart = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string _newFinish = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private IEnumerable<ProductionDefinition> ActiveDefinitions =>
-        Definitions.Where(x => x.Status == "active" && x.ActiveRevisionId is not null).OrderBy(x => x.Code);
+        Definitions.Where(x => x.Status == "active" && x.ActiveRevisionId is not null).OrderBy(x => x.Code, StringComparer.Ordinal);
 
     private ProductionDefinition? SelectedDefinition =>
         ActiveDefinitions.FirstOrDefault(x => x.Id == _newDefinitionId);
@@ -50,8 +50,8 @@ public partial class ProductionOrderCreate
         _newDefinitionId = null;
         _newFacilityId = Facilities.FirstOrDefault()?.Id;
         _newQuantity = "";
-        _newStart = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
-        _newFinish = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)).ToString("yyyy-MM-dd");
+        _newStart = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        _newFinish = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 
     private void DefinitionChanged()
@@ -122,7 +122,7 @@ public partial class ProductionOrderCreate
                 productionModel = definition.ProductionModel,
                 definitionRevisionIds,
                 plannedStart = _newStart,
-                plannedFinish = _newFinish,
+                plannedFinish = _newFinish
             },
             idempotencyKey: NewKey("production_order"));
 
@@ -136,7 +136,7 @@ public partial class ProductionOrderCreate
 
         _newQuantity = "";
         await OnCreated.InvokeAsync(result.Value);
-        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-production-order");
+        await Js.InvokeVoidAsync("mwShell.closeCreatePanel", "create-production-order");
     }
 
     private string ItemLabel(Guid itemId)

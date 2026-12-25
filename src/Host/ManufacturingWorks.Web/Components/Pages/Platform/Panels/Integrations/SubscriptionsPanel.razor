@@ -23,12 +23,12 @@
     {
         @if (SubscriptionsLoaded)
         {
-            <EmptyState Icon="Lucide.Webhook"
+            <EmptyState Icon="Webhook"
                         Title="@UiText.T("No subscriptions yet")"
                         Description="@UiText.T("Create a subscription to send events to other systems when documents change.")">
                 <Actions>
                     <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="OnCreate" disabled="@(!CanCreate)">
-                        <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                        <Blazicon Svg="@(Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
                         <span>@UiText.T("Create subscription")</span>
                     </button>
                 </Actions>
@@ -153,22 +153,22 @@
                                 <td>
                                     <div class="flex flex-wrap items-center gap-1">
                                         <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border border-transparent bg-transparent px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="() => OnEdit.InvokeAsync(subscription)" disabled="@(Busy || !CatalogLoaded)" title="@UiText.T("Edit subscription")">
-                                            <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                            <Blazicon Svg="@(Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
                                             <span>@UiText.T("Edit")</span>
                                         </button>
                                         <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border border-transparent bg-transparent px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="() => OnTest.InvokeAsync(subscription)" disabled="@Busy" title="@UiText.T("Send a signed test delivery")">
-                                            <Blazicon Svg="@(Lucide.Play.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                            <Blazicon Svg="@(Play.WithSize("13px"))" aria-hidden="true" focusable="false" />
                                             <span>@(IsBusy($"test:{subscription.Id}") ? UiText.T("Testing…") : UiText.T("Test"))</span>
                                         </button>
                                         <ConfirmAction Label="@UiText.T("Secret")"
-                                                       Icon="Lucide.RefreshCw"
+                                                       Icon="RefreshCw"
                                                        Variant="secondary"
                                                        Prompt="@UiText.T("Rotate the signing secret? Existing signatures stop verifying immediately.")"
                                                        ConfirmLabel="@UiText.T("Rotate")"
                                                        Disabled="@Busy"
                                                        OnConfirm="@(() => OnRotateSecret.InvokeAsync(subscription))" />
                                         <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border border-transparent bg-transparent px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="() => OnOpenDeliveries.InvokeAsync(subscription)" disabled="@Busy" title="@UiText.T("Open the delivery log")">
-                                            <Blazicon Svg="@(Lucide.List.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                            <Blazicon Svg="@(List.WithSize("13px"))" aria-hidden="true" focusable="false" />
                                             <span>@UiText.T("Deliveries")</span>
                                         </button>
                                     </div>
@@ -260,22 +260,22 @@
                         </dl>
                         <div class="mt-3 flex flex-wrap gap-1.5 border-t border-line pt-3 [&_button]:min-h-11">
                             <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 rounded-control border border-transparent bg-transparent px-3 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed" @onclick="() => OnEdit.InvokeAsync(subscription)" disabled="@(Busy || !CatalogLoaded)" title="@UiText.T("Edit subscription")">
-                                <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                <Blazicon Svg="@(Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
                                 <span>@UiText.T("Edit")</span>
                             </button>
                             <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 rounded-control border border-transparent bg-transparent px-3 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed" @onclick="() => OnTest.InvokeAsync(subscription)" disabled="@Busy" title="@UiText.T("Send a signed test delivery")">
-                                <Blazicon Svg="@(Lucide.Play.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                <Blazicon Svg="@(Play.WithSize("13px"))" aria-hidden="true" focusable="false" />
                                 <span>@(IsBusy($"test:{subscription.Id}") ? UiText.T("Testing…") : UiText.T("Test"))</span>
                             </button>
                             <ConfirmAction Label="@UiText.T("Secret")"
-                                           Icon="Lucide.RefreshCw"
+                                           Icon="RefreshCw"
                                            Variant="secondary"
                                            Prompt="@UiText.T("Rotate the signing secret? Existing signatures stop verifying immediately.")"
                                            ConfirmLabel="@UiText.T("Rotate")"
                                            Disabled="@Busy"
                                            OnConfirm="@(() => OnRotateSecret.InvokeAsync(subscription))" />
                             <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 rounded-control border border-transparent bg-transparent px-3 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed" @onclick="() => OnOpenDeliveries.InvokeAsync(subscription)" disabled="@Busy" title="@UiText.T("Open the delivery log")">
-                                <Blazicon Svg="@(Lucide.List.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                <Blazicon Svg="@(List.WithSize("13px"))" aria-hidden="true" focusable="false" />
                                 <span>@UiText.T("Deliveries")</span>
                             </button>
                         </div>

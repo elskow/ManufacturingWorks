@@ -2,7 +2,6 @@ using System.Security.Claims;
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,7 +15,7 @@ internal static class StockPostingEndpoints
         InventoryAccounting.Posted,
         InventoryAccounting.Failed,
         InventoryAccounting.NotRequired,
-        "not_applicable",
+        "not_applicable"
     };
 
     internal static async Task<IResult> List(

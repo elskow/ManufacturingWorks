@@ -102,7 +102,7 @@ public static class RefreshSession
             AccessExpiresAt = accessToken.ExpiresAt,
             RefreshExpiresAt = refreshExpiresAt,
             IdleExpiresAt = now + TimeSpan.FromMinutes(idleMinutes),
-            LastActivityAt = now,
+            LastActivityAt = now
         });
 
         await database.SaveChangesAsync(cancellationToken);

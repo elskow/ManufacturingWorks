@@ -5,7 +5,7 @@ namespace ManufacturingWorks.Web.Components.Pages.Manufacturing.Panels.Definitio
 
 public partial class DefinitionDetail
 {
-    [Parameter, EditorRequired] public ProductionDefinition Definition { get; set; } = default!;
+    [Parameter, EditorRequired] public ProductionDefinition Definition { get; set; } = null!;
 
     [Parameter, EditorRequired] public IReadOnlyList<Item> Items { get; set; } = [];
 
@@ -17,9 +17,9 @@ public partial class DefinitionDetail
 
     [Parameter] public EventCallback<ProductionDefinition> OnChanged { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     private ApiProblem? _problem;
     private string? _notice;
@@ -37,7 +37,7 @@ public partial class DefinitionDetail
     private string _metaCode = "";
     private string _metaName = "";
 
-    private bool _canDefinitionManage => Session.HasPermission(
+    private bool CanDefinitionManage => Session.HasPermission(
         Definition.ProductionModel == "process" ? "manufacturing.formula.manage" : "manufacturing.bom.manage");
 
     private ProductionDefinition Shown => _detailed ?? Definition;

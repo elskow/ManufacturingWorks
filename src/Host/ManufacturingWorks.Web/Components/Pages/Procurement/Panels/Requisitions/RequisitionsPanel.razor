@@ -1,3 +1,4 @@
+@using System.Globalization
     <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
         <ProblemAlert Problem="@_pageProblem" />
         <ProblemAlert Problem="@_actionProblem" />
@@ -10,7 +11,7 @@
         <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
             <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line">
                 <h2 id="requisitions">@UiText.T("Requisition list")</h2>
-                @if (_canRequisitionManage)
+                @if (CanRequisitionManage)
                 {
                     <CreatePanelLink PanelId="create-requisition" Label="@UiText.T("New requisition")" />
                 }
@@ -22,11 +23,11 @@
             }
             else if (_requisitions.Count == 0)
             {
-                <EmptyState Icon="Lucide.Clipboard"
+                <EmptyState Icon="Clipboard"
                             Title="@UiText.T("No purchase requisitions")"
                             Description="@UiText.T("Raise a requisition to start the purchasing flow.")"
-                            Href="@(_canRequisitionManage ? "#create-requisition" : null)"
-                            LinkLabel="@(_canRequisitionManage ? UiText.T("Create a requisition") : null)" />
+                            Href="@(CanRequisitionManage ? "#create-requisition" : null)"
+                            LinkLabel="@(CanRequisitionManage ? UiText.T("Create a requisition") : null)" />
             }
             else
             {
@@ -76,7 +77,7 @@
                                         <div class="font-mono text-[0.82em] font-medium">@requisition.DocumentNumber</div>
                                     </td>
                                     <td class="whitespace-nowrap border-b border-line px-2.5 py-2.5 tabular-nums max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-1">
-                                        <span class="text-[0.6875rem] text-muted sm:hidden">@UiText.T("Required") </span>@requisition.RequiredDate.ToString("yyyy-MM-dd")
+                                        <span class="text-[0.6875rem] text-muted sm:hidden">@UiText.T("Required") </span>@requisition.RequiredDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
                                     </td>
                                     <td class="border-b border-line px-2.5 py-2.5 max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-1">
                                         <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted @Display.BadgeClass(requisition.Status)">@Display.Label(requisition.Status)</span>
@@ -91,12 +92,12 @@
                                         <span class="text-[0.6875rem] text-muted sm:hidden">@UiText.T("Estimated total") </span>@Display.Money(requisition.EstimatedTotal)
                                     </td>
                                     <td class="flex flex-wrap gap-1.5 border-b border-line px-2.5 py-2.5 max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-3" @onclick:stopPropagation>
-                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectRequisition(requisition)" disabled="@_busy"><Blazicon Svg="@(Lucide.List.WithSize("13px"))" aria-hidden="true" focusable="false" /><span>@UiText.T("Lines")</span></button>
-                                        @if (requisition.Status == "approved" && !HasPurchaseOrder(requisition) && _canOrderManage)
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectRequisition(requisition)" disabled="@_busy"><Blazicon Svg="@(List.WithSize("13px"))" aria-hidden="true" focusable="false" /><span>@UiText.T("Lines")</span></button>
+                                        @if (requisition.Status == "approved" && !HasPurchaseOrder(requisition) && CanOrderManage)
                                         {
                                             <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover min-h-7 px-2.5 text-xs" href="@($"/procurement/orders?entity={EntityId}&requisition={requisition.Id}#create-po-requisition")">@UiText.T("Create order")</a>
                                         }
-                                        @if (requisition.Status == "draft" && _canRequisitionManage)
+                                        @if (requisition.Status == "draft" && CanRequisitionManage)
                                         {
                                             <ConfirmAction Label="@UiText.T("Resubmit")" Variant="primary"
                                                            Prompt="@UiText.T("Resubmit {0} for approval?", requisition.DocumentNumber)"
@@ -229,7 +230,7 @@
                                             <td>
                                                 <select @bind="line.ItemId" aria-label="@UiText.T("Revise line {0} item", index + 1)">
                                                     <option value="">@UiText.T("Choose an item")</option>
-                                                    @foreach (var item in _items.Where(x => x.IsActive).OrderBy(x => x.Code))
+                                                    @foreach (var item in _items.Where(x => x.IsActive).OrderBy(x => x.Code, StringComparer.Ordinal))
                                                     {
                                                         <option value="@item.Id">@item.Code · @item.Name</option>
                                                     }
@@ -257,7 +258,7 @@
                 </div>
             }
 
-            @if (_canRequisitionManage)
+            @if (CanRequisitionManage)
             {
                 <RequisitionCreate EntityId="EntityId"
                                    Departments="DepartmentsForEntity"

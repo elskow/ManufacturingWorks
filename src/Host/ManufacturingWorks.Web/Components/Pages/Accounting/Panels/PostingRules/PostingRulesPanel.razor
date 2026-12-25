@@ -1,6 +1,6 @@
 @inject ApiClient Api
 @inject SessionStore Session
-@inject IJSRuntime JS
+@inject IJSRuntime Js
 
 <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
     <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
@@ -19,11 +19,11 @@
             @if (_postingRules.Count > 0)
             {
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ExportAsync" disabled="@_exporting">
-                    <Blazicon Svg="@(Lucide.Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <Blazicon Svg="@(Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
                     <span>@(_exporting ? UiText.T("Exporting…") : UiText.T("Export CSV"))</span>
                 </button>
             }
-            @if (_canAccountManage)
+            @if (CanAccountManage)
             {
                 <CreatePanelLink PanelId="create-posting-rule" Label="@UiText.T("New rule")" />
             }
@@ -43,7 +43,7 @@
 
     @if (_postingRules.Count == 0)
     {
-        <EmptyState Icon="Lucide.Settings"
+        <EmptyState Icon="Settings"
                     Title="@UiText.T("No posting rules")"
                     Description="@UiText.T("Define how operational events map to debit and credit accounts.")" />
     }
@@ -83,7 +83,7 @@
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OpenHistoryAsync(rule)" disabled="@_busy">
                                         @UiText.T("History")
                                     </button>
-                                    @if (_canAccountManage)
+                                    @if (CanAccountManage)
                                     {
                                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectRuleVersionAsync(rule)" disabled="@_busy">
                                             @UiText.T("New version")
@@ -116,7 +116,7 @@
                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs" @onclick="() => OpenHistoryAsync(rule)" disabled="@_busy">
                             @UiText.T("History")
                         </button>
-                        @if (_canAccountManage)
+                        @if (CanAccountManage)
                         {
                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs" @onclick="() => SelectRuleVersionAsync(rule)" disabled="@_busy">
                                 @UiText.T("New version")
@@ -128,9 +128,9 @@
         </div>
     }
 
-    @if (_canAccountManage)
+    @if (CanAccountManage)
     {
-        <CreatePanel Id="create-posting-rule-version" Label="@UiText.T("Activate a rule version")" Description="@UiText.T("Publish a new version for this event. The event type stays fixed.")" Icon="Lucide.Settings" Compact="true">
+        <CreatePanel Id="create-posting-rule-version" Label="@UiText.T("Activate a rule version")" Description="@UiText.T("Publish a new version for this event. The event type stays fixed.")" Icon="Settings" Compact="true">
             <ProblemAlert Problem="@_ruleProblem" />
             @if (_selectedRule is { } rule)
             {
@@ -194,7 +194,7 @@
             }
         </CreatePanel>
 
-        <CreatePanel Id="create-posting-rule" Label="@UiText.T("Create a posting rule")" Description="@UiText.T("Choose a registered event and map it to accounts for this legal entity.")" Icon="Lucide.Plus" Compact="true">
+        <CreatePanel Id="create-posting-rule" Label="@UiText.T("Create a posting rule")" Description="@UiText.T("Choose a registered event and map it to accounts for this legal entity.")" Icon="Plus" Compact="true">
             <ProblemAlert Problem="@_newRuleProblem" />
             <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="CreatePostingRuleAsync" @onsubmit:preventDefault novalidate>
                 <div class="min-w-0 col-span-full">
@@ -268,7 +268,7 @@
         </CreatePanel>
     }
 
-    <CreatePanel Id="posting-rule-history" Label="@UiText.T("Posting rule history")" Description="@UiText.T("Every version of a posting rule, including superseded mappings.")" Icon="Lucide.Settings" Compact="true">
+    <CreatePanel Id="posting-rule-history" Label="@UiText.T("Posting rule history")" Description="@UiText.T("Every version of a posting rule, including superseded mappings.")" Icon="Settings" Compact="true">
         <ProblemAlert Problem="@_historyProblem" />
         @if (_historyLoading)
         {

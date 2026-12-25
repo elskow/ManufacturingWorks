@@ -5,9 +5,9 @@ namespace ManufacturingWorks.Web.Components.Pages.Platform;
 
 public partial class Approvals
 {
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     private bool _loading = true;
     private bool _busy;

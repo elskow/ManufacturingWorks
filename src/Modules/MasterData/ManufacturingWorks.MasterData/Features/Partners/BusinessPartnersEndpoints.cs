@@ -169,7 +169,7 @@ internal static class BusinessPartnersCreateEndpoint
             LegalEntityId = request.LegalEntityId,
             IsActive = true,
             CreatedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -404,7 +404,7 @@ internal static class BusinessPartnersPatchEndpoint
             IsActive = isActive,
             LegalEntityId = legalEntityId,
             Version = partner.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);

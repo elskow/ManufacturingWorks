@@ -1,12 +1,9 @@
 using ManufacturingWorks.Contracts;
-using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Manufacturing;
 
@@ -40,7 +37,7 @@ internal static class ProductionOrdersEndpoints
                 {
                     ["legalEntityId"] = "Required.",
                     ["facilityId"] = "Required.",
-                    ["outputItemId"] = "Required.",
+                    ["outputItemId"] = "Required."
                 });
         }
 
@@ -171,7 +168,7 @@ internal static class ProductionOrdersEndpoints
                     new Dictionary<string, string>
                     {
                         ["definitionRevisionIds.bomRevisionId"] = "Required.",
-                        ["definitionRevisionIds.routingRevisionId"] = "Required.",
+                        ["definitionRevisionIds.routingRevisionId"] = "Required."
                     });
             }
 
@@ -315,7 +312,7 @@ internal static class ProductionOrdersEndpoints
             ClosedAt = null,
             CreatedBy = session.UserId,
             CreatedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -348,7 +345,7 @@ internal static class ProductionOrdersEndpoints
                     definitionRevisionIds = PlannedOrderQueries.DefinitionRevisionIds(
                         productionModel,
                         revision.Id,
-                        routingRevisionId),
+                        routingRevisionId)
                 },
                 now,
                 ManufacturingRequestContext.CorrelationId(context)));
@@ -368,7 +365,7 @@ internal static class ProductionOrdersEndpoints
                 definitionRevisionIds = PlannedOrderQueries.DefinitionRevisionIds(
                     productionModel,
                     revision.Id,
-                    routingRevisionId),
+                    routingRevisionId)
             }),
             cancellationToken);
 

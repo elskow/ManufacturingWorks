@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -83,7 +82,7 @@ internal static partial class BankStatementsEndpoints
         {
             MatchedTotal = matchedTotal,
             Difference = difference,
-            Version = statement.Version + 1,
+            Version = statement.Version + 1
         };
 
         database.Entry(statement).CurrentValues.SetValues(updated);
@@ -107,7 +106,7 @@ internal static partial class BankStatementsEndpoints
                     unmatchedLineCount = lines.Count(x => x.MatchedDocumentId is null),
                     matchedTotal,
                     difference,
-                    occurredAt = now,
+                    occurredAt = now
                 },
                 now,
                 httpContext.TraceIdentifier));
@@ -126,7 +125,7 @@ internal static partial class BankStatementsEndpoints
                 {
                     matchedTotal,
                     difference,
-                    matchedLineCount = lines.Count(x => x.MatchedDocumentId is not null),
+                    matchedLineCount = lines.Count(x => x.MatchedDocumentId is not null)
                 }),
             cancellationToken);
 

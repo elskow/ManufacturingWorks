@@ -6,9 +6,9 @@ namespace ManufacturingWorks.Web.Components.Pages.Sales.Panels.Quotations;
 
 public partial class QuotationsPanel
 {
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     [Parameter] public Guid? EntityId { get; set; }
 
@@ -40,7 +40,7 @@ public partial class QuotationsPanel
     private Guid? _appliedQuotationPreselect;
     private bool _loaded;
 
-    private bool _canOrderManage => Session.HasPermission("sales.order.manage");
+    private bool CanOrderManage => Session.HasPermission("sales.order.manage");
 
     private string CustomerLabel(Guid customerId) => SalesPanelHelpers.CustomerLabel(_partners, customerId);
 
@@ -91,7 +91,7 @@ public partial class QuotationsPanel
             "status" => quotation => quotation.Status,
             "valid" => quotation => quotation.ValidityEndDate,
             "total" => quotation => quotation.TotalAmount.AmountValue,
-            _ => quotation => quotation.QuotationDate,
+            _ => quotation => quotation.QuotationDate
         };
 
         return _quotationSortDescending

@@ -45,7 +45,7 @@ internal static class UomConversionsCreateEndpoint
             ItemId = resolved.Item.Id,
             UomCode = resolved.AlternateUom,
             Factor = resolved.Factor,
-            Version = 1,
+            Version = 1
         };
 
         var now = DateTimeOffset.UtcNow;

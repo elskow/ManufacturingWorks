@@ -1,9 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
-using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
@@ -128,7 +126,7 @@ internal static class PaymentCallbackEndpoint
                 new Dictionary<string, string>
                 {
                     ["amount"] = callback.Amount.ToString("0.0000", CultureInfo.InvariantCulture),
-                    ["expected"] = intent.Amount.ToString("0.0000", CultureInfo.InvariantCulture),
+                    ["expected"] = intent.Amount.ToString("0.0000", CultureInfo.InvariantCulture)
                 });
         }
 
@@ -141,7 +139,7 @@ internal static class PaymentCallbackEndpoint
                 new Dictionary<string, string>
                 {
                     ["currency"] = callback.Currency,
-                    ["expected"] = intent.Currency,
+                    ["expected"] = intent.Currency
                 });
         }
 

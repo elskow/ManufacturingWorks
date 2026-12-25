@@ -1,6 +1,6 @@
 @inject ApiClient Api
 @inject SessionStore Session
-@inject IJSRuntime JS
+@inject IJSRuntime Js
 
 <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
     <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
@@ -22,11 +22,11 @@
             @if (_accounts.Count > 0)
             {
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ExportAsync" disabled="@_exporting">
-                    <Blazicon Svg="@(Lucide.Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <Blazicon Svg="@(Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
                     <span>@(_exporting ? UiText.T("Exporting…") : UiText.T("Export CSV"))</span>
                 </button>
             }
-            @if (_canAccountManage)
+            @if (CanAccountManage)
             {
                 <CreatePanelLink PanelId="create-account" Label="@UiText.T("New account")" />
             }
@@ -46,7 +46,7 @@
 
     @if (_accounts.Count == 0)
     {
-        <EmptyState Icon="Lucide.List"
+        <EmptyState Icon="List"
                     Title="@UiText.T("No chart of accounts")"
                     Description="@UiText.T("Create accounts and control roles before posting any financial transaction.")" />
     }
@@ -82,7 +82,7 @@
                             <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(account.Active ? "active" : "inactive")">@(account.Active ? UiText.T("Active") : UiText.T("Inactive"))</span></td>
                             <td @onclick:stopPropagation>
                                 <div class="flex flex-wrap gap-1.5">
-                                    @if (_canAccountManage)
+                                    @if (CanAccountManage)
                                     {
                                         @if (account.Active)
                                         {
@@ -120,7 +120,7 @@
                         <div><dt class="m-0 text-muted">@UiText.T("Normal balance")</dt><dd class="m-0 mt-0.5 text-ink">@AccountingInputs.NormalBalanceLabel(account.NormalBalance)</dd></div>
                         <div class="col-span-2"><dt class="m-0 text-muted">@UiText.T("Control role")</dt><dd class="m-0 mt-0.5 text-ink">@AccountingInputs.RoleLabel(account.ControlRole)</dd></div>
                     </dl>
-                    @if (_canAccountManage)
+                    @if (CanAccountManage)
                     {
                         <div class="mt-3 flex flex-wrap gap-2">
                             @if (account.Active)
@@ -142,9 +142,9 @@
         </div>
     }
 
-    @if (_canAccountManage)
+    @if (CanAccountManage)
     {
-        <CreatePanel Id="create-account" Label="@UiText.T("Create an account")" Description="@UiText.T("Add a chart-of-accounts account with its type and control role.")" Icon="Lucide.Plus" Compact="true">
+        <CreatePanel Id="create-account" Label="@UiText.T("Create an account")" Description="@UiText.T("Add a chart-of-accounts account with its type and control role.")" Icon="Plus" Compact="true">
             <ProblemAlert Problem="@_formProblem" />
             <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="CreateAccountAsync" @onsubmit:preventDefault novalidate>
                 <div class="min-w-0">

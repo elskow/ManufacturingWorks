@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Accounting;
@@ -21,7 +20,7 @@ public sealed class OpeningBalancesImportHandler(
         "accountCode",
         "debit",
         "credit",
-        "description",
+        "description"
     ];
 
     private static readonly string[] ImportRequiredColumns =
@@ -30,7 +29,7 @@ public sealed class OpeningBalancesImportHandler(
         "entryDate",
         "accountCode",
         "debit",
-        "credit",
+        "credit"
     ];
 
     public string Kind => "accounting.opening_balances";
@@ -113,7 +112,7 @@ public sealed class OpeningBalancesImportHandler(
                         journal.Entry.EntryDate,
                         journal.Entry.Description,
                         totalDebit = journal.TotalDebit,
-                        jobId = context.JobId,
+                        jobId = context.JobId
                     }))
                 .ToList(),
             cancellationToken);

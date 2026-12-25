@@ -1,14 +1,7 @@
-using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json;
-using ManufacturingWorks.Contracts;
-using ManufacturingWorks.Contracts.Accounting;
-using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Manufacturing;
 
@@ -60,7 +53,7 @@ internal static partial class ProductionOrderLifecycle
         {
             Version = order.Version + 1,
             Status = ProductionOrderStatuses.Planned,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(order).CurrentValues.SetValues(updated);
@@ -87,7 +80,7 @@ internal static partial class ProductionOrderLifecycle
                     order.Uom,
                     order.ProductionModel,
                     definitionRevisionIds = PlannedOrderQueries.ProductionOrderDefinitionRevisionIds(updated),
-                    version = updated.Version,
+                    version = updated.Version
                 },
                 now,
                 correlationId));
@@ -122,7 +115,7 @@ internal static partial class ProductionOrderLifecycle
         var serialized = ProductionDefinitionSnapshots.Serialize(definition.Id, revision, lines, operations);
         return ProductionDefinitionSnapshots.Parse(serialized) with
         {
-            ProductionModel = definition.ProductionModel,
+            ProductionModel = definition.ProductionModel
         };
     }
 }

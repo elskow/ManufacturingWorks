@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json;
 using ManufacturingWorks.Contracts;
@@ -5,11 +6,9 @@ using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Sales;
 
@@ -70,7 +69,7 @@ internal static class SalesOrderAmendmentEndpoints
             salesOrderId,
             reason = body.Reason,
             lines = body.Lines,
-            creditOverrideReason = body.CreditOverrideReason,
+            creditOverrideReason = body.CreditOverrideReason
         });
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -140,7 +139,7 @@ internal static class SalesOrderAmendmentEndpoints
                 new Dictionary<string, string>
                 {
                     ["deliveries"] = hasDeliveries ? "true" : "false",
-                    ["invoices"] = hasInvoiceRequests ? "true" : "false",
+                    ["invoices"] = hasInvoiceRequests ? "true" : "false"
                 });
         }
 
@@ -212,7 +211,7 @@ internal static class SalesOrderAmendmentEndpoints
                     new Dictionary<string, string>
                     {
                         [$"{field}.itemId"] = "Required.",
-                        [$"{field}.warehouseId"] = "Required.",
+                        [$"{field}.warehouseId"] = "Required."
                     });
             }
 
@@ -305,7 +304,7 @@ internal static class SalesOrderAmendmentEndpoints
                         [$"{field}.quantity"] = Format.QuantityValue(baseQuantity),
                         ["committedQuantity"] = Format.QuantityValue(minimumQuantity),
                         ["reservedQuantity"] = Format.QuantityValue(existingReserved),
-                        ["deliveredQuantity"] = Format.QuantityValue(existing.DeliveredQuantity),
+                        ["deliveredQuantity"] = Format.QuantityValue(existing.DeliveredQuantity)
                     });
             }
 
@@ -464,7 +463,7 @@ internal static class SalesOrderAmendmentEndpoints
                 DiscountOverrideReason = overrideReason,
                 Currency = currency,
                 LineAmount = SalesFormat.LineAmount(baseQuantity, unitPrice, discount),
-                InvoicedAmount = existing?.InvoicedAmount ?? 0m,
+                InvoicedAmount = existing?.InvoicedAmount ?? 0m
             };
 
             if (keyChanged && existing is not null && existingReserved > 0)
@@ -519,7 +518,7 @@ internal static class SalesOrderAmendmentEndpoints
                     new Dictionary<string, string>
                     {
                         ["salesOrderLineId"] = existing.Id.ToString(),
-                        ["committedQuantity"] = Format.QuantityValue(minimumQuantity),
+                        ["committedQuantity"] = Format.QuantityValue(minimumQuantity)
                     });
             }
 
@@ -577,9 +576,9 @@ internal static class SalesOrderAmendmentEndpoints
                             : "The amended order would exceed the credit limit for the legal entity.",
                         new Dictionary<string, string>
                         {
-                            ["exposure"] = projected.ToString("0.0000"),
-                            ["creditLimit"] = exposure.CreditLimit.ToString("0.0000"),
-                            ["customerInactive"] = exposure.CustomerInactive ? "true" : "false",
+                            ["exposure"] = projected.ToString("0.0000", CultureInfo.InvariantCulture),
+                            ["creditLimit"] = exposure.CreditLimit.ToString("0.0000", CultureInfo.InvariantCulture),
+                            ["customerInactive"] = exposure.CustomerInactive ? "true" : "false"
                         });
                 }
 
@@ -591,7 +590,7 @@ internal static class SalesOrderAmendmentEndpoints
                         new Dictionary<string, string>
                         {
                             ["overrideReason"] = "A different user must approve the override.",
-                            ["createdBy"] = order.CreatedBy.ToString(),
+                            ["createdBy"] = order.CreatedBy.ToString()
                         });
                 }
 
@@ -634,7 +633,7 @@ internal static class SalesOrderAmendmentEndpoints
                     new DocumentReference("Sales", "sales_order", order.Id)
                     {
                         DocumentNumber = order.DocumentNumber,
-                        Version = order.Version + 1,
+                        Version = order.Version + 1
                     },
                     now.AddDays(expiryDays),
                     plan.LotId,
@@ -661,7 +660,7 @@ internal static class SalesOrderAmendmentEndpoints
                     Quantity = Amounts.RoundQuantity(reservation.Quantity),
                     LotId = plan.LotId,
                     SerialId = plan.SerialId,
-                    CreatedAt = now,
+                    CreatedAt = now
                 };
                 database.SalesOrderLineReservations.Add(row);
                 reservationRowsAdded.Add(row);
@@ -674,7 +673,7 @@ internal static class SalesOrderAmendmentEndpoints
                     ReservationId = line.ReservationId ?? reservation.ReservationId,
                     BackorderQuantity = Math.Max(
                         0,
-                        Amounts.RoundQuantity(line.OrderedQuantity - reservedQuantity - fulfilledQuantity - line.CancelledQuantity)),
+                        Amounts.RoundQuantity(line.OrderedQuantity - reservedQuantity - fulfilledQuantity - line.CancelledQuantity))
                 };
             }
         }
@@ -708,7 +707,7 @@ internal static class SalesOrderAmendmentEndpoints
             CreditObservedAt = creditObservedAt,
             CreditOverrideActorId = creditOverrideActorId,
             CreditOverrideReason = creditOverrideReason,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
         database.Entry(order).CurrentValues.SetValues(updatedOrder);
 
@@ -746,8 +745,8 @@ internal static class SalesOrderAmendmentEndpoints
             line.PriceReferenceId,
             line.PriceListCode,
             line.PriceBreakMinimumQuantity is { } breakMinimum ? Format.Quantity(breakMinimum, line.Uom) : null,
-            line.DiscountPercent.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture),
-            line.AppliedMaxDiscountPercent.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture),
+            line.DiscountPercent.ToString("0.0000", CultureInfo.InvariantCulture),
+            line.AppliedMaxDiscountPercent.ToString("0.0000", CultureInfo.InvariantCulture),
             line.DiscountOverrideActorId,
             line.DiscountOverrideReason,
             Format.Money(line.LineAmount, line.Currency),
@@ -767,7 +766,7 @@ internal static class SalesOrderAmendmentEndpoints
             Currency = entity.BaseCurrency,
             LinesJson = JsonSerializer.Serialize(amendmentLineViews, SalesRequest.JsonOptions),
             ActorUserId = session.UserId,
-            CreatedAt = now,
+            CreatedAt = now
         };
         database.SalesOrderAmendments.Add(amendment);
         database.IdempotencyKeys.Add(new IdempotencyKey
@@ -778,7 +777,7 @@ internal static class SalesOrderAmendmentEndpoints
             Key = idempotencyKey,
             ResourceId = amendmentId,
             RequestFingerprint = fingerprint,
-            CreatedAt = now,
+            CreatedAt = now
         });
 
         var eventId = Guid.NewGuid();
@@ -815,7 +814,7 @@ internal static class SalesOrderAmendmentEndpoints
                         exposure = updatedOrder.CreditExposure,
                         creditLimit = updatedOrder.CreditLimit,
                         overrideActorId = updatedOrder.CreditOverrideActorId,
-                        overrideReason = updatedOrder.CreditOverrideReason,
+                        overrideReason = updatedOrder.CreditOverrideReason
                     },
                     lines = finalLines.Select(x => new
                     {
@@ -830,8 +829,8 @@ internal static class SalesOrderAmendmentEndpoints
                         x.Uom,
                         x.UnitPrice,
                         x.DiscountPercent,
-                        x.LineAmount,
-                    }),
+                        x.LineAmount
+                    })
                 },
                 now,
                 SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
@@ -853,7 +852,7 @@ internal static class SalesOrderAmendmentEndpoints
                     totalAmount = updatedOrder.TotalAmount,
                     reason,
                     released,
-                    reserved = reservationRowsAdded.Count,
+                    reserved = reservationRowsAdded.Count
                 }),
             cancellationToken);
         context.SetVersionHeader(updatedOrder.Version);

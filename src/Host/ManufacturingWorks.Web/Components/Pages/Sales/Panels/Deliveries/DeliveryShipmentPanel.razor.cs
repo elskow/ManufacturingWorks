@@ -6,11 +6,11 @@ namespace ManufacturingWorks.Web.Components.Pages.Sales.Panels.Deliveries;
 
 public partial class DeliveryShipmentPanel
 {
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    [Parameter, EditorRequired] public DeliveryRequest Delivery { get; set; } = default!;
+    [Parameter, EditorRequired] public DeliveryRequest Delivery { get; set; } = null!;
 
     [Parameter] public EventCallback OnChanged { get; set; }
 
@@ -45,9 +45,9 @@ public partial class DeliveryShipmentPanel
     private string _proofPhoto = "";
     private string _proofDocument = "";
 
-    private bool _canManage => Session.HasPermission("sales.delivery.manage");
+    private bool CanManage => Session.HasPermission("sales.delivery.manage");
 
-    private bool CanCreate => _canManage
+    private bool CanCreate => CanManage
         && Delivery.Status != "cancelled"
         && !_loading
         && (_shipment is null || _shipment.Status == "cancelled");
@@ -154,7 +154,7 @@ public partial class DeliveryShipmentPanel
             {
                 carrier = _newCarrier.Trim(),
                 trackingNumber = NullIfBlank(_newTracking),
-                estimatedDeliveryAt = estimated,
+                estimatedDeliveryAt = estimated
             },
             idempotencyKey: _createIdempotencyKey,
             ifMatch: Delivery.Version);
@@ -216,7 +216,7 @@ public partial class DeliveryShipmentPanel
             {
                 carrier = _editCarrier.Trim(),
                 trackingNumber = NullIfBlank(_editTracking),
-                estimatedDeliveryAt = estimated,
+                estimatedDeliveryAt = estimated
             },
             shipment.Version);
         _busy = false;
@@ -323,7 +323,7 @@ public partial class DeliveryShipmentPanel
                 occurredAt,
                 status = _eventStatus.Trim(),
                 location = NullIfBlank(_eventLocation),
-                description = NullIfBlank(_eventDescription),
+                description = NullIfBlank(_eventDescription)
             },
             ifMatch: shipment.Version);
         _busy = false;
@@ -397,7 +397,7 @@ public partial class DeliveryShipmentPanel
                 signatureText = NullIfBlank(_proofSignature),
                 note = NullIfBlank(_proofNote),
                 photoReference = NullIfBlank(_proofPhoto),
-                documentReference = NullIfBlank(_proofDocument),
+                documentReference = NullIfBlank(_proofDocument)
             },
             ifMatch: shipment.Version);
         _busy = false;
@@ -472,7 +472,7 @@ public partial class DeliveryShipmentPanel
                 signatureText = NullIfBlank(_proofSignature),
                 note = NullIfBlank(_proofNote),
                 photoReference = NullIfBlank(_proofPhoto),
-                documentReference = NullIfBlank(_proofDocument),
+                documentReference = NullIfBlank(_proofDocument)
             },
             shipment.Version);
         _busy = false;

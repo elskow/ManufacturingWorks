@@ -1,6 +1,5 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
-using ManufacturingWorks.Web.Components.Shared;
 using Microsoft.JSInterop;
 using ManufacturingWorks.Web.Services;
 
@@ -22,9 +21,9 @@ public partial class ReceiptCreate
 
     [Parameter] public EventCallback OnRefresh { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
     private sealed class ReceiptLineDraft
     {
@@ -96,7 +95,7 @@ public partial class ReceiptCreate
         }
 
         _openPanel = false;
-        await CircuitClosed.IgnoreAsync(() => JS.InvokeVoidAsync("mwShell.openCreatePanel", "create-goods-receipt").AsTask());
+        await CircuitClosed.IgnoreAsync(() => Js.InvokeVoidAsync("mwShell.openCreatePanel", "create-goods-receipt").AsTask());
     }
 
     private async Task ReceiptOrderChangedAsync()
@@ -251,7 +250,7 @@ public partial class ReceiptCreate
             "quality_hold" => UiText.T("Receives into quality hold; the inspection gate decides release."),
             "blocked" => UiText.T("Receives into blocked stock per item settings."),
             "scrap" => UiText.T("Receives into scrap per item settings."),
-            _ => UiText.T("Receives into available stock unless an inspection plan holds it."),
+            _ => UiText.T("Receives into available stock unless an inspection plan holds it.")
         };
 
     private async Task ReceiptWarehouseChangedAsync()
@@ -289,14 +288,14 @@ public partial class ReceiptCreate
         var firstLine = _drafts.FirstOrDefault(x => x.LineId is not null);
         var quantityText = firstLine is null ? "" : firstLine.Quantity.Trim();
 
-        if (!decimal.TryParse(quantityText, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var quantity)
+        if (!decimal.TryParse(quantityText, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var quantity)
             || quantity < 0)
         {
             quantity = 1m;
         }
 
         var result = await Api.GetAsync<PutawaySuggestion>(
-            $"warehouses/{warehouseId}/putaway-suggestion?quantity={quantity.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+            $"warehouses/{warehouseId}/putaway-suggestion?quantity={quantity.ToString(CultureInfo.InvariantCulture)}");
 
         if (!result.Ok || result.Value is null)
         {
@@ -443,7 +442,7 @@ public partial class ReceiptCreate
                 lotCode = newLotCode,
                 lotExpiresAt,
                 serialIds,
-                serialCode = newSerialCode,
+                serialCode = newSerialCode
             });
         }
 
@@ -459,7 +458,7 @@ public partial class ReceiptCreate
                 warehouseId,
                 storageLocationId = _receiptLocationId,
                 receivedAt = DateTimeOffset.UtcNow,
-                lines = payloadLines,
+                lines = payloadLines
             },
             idempotencyKey: _receiptKey);
 

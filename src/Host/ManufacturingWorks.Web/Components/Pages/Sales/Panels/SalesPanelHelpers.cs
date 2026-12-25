@@ -3,7 +3,6 @@ using System.Globalization;
 using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 using Microsoft.AspNetCore.Components.Web;
-using static Blazicons.Lucide;
 
 namespace ManufacturingWorks.Web.Components.Pages.Sales.Panels;
 

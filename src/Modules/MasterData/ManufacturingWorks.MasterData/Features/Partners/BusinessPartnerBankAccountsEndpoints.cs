@@ -3,7 +3,6 @@ using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace ManufacturingWorks.MasterData;
 
@@ -216,7 +215,7 @@ internal static class BusinessPartnerBankAccountsCreateEndpoint
             IsPrimary = isPrimary,
             IsActive = true,
             CreatedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -402,7 +401,7 @@ internal static class BusinessPartnerBankAccountsPatchEndpoint
             IsPrimary = isPrimary,
             IsActive = isActive,
             Version = existing.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);

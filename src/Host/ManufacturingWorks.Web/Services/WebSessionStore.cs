@@ -98,7 +98,7 @@ public sealed class WebSessionStore
                     RefreshToken = tokens.RefreshToken,
                     AccessTokenExpiresAt = tokens.AccessTokenExpiresAt,
                     RefreshTokenExpiresAt = tokens.RefreshTokenExpiresAt,
-                    ExpiresAt = DateTimeOffset.UtcNow.Add(Lifetime),
+                    ExpiresAt = DateTimeOffset.UtcNow.Add(Lifetime)
                 };
             }
         }

@@ -6,9 +6,9 @@ namespace ManufacturingWorks.Web.Components.Pages.Flow;
 
 public partial class ProductionRunSheet
 {
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Parameter, EditorRequired] public ProductionOrder Order { get; set; } = default!;
+    [Parameter, EditorRequired] public ProductionOrder Order { get; set; } = null!;
 
     [Parameter] public IReadOnlyList<Item> Items { get; set; } = [];
 
@@ -193,7 +193,7 @@ public partial class ProductionRunSheet
                         lotTracked)
                     {
                         Quantity = SheetInputs.Quantity(expected),
-                        LotCode = lotTracked ? $"{Order.OrderNumber}-OUT{(index == 0 ? "" : $"-{index + 1}")}" : "",
+                        LotCode = lotTracked ? $"{Order.OrderNumber}-OUT{(index == 0 ? "" : $"-{index + 1}")}" : ""
                     });
                 }
             }
@@ -218,7 +218,7 @@ public partial class ProductionRunSheet
                 lotTracked)
             {
                 Quantity = SheetInputs.Quantity(remainingOutput),
-                LotCode = lotTracked ? $"{Order.OrderNumber}-OUT" : "",
+                LotCode = lotTracked ? $"{Order.OrderNumber}-OUT" : ""
             });
         }
 
@@ -359,8 +359,8 @@ public partial class ProductionRunSheet
                             quantity = new { value = SheetInputs.Quantity(line.Quantity.Amount), uom = line.Quantity.Uom },
                             warehouseId,
                             storageLocationId = locationId,
-                            lotId = line.LotId,
-                        }),
+                            lotId = line.LotId
+                        })
                     },
                     idempotencyKey: $"flow:production-consumption:{_runKey}");
 

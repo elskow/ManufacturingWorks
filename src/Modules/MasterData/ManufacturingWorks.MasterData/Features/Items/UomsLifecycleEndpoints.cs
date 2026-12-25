@@ -3,7 +3,6 @@ using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace ManufacturingWorks.MasterData;
 
@@ -117,7 +116,7 @@ internal static class UomsUpdateEndpoint
             Code = code,
             Name = name,
             IsActive = isActive,
-            Version = uom.Version + 1,
+            Version = uom.Version + 1
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -204,7 +203,7 @@ internal static class UomsDeactivateEndpoint
         var after = uom with
         {
             IsActive = false,
-            Version = uom.Version + 1,
+            Version = uom.Version + 1
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -267,7 +266,7 @@ internal static class UomsReactivateEndpoint
         var after = uom with
         {
             IsActive = true,
-            Version = uom.Version + 1,
+            Version = uom.Version + 1
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);

@@ -16,7 +16,7 @@ internal static class CertificateDocuments
         {
             CertificateStatuses.Issued => "issued",
             CertificateStatuses.Voided => "voided",
-            _ => "draft",
+            _ => "draft"
         };
         var builder = new StringBuilder();
 

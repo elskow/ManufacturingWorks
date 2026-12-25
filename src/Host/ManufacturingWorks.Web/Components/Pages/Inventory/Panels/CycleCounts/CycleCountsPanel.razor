@@ -11,7 +11,7 @@
                 <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@UiText.T("{0} rows", DisplayedCycleCounts.Count)</span>
                 @if (CanAdjust)
                 {
-                    <CreatePanelLink PanelId="create-cycle-count" Label="@UiText.T("Count stock")" Icon="Lucide.ClipboardCheck" />
+                    <CreatePanelLink PanelId="create-cycle-count" Label="@UiText.T("Count stock")" Icon="ClipboardCheck" />
                 }
             </div>
         </div>
@@ -19,7 +19,7 @@
 
         @if (DisplayedCycleCounts.Count == 0)
         {
-            <EmptyState Icon="Lucide.ClipboardCheck"
+            <EmptyState Icon="ClipboardCheck"
                         Title="@UiText.T("No cycle counts in this scope")"
                         Description="@UiText.T("No cycle count has been recorded for {0} at {1} · {2}.", EntityLabel, WarehouseCode(WarehouseId), LocationId is { } countLocation ? LocationCode(countLocation) : "—")">
                 <Actions>
@@ -132,7 +132,7 @@
 
         @if (CanAdjust)
         {
-            <CreatePanel @ref="_countPanel" Compact Id="create-cycle-count" Label="@UiText.T("Count stock")" Description="@UiText.T("Record counted quantities for one or more stock keys in the selected location.")" Icon="Lucide.ClipboardCheck">
+            <CreatePanel @ref="_countPanel" Compact Id="create-cycle-count" Label="@UiText.T("Count stock")" Description="@UiText.T("Record counted quantities for one or more stock keys in the selected location.")" Icon="ClipboardCheck">
                 @if (_actionProblem is not null)
                 {
                     <ProblemAlert Problem="@_actionProblem" />
@@ -254,7 +254,7 @@
                         }
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="AddCountLine">
-                                <Blazicon Svg="@(Lucide.Plus.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                <Blazicon Svg="@(Plus.WithSize("13px"))" aria-hidden="true" focusable="false" />
                                 <span>@UiText.T("Add line")</span>
                             </button>
                             <button class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">

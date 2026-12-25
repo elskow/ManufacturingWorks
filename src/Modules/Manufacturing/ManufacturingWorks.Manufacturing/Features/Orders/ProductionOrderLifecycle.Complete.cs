@@ -1,15 +1,10 @@
 using System.Globalization;
 using System.Security.Claims;
-using System.Text.Json;
 using ManufacturingWorks.Contracts;
-using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Inventory;
-using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Manufacturing;
 
@@ -181,7 +176,7 @@ internal static partial class ProductionOrderLifecycle
                     "Consumption exceeds output plus recorded scrap and loss.",
                     new Dictionary<string, string>
                     {
-                        ["scrapOrLoss"] = $"{Format.QuantityValue(unexplained)} {order.Uom}",
+                        ["scrapOrLoss"] = $"{Format.QuantityValue(unexplained)} {order.Uom}"
                     });
             }
         }
@@ -223,7 +218,7 @@ internal static partial class ProductionOrderLifecycle
                 new Dictionary<string, string>
                 {
                     ["qualityHeld"] = Format.QuantityValue(qualityHeld),
-                    ["blocked"] = Format.QuantityValue(blocked),
+                    ["blocked"] = Format.QuantityValue(blocked)
                 });
         }
 
@@ -235,7 +230,7 @@ internal static partial class ProductionOrderLifecycle
             Status = ProductionOrderStatuses.Completed,
             Yield = yield,
             CompletedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(order).CurrentValues.SetValues(updated);
@@ -263,7 +258,7 @@ internal static partial class ProductionOrderLifecycle
                     lossQuantity = order.LossQuantity,
                     uom = order.Uom,
                     yield,
-                    version = updated.Version,
+                    version = updated.Version
                 },
                 now,
                 correlationId));

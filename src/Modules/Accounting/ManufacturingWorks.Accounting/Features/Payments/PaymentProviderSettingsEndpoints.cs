@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -274,7 +273,7 @@ internal static class PaymentProviderSettingsEndpoints
                 IsActive = isActive,
                 CreatedAt = now,
                 UpdatedAt = now,
-                Version = 1,
+                Version = 1
             };
             database.PaymentProviderSettings.Add(updated);
         }
@@ -292,7 +291,7 @@ internal static class PaymentProviderSettingsEndpoints
                     : existing.CredentialVersion,
                 IsActive = isActive,
                 UpdatedAt = now,
-                Version = existing.Version + 1,
+                Version = existing.Version + 1
             };
             database.Entry(existing).CurrentValues.SetValues(updated);
         }

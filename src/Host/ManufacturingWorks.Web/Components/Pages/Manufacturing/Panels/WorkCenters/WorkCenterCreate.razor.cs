@@ -15,9 +15,9 @@ public partial class WorkCenterCreate
 
     [Parameter] public EventCallback<WorkCenter> OnCreated { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
     private ApiProblem? _problem;
     private bool _busy;
@@ -27,7 +27,7 @@ public partial class WorkCenterCreate
     private string _laborRate = "";
     private string _machineRate = "";
     private string _overhead = "0";
-    private string _effectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _effectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private async Task CreateAsync()
     {
@@ -73,7 +73,7 @@ public partial class WorkCenterCreate
                 legalEntityId = EntityId,
                 facilityId = _facilityId,
                 code = _code.Trim().ToUpperInvariant(),
-                name = _name.Trim(),
+                name = _name.Trim()
             });
 
         if (!created.Ok || created.Value is null)
@@ -90,7 +90,7 @@ public partial class WorkCenterCreate
                 laborRatePerHour = new { amount = labor, currency = Currency },
                 machineRatePerHour = new { amount = machine, currency = Currency },
                 overheadPercentage = overhead.ToString("0.0000", CultureInfo.InvariantCulture),
-                effectiveFrom = effectiveFrom.ToString("yyyy-MM-dd"),
+                effectiveFrom = effectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
             },
             ifMatch: created.Value.Version);
 
@@ -110,7 +110,7 @@ public partial class WorkCenterCreate
         _machineRate = "";
         _overhead = "0";
         await OnCreated.InvokeAsync(rated.Value);
-        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-work-center");
+        await Js.InvokeVoidAsync("mwShell.closeCreatePanel", "create-work-center");
     }
 
     private static bool TryMoney(string raw, out string formatted)

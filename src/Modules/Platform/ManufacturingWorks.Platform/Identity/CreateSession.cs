@@ -116,7 +116,7 @@ public static class CreateSession
             {
                 FailedAttempts = 0,
                 LockedUntil = null,
-                LastFailedAttemptAt = null,
+                LastFailedAttemptAt = null
             });
         }
 
@@ -198,7 +198,7 @@ public static class CreateSession
         {
             FailedAttempts = failures,
             LastFailedAttemptAt = now,
-            LockedUntil = locked ? now + LockoutWindow : null,
+            LockedUntil = locked ? now + LockoutWindow : null
         });
 
         await database.SaveChangesAsync(cancellationToken);

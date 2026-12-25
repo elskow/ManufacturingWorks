@@ -22,7 +22,7 @@ public static class RoleCatalog
         ["sales-representative"] = "Sales representative",
         ["sales-manager"] = "Sales manager",
         ["accountant"] = "Accountant",
-        ["controller"] = "Controller",
+        ["controller"] = "Controller"
     };
 
     public static IReadOnlySet<string> AllPermissions { get; } =
@@ -60,7 +60,7 @@ public static class RoleCatalog
                 "platform.tenant.provision",
                 "platform.tenant.read",
                 "platform.tenant.export",
-                "platform.audit.read",
+                "platform.audit.read"
             ],
             [Viewer] =
             [
@@ -73,7 +73,7 @@ public static class RoleCatalog
                 "procurement.read",
                 "quality.read",
                 "sales.read",
-                "reporting.view",
+                "reporting.view"
             ],
             ["procurement-buyer"] =
             [
@@ -87,7 +87,7 @@ public static class RoleCatalog
                 "procurement.order.manage",
                 "procurement.po.amend",
                 "procurement.receipt.post",
-                "procurement.return.manage",
+                "procurement.return.manage"
             ],
             ["procurement-manager"] =
             [
@@ -105,7 +105,7 @@ public static class RoleCatalog
                 "procurement.po.waive",
                 "procurement.receipt.post",
                 "procurement.return.manage",
-                "procurement.match.override",
+                "procurement.match.override"
             ],
             ["production-planner"] =
             [
@@ -120,7 +120,7 @@ public static class RoleCatalog
                 "manufacturing.order.complete",
                 "manufacturing.order.cancel",
                 "manufacturing.material.request",
-                "manufacturing.operation.override",
+                "manufacturing.operation.override"
             ],
             ["shop-floor"] =
             [
@@ -129,7 +129,7 @@ public static class RoleCatalog
                 "manufacturing.material.request",
                 "manufacturing.consumption.record",
                 "manufacturing.progress.record",
-                "manufacturing.order.complete",
+                "manufacturing.order.complete"
             ],
             ["quality-inspector"] =
             [
@@ -138,7 +138,7 @@ public static class RoleCatalog
                 "quality.inspection.record",
                 "quality.equipment.manage",
                 "quality.nonconformance.record",
-                "quality.history.read",
+                "quality.history.read"
             ],
             ["quality-manager"] =
             [
@@ -151,7 +151,7 @@ public static class RoleCatalog
                 "quality.equipment.manage",
                 "quality.capa.manage",
                 "quality.certificate.issue",
-                "quality.history.read",
+                "quality.history.read"
             ],
             ["sales-representative"] =
             [
@@ -159,7 +159,7 @@ public static class RoleCatalog
                 "sales.read",
                 "sales.order.manage",
                 "sales.delivery.manage",
-                "sales.return.manage",
+                "sales.return.manage"
             ],
             ["sales-manager"] =
             [
@@ -169,7 +169,7 @@ public static class RoleCatalog
                 "sales.discount.override",
                 "sales.credit.override",
                 "sales.delivery.manage",
-                "sales.return.manage",
+                "sales.return.manage"
             ],
             ["accountant"] =
             [
@@ -181,7 +181,7 @@ public static class RoleCatalog
                 "accounting.ledger.post",
                 "manufacturing.read",
                 "manufacturing.order.close",
-                "reporting.view",
+                "reporting.view"
             ],
             ["controller"] =
             [
@@ -198,8 +198,8 @@ public static class RoleCatalog
                 "accounting.invoice.match.override",
                 "accounting.period.close",
                 "accounting.period.reopen",
-                "reporting.view",
-            ],
+                "reporting.view"
+            ]
         };
 
         var tenantPermissions = roles
@@ -242,7 +242,7 @@ public static class RoleCatalog
                 "quality.disposition.decide",
                 "quality.equipment.manage",
                 "accounting.invoice.match.override",
-                "accounting.tax.submit",
+                "accounting.tax.submit"
             ])
             .Distinct(StringComparer.Ordinal)
             .OrderBy(permission => permission, StringComparer.Ordinal)

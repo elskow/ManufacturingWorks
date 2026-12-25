@@ -2,11 +2,8 @@ using ManufacturingWorks.Contracts;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Sales;
 
@@ -42,7 +39,7 @@ internal static partial class QuotationsEndpoints
                 new Dictionary<string, string>
                 {
                     ["legalEntityId"] = "Required.",
-                    ["customerId"] = "Required.",
+                    ["customerId"] = "Required."
                 });
         }
 
@@ -93,7 +90,7 @@ internal static partial class QuotationsEndpoints
             TotalAmount = draft.TotalAmount,
             CreatedBy = session.UserId,
             CreatedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
         var revision = new QuotationRevision
         {
@@ -110,7 +107,7 @@ internal static partial class QuotationsEndpoints
             TotalAmount = draft.TotalAmount,
             CreatedBy = session.UserId,
             CreatedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Quotations.Add(quotation);
@@ -150,8 +147,8 @@ internal static partial class QuotationsEndpoints
                         x.PriceListCode,
                         x.PriceBreakMinimumQuantity,
                         x.DiscountPercent,
-                        x.LineAmount,
-                    }),
+                        x.LineAmount
+                    })
                 },
                 now,
                 SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
@@ -173,7 +170,7 @@ internal static partial class QuotationsEndpoints
                     quotation.TotalAmount,
                     revisionId,
                     revisionNumber = revision.RevisionNumber,
-                    lineCount = draft.Lines.Count,
+                    lineCount = draft.Lines.Count
                 }),
             cancellationToken);
 

@@ -8,7 +8,7 @@ public sealed class ProcurementAttachmentEntityValidator(ProcurementDbContext da
     public bool Supports(string entityType) => entityType switch
     {
         "inventory.goods_receipt" or "procurement.purchase_order" or "procurement.purchase_return" => true,
-        _ => false,
+        _ => false
     };
 
     public async Task<AttachmentEntityScope?> ResolveAsync(
@@ -34,7 +34,7 @@ public sealed class ProcurementAttachmentEntityValidator(ProcurementDbContext da
                 .Where(x => x.TenantId == tenantId && x.Id == entityId)
                 .Select(x => new AttachmentEntityScope("legal_entity", x.LegalEntityId, x.Status == PurchaseReturnStatuses.Draft))
                 .FirstOrDefaultAsync(cancellationToken),
-            _ => null,
+            _ => null
         };
     }
 }

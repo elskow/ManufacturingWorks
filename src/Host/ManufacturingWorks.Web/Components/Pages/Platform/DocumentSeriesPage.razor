@@ -6,9 +6,9 @@
     <Tabs><ProcessFlow AppKey="administration" /></Tabs>
 </AppPageHeader>
 
-@if (!_canManage)
+@if (!CanManage)
 {
-    <EmptyState Icon="Lucide.FileText" Title="@UiText.T("Document series is restricted")" Description="@UiText.T("Your role does not hold {0}.", "platform.series.manage")" />
+    <EmptyState Icon="FileText" Title="@UiText.T("Document series is restricted")" Description="@UiText.T("Your role does not hold {0}.", "platform.series.manage")" />
 }
 else if (_loading)
 {
@@ -64,7 +64,7 @@ else
 
         @if (_entityId is null)
         {
-            <EmptyState Icon="Lucide.Building" Title="@UiText.T("No active legal entity")" Description="@UiText.T("Create an active legal entity before adding document series.")" Href="/structure/entities" LinkLabel="@UiText.T("Open legal entities")" />
+            <EmptyState Icon="Building" Title="@UiText.T("No active legal entity")" Description="@UiText.T("Create an active legal entity before adding document series.")" Href="/structure/entities" LinkLabel="@UiText.T("Open legal entities")" />
         }
         else
         {
@@ -136,7 +136,7 @@ else
 
                 @if (FilteredSeries.Count == 0)
                 {
-                    <EmptyState Icon="Lucide.FileText" Title="@UiText.T("No series for this legal entity")" Description="@UiText.T("Create a series for a module and document type in the current or a future year.")" />
+                    <EmptyState Icon="FileText" Title="@UiText.T("No series for this legal entity")" Description="@UiText.T("Create a series for a module and document type in the current or a future year.")" />
                 }
                 else
                 {

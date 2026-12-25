@@ -7,9 +7,9 @@
     <Tabs><ProcessFlow AppKey="administration" /></Tabs>
 </AppPageHeader>
 
-@if (!_canConfigure)
+@if (!CanConfigure)
 {
-    <EmptyState Icon="Lucide.Shield" Title="@UiText.T("Approval configuration is restricted")" Description="@UiText.T("Your role does not hold platform.approval.configure.")" />
+    <EmptyState Icon="Shield" Title="@UiText.T("Approval configuration is restricted")" Description="@UiText.T("Your role does not hold platform.approval.configure.")" />
 }
 else if (_loading)
 {
@@ -152,7 +152,7 @@ else
                 </div>
                 @if (_configurations.Count == 0)
                 {
-                    <EmptyState Icon="Lucide.Shield" Title="@UiText.T("No approval configurations yet")" Description="@UiText.T("Save a threshold rule to require approval for a document type in this legal entity.")" />
+                    <EmptyState Icon="Shield" Title="@UiText.T("No approval configurations yet")" Description="@UiText.T("Save a threshold rule to require approval for a document type in this legal entity.")" />
                 }
                 else
                 {
@@ -177,10 +177,10 @@ else
                                         <td class="font-mono text-[0.82em] font-semibold">@configuration.DocumentType</td>
                                         <td class="text-right">@configuration.Threshold.ToString("0.0000", CultureInfo.InvariantCulture)</td>
                                         <td>@configuration.ApproverRoleCode</td>
-                                        <td>@configuration.EffectiveFrom.ToString("yyyy-MM-dd")</td>
+                                        <td>@configuration.EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
                                         <td>@(configuration.SegregationRequired ? UiText.T("Config.Required") : UiText.T("Config.NotRequired"))</td>
                                         <td><span class="@ActiveClass(configuration.IsActive)">@(configuration.IsActive ? UiText.T("Active") : UiText.T("Inactive"))</span></td>
-                                        <td>@configuration.CreatedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                                        <td>@configuration.CreatedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</td>
                                     </tr>
                                 }
                             </tbody>
@@ -199,7 +199,7 @@ else
 
                 <p class="mt-0 mb-3 text-xs text-muted">@UiText.T("The band with the greatest minimum not exceeding the document amount applies instead of the single-step configuration. Steps decide in order; the same user cannot decide two steps.")</p>
 
-                @if (_canConfigure)
+                @if (CanConfigure)
                 {
                     <form class="grid gap-3 border border-line rounded-control bg-surface-2 px-4 py-3 mb-3" @onsubmit="CreateBandAsync" @onsubmit:preventDefault>
                         <div class="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] items-end gap-3">
@@ -228,7 +228,7 @@ else
 
                 @if (_bands.Count == 0)
                 {
-                    <EmptyState Icon="Lucide.Shield" Title="@UiText.T("No amount bands yet")" Description="@UiText.T("Amounts fall back to the single-step configurations above until a band matches.")" />
+                    <EmptyState Icon="Shield" Title="@UiText.T("No amount bands yet")" Description="@UiText.T("Amounts fall back to the single-step configurations above until a band matches.")" />
                 }
                 else
                 {
@@ -250,7 +250,7 @@ else
                                         <td class="font-mono text-[0.82em] font-semibold">@band.DocumentType</td>
                                         <td class="text-right">@band.MinAmount.ToString("0.0000", CultureInfo.InvariantCulture)</td>
                                         <td>@string.Join(" → ", band.Steps.OrderBy(x => x.StepOrder).Select(x => x.ApproverRoleCode))</td>
-                                        <td>@band.EffectiveFrom.ToString("yyyy-MM-dd")</td>
+                                        <td>@band.EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
                                     </tr>
                                 }
                             </tbody>
@@ -261,7 +261,7 @@ else
         }
         else
         {
-            <EmptyState Icon="Lucide.Building" Title="@UiText.T("No active legal entity")" Description="@UiText.T("Create an active legal entity before configuring approval thresholds.")" Href="/structure/entities" LinkLabel="@UiText.T("Open legal entities")" />
+            <EmptyState Icon="Building" Title="@UiText.T("No active legal entity")" Description="@UiText.T("Create an active legal entity before configuring approval thresholds.")" Href="/structure/entities" LinkLabel="@UiText.T("Open legal entities")" />
         }
     </div>
 }

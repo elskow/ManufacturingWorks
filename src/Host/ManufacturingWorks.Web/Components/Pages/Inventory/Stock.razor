@@ -1,6 +1,5 @@
 @page "/stock"
 @page "/stock/{Section}"
-@using System.Globalization
 @using ManufacturingWorks.Web.Components.Pages.Inventory.Panels.Availability
 @using ManufacturingWorks.Web.Components.Pages.Inventory.Panels.Balances
 @using ManufacturingWorks.Web.Components.Pages.Inventory.Panels.Ledger
@@ -128,7 +127,7 @@ else
                 <div><dt>@UiText.T("Adjustment approval")</dt><dd>@UiText.T("An adjustment whose absolute value is above {0} needs a second approver before it posts.", ApprovalThresholdLabel)</dd></div>
                 <div><dt>@UiText.T("Reason codes")</dt><dd>@UiText.T("Pick the reason that explains the correction; Other takes a short code of at most 48 characters and is kept on the ledger.")</dd></div>
             </dl>
-            <p class="m-0 mt-2 text-xs text-muted">@((Microsoft.AspNetCore.Components.MarkupString)UiText.T("Moving stock between locations? Open {0}. Need a physical recount? Use {1}.", "<a href='/stock/moves'>" + UiText.T("Stock moves") + "</a>", "<a href='/stock/cycle-counts'>" + UiText.T("Cycle counts") + "</a>"))</p>
+            <p class="m-0 mt-2 text-xs text-muted">@((MarkupString)UiText.T("Moving stock between locations? Open {0}. Need a physical recount? Use {1}.", "<a href='/stock/moves'>" + UiText.T("Stock moves") + "</a>", "<a href='/stock/cycle-counts'>" + UiText.T("Cycle counts") + "</a>"))</p>
         </details>
 
         @if (_entityId is null)
@@ -137,11 +136,11 @@ else
         }
         else if (_warehouseId is null)
         {
-            <p class="text-muted mt-3 mb-0">@((Microsoft.AspNetCore.Components.MarkupString)UiText.T("{0} has no active warehouse. Create one under {1}.", System.Net.WebUtility.HtmlEncode(EntityLabel), "<a href='/structure/warehouses'>" + UiText.T("Warehouses") + "</a>"))</p>
+            <p class="text-muted mt-3 mb-0">@((MarkupString)UiText.T("{0} has no active warehouse. Create one under {1}.", System.Net.WebUtility.HtmlEncode(EntityLabel), "<a href='/structure/warehouses'>" + UiText.T("Warehouses") + "</a>"))</p>
         }
         else if (_locationId is null)
         {
-            <p class="text-muted mt-3 mb-0">@((Microsoft.AspNetCore.Components.MarkupString)UiText.T("{0} has no active storage location. Add one under {1}.", System.Net.WebUtility.HtmlEncode(WarehouseCode(_warehouseId)), "<a href='/structure/locations'>" + UiText.T("Storage locations") + "</a>"))</p>
+            <p class="text-muted mt-3 mb-0">@((MarkupString)UiText.T("{0} has no active storage location. Add one under {1}.", System.Net.WebUtility.HtmlEncode(WarehouseCode(_warehouseId)), "<a href='/structure/locations'>" + UiText.T("Storage locations") + "</a>"))</p>
         }
     </section>
     }

@@ -1,12 +1,9 @@
-using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Sales;
 
@@ -213,7 +210,7 @@ internal static partial class DeliveryRequestsEndpoints
         var updatedOrder = order with
         {
             Version = order.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(order).CurrentValues.SetValues(updatedOrder);
@@ -225,7 +222,7 @@ internal static partial class DeliveryRequestsEndpoints
             CancelledAt = now,
             CancellationReason = reason.Length == 0 ? null : reason,
             Version = delivery.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(delivery).CurrentValues.SetValues(updated);
@@ -241,7 +238,7 @@ internal static partial class DeliveryRequestsEndpoints
             database.Entry(pickTask).CurrentValues.SetValues(pickTask with
             {
                 Status = PickTaskStatuses.Cancelled,
-                Version = pickTask.Version + 1,
+                Version = pickTask.Version + 1
             });
         }
 
@@ -285,7 +282,7 @@ internal static partial class DeliveryRequestsEndpoints
                         shipmentNumber = x.ShipmentNumber,
                         x.Carrier,
                         x.TrackingNumber,
-                        x.Version,
+                        x.Version
                     }),
                     lines = deliveryLines.Select(x => new
                     {
@@ -295,8 +292,8 @@ internal static partial class DeliveryRequestsEndpoints
                         x.Uom,
                         x.LotId,
                         x.SerialId,
-                        x.StorageLocationId,
-                    }),
+                        x.StorageLocationId
+                    })
                 },
                 now,
                 correlationId));
@@ -317,7 +314,7 @@ internal static partial class DeliveryRequestsEndpoints
                     updated.Version,
                     reason = updated.CancellationReason,
                     releasedReservations = released,
-                    cancelledShipments = cancelledShipments.Count,
+                    cancelledShipments = cancelledShipments.Count
                 }),
             cancellationToken);
 
@@ -334,7 +331,7 @@ internal static partial class DeliveryRequestsEndpoints
                     {
                         status = shipment.Status,
                         shipment.Version,
-                        reason = updated.CancellationReason,
+                        reason = updated.CancellationReason
                     }),
                 cancellationToken);
         }

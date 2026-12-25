@@ -122,7 +122,7 @@ internal static class PriceListsCreateEndpoint
             Code = code,
             Name = name,
             CurrencyCode = currencyCode,
-            IsActive = true,
+            IsActive = true
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -192,7 +192,7 @@ internal static class PriceListsDeactivateEndpoint
         var after = priceList with
         {
             IsActive = false,
-            Version = priceList.Version + 1,
+            Version = priceList.Version + 1
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);

@@ -1,13 +1,10 @@
 using System.Security.Claims;
 using System.Text.Json;
-using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace ManufacturingWorks.Procurement;
 
@@ -59,7 +56,7 @@ internal static class GoodsReceiptIntakeEndpoint
                 new Dictionary<string, string>
                 {
                     ["externalSystem"] = "Required.",
-                    ["externalId"] = "Required.",
+                    ["externalId"] = "Required."
                 });
         }
 

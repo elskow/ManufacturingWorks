@@ -29,7 +29,7 @@ public static class WebhookCatalog
             "TaxInvoiceCoretaxSubmissionCompleted",
             "TaxInvoiceCoretaxSubmissionRequested",
             "TaxInvoiceIssued",
-            "TaxReportGenerated",
+            "TaxReportGenerated"
         ]),
         new("Inventory",
         [
@@ -46,7 +46,7 @@ public static class WebhookCatalog
             "SalesReturnReceived",
             "StockAdjusted",
             "StockStatusChanged",
-            "StockTransferred",
+            "StockTransferred"
         ]),
         new("Manufacturing",
         [
@@ -83,7 +83,7 @@ public static class WebhookCatalog
             "WorkCenterRateRemoved",
             "WorkCenterRateUpdated",
             "WorkCenterReactivated",
-            "WorkCenterUpdated",
+            "WorkCenterUpdated"
         ]),
         new("MasterData",
         [
@@ -92,7 +92,7 @@ public static class WebhookCatalog
             "ItemDeactivated",
             "ItemUpdated",
             "PaymentTermsChanged",
-            "UomConversionChanged",
+            "UomConversionChanged"
         ]),
         new("Platform",
         [
@@ -106,7 +106,7 @@ public static class WebhookCatalog
             "ApprovalBandChanged",
             "TenantSettingsChanged",
             "TenantProvisioningRequested",
-            "LegalEntityProvisioningRequested",
+            "LegalEntityProvisioningRequested"
         ]),
         new("Procurement",
         [
@@ -116,7 +116,7 @@ public static class WebhookCatalog
             "PurchaseOrderClosed",
             "PurchaseOrderIssued",
             "PurchaseRequisitionApproved",
-            "PurchaseReturnPosted",
+            "PurchaseReturnPosted"
         ]),
         new("Quality",
         [
@@ -139,7 +139,7 @@ public static class WebhookCatalog
             "InspectionResultRecorded",
             "NonconformanceCorrected",
             "NonconformanceRecorded",
-            "NonconformanceVoided",
+            "NonconformanceVoided"
         ]),
         new("Sales",
         [
@@ -169,8 +169,8 @@ public static class WebhookCatalog
             "ShipmentCreated",
             "ShipmentDelivered",
             "ShipmentDispatched",
-            "ShipmentStatusChanged",
-        ]),
+            "ShipmentStatusChanged"
+        ])
     ];
 
     private static readonly HashSet<string> Types = Modules

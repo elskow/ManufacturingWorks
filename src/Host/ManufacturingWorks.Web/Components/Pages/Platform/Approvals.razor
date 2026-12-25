@@ -69,14 +69,14 @@ else
                     <h2 class="m-0 text-base leading-[1.3] font-semibold">@UiText.T("Newest first")</h2>
                 </div>
                 <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="LoadInstancesAsync" disabled="@_busy">
-                    <Blazicon Svg="@(Lucide.RefreshCw.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <Blazicon Svg="@(RefreshCw.WithSize("13px"))" aria-hidden="true" focusable="false" />
                     <span>@UiText.T("Refresh")</span>
                 </button>
             </div>
 
             @if (_instances.Count == 0)
             {
-                <EmptyState Icon="Lucide.Inbox"
+                <EmptyState Icon="Inbox"
                             Title="@UiText.T("No approval instances")"
                             Description="@UiText.T("Approval requests you created or can decide under your role assignments will appear here.")" />
             }
@@ -109,7 +109,7 @@ else
                                     <td class="text-right">@instance.Amount.ToString("0.0000", CultureInfo.InvariantCulture) @instance.Currency</td>
                                     <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(instance.Status)">@Display.Label(instance.Status)</span></td>
                                     <td class="font-mono text-xs">@ShortId(instance.RequestedByUserId)</td>
-                                    <td>@instance.CreatedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                                    <td>@instance.CreatedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</td>
                                     <td>
                                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs" @onclick="() => OpenDetail(instance)">
                                             <Blazicon Svg="@(Lucide.Search.WithSize("13px"))" aria-hidden="true" focusable="false" />
@@ -136,7 +136,7 @@ else
                     <div class="flex flex-wrap items-center gap-2">
                         <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(selected.Status)">@Display.Label(selected.Status)</span>
                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs" @onclick="CloseDetail">
-                            <Blazicon Svg="@(Lucide.X.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                            <Blazicon Svg="@(X.WithSize("13px"))" aria-hidden="true" focusable="false" />
                             <span>@UiText.T("Close")</span>
                         </button>
                     </div>
@@ -150,9 +150,9 @@ else
                     <div><dt>@UiText.T("Amount")</dt><dd>@selected.Amount.ToString("0.0000", CultureInfo.InvariantCulture) @selected.Currency</dd></div>
                     <div><dt>@UiText.T("Step")</dt><dd>@UiText.T("{0} of {1}", selected.CurrentStepOrder, selected.TotalSteps)</dd></div>
                     <div><dt>@UiText.T("Requested by")</dt><dd class="font-mono text-[0.82em]">@selected.RequestedByUserId</dd></div>
-                    <div><dt>@UiText.T("Created")</dt><dd>@selected.CreatedAt.ToString("yyyy-MM-dd HH:mm")</dd></div>
+                    <div><dt>@UiText.T("Created")</dt><dd>@selected.CreatedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</dd></div>
                     <div><dt>@UiText.T("Decided by")</dt><dd class="font-mono text-[0.82em]">@(selected.DecidedByUserId is { } decidedBy ? decidedBy.ToString() : "—")</dd></div>
-                    <div><dt>@UiText.T("Decided at")</dt><dd>@(selected.DecidedAt is { } decidedAt ? decidedAt.ToString("yyyy-MM-dd HH:mm") : "—")</dd></div>
+                    <div><dt>@UiText.T("Decided at")</dt><dd>@(selected.DecidedAt is { } decidedAt ? decidedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : "—")</dd></div>
                     <div class="col-span-full"><dt>@UiText.T("Reason")</dt><dd>@(string.IsNullOrWhiteSpace(selected.Reason) ? UiText.T("None") : selected.Reason)</dd></div>
                     <div><dt>@UiText.T("Version")</dt><dd>@selected.Version</dd></div>
                 </dl>
@@ -180,7 +180,7 @@ else
                                         <td class="font-mono text-[0.82em]">@step.ApproverRoleCode</td>
                                         <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(step.Status)">@Display.Label(step.Status)</span></td>
                                         <td class="font-mono text-[0.82em]">@(step.DecidedByUserId is { } decider ? ShortId(decider) : "—")</td>
-                                        <td>@(step.DecidedAt is { } stepDecidedAt ? stepDecidedAt.ToString("yyyy-MM-dd HH:mm") : "—")</td>
+                                        <td>@(step.DecidedAt is { } stepDecidedAt ? stepDecidedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : "—")</td>
                                         <td>@(string.IsNullOrWhiteSpace(step.Reason) ? "—" : step.Reason)</td>
                                     </tr>
                                 }
@@ -204,11 +204,11 @@ else
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
                             <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" type="submit" disabled="@_busy">
-                                <Blazicon Svg="@(Lucide.CircleCheck.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                <Blazicon Svg="@(CircleCheck.WithSize("13px"))" aria-hidden="true" focusable="false" />
                                 <span>@(_busy ? UiText.T("Working…") : UiText.T("Approve"))</span>
                             </button>
                             <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-danger-line bg-surface px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-danger-text hover:bg-danger-bg disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" type="button" @onclick="RejectAsync" disabled="@_busy">
-                                <Blazicon Svg="@(Lucide.X.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                <Blazicon Svg="@(X.WithSize("13px"))" aria-hidden="true" focusable="false" />
                                 <span>@UiText.T("Reject")</span>
                             </button>
                         </div>

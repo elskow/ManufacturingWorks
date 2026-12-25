@@ -49,7 +49,7 @@ internal static class CreateOrganization
             Code = code,
             Name = name,
             Status = PlatformStatuses.Active,
-            CreatedAt = DateTimeOffset.UtcNow,
+            CreatedAt = DateTimeOffset.UtcNow
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);

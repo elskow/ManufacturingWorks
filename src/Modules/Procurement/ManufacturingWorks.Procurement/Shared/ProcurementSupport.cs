@@ -1,4 +1,3 @@
-using ManufacturingWorks.Contracts;
 using System.Globalization;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -6,12 +5,8 @@ using System.Text;
 using System.Text.Json;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
 
 namespace ManufacturingWorks.Procurement;
 
@@ -199,7 +194,7 @@ internal static class ProcurementRequest
             Key = key,
             RequestFingerprint = fingerprint,
             ResourceId = resourceId,
-            CreatedAt = now,
+            CreatedAt = now
         });
 }
 
@@ -231,7 +226,7 @@ internal static class ProcurementScope
                 new Dictionary<string, string>
                 {
                     ["warehouseId"] = warehouseId.ToString(),
-                    ["legalEntityId"] = legalEntityId.ToString(),
+                    ["legalEntityId"] = legalEntityId.ToString()
                 });
         }
 
@@ -275,7 +270,7 @@ internal static class ProcurementScope
                 new Dictionary<string, string>
                 {
                     ["storageLocationId"] = storageLocationId.ToString(),
-                    ["warehouseId"] = warehouseId.ToString(),
+                    ["warehouseId"] = warehouseId.ToString()
                 });
         }
 
@@ -458,7 +453,7 @@ internal static class ProcurementItems
             new Dictionary<string, string>
             {
                 ["counterpartLegalEntityId"] = "Required together with the counterpart document.",
-                [documentField] = "Required together with counterpartLegalEntityId.",
+                [documentField] = "Required together with counterpartLegalEntityId."
             });
     }
 

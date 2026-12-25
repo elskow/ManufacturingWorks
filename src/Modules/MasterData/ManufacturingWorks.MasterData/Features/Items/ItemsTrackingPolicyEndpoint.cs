@@ -73,7 +73,7 @@ internal static class ItemsTrackingPolicyEndpoint
             SerialTracked = serialTracked,
             ExpiryRequired = expiryRequired,
             Version = item.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);

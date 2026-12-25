@@ -1,7 +1,7 @@
 @page "/access"
 @inject ApiClient Api
 @inject SessionStore Session
-@inject IJSRuntime JS
+@inject IJSRuntime Js
 @inject NavigationManager Nav
 @using ManufacturingWorks.Web.Components.Pages.Platform.Panels.Access
 
@@ -11,7 +11,7 @@
     <Tabs><ProcessFlow AppKey="administration" /></Tabs>
 </AppPageHeader>
 
-@if (!_canManage)
+@if (!CanManage)
 {
     <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
         <h2>@UiText.T("Not available")</h2>
@@ -45,7 +45,7 @@ else
                     <h2 id="invitation-created-title">@UiText.T("Invitation created")</h2>
                 </div>
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 max-sm:min-h-11 rounded-control border bg-surface border-line-strong px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="DismissCreated">
-                    <Blazicon Svg="@(Lucide.X.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <Blazicon Svg="@(X.WithSize("13px"))" aria-hidden="true" focusable="false" />
                     <span>@UiText.T("Dismiss")</span>
                 </button>
             </div>
@@ -53,11 +53,11 @@ else
             <div class="flex flex-wrap items-start gap-2">
                 <code class="min-w-0 flex-1 select-all break-all rounded-panel border border-warn-line bg-surface p-3 font-mono text-[0.8125rem] text-ink">@InvitationLink(_created)</code>
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 max-sm:min-h-11 rounded-control border bg-surface border-line-strong px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="CopyInvitationLinkAsync">
-                    <Blazicon Svg="@((_linkCopied ? Lucide.CircleCheck : Lucide.Clipboard).WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <Blazicon Svg="@((_linkCopied ? CircleCheck : Clipboard).WithSize("13px"))" aria-hidden="true" focusable="false" />
                     <span>@UiText.T(_linkCopied ? "Copied" : "Copy link")</span>
                 </button>
                 <a class="inline-flex items-center justify-center gap-1.5 min-h-7 max-sm:min-h-11 rounded-control border bg-surface border-line-strong px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 pointer-coarse:min-h-11" href="@InvitationLink(_created)" target="_blank" rel="noopener" aria-label="@UiText.T("Open acceptance page in a new tab")">
-                    <Blazicon Svg="@(Lucide.ArrowRight.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <Blazicon Svg="@(ArrowRight.WithSize("13px"))" aria-hidden="true" focusable="false" />
                     <span>@UiText.T("Open acceptance page")</span>
                 </a>
             </div>
@@ -66,20 +66,20 @@ else
         </section>
     }
 
-    <MembershipsPanel Memberships="_memberships" Roles="_roles" TenantRoles="TenantRoles" CanAssignRoles="_canAssignRoles" Loading="_loading" Busy="_busy"
+    <MembershipsPanel Memberships="_memberships" Roles="_roles" TenantRoles="TenantRoles" CanAssignRoles="CanAssignRoles" Loading="_loading" Busy="_busy"
                       OnManageRoles="OpenAssignments" OnViewSessions="OpenSessions"
                       ActionProblemChanged="SetActionProblem" SuccessChanged="SetSuccess" BusyChanged="SetBusy" ReloadRequested="ReloadAsync" />
 
     <UserSessionsPanel Membership="SelectedSessionMembership" Busy="_busy"
                        SuccessChanged="SetSuccess" BusyChanged="SetBusy" OnClose="CloseSessions" />
 
-    @if (_canAssignRoles)
+    @if (CanAssignRoles)
     {
         <RoleAssignmentsPanel Membership="SelectedMembership" InviteRoles="InviteRoles" Organizations="_organizations" LegalEntities="_legalEntities" Facilities="_facilities" Warehouses="_warehouses" AssignableScopeTypes="AssignableScopeTypes" Busy="_busy"
                               SuccessChanged="SetSuccess" BusyChanged="SetBusy" ReloadRequested="ReloadAsync" OnClose="CloseAssignments" />
     }
 
-    @if (_canAssignRoles)
+    @if (CanAssignRoles)
     {
         <EffectivePermissionsPanel Memberships="_memberships" Roles="_roles" Organizations="_organizations" LegalEntities="_legalEntities" Facilities="_facilities" Warehouses="_warehouses" AssignableScopeTypes="AssignableScopeTypes" Loading="_loading" />
     }

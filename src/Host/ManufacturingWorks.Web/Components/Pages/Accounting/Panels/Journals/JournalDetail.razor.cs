@@ -31,7 +31,7 @@ public partial class JournalDetail
 
     private IReadOnlyList<string> JournalProgressSteps => [UiText.T("Draft"), UiText.T("Posted")];
 
-    private bool _canJournalPost => Session.HasPermission("accounting.journal.post");
+    private bool CanJournalPost => Session.HasPermission("accounting.journal.post");
 
     private static int JournalProgressIndex(string status) =>
         status switch
@@ -91,7 +91,7 @@ public partial class JournalDetail
                 "supplier_payment" => $"/accounting/supplier-payments?entity={entity}&document={id}",
                 "customer_receipt" => $"/accounting/customer-receipts?entity={entity}&document={id}",
                 "journal_entry" => $"/accounting/journals?entity={entity}&journal={id}",
-                _ => null,
+                _ => null
             };
         }
     }

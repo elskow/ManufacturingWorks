@@ -11,6 +11,7 @@ namespace ManufacturingWorks.Reporting;
 
 public static class ReportingModule
 {
+    private static readonly string[] CsvMediaTypes = ["text/csv"];
     public static IServiceCollection AddReportingModule(
         this IServiceCollection services,
         IConfiguration configuration)
@@ -42,10 +43,10 @@ public static class ReportingModule
                 false,
                 null,
                 "csv or json; omitted returns the report JSON."),
-            new Microsoft.AspNetCore.Http.ProducesResponseTypeMetadata(
+            new ProducesResponseTypeMetadata(
                 StatusCodes.Status200OK,
                 typeof(string),
-                new[] { "text/csv" }));
+                CsvMediaTypes));
 
         group.MapGet("/reports/inventory-balances", InventoryReports.InventoryBalances)
             .Produces<InventoryBalanceReport>();

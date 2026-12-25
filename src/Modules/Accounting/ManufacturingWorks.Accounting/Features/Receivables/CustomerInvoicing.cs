@@ -1,16 +1,10 @@
 using ManufacturingWorks.Contracts;
-using System.Globalization;
-using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using ContractCreditExposure = ManufacturingWorks.Contracts.Accounting.CreditExposure;
 using ContractCustomerInvoiceRequest = ManufacturingWorks.Contracts.Accounting.CustomerInvoiceRequest;
 using ContractCustomerInvoiceResult = ManufacturingWorks.Contracts.Accounting.CustomerInvoiceResult;
-using ContractICreditExposureReader = ManufacturingWorks.Contracts.Accounting.ICreditExposureReader;
 using ContractICustomerInvoicing = ManufacturingWorks.Contracts.Accounting.ICustomerInvoicing;
 
 namespace ManufacturingWorks.Accounting;
@@ -58,7 +52,7 @@ public sealed class CustomerInvoicing(
             request.Currency,
             request.PaymentTermsCode,
             request.TaxRegistration,
-            request.Lines,
+            request.Lines
         });
 
         var idempotent = await Subledger.FindIdempotencyAsync(
@@ -214,7 +208,7 @@ public sealed class CustomerInvoicing(
             OpenAmount = 0m,
             CreatedByUserId = actorUserId,
             CreatedAt = now,
-            Version = 1,
+            Version = 1
         };
 
         var lines = CustomerInvoicePosting.Lines(invoiceId, tenantId, prepared);
@@ -308,7 +302,7 @@ public sealed class CustomerInvoicing(
                     result.Invoice.DeliveryId,
                     status = result.Invoice.Status,
                     result.Invoice.OpenAmount,
-                    journalEntryId = result.Journal.Entry.Id,
+                    journalEntryId = result.Journal.Entry.Id
                 }),
             cancellationToken);
 

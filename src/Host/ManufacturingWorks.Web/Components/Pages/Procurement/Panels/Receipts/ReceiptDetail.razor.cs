@@ -6,7 +6,7 @@ namespace ManufacturingWorks.Web.Components.Pages.Procurement.Panels.Receipts;
 
 public partial class ReceiptDetail
 {
-    [Parameter, EditorRequired] public GoodsReceipt Receipt { get; set; } = default!;
+    [Parameter, EditorRequired] public GoodsReceipt Receipt { get; set; } = null!;
 
     [Parameter, EditorRequired] public IReadOnlyList<PurchaseOrder> Orders { get; set; } = [];
 

@@ -1,4 +1,3 @@
-@using System.Globalization
 
     <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
         <div class="m-0 mb-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2.5 [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
@@ -23,7 +22,7 @@
 
             @if (_reconciliation.Balances.All(row => row.Matches) && _reconciliation.Valuations.All(row => row.Matches) && _reconciliation.Layers.All(row => row.Matches))
             {
-                <EmptyState Icon="Lucide.Scale" Title="@UiText.T("Ledger and projections agree")" Description="@UiText.T("Every balance, valuation, and FIFO cost layer aggregate matches for this legal entity.")" />
+                <EmptyState Icon="Scale" Title="@UiText.T("Ledger and projections agree")" Description="@UiText.T("Every balance, valuation, and FIFO cost layer aggregate matches for this legal entity.")" />
             }
             else
             {

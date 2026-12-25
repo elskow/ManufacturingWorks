@@ -1,10 +1,6 @@
+using System.Globalization;
 using ManufacturingWorks.Contracts;
-using System.Security.Claims;
-using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
-using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Manufacturing;
 
@@ -69,7 +65,7 @@ internal static class WorkCenterQueries
         return rate ?? throw new Rejection(
             RejectionCodes.MANUFACTURING_RATE_MISSING,
             "No work-center rate covers the report's business date.",
-            new Dictionary<string, string> { ["workCenterId"] = workCenterId.ToString(), ["date"] = businessDate.ToString("yyyy-MM-dd") });
+            new Dictionary<string, string> { ["workCenterId"] = workCenterId.ToString(), ["date"] = businessDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
     }
 
     internal static WorkCenterView View(WorkCenter workCenter, IEnumerable<WorkCenterRate> rates) => new(
@@ -92,7 +88,7 @@ internal static class WorkCenterQueries
         rate.WorkCenterId,
         Format.Money(rate.LaborRatePerHour, rate.Currency),
         Format.Money(rate.MachineRatePerHour, rate.Currency),
-        rate.OverheadPercentage.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture),
+        rate.OverheadPercentage.ToString("0.0000", CultureInfo.InvariantCulture),
         rate.EffectiveFrom,
         rate.EffectiveTo);
 }

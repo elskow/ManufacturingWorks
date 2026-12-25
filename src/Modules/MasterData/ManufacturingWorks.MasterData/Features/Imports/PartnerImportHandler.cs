@@ -16,14 +16,14 @@ public sealed class PartnerImportHandler(
         "countryCode",
         "isCustomer",
         "isSupplier",
-        "legalEntityId",
+        "legalEntityId"
     ];
 
     private static readonly string[] ImportRequiredColumns =
     [
         "code",
         "name",
-        "countryCode",
+        "countryCode"
     ];
 
     public string Kind => "masterdata.partners";
@@ -212,7 +212,7 @@ public sealed class PartnerImportHandler(
                 LegalEntityId = candidate.LegalEntityId,
                 IsActive = true,
                 CreatedAt = now,
-                UpdatedAt = now,
+                UpdatedAt = now
             });
         }
 

@@ -1,7 +1,6 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Inventory.Panels.Ledger;
@@ -59,14 +58,14 @@ public partial class LedgerPanel
 
     private static readonly string[] StockStatuses =
     [
-        "available", "quality_hold", "blocked", "scrap",
+        "available", "quality_hold", "blocked", "scrap"
     ];
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
     private const string TableClass =
         "w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_th:first-child]:min-w-36 [&_td:first-child]:font-medium";
@@ -120,7 +119,7 @@ public partial class LedgerPanel
                 "value" => _ledger.OrderBy(entry => entry.Value.AmountValue),
                 "source" => _ledger.OrderBy(entry => entry.Source.DocumentNumber ?? "", StringComparer.OrdinalIgnoreCase),
                 "actor" => _ledger.OrderBy(entry => entry.ActorEmail ?? entry.ActorUserId.ToString(), StringComparer.OrdinalIgnoreCase),
-                _ => _ledger.OrderBy(entry => entry.OccurredAt),
+                _ => _ledger.OrderBy(entry => entry.OccurredAt)
             };
 
             return (_ledgerSortDescending ? sorted.Reverse() : sorted).ToList();
@@ -288,7 +287,7 @@ public partial class LedgerPanel
         {
             "inspection" => UiText.T("Inspection record"),
             "nonconformance" => UiText.T("Nonconformance record"),
-            _ => UiText.T("Unnumbered"),
+            _ => UiText.T("Unnumbered")
         };
     }
 
@@ -455,7 +454,7 @@ public partial class LedgerPanel
             UiText.T("Source number"),
             UiText.T("Source document ID"),
             UiText.T("Actor email"),
-            UiText.T("Actor user ID"),
+            UiText.T("Actor user ID")
         };
 
         var rows = entries
@@ -476,12 +475,12 @@ public partial class LedgerPanel
                 entry.Source.DocumentNumber ?? "",
                 entry.Source.DocumentId.ToString(),
                 entry.ActorEmail ?? "",
-                entry.ActorUserId.ToString(),
+                entry.ActorUserId.ToString()
             })
             .ToList();
 
         var fileName = $"stock-ledger-{DateTime.UtcNow:yyyyMMdd-HHmmss}.csv";
-        await JS.InvokeVoidAsync("mwShell.downloadText", fileName, CsvExport.Build(headers, rows), "text/csv;charset=utf-8");
+        await Js.InvokeVoidAsync("mwShell.downloadText", fileName, CsvExport.Build(headers, rows), "text/csv;charset=utf-8");
     }
 
     private string ItemLabel(Guid itemId)
@@ -527,7 +526,7 @@ public partial class LedgerPanel
     {
         "sales_order" => UiText.T("Sales order"),
         "production_order" => UiText.T("Production order"),
-        _ => Display.Label(documentType),
+        _ => Display.Label(documentType)
     };
 
     private static string ShortId(Guid id) => id.ToString()[..8];

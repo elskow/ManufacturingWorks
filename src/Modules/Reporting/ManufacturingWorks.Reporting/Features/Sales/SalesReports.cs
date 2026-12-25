@@ -268,7 +268,7 @@ internal static partial class SalesReports
                 new ReportParameter("@legalEntityId", legalEntityId),
                 new ReportParameter("@from", from),
                 new ReportParameter("@to", to),
-                new ReportParameter("@toInstant", toInstant),
+                new ReportParameter("@toInstant", toInstant)
             ],
             reader => new FulfillmentEntry(
                 reader.Identifier(0),
@@ -312,7 +312,7 @@ internal static partial class SalesReports
             sql,
             [
                 new ReportParameter("@tenantId", tenantId),
-                new ReportParameter("@customerIds", customerIds.ToArray()),
+                new ReportParameter("@customerIds", customerIds.ToArray())
             ],
             reader => new PartnerLabel(
                 reader.Identifier(0),

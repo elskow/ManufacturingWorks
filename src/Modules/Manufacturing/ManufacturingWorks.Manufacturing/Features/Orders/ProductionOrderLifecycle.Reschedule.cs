@@ -1,10 +1,8 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Manufacturing;
 
@@ -114,7 +112,7 @@ internal static partial class ProductionOrderLifecycle
             PlannedStart = plannedStart,
             PlannedFinish = plannedFinish,
             Version = order.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(order).CurrentValues.SetValues(updated);
@@ -142,7 +140,7 @@ internal static partial class ProductionOrderLifecycle
                     plannedStart,
                     plannedFinish,
                     version = updated.Version,
-                    materialRequirementDueDates = dueDates,
+                    materialRequirementDueDates = dueDates
                 },
                 now,
                 correlationId));
@@ -170,7 +168,7 @@ internal static partial class ProductionOrderLifecycle
                     plannedStart,
                     plannedFinish,
                     version = updated.Version,
-                    materialRequirementCount = dueDates.Count,
+                    materialRequirementCount = dueDates.Count
                 }),
             cancellationToken);
 

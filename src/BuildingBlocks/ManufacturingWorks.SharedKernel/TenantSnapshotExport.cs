@@ -2,7 +2,6 @@ using System.Data;
 using System.Data.Common;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace ManufacturingWorks.SharedKernel;
@@ -21,7 +20,7 @@ public static class TenantSnapshotExport
         "key_hash",
         "secret",
         "credentials_protected",
-        "callback_secret_protected",
+        "callback_secret_protected"
     ];
 
     public static async Task WriteTablesAsync(

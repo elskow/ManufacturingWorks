@@ -8,7 +8,7 @@ public sealed class SalesAttachmentEntityValidator(SalesDbContext database) : IA
     public bool Supports(string entityType) => entityType switch
     {
         "sales.quotation" or "sales.order" or "sales.delivery" or "sales.return" => true,
-        _ => false,
+        _ => false
     };
 
     public async Task<AttachmentEntityScope?> ResolveAsync(
@@ -39,7 +39,7 @@ public sealed class SalesAttachmentEntityValidator(SalesDbContext database) : IA
                 .Where(x => x.TenantId == tenantId && x.Id == entityId)
                 .Select(x => new AttachmentEntityScope("legal_entity", x.LegalEntityId, x.Status == SalesReturnStatuses.Draft))
                 .FirstOrDefaultAsync(cancellationToken),
-            _ => null,
+            _ => null
         };
     }
 }

@@ -1,10 +1,7 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Manufacturing;
 
@@ -51,7 +48,7 @@ internal static partial class ProductionOrderLifecycle
             Version = order.Version + 1,
             Status = ProductionOrderStatuses.OnHold,
             HoldReason = reason,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(order).CurrentValues.SetValues(updated);
@@ -75,7 +72,7 @@ internal static partial class ProductionOrderLifecycle
                     previousStatus = order.Status,
                     status = updated.Status,
                     reason,
-                    version = updated.Version,
+                    version = updated.Version
                 },
                 now,
                 correlationId));
@@ -143,7 +140,7 @@ internal static partial class ProductionOrderLifecycle
             Version = order.Version + 1,
             Status = ProductionOrderStatuses.InProgress,
             HoldReason = null,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(order).CurrentValues.SetValues(updated);
@@ -166,7 +163,7 @@ internal static partial class ProductionOrderLifecycle
                     legalEntityId = order.LegalEntityId,
                     previousStatus = order.Status,
                     status = updated.Status,
-                    version = updated.Version,
+                    version = updated.Version
                 },
                 now,
                 correlationId));

@@ -1,11 +1,7 @@
-using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Manufacturing;
 
@@ -66,7 +62,7 @@ internal static partial class ProductionDefinitionsEndpoints
             ActivatedAt = null,
             LockedAt = null,
             CreatedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         var lines = prepared.Lines
@@ -98,7 +94,7 @@ internal static partial class ProductionDefinitionsEndpoints
                     revisionId = revision.Id,
                     revision.RevisionCode,
                     lineCount = lines.Count,
-                    operationCount = operations.Count,
+                    operationCount = operations.Count
                 },
                 now,
                 ManufacturingRequestContext.CorrelationId(context)));

@@ -136,7 +136,7 @@
         }
         else if (_costLayers.Count == 0)
         {
-            <EmptyState Icon="Lucide.Layers" Title="@UiText.T("No remaining cost layers")" Description="@UiText.T("Receipts and production outputs create FIFO cost layers for the selected scope.")" />
+            <EmptyState Icon="Layers" Title="@UiText.T("No remaining cost layers")" Description="@UiText.T("Receipts and production outputs create FIFO cost layers for the selected scope.")" />
         }
         else
         {
@@ -204,7 +204,7 @@
                 @if (_costLayersTruncated)
                 {
                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="LoadMoreCostLayersAsync" disabled="@_costLayersLoadingMore">
-                        <Blazicon Svg="@(Lucide.ChevronDown.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                        <Blazicon Svg="@(ChevronDown.WithSize("13px"))" aria-hidden="true" focusable="false" />
                         <span>@(_costLayersLoadingMore ? UiText.T("Loading…") : UiText.T("Load more"))</span>
                     </button>
                 }

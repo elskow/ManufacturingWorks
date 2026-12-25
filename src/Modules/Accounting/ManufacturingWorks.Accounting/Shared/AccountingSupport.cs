@@ -1,14 +1,8 @@
-using ManufacturingWorks.Contracts;
-using ManufacturingWorks.Contracts.MasterData;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
 
 namespace ManufacturingWorks.Accounting;
 
@@ -39,7 +33,7 @@ internal static class AccountTypes
         Liability,
         Equity,
         Revenue,
-        Expense,
+        Expense
     };
 }
 
@@ -51,7 +45,7 @@ internal static class NormalBalances
     internal static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
         Debit,
-        Credit,
+        Credit
     };
 }
 
@@ -73,7 +67,7 @@ internal static class ControlKinds
         ControlRoles.Expense,
         ControlRoles.GrIr,
         ControlRoles.Bank,
-        ControlRoles.FxGainLoss,
+        ControlRoles.FxGainLoss
     };
 }
 
@@ -103,7 +97,7 @@ internal static class JournalStatuses
     internal static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
         Draft,
-        Posted,
+        Posted
     };
 }
 
@@ -121,7 +115,7 @@ internal static class ManualJournalAccounts
         ControlRoles.Inventory,
         ControlRoles.Wip,
         ControlRoles.GrIr,
-        ControlRoles.ProductionVariance,
+        ControlRoles.ProductionVariance
     };
 
     internal static bool IsRestricted(Account account) =>
@@ -385,7 +379,7 @@ internal static class AccountingReportPeriod
                 new Dictionary<string, string>
                 {
                     ["periodFrom"] = periodFrom is null ? "Required." : "Required with periodTo.",
-                    ["periodTo"] = periodTo is null ? "Required." : "Required with periodFrom.",
+                    ["periodTo"] = periodTo is null ? "Required." : "Required with periodFrom."
                 });
         }
 

@@ -1,7 +1,7 @@
+using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -74,7 +74,7 @@ internal static class WorkCenterCalendarEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "Each exception date appears once in a calendar.",
-                    new Dictionary<string, string> { ["exceptions.date"] = exception.Date.ToString("yyyy-MM-dd") });
+                    new Dictionary<string, string> { ["exceptions.date"] = exception.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
             }
         }
 
@@ -103,7 +103,7 @@ internal static class WorkCenterCalendarEndpoints
                 WorkCenterId = workCenterId,
                 DayOfWeek = dayOfWeek,
                 CapacityMinutes = minutes,
-                Version = 1,
+                Version = 1
             });
         }
 
@@ -117,7 +117,7 @@ internal static class WorkCenterCalendarEndpoints
                 Date = exception.Date,
                 CapacityMinutes = exception.CapacityMinutes,
                 Note = string.IsNullOrWhiteSpace(exception.Note) ? null : exception.Note.Trim(),
-                Version = 1,
+                Version = 1
             });
         }
 
@@ -139,7 +139,7 @@ internal static class WorkCenterCalendarEndpoints
                 {
                     dayCount = days.Count,
                     exceptionCount = exceptions.Count,
-                    version = updatedCenter.Version,
+                    version = updatedCenter.Version
                 }),
             cancellationToken);
 
@@ -187,7 +187,7 @@ internal static class WorkCenterCalendarEndpoints
                 WorkCenterId = workCenterId,
                 DayOfWeek = dayOfWeek,
                 CapacityMinutes = body.CapacityMinutes,
-                Version = 1,
+                Version = 1
             });
         }
         else
@@ -195,7 +195,7 @@ internal static class WorkCenterCalendarEndpoints
             database.Entry(existing).CurrentValues.SetValues(existing with
             {
                 CapacityMinutes = body.CapacityMinutes,
-                Version = existing.Version + 1,
+                Version = existing.Version + 1
             });
         }
 
@@ -321,7 +321,7 @@ internal static class WorkCenterCalendarEndpoints
                 Date = date,
                 CapacityMinutes = body.CapacityMinutes,
                 Note = trimmedNote,
-                Version = 1,
+                Version = 1
             });
         }
         else
@@ -330,7 +330,7 @@ internal static class WorkCenterCalendarEndpoints
             {
                 CapacityMinutes = body.CapacityMinutes,
                 Note = trimmedNote,
-                Version = existing.Version + 1,
+                Version = existing.Version + 1
             });
         }
 
@@ -507,7 +507,7 @@ internal static class WorkCenterCalendarEndpoints
                         order.PlannedStart,
                         operation.SetupMinutes,
                         operation.RunTimeMinutesPerUnit,
-                        operation.PlannedQuantity,
+                        operation.PlannedQuantity
                     }))
             .ToListAsync(cancellationToken);
 
@@ -531,7 +531,7 @@ internal static class WorkCenterCalendarEndpoints
                     WorkCenterId = x.WorkCenterId!.Value,
                     Date = DateOnly.FromDateTime(x.ReportedAt.UtcDateTime),
                     x.LaborMinutes,
-                    x.MachineMinutes,
+                    x.MachineMinutes
                 })
                 .ToListAsync(cancellationToken);
 
@@ -569,7 +569,7 @@ internal static class WorkCenterCalendarEndpoints
     private static WorkCenter Touch(WorkCenter workCenter, DateTimeOffset now) => workCenter with
     {
         Version = workCenter.Version + 1,
-        UpdatedAt = now,
+        UpdatedAt = now
     };
 
     private static void AddCalendarEvent(
@@ -599,7 +599,7 @@ internal static class WorkCenterCalendarEndpoints
                     change,
                     key,
                     value,
-                    version = workCenterVersion,
+                    version = workCenterVersion
                 },
                 now,
                 ManufacturingRequestContext.CorrelationId(context)));

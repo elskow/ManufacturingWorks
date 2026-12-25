@@ -1,7 +1,6 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
-using ManufacturingWorks.Web.Components.Pages.Accounting.Panels;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Accounting.Panels.Journals;
@@ -30,7 +29,7 @@ public partial class JournalsPanel
     private JournalEntry? _selectedJournal;
     private bool _exportingJournals;
     private JournalEntry? _reversalJournal;
-    private string _reversalDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _reversalDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private string _reversalReason = "";
     private string? _reversalKey;
     private bool _busy;
@@ -42,8 +41,8 @@ public partial class JournalsPanel
     private Guid? _loadedEntityId;
     private int _loadVersion;
 
-    private bool _canJournalManage => Session.HasPermission("accounting.journal.manage");
-    private bool _canJournalPost => Session.HasPermission("accounting.journal.post");
+    private bool CanJournalManage => Session.HasPermission("accounting.journal.manage");
+    private bool CanJournalPost => Session.HasPermission("accounting.journal.post");
 
     protected override async Task OnParametersSetAsync()
     {
@@ -244,7 +243,7 @@ public partial class JournalsPanel
 
     private bool MatchesJournal(JournalEntry entry, string query) =>
         entry.DocumentNumber.Contains(query, StringComparison.OrdinalIgnoreCase)
-        || entry.EntryDate.ToString("yyyy-MM-dd").Contains(query, StringComparison.OrdinalIgnoreCase)
+        || entry.EntryDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture).Contains(query, StringComparison.OrdinalIgnoreCase)
         || AccountingInputs.StatusLabel(entry.Status).Contains(query, StringComparison.OrdinalIgnoreCase)
         || EventLabel(entry.EventType).Contains(query, StringComparison.OrdinalIgnoreCase)
         || AccountingInputs.ModuleLabel(entry.Source.Module).Contains(query, StringComparison.OrdinalIgnoreCase)
@@ -287,7 +286,7 @@ public partial class JournalsPanel
             UiText.T("Reverses"),
             UiText.T("Lines"),
             UiText.T("Reason"),
-            UiText.T("Correlation id"),
+            UiText.T("Correlation id")
         };
 
         var rows = FilteredJournals
@@ -302,16 +301,16 @@ public partial class JournalsPanel
                 Display.Money(entry.TotalCredit),
                 entry.Source.DocumentType,
                 entry.Source.DocumentNumber ?? "",
-                entry.PostedAt?.ToString("O") ?? "",
+                entry.PostedAt?.ToString("O", CultureInfo.InvariantCulture) ?? "",
                 entry.ReversesEntryId?.ToString() ?? "",
                 entry.Lines.Count.ToString(CultureInfo.InvariantCulture),
                 entry.Reason ?? "",
-                entry.CorrelationId ?? "",
+                entry.CorrelationId ?? ""
             })
             .ToList();
 
         var fileName = $"journal-entries-{DateTime.UtcNow:yyyyMMdd-HHmmss}.csv";
-        await JS.InvokeVoidAsync("mwShell.downloadText", fileName, CsvExport.Build(headers, rows), "text/csv;charset=utf-8");
+        await Js.InvokeVoidAsync("mwShell.downloadText", fileName, CsvExport.Build(headers, rows), "text/csv;charset=utf-8");
         _exportingJournals = false;
     }
 
@@ -365,15 +364,15 @@ public partial class JournalsPanel
         _actionProblem = null;
         _reversalJournal = entry;
         _selectedJournal = null;
-        _reversalDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+        _reversalDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         _reversalReason = "";
-        await JS.InvokeVoidAsync("mwShell.openCreatePanel", "reverse-journal");
+        await Js.InvokeVoidAsync("mwShell.openCreatePanel", "reverse-journal");
     }
 
     private async Task CancelReversal()
     {
         _reversalJournal = null;
-        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "reverse-journal");
+        await Js.InvokeVoidAsync("mwShell.closeCreatePanel", "reverse-journal");
     }
 
     private async Task ReverseJournalAsync()
@@ -420,7 +419,7 @@ public partial class JournalsPanel
         _success = UiText.T("Reversal {0} posted.", result.Value.DocumentNumber);
         _reversalKey = null;
         _reversalJournal = null;
-        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "reverse-journal");
+        await Js.InvokeVoidAsync("mwShell.closeCreatePanel", "reverse-journal");
         await LoadAsync(entry.LegalEntityId);
         _selectedJournal = _journals.FirstOrDefault(x => x.Id == result.Value.Id);
     }

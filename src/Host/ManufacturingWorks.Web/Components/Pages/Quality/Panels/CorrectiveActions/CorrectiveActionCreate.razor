@@ -1,4 +1,4 @@
-<CreatePanel @ref="_panel" Id="create-corrective-action" Label="@UiText.T("New corrective action")" Description="@UiText.T("Owner, due date, nonconformance, root cause, and action taken.")" Icon="Lucide.Wrench" Compact="@Compact">
+<CreatePanel @ref="_panel" Id="create-corrective-action" Label="@UiText.T("New corrective action")" Description="@UiText.T("Owner, due date, nonconformance, root cause, and action taken.")" Icon="Wrench" Compact="@Compact">
 <ProblemAlert Problem="@_problem" />
 <form @onsubmit="CreateCorrectiveActionAsync" @onsubmit:preventDefault>
     <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
@@ -43,7 +43,7 @@
     </div>
     <div class="flex flex-wrap items-end gap-2">
         <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
-            <Blazicon Svg="@(Lucide.Wrench.WithSize("14px"))" aria-hidden="true" focusable="false" />
+            <Blazicon Svg="@(Wrench.WithSize("14px"))" aria-hidden="true" focusable="false" />
             <span>@(_busy ? UiText.T("Working…") : UiText.T("Create corrective action"))</span>
         </button>
     </div>

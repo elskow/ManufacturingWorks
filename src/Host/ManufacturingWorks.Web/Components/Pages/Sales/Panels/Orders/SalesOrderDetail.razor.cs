@@ -4,19 +4,18 @@ using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
-using static Blazicons.Lucide;
 
 namespace ManufacturingWorks.Web.Components.Pages.Sales.Panels.Orders;
 
 public partial class SalesOrderDetail
 {
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
-    [Parameter, EditorRequired] public SalesOrder Order { get; set; } = default!;
+    [Parameter, EditorRequired] public SalesOrder Order { get; set; } = null!;
 
     [Parameter] public IReadOnlyList<Item> Items { get; set; } = [];
 
@@ -63,9 +62,9 @@ public partial class SalesOrderDetail
     private readonly Dictionary<Guid, ReserveLineState> _reserveStates = [];
     private readonly Dictionary<Guid, List<StorageLocation>> _locations = [];
 
-    private bool _canOrderManage => Session.HasPermission("sales.order.manage");
-    private bool _canCreditOverride => Session.HasPermission("sales.credit.override");
-    private bool _canDelivery => Session.HasPermission("sales.delivery.manage");
+    private bool CanOrderManage => Session.HasPermission("sales.order.manage");
+    private bool CanCreditOverride => Session.HasPermission("sales.credit.override");
+    private bool CanDelivery => Session.HasPermission("sales.delivery.manage");
 
     private Guid? _overrideOrderId;
     private string _overrideReason = "";
@@ -136,7 +135,7 @@ public partial class SalesOrderDetail
         Order.CreditCheck?.Decision == "blocked" && Order.CreditOverrideActorId is null;
 
     private bool CanAmendOrder =>
-        _canOrderManage
+        CanOrderManage
         && Order.Status is "draft" or "confirmed" or "partially_reserved" or "reserved"
         && !HasOrderDeliveries
         && !HasOrderInvoiceRequests
@@ -144,7 +143,7 @@ public partial class SalesOrderDetail
         && !HasUnapprovedCreditHold;
 
     private string AmendDisabledReason =>
-        !_canOrderManage ? UiText.T("Requires sales.order.manage.")
+        !CanOrderManage ? UiText.T("Requires sales.order.manage.")
         : Order.Status is not ("draft" or "confirmed" or "partially_reserved" or "reserved") ? UiText.T("An order in {0} cannot be amended.", Display.Label(Order.Status))
         : HasOrderDeliveries || HasOrderInvoiceRequests ? UiText.T("Amendments are disabled after a delivery or invoice request exists.")
         : HasOrderCommittedQuantity ? UiText.T("Amendments are disabled after delivered or invoiced quantity exists.")
@@ -191,7 +190,7 @@ public partial class SalesOrderDetail
             - line.CancelledQuantity.Amount);
 
     private bool CanCancelLine(SalesOrderLine line) =>
-        _canOrderManage
+        CanOrderManage
         && IsReservableStatus(Order.Status)
         && CancellableLineQuantity(line) > 0;
 
@@ -200,7 +199,7 @@ public partial class SalesOrderDetail
         _reserveStates.Clear();
         _reserveProblem = null;
 
-        if (!_canOrderManage || !IsReservableStatus(Order.Status))
+        if (!CanOrderManage || !IsReservableStatus(Order.Status))
         {
             return;
         }
@@ -214,7 +213,7 @@ public partial class SalesOrderDetail
             {
                 Line = line,
                 LotId = line.LotId,
-                SerialId = line.SerialId,
+                SerialId = line.SerialId
             };
 
             var locations = await SalesPanelHelpers.EnsureLocationsAsync(Api, _locations, line.WarehouseId);
@@ -376,7 +375,7 @@ public partial class SalesOrderDetail
 
         try
         {
-            _printProblem = await DocumentPrinter.PrintAsync(Api, JS, $"sales-orders/{Order.Id}/document");
+            _printProblem = await DocumentPrinter.PrintAsync(Api, Js, $"sales-orders/{Order.Id}/document");
         }
         finally
         {
@@ -440,7 +439,7 @@ public partial class SalesOrderDetail
                 CurrentPriceLabel = Display.Money(line.UnitPrice),
                 UnitPrice = "",
                 DiscountPercent = line.DiscountPercent,
-                RequiredDate = line.RequiredDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                RequiredDate = line.RequiredDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
             })
             .ToList();
         _amendOpen = true;
@@ -559,7 +558,7 @@ public partial class SalesOrderDetail
 
     private sealed class ReserveLineState
     {
-        public SalesOrderLine Line { get; set; } = default!;
+        public SalesOrderLine Line { get; set; } = null!;
         public Guid? ItemId => Line.ItemId;
         public List<StorageLocation> Locations { get; set; } = [];
         public Guid? StorageLocationId { get; set; }

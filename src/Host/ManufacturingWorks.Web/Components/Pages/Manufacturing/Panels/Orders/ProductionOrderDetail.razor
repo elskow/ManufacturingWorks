@@ -1,3 +1,4 @@
+@using System.Globalization
 @using ManufacturingWorks.Web.Components.Pages.Manufacturing.Panels.Orders.ProductionDetail
 
     <DetailPanel Eyebrow="@UiText.T("Production order")" Title="@Order.OrderNumber" Status="@Order.Status" OnClose="OnClose"
@@ -8,7 +9,7 @@
                  HasNext="HasNext"
                  Position="@Position">
         <Actions>
-            @if (Order.Status == "draft" && _canOrderPlan)
+            @if (Order.Status == "draft" && CanOrderPlan)
             {
                 <ConfirmAction Label="@UiText.T("Plan")" Variant="primary"
                                Prompt="@UiText.T("Plan {0}? It becomes ready to release.", Order.OrderNumber)"
@@ -16,7 +17,7 @@
                                Disabled="@_busy"
                                OnConfirm="PlanOrderAsync" />
             }
-            @if (Order.Status == "planned" && _canOrderRelease)
+            @if (Order.Status == "planned" && CanOrderRelease)
             {
                 <ConfirmAction Label="@UiText.T("Release")" Variant="primary"
                                Prompt="@UiText.T("Release {0} for {1}? Materials are reserved and it becomes available for material issue and reporting.", Order.OrderNumber, Display.Quantity(Order.PlannedQuantity))"
@@ -24,25 +25,25 @@
                                Disabled="@_busy"
                                OnConfirm="() => OnRelease.InvokeAsync(Order)" />
             }
-            @if ((Order.Status is "released" or "in_progress") && _canReport)
+            @if ((Order.Status is "released" or "in_progress") && CanReport)
             {
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OnReport.InvokeAsync(Order)" disabled="@_busy">@UiText.T("Action.Report")</button>
             }
-            @if (_canOrderManage
+            @if (CanOrderManage
                 && (Order.Status is "released" or "in_progress" or "on_hold" or "completed")
                 && Order.MaterialRequirements.Any(x => x.IssuedQuantity.Amount > 0m))
             {
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="BeginReturn" disabled="@_busy">@UiText.T("Return material")</button>
             }
-            @if (_canOrderManage && (Order.Status is "released" or "in_progress"))
+            @if (CanOrderManage && (Order.Status is "released" or "in_progress"))
             {
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="BeginHold" disabled="@_busy">@UiText.T("Hold order")</button>
             }
-            @if (_canOrderManage && CanReschedule)
+            @if (CanOrderManage && CanReschedule)
             {
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="BeginSchedule" disabled="@_busy">@UiText.T("Edit schedule")</button>
             }
-            @if (_canOrderManage && Order.Status == "on_hold")
+            @if (CanOrderManage && Order.Status == "on_hold")
             {
                 <ConfirmAction Label="@UiText.T("Resume")" Variant="primary"
                                Prompt="@UiText.T("Resume {0} from hold? It returns to in progress and accepts material issue and reporting again.", Order.OrderNumber)"
@@ -50,7 +51,7 @@
                                Disabled="@_busy"
                                OnConfirm="ResumeOrderAsync" />
             }
-            @if (_canOrderComplete && Order.Status == "in_progress")
+            @if (CanOrderComplete && Order.Status == "in_progress")
             {
                 <ConfirmAction Label="@UiText.T("Action.Complete")" Variant="primary"
                                Prompt="@CompletionPrompt"
@@ -58,15 +59,15 @@
                                Disabled="@(_busy || CompletionBlockers.Count > 0)"
                                OnConfirm="CompleteOrderAsync" />
             }
-            @if (_canOrderCancel && (Order.Status is "draft" or "planned" or "released" or "in_progress" or "on_hold"))
+            @if (CanOrderCancel && (Order.Status is "draft" or "planned" or "released" or "in_progress" or "on_hold"))
             {
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-danger-line text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="BeginCancel" disabled="@_busy">@UiText.T("Cancel order")</button>
             }
-            @if (_canOrderCreate && Order.OutputLotId is not null && (Order.Status is "in_progress" or "completed"))
+            @if (CanOrderCreate && Order.OutputLotId is not null && (Order.Status is "in_progress" or "completed"))
             {
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="BeginRework" disabled="@_busy">@UiText.T("Create rework order")</button>
             }
-            @if (_canOrderClose && Order.Status == "completed")
+            @if (CanOrderClose && Order.Status == "completed")
             {
                 <ConfirmAction Label="@UiText.T("Close order")" Variant="secondary"
                                Prompt="@UiText.T("Close {0} and post its variance of {1} to accounting? This cannot be undone.", Order.OrderNumber, VarianceText)"
@@ -105,11 +106,11 @@
             }
             <div>
                 <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Planned start")</dt>
-                <dd class="m-0 mt-0.5">@Order.PlannedStart.ToString("yyyy-MM-dd")</dd>
+                <dd class="m-0 mt-0.5">@Order.PlannedStart.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</dd>
             </div>
             <div>
                 <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Planned finish")</dt>
-                <dd class="m-0 mt-0.5">@Order.PlannedFinish.ToString("yyyy-MM-dd")</dd>
+                <dd class="m-0 mt-0.5">@Order.PlannedFinish.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</dd>
             </div>
             <div>
                 <dt class="text-[0.6875rem] font-semibold text-muted">@UiText.T("Recorded output")</dt>
@@ -198,7 +199,7 @@
         </div>
     }
 
-    <MaterialIssuesPanel Order="Order" Items="Items" Warehouses="Warehouses" CanMaterialRequest="_canMaterialRequest" Busy="_busy" BusyChanged="SetBusy" OnChanged="NotifyAsync" OnProblem="ShowProblemAsync" />
+    <MaterialIssuesPanel Order="Order" Items="Items" Warehouses="Warehouses" CanMaterialRequest="CanMaterialRequest" Busy="_busy" BusyChanged="SetBusy" OnChanged="NotifyAsync" OnProblem="ShowProblemAsync" />
 
     @if (Order.Operations.Count > 0)
     {
@@ -266,7 +267,7 @@
         </ul>
     }
 
-    <ProductionReportsPanel Order="Order" Items="Items" Busy="_busy" CanOrderManage="_canOrderManage" CanConsumptionOverride="_canConsumptionOverride" OnBeginReverse="BeginReverse" ReportCountChanged="ReportCountChanged" />
+    <ProductionReportsPanel Order="Order" Items="Items" Busy="_busy" CanOrderManage="CanOrderManage" CanConsumptionOverride="CanConsumptionOverride" OnBeginReverse="BeginReverse" ReportCountChanged="ReportCountChanged" />
 
     @if (Order.CostFacts is { } cost)
     {

@@ -1,3 +1,4 @@
+using System.Globalization;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Inventory;
@@ -7,11 +8,9 @@ using System.Text;
 using System.Text.Json;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Quality;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
-using Microsoft.Extensions.DependencyInjection;
 using ReservationEntity = ManufacturingWorks.Inventory.Reservation;
 
 namespace ManufacturingWorks.Inventory;
@@ -196,7 +195,7 @@ public sealed class StockMovementPostings(
             IdempotencyKey = request.IdempotencyKey,
             RequestFingerprint = fingerprint,
             PostingId = postingId,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -351,7 +350,7 @@ public sealed class StockMovementPostings(
                 throw new Rejection(
                     RejectionCodes.INVENTORY_QUANTITY_INVALID,
                     "A stock movement line requires a positive quantity.",
-                    new Dictionary<string, string> { ["quantity"] = quantity.ToString() });
+                    new Dictionary<string, string> { ["quantity"] = quantity.ToString(CultureInfo.InvariantCulture) });
             }
 
             var rejectedQuantity = line.RejectedQuantity is { } rejectedRequest
@@ -371,8 +370,8 @@ public sealed class StockMovementPostings(
                     "The rejected quantity must be between zero and the movement quantity.",
                     new Dictionary<string, string>
                     {
-                        ["quantity"] = quantity.ToString("0.000000"),
-                        ["rejectedQuantity"] = rejectedQuantity.ToString("0.000000"),
+                        ["quantity"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["rejectedQuantity"] = rejectedQuantity.ToString("0.000000", CultureInfo.InvariantCulture)
                     });
             }
 
@@ -523,7 +522,7 @@ public sealed class StockMovementPostings(
                         "A production receipt into a lot must carry genealogy consumptions for every input lot issued to the order.",
                         new Dictionary<string, string>
                         {
-                            ["lotConsumptions"] = $"Missing consumed lots: {string.Join(", ", missingLots)}.",
+                            ["lotConsumptions"] = $"Missing consumed lots: {string.Join(", ", missingLots)}."
                         });
                 }
             }
@@ -694,7 +693,7 @@ public sealed class StockMovementPostings(
             cancellationToken);
         var valuations = new Dictionary<ValuationKey, StockValuation>(lockedValuations);
 
-        var orderedLines = activeLines.OrderBy(x => Key(x).Order).ToList();
+        var orderedLines = activeLines.OrderBy(x => Key(x).Order, StringComparer.Ordinal).ToList();
 
         foreach (var key in orderedLines.Select(Key).Distinct())
         {
@@ -796,7 +795,7 @@ public sealed class StockMovementPostings(
                         Value = valueAfter,
                         AverageCost = quantityAfter == 0 ? 0 : average,
                         Version = valuation.Version + 1,
-                        UpdatedAt = now,
+                        UpdatedAt = now
                     };
                     unitCost = useStandard
                         ? standardUnitCost
@@ -809,7 +808,7 @@ public sealed class StockMovementPostings(
                         Quantity = Amounts.RoundQuantity(balance.Quantity + line.Quantity),
                         Value = Valuation.RoundValue(balance.Value + signedValue),
                         AverageCost = InventoryValuations.DisplayAverage(updatedValuation),
-                        Version = balance.Version + 1,
+                        Version = balance.Version + 1
                     };
 
                     if (useFifo)
@@ -861,7 +860,7 @@ public sealed class StockMovementPostings(
                                 new Dictionary<string, string>
                                 {
                                     ["reservationId"] = matched.Id.ToString(),
-                                    ["status"] = "mismatch",
+                                    ["status"] = "mismatch"
                                 });
                         }
 
@@ -881,7 +880,7 @@ public sealed class StockMovementPostings(
                                             ? "consumed"
                                             : matched.ExpiresAt <= now
                                                 ? "expired"
-                                                : "closed",
+                                                : "closed"
                                 });
                         }
 
@@ -892,9 +891,9 @@ public sealed class StockMovementPostings(
                                 "The issue exceeds the open quantity of the reservation.",
                                 new Dictionary<string, string>
                                 {
-                                    ["open"] = openReservation.ToString("0.000000"),
-                                    ["requested"] = line.Quantity.ToString("0.000000"),
-                                    ["reservationId"] = matched.Id.ToString(),
+                                    ["open"] = openReservation.ToString("0.000000", CultureInfo.InvariantCulture),
+                                    ["requested"] = line.Quantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                                    ["reservationId"] = matched.Id.ToString()
                                 });
                         }
 
@@ -910,8 +909,8 @@ public sealed class StockMovementPostings(
                             {
                                 ["itemId"] = line.ItemId.ToString(),
                                 ["warehouseId"] = line.WarehouseId.ToString(),
-                                ["onHand"] = balance.Quantity.ToString("0.000000"),
-                                ["requested"] = line.Quantity.ToString("0.000000"),
+                                ["onHand"] = balance.Quantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                                ["requested"] = line.Quantity.ToString("0.000000", CultureInfo.InvariantCulture)
                             });
                     }
 
@@ -929,9 +928,9 @@ public sealed class StockMovementPostings(
                             {
                                 ["itemId"] = line.ItemId.ToString(),
                                 ["warehouseId"] = line.WarehouseId.ToString(),
-                                ["available"] = available.ToString("0.000000"),
-                                ["reserved"] = reservedAfter.ToString("0.000000"),
-                                ["requested"] = line.Quantity.ToString("0.000000"),
+                                ["available"] = available.ToString("0.000000", CultureInfo.InvariantCulture),
+                                ["reserved"] = reservedAfter.ToString("0.000000", CultureInfo.InvariantCulture),
+                                ["requested"] = line.Quantity.ToString("0.000000", CultureInfo.InvariantCulture)
                             });
                     }
 
@@ -943,8 +942,8 @@ public sealed class StockMovementPostings(
                             new Dictionary<string, string>
                             {
                                 ["itemId"] = line.ItemId.ToString(),
-                                ["onHand"] = valuation.Quantity.ToString("0.000000"),
-                                ["requested"] = line.Quantity.ToString("0.000000"),
+                                ["onHand"] = valuation.Quantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                                ["requested"] = line.Quantity.ToString("0.000000", CultureInfo.InvariantCulture)
                             });
                     }
 
@@ -957,7 +956,7 @@ public sealed class StockMovementPostings(
                         {
                             ConsumedQuantity = consumedQuantity,
                             ConsumedAt = now,
-                            Version = reservation.Version + 1,
+                            Version = reservation.Version + 1
                         };
 
                         database.Entry(reservations.Tracked[reservation.Id]).CurrentValues.SetValues(updatedReservation);
@@ -970,7 +969,7 @@ public sealed class StockMovementPostings(
                             ReservationId = reservation.Id,
                             Quantity = reservationQuantity,
                             RemainingOpenQuantity = remainingOpen,
-                            CreatedAt = now,
+                            CreatedAt = now
                         });
 
                         var consumedEventId = Guid.NewGuid();
@@ -1003,9 +1002,9 @@ public sealed class StockMovementPostings(
                                     {
                                         module = reservation.DemandModule,
                                         documentType = reservation.DemandType,
-                                        documentId = reservation.DemandId,
+                                        documentId = reservation.DemandId
                                     },
-                                    occurredAt = now,
+                                    occurredAt = now
                                 },
                                 now,
                                 context.CorrelationId));
@@ -1037,7 +1036,7 @@ public sealed class StockMovementPostings(
                             Value = valueAfter,
                             AverageCost = quantityAfter == 0 ? 0 : ValuationFifo.UnitCost(quantityAfter, valueAfter),
                             Version = valuation.Version + 1,
-                            UpdatedAt = now,
+                            UpdatedAt = now
                         };
                         updated = balance with
                         {
@@ -1047,7 +1046,7 @@ public sealed class StockMovementPostings(
                                 ? 0
                                 : Math.Max(0, Valuation.RoundValue(balance.Value - issueValue)),
                             AverageCost = remaining == 0 ? 0 : InventoryValuations.DisplayAverage(updatedValuation),
-                            Version = balance.Version + 1,
+                            Version = balance.Version + 1
                         };
                     }
                     else if (useStandard)
@@ -1067,7 +1066,7 @@ public sealed class StockMovementPostings(
                                 : Math.Max(0m, Valuation.RoundValue(valuation.Value - issueValue)),
                             AverageCost = quantityAfter == 0 ? 0 : issueUnitCost,
                             Version = valuation.Version + 1,
-                            UpdatedAt = now,
+                            UpdatedAt = now
                         };
                         updated = balance with
                         {
@@ -1077,7 +1076,7 @@ public sealed class StockMovementPostings(
                                 ? 0
                                 : Math.Max(0, Valuation.RoundValue(balance.Value - issueValue)),
                             AverageCost = remaining == 0 ? 0 : InventoryValuations.DisplayAverage(updatedValuation),
-                            Version = balance.Version + 1,
+                            Version = balance.Version + 1
                         };
                     }
                     else
@@ -1095,7 +1094,7 @@ public sealed class StockMovementPostings(
                             Value = Valuation.RoundValue(valuation.Value + signedValue),
                             AverageCost = quantityAfter == 0 ? 0 : issueUnitCost,
                             Version = valuation.Version + 1,
-                            UpdatedAt = now,
+                            UpdatedAt = now
                         };
                         updated = balance with
                         {
@@ -1103,7 +1102,7 @@ public sealed class StockMovementPostings(
                             Reserved = reservedAfter,
                             Value = Math.Max(0, Valuation.RoundValue(balance.Value + signedValue)),
                             AverageCost = remaining == 0 ? 0 : InventoryValuations.DisplayAverage(updatedValuation),
-                            Version = balance.Version + 1,
+                            Version = balance.Version + 1
                         };
                     }
                 }
@@ -1137,7 +1136,7 @@ public sealed class StockMovementPostings(
                     ActorUserId = context.ActorUserId,
                     EventId = eventId,
                     CorrelationId = context.CorrelationId,
-                    PostedAt = now,
+                    PostedAt = now
                 };
                 entries.Add(entry);
                 entryByLineNumber[line.LineNumber] = entry;
@@ -1187,7 +1186,7 @@ public sealed class StockMovementPostings(
                     SourceId = source.DocumentId,
                     Quantity = consumption.Quantity,
                     Uom = consumption.Uom,
-                    CreatedAt = now,
+                    CreatedAt = now
                 });
             }
         }
@@ -1241,7 +1240,7 @@ public sealed class StockMovementPostings(
             VarianceAccountingEventType = varianceEventType,
             VarianceAccountingStatus = varianceEventType is null
                 ? InventoryAccounting.NotRequired
-                : InventoryAccounting.Pending,
+                : InventoryAccounting.Pending
         };
 
         var outbox = Outbox.Create(
@@ -1274,11 +1273,11 @@ public sealed class StockMovementPostings(
                     x.OwnerPartyId,
                     x.Quantity,
                     x.UnitCost,
-                    x.Value,
+                    x.Value
                 }),
                 totalValue = posting.TotalValue,
                 currency = entity.BaseCurrency,
-                occurredAt = now,
+                occurredAt = now
             },
             now,
             context.CorrelationId);
@@ -1319,7 +1318,7 @@ public sealed class StockMovementPostings(
                     kind = definition.Kind,
                     documentNumber,
                     totalValue = draft.Posting.TotalValue,
-                    currency = entity.BaseCurrency,
+                    currency = entity.BaseCurrency
                 }),
             cancellationToken);
 
@@ -1629,7 +1628,7 @@ public sealed class StockMovementPostings(
                     new Dictionary<string, string>
                     {
                         ["lotId"] = consumption.LotId.ToString(),
-                        ["quantity"] = consumption.Quantity.ToString("0.000000"),
+                        ["quantity"] = consumption.Quantity.ToString("0.000000", CultureInfo.InvariantCulture)
                     });
             }
 
@@ -1676,7 +1675,7 @@ public sealed class StockMovementPostings(
                     request.Source.DocumentType,
                     request.Source.DocumentId,
                     request.Source.DocumentNumber,
-                    request.Source.Version,
+                    request.Source.Version
                 },
             lines = request.Lines?.Select(line => new
             {
@@ -1700,9 +1699,9 @@ public sealed class StockMovementPostings(
                 {
                     x.LotId,
                     x.Quantity,
-                    x.Uom,
-                }).ToList(),
-            }).ToList(),
+                    x.Uom
+                }).ToList()
+            }).ToList()
         };
         var json = JsonSerializer.Serialize(payload);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))).ToLowerInvariant();
@@ -1792,6 +1791,6 @@ public sealed class StockMovementPostings(
         documentType = source.DocumentType,
         documentId = source.DocumentId,
         documentNumber = source.DocumentNumber,
-        version = source.Version,
+        version = source.Version
     };
 }

@@ -6,9 +6,9 @@ namespace ManufacturingWorks.Web.Components.Pages.Sales.Panels.Returns;
 
 public partial class SalesReturnsPanel
 {
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     [Parameter] public Guid? EntityId { get; set; }
 
@@ -34,10 +34,10 @@ public partial class SalesReturnsPanel
     private int _loadedRefreshVersion;
     private bool _loaded;
 
-    private bool _canReturn => Session.HasPermission("sales.return.manage");
+    private bool CanReturn => Session.HasPermission("sales.return.manage");
 
     private IEnumerable<Warehouse> WarehousesForEntity =>
-        _warehouses.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code);
+        _warehouses.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code, StringComparer.Ordinal);
 
     private IReadOnlyList<StorageLocation> Locations => _locations.Values.SelectMany(x => x).ToList();
 
@@ -204,7 +204,7 @@ public partial class SalesReturnsPanel
     }
 
     private bool CanCancelReturn(SalesReturn salesReturn) =>
-        _canReturn
+        CanReturn
         && (salesReturn.Status == "draft"
             || (salesReturn.Status == "authorized"
                 && salesReturn.StockPostingId is null

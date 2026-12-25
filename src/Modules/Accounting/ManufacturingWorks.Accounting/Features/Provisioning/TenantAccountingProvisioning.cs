@@ -1,5 +1,4 @@
 using ManufacturingWorks.Contracts.Accounting;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Accounting;
@@ -37,7 +36,7 @@ public sealed class TenantAccountingProvisioning(AccountingDbContext database) :
         new("5100", "Cost of Goods Sold", "expense", "debit", null),
         new("5200", "Inventory Adjustment", "expense", "debit", null),
         new("5300", "Scrap Expense", "expense", "debit", null),
-        new("5400", "Standard Cost Variance", "expense", "debit", null),
+        new("5400", "Standard Cost Variance", "expense", "debit", null)
     ];
 
     private static readonly SeedRule[] Rules =
@@ -56,7 +55,7 @@ public sealed class TenantAccountingProvisioning(AccountingDbContext database) :
         new("inventory.standard_cost_revaluation_gain", "1300", "5400", "1300"),
         new("manufacturing.wip_variance_loss", "5200", "1310", "1310"),
         new("manufacturing.wip_variance_gain", "1310", "5200", "1310"),
-        new("manufacturing.wip_absorption", "1310", "4101", "1310"),
+        new("manufacturing.wip_absorption", "1310", "4101", "1310")
     ];
 
     public async Task Provision(TenantAccountingProvisionRequest request, CancellationToken cancellationToken)
@@ -106,7 +105,7 @@ public sealed class TenantAccountingProvisioning(AccountingDbContext database) :
                 IsControl = seed.ControlKind is not null,
                 ControlKind = seed.ControlKind,
                 IsActive = true,
-                CreatedAt = now,
+                CreatedAt = now
             };
 
             database.Accounts.Add(account);
@@ -146,7 +145,7 @@ public sealed class TenantAccountingProvisioning(AccountingDbContext database) :
                 ControlAccountId = control?.Id,
                 EffectiveFrom = now,
                 SupersededAt = null,
-                IsActive = true,
+                IsActive = true
             });
         }
 
@@ -186,7 +185,7 @@ public sealed class TenantAccountingProvisioning(AccountingDbContext database) :
                 Status = isOpenMonth ? "open" : "closed",
                 ClosedAt = month < request.ProvisionDate.Month ? now : null,
                 ClosedByUserId = null,
-                Version = 1,
+                Version = 1
             });
         }
 

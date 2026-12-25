@@ -8,7 +8,7 @@ public sealed class InventoryAttachmentEntityValidator(InventoryDbContext databa
     public bool Supports(string entityType) => entityType switch
     {
         "inventory.goods_issue" or "inventory.stock_transfer" or "inventory.stock_adjustment" or "inventory.cycle_count" => true,
-        _ => false,
+        _ => false
     };
 
     public async Task<AttachmentEntityScope?> ResolveAsync(
@@ -41,7 +41,7 @@ public sealed class InventoryAttachmentEntityValidator(InventoryDbContext databa
                 .Where(x => x.TenantId == tenantId && x.Id == entityId)
                 .Select(x => (Guid?)x.LegalEntityId)
                 .FirstOrDefaultAsync(cancellationToken),
-            _ => null,
+            _ => null
         };
 
         return legalEntityId is { } entity

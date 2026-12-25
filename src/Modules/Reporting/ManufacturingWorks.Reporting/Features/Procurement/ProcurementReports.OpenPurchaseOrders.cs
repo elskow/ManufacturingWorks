@@ -224,7 +224,7 @@ internal static partial class ProcurementReports
             new("@legalEntityId", legalEntityId),
             new("@entityCurrency", entityCurrency),
             new("@asOfDate", asOfDate),
-            new("@asOfExclusive", asOfExclusive),
+            new("@asOfExclusive", asOfExclusive)
         };
         sql.AppendLine();
 

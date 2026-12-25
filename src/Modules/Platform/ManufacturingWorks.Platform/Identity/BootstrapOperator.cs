@@ -35,7 +35,7 @@ public static class BootstrapOperator
             Email = email,
             PasswordHash = scope.ServiceProvider.GetRequiredService<PasswordHashing>().Hash(password),
             IsActive = true,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         database.Users.Add(user);
@@ -48,7 +48,7 @@ public static class BootstrapOperator
             ScopeType = "platform",
             ScopeId = null,
             EffectiveFrom = now,
-            CreatedAt = now,
+            CreatedAt = now
         });
 
         await database.SaveChangesAsync();

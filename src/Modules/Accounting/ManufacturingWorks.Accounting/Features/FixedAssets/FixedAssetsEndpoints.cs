@@ -2,9 +2,7 @@ using System.Globalization;
 using System.Security.Claims;
 using System.Text;
 using ManufacturingWorks.Contracts;
-using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -191,7 +189,7 @@ internal static class FixedAssetsEndpoints
             DepreciationExpenseAccountId = request.DepreciationExpenseAccountId,
             LocationNote = locationNote,
             Status = FixedAssetStatuses.Active,
-            AccumulatedDepreciation = 0m,
+            AccumulatedDepreciation = 0m
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -376,7 +374,7 @@ internal static class FixedAssetsEndpoints
                 {
                     AccumulatedDepreciation = accumulatedAfter,
                     LastDepreciatedThrough = advanced ? asOf : asset.LastDepreciatedThrough,
-                    Version = asset.Version + 1,
+                    Version = asset.Version + 1
                 };
                 database.Entry(asset).CurrentValues.SetValues(updated);
             }
@@ -420,7 +418,7 @@ internal static class FixedAssetsEndpoints
                 request.LegalEntityId,
                 request.LegalEntityId,
                 null,
-                new { asOfDate = asOf.ToString("yyyy-MM-dd"), journalEntryId, assetCount = runLines.Count }),
+                new { asOfDate = asOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), journalEntryId, assetCount = runLines.Count }),
             cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
@@ -475,7 +473,7 @@ internal static class FixedAssetsEndpoints
         var updated = asset with
         {
             Status = FixedAssetStatuses.Retired,
-            Version = asset.Version + 1,
+            Version = asset.Version + 1
         };
         database.Entry(asset).CurrentValues.SetValues(updated);
         await database.SaveChangesAsync(cancellationToken);
@@ -635,7 +633,7 @@ internal static class FixedAssetsEndpoints
             LastDepreciatedThrough = request.Date,
             DisposedAt = request.Date,
             DisposalProceeds = proceeds,
-            Version = asset.Version + 1,
+            Version = asset.Version + 1
         };
         database.Entry(asset).CurrentValues.SetValues(updated);
         await database.SaveChangesAsync(cancellationToken);

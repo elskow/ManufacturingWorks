@@ -5,7 +5,6 @@ using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Quality;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -347,7 +346,7 @@ internal static class ProductionReportRecorder
                     "The reported date is outside the production order's planned dates.",
                     new Dictionary<string, string>
                     {
-                        ["reportedAt"] = $"Between {order.PlannedStart:yyyy-MM-dd} and {order.PlannedFinish:yyyy-MM-dd}, or supply reportedAtReason.",
+                        ["reportedAt"] = $"Between {order.PlannedStart:yyyy-MM-dd} and {order.PlannedFinish:yyyy-MM-dd}, or supply reportedAtReason."
                     });
             }
         }
@@ -381,7 +380,7 @@ internal static class ProductionReportRecorder
                     "The operation sequence does not belong to this production order.",
                     new Dictionary<string, string>
                     {
-                        ["operationSequence"] = (body.OperationSequence ?? 0).ToString(CultureInfo.InvariantCulture),
+                        ["operationSequence"] = (body.OperationSequence ?? 0).ToString(CultureInfo.InvariantCulture)
                     });
             }
 
@@ -395,7 +394,7 @@ internal static class ProductionReportRecorder
             {
                 var fields = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
-                    ["operationSequence"] = $"Operation {operation.Sequence} requires predecessor operations {string.Join(", ", incompletePredecessors.Select(x => x.Sequence.ToString(CultureInfo.InvariantCulture)))} to be completed first, or manufacturing.operation.override with a reason.",
+                    ["operationSequence"] = $"Operation {operation.Sequence} requires predecessor operations {string.Join(", ", incompletePredecessors.Select(x => x.Sequence.ToString(CultureInfo.InvariantCulture)))} to be completed first, or manufacturing.operation.override with a reason."
                 };
 
                 foreach (var predecessor in incompletePredecessors)
@@ -449,7 +448,7 @@ internal static class ProductionReportRecorder
                     {
                         ["startedQuantity"] = startedQuantity.Value.ToString("0.000000", CultureInfo.InvariantCulture),
                         ["completedQuantity"] = completedQuantity.Value.ToString("0.000000", CultureInfo.InvariantCulture),
-                        ["rejectedQuantity"] = rejectedQuantity.Value.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["rejectedQuantity"] = rejectedQuantity.Value.ToString("0.000000", CultureInfo.InvariantCulture)
                     });
             }
 
@@ -465,7 +464,7 @@ internal static class ProductionReportRecorder
                         "Operation progress above the planned quantity requires manufacturing.operation.override.",
                         new Dictionary<string, string>
                         {
-                            ["startedQuantity"] = $"At most {Format.QuantityValue(order.PlannedQuantity)} {order.Uom} without manufacturing.operation.override.",
+                            ["startedQuantity"] = $"At most {Format.QuantityValue(order.PlannedQuantity)} {order.Uom} without manufacturing.operation.override."
                         });
                 }
 
@@ -594,7 +593,7 @@ internal static class ProductionReportRecorder
                         new Dictionary<string, string>
                         {
                             [$"outputs.{index}.warehouseId"] = "Required.",
-                            [$"outputs.{index}.storageLocationId"] = "Required.",
+                            [$"outputs.{index}.storageLocationId"] = "Required."
                         });
                 }
 
@@ -668,7 +667,7 @@ internal static class ProductionReportRecorder
                                     "Overriding the planned output yield requires manufacturing.operation.override.",
                                     new Dictionary<string, string>
                                     {
-                                        [$"outputs.{index}.plannedOutputPercentage"] = plannedPercentage.ToString("0.0000", CultureInfo.InvariantCulture),
+                                        [$"outputs.{index}.plannedOutputPercentage"] = plannedPercentage.ToString("0.0000", CultureInfo.InvariantCulture)
                                     });
                             }
 
@@ -745,7 +744,7 @@ internal static class ProductionReportRecorder
                         {
                             ["itemId"] = group.Key.ToString(),
                             ["plannedQuantity"] = cap.ToString("0.000000", CultureInfo.InvariantCulture),
-                            ["outputQuantity"] = cumulative.ToString("0.000000", CultureInfo.InvariantCulture),
+                            ["outputQuantity"] = cumulative.ToString("0.000000", CultureInfo.InvariantCulture)
                         });
                 }
             }
@@ -762,7 +761,7 @@ internal static class ProductionReportRecorder
                     "The scrap operation sequence does not belong to this production order.",
                     new Dictionary<string, string>
                     {
-                        [$"{field}.{index}.operationSequence"] = payload.OperationSequence.ToString(CultureInfo.InvariantCulture),
+                        [$"{field}.{index}.operationSequence"] = payload.OperationSequence.ToString(CultureInfo.InvariantCulture)
                     });
             }
 
@@ -799,7 +798,7 @@ internal static class ProductionReportRecorder
                 Kind = kind,
                 ReasonCode = reason,
                 Note = note.Length == 0 ? null : note,
-                CreatedAt = command.Now,
+                CreatedAt = command.Now
             });
         }
 
@@ -857,7 +856,7 @@ internal static class ProductionReportRecorder
                         "The consumption operation sequence does not belong to this production order.",
                         new Dictionary<string, string>
                         {
-                            [$"{field}.operationSequence"] = sequence.ToString(CultureInfo.InvariantCulture),
+                            [$"{field}.operationSequence"] = sequence.ToString(CultureInfo.InvariantCulture)
                         });
                 }
 
@@ -883,7 +882,7 @@ internal static class ProductionReportRecorder
                         new Dictionary<string, string>
                         {
                             [$"{field}.warehouseId"] = "Required.",
-                            [$"{field}.storageLocationId"] = "Required.",
+                            [$"{field}.storageLocationId"] = "Required."
                         });
                 }
 
@@ -952,7 +951,7 @@ internal static class ProductionReportRecorder
                     var existing = consumptionDrafts[explicitIndex];
                     consumptionDrafts[explicitIndex] = existing with
                     {
-                        Quantity = Amounts.RoundQuantity(existing.Quantity + incremental),
+                        Quantity = Amounts.RoundQuantity(existing.Quantity + incremental)
                     };
                 }
                 else
@@ -1043,7 +1042,7 @@ internal static class ProductionReportRecorder
                         new DocumentReference("Manufacturing", "production_order", order.Id)
                         {
                             DocumentNumber = order.OrderNumber,
-                            Version = order.Version,
+                            Version = order.Version
                         },
                         stockLines),
                     cancellationToken);
@@ -1240,7 +1239,7 @@ internal static class ProductionReportRecorder
                     new DocumentReference("Manufacturing", "production_order", order.Id)
                     {
                         DocumentNumber = order.OrderNumber,
-                        Version = order.Version,
+                        Version = order.Version
                     },
                     plan.Outputs
                         .Select(x => new StockMovementLine(
@@ -1300,7 +1299,7 @@ internal static class ProductionReportRecorder
             Currency = stock.Movement?.Currency ?? stock.ConsumptionMovement?.Currency,
             ReportedBy = command.UserId,
             ReportedAt = input.ReportedAt,
-            CreatedAt = command.Now,
+            CreatedAt = command.Now
         };
 
         var consumptionRecords = new List<ProductionReportConsumption>(stock.PreparedConsumptions.Count);
@@ -1330,7 +1329,7 @@ internal static class ProductionReportRecorder
                 OverConsumptionQuantity = entry.OverConsumption,
                 OverrideReason = entry.OverrideReason,
                 MovementReference = stock.ConsumptionMovement?.DocumentNumber ?? "",
-                CreatedAt = command.Now,
+                CreatedAt = command.Now
             });
 
             dependencies.Database.Entry(material).CurrentValues.SetValues(material with
@@ -1338,7 +1337,7 @@ internal static class ProductionReportRecorder
                 IssuedQuantity = Amounts.RoundQuantity(material.IssuedQuantity + entry.IssuedQuantity),
                 ConsumedQuantity = Amounts.RoundQuantity(material.ConsumedQuantity + entry.Quantity),
                 OverConsumedQuantity = Amounts.RoundQuantity(
-                    Math.Max(material.OverConsumedQuantity, entry.OverConsumption)),
+                    Math.Max(material.OverConsumedQuantity, entry.OverConsumption))
             });
         }
 
@@ -1416,7 +1415,7 @@ internal static class ProductionReportRecorder
                 YieldPercentage = x.YieldPercentage,
                 QualityStatus = x.QualityStatus,
                 MovementReference = stock.Movement?.DocumentNumber ?? "",
-                CreatedAt = command.Now,
+                CreatedAt = command.Now
             });
         }
 
@@ -1452,7 +1451,7 @@ internal static class ProductionReportRecorder
             Yield = outputQuantity > 0
                 ? Math.Round(updatedOutputQuantity / order.PlannedQuantity, 4, MidpointRounding.AwayFromZero)
                 : order.Yield,
-            UpdatedAt = command.Now,
+            UpdatedAt = command.Now
         };
 
         dependencies.Database.Entry(order).CurrentValues.SetValues(updated);
@@ -1474,7 +1473,7 @@ internal static class ProductionReportRecorder
                 CompletedAt = completed
                     ? reportedOperation.CompletedAt ?? input.ReportedAt
                     : reportedOperation.CompletedAt,
-                OperatorUserId = reportedOperation.OperatorUserId ?? command.UserId,
+                OperatorUserId = reportedOperation.OperatorUserId ?? command.UserId
             });
         }
 
@@ -1489,7 +1488,7 @@ internal static class ProductionReportRecorder
             Operation = "production_report",
             Key = command.IdempotencyKey,
             ResourceId = report.Id,
-            CreatedAt = command.Now,
+            CreatedAt = command.Now
         });
 
         return new PersistedReport(report, consumptionRecords, outputRecords, updated);
@@ -1543,7 +1542,7 @@ internal static class ProductionReportRecorder
                             laborRatePerHour = context.LaborRate,
                             machineRatePerHour = context.MachineRate,
                             overheadPercentage = context.OverheadPercentage,
-                            currency = stock.Movement?.Currency ?? stock.ConsumptionMovement?.Currency ?? order.Currency,
+                            currency = stock.Movement?.Currency ?? stock.ConsumptionMovement?.Currency ?? order.Currency
                         },
                     consumptionValue = stock.ConsumptionMovement?.TotalValue,
                     consumptions = persisted.ConsumptionRecords.Select(x => new
@@ -1555,7 +1554,7 @@ internal static class ProductionReportRecorder
                         x.Quantity,
                         x.Uom,
                         x.OverConsumptionQuantity,
-                        x.OverrideReason,
+                        x.OverrideReason
                     }),
                     outputs = persisted.OutputRecords.Select(x => new
                     {
@@ -1564,7 +1563,7 @@ internal static class ProductionReportRecorder
                         x.SerialId,
                         x.Quantity,
                         x.Uom,
-                        x.QualityStatus,
+                        x.QualityStatus
                     }),
                     scrap = plan.ScrapRecords.Select(x => new
                     {
@@ -1573,8 +1572,8 @@ internal static class ProductionReportRecorder
                         x.Uom,
                         x.Kind,
                         x.ReasonCode,
-                        x.OperationSequence,
-                    }),
+                        x.OperationSequence
+                    })
                 },
                 command.Now,
                 command.CorrelationId));
@@ -1607,8 +1606,8 @@ internal static class ProductionReportRecorder
                             x.Quantity,
                             x.Uom,
                             x.OperationSequence,
-                            x.OverConsumptionQuantity,
-                        }),
+                            x.OverConsumptionQuantity
+                        })
                     },
                     command.Now,
                     command.CorrelationId));
@@ -1643,8 +1642,8 @@ internal static class ProductionReportRecorder
                             x.SerialId,
                             x.Quantity,
                             x.Uom,
-                            x.QualityStatus,
-                        }),
+                            x.QualityStatus
+                        })
                     },
                     command.Now,
                     command.CorrelationId));
@@ -1675,8 +1674,8 @@ internal static class ProductionReportRecorder
                             x.Uom,
                             x.Kind,
                             x.ReasonCode,
-                            x.OperationSequence,
-                        }),
+                            x.OperationSequence
+                        })
                     },
                     command.Now,
                     command.CorrelationId));
@@ -1729,7 +1728,7 @@ internal static class ProductionReportRecorder
                     : null,
                 progressOverride = context.ProgressOverrideUsed
                     ? context.ProgressOverrideReason
-                    : null,
+                    : null
             }),
             cancellationToken);
 

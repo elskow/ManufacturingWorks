@@ -1,6 +1,5 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Inventory.Panels.Balances;
@@ -57,9 +56,9 @@ public partial class BalancesPanel
 
     [Parameter] public EventCallback<IReadOnlyList<StockBalanceRow>> OnBalancesChanged { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
 
     private const string TableClass =
@@ -136,7 +135,7 @@ public partial class BalancesPanel
                 _ => query.OrderBy(balance => ItemCode(balance.ItemId), StringComparer.OrdinalIgnoreCase)
                     .ThenBy(balance => balance.StockStatus, StringComparer.Ordinal)
                     .ThenBy(balance => balance.LotCode ?? "", StringComparer.OrdinalIgnoreCase)
-                    .ThenBy(balance => balance.SerialCode ?? "", StringComparer.OrdinalIgnoreCase),
+                    .ThenBy(balance => balance.SerialCode ?? "", StringComparer.OrdinalIgnoreCase)
             };
 
             return (_balanceSortDescending ? sorted.Reverse() : sorted).ToList();

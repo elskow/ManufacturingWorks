@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using ManufacturingWorks.Web.Services;
 
@@ -11,14 +12,14 @@ public partial class WorkCentersPanel
 
     [Parameter] public string Currency { get; set; } = "";
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    private bool _canRoutingManage => Session.HasPermission("manufacturing.routing.manage");
+    private bool CanRoutingManage => Session.HasPermission("manufacturing.routing.manage");
 
     private IEnumerable<Facility> FacilitiesForEntity =>
-        _facilities.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code);
+        _facilities.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code, StringComparer.Ordinal);
 
     private bool _loading;
     private ApiProblem? _pageProblem;
@@ -31,7 +32,7 @@ public partial class WorkCentersPanel
     private string _rateLabor = "";
     private string _rateMachine = "";
     private string _rateOverhead = "0";
-    private string _rateFrom = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _rateFrom = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private string _rateTo = "";
     private bool _rateBusy;
     private WorkCenter? _calendarCenter;
@@ -41,8 +42,8 @@ public partial class WorkCentersPanel
     private string _calExceptionMinutes = "0";
     private string _calExceptionNote = "";
     private bool _calBusy;
-    private string _capFrom = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
-    private string _capTo = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(14).ToString("yyyy-MM-dd");
+    private string _capFrom = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string _capTo = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(14).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private List<CapacityRow> _capacityRows = [];
     private bool _capacityLoaded;
     private string _tab = "overview";
@@ -54,8 +55,8 @@ public partial class WorkCentersPanel
     private bool _editBusy;
     private Guid? _editingRateId;
     private Guid? _loadWorkCenterId;
-    private string _loadFrom = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
-    private string _loadTo = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(14).ToString("yyyy-MM-dd");
+    private string _loadFrom = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string _loadTo = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(14).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private WorkCenterCapacity? _loadCapacity;
     private WorkCenterCalendarRange? _loadCalendar;
     private bool _loadBusy;
@@ -146,7 +147,7 @@ public partial class WorkCentersPanel
         {
             if (day.DayOfWeek is >= 1 and <= 7)
             {
-                _calWeekdays[day.DayOfWeek - 1] = day.CapacityMinutes.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+                _calWeekdays[day.DayOfWeek - 1] = day.CapacityMinutes.ToString("0.####", CultureInfo.InvariantCulture);
             }
         }
 
@@ -163,7 +164,7 @@ public partial class WorkCentersPanel
     {
         _actionProblem = null;
 
-        if (!DateOnly.TryParseExact(_calExceptionDate.Trim(), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var date))
+        if (!DateOnly.TryParseExact(_calExceptionDate.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
         {
             _actionProblem = Missing("exceptions.date", UiText.T("Choose the exception date."));
             return;
@@ -220,10 +221,10 @@ public partial class WorkCentersPanel
                 days,
                 exceptions = _calExceptions.Select(x => new
                 {
-                    date = x.Date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                    date = x.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                     capacityMinutes = x.CapacityMinutes,
-                    note = x.Note,
-                }).ToList(),
+                    note = x.Note
+                }).ToList()
             },
             ifMatch: center.Version);
 
@@ -276,11 +277,11 @@ public partial class WorkCentersPanel
             3 => UiText.T("Thursday"),
             4 => UiText.T("Friday"),
             5 => UiText.T("Saturday"),
-            _ => UiText.T("Sunday"),
+            _ => UiText.T("Sunday")
         };
 
     private static bool TryMinutes(string raw, out decimal minutes) =>
-        decimal.TryParse(raw.Trim().Replace(',', '.'), System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out minutes)
+        decimal.TryParse(raw.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out minutes)
         && minutes >= 0;
 
     private async Task WorkCenterCreatedAsync(WorkCenter center)
@@ -337,7 +338,7 @@ public partial class WorkCentersPanel
             {
                 code = _editCode.Trim().ToUpperInvariant(),
                 name = _editName.Trim(),
-                facilityId = _editFacilityId,
+                facilityId = _editFacilityId
             },
             ifMatch: center.Version);
 
@@ -422,7 +423,7 @@ public partial class WorkCentersPanel
             return;
         }
 
-        _success = UiText.T("Rate effective {0} removed from {1}.", rate.EffectiveFrom.ToString("yyyy-MM-dd"), center.Code);
+        _success = UiText.T("Rate effective {0} removed from {1}.", rate.EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), center.Code);
         await LoadAsync();
     }
 
@@ -480,7 +481,7 @@ public partial class WorkCentersPanel
     {
         "weekly" => UiText.T("Weekly"),
         "exception" => UiText.T("Exception"),
-        _ => UiText.T("Closed"),
+        _ => UiText.T("Closed")
     };
 
     private void BeginRate(WorkCenter center)
@@ -488,10 +489,10 @@ public partial class WorkCentersPanel
         var latest = center.Rates.OrderByDescending(rate => rate.EffectiveFrom).FirstOrDefault();
         _rateCenter = center;
         _editingRateId = null;
-        _rateLabor = latest is null ? "" : latest.LaborRatePerHour.AmountValue.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
-        _rateMachine = latest is null ? "" : latest.MachineRatePerHour.AmountValue.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+        _rateLabor = latest is null ? "" : latest.LaborRatePerHour.AmountValue.ToString("0.####", CultureInfo.InvariantCulture);
+        _rateMachine = latest is null ? "" : latest.MachineRatePerHour.AmountValue.ToString("0.####", CultureInfo.InvariantCulture);
         _rateOverhead = latest?.OverheadPercentage ?? "0";
-        _rateFrom = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+        _rateFrom = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         _rateTo = "";
         _actionProblem = null;
         _success = null;
@@ -501,11 +502,11 @@ public partial class WorkCentersPanel
     {
         _rateCenter = center;
         _editingRateId = rate.Id;
-        _rateLabor = rate.LaborRatePerHour.AmountValue.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
-        _rateMachine = rate.MachineRatePerHour.AmountValue.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+        _rateLabor = rate.LaborRatePerHour.AmountValue.ToString("0.####", CultureInfo.InvariantCulture);
+        _rateMachine = rate.MachineRatePerHour.AmountValue.ToString("0.####", CultureInfo.InvariantCulture);
         _rateOverhead = rate.OverheadPercentage;
-        _rateFrom = rate.EffectiveFrom.ToString("yyyy-MM-dd");
-        _rateTo = rate.EffectiveTo?.ToString("yyyy-MM-dd") ?? "";
+        _rateFrom = rate.EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        _rateTo = rate.EffectiveTo?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
         _actionProblem = null;
         _success = null;
     }
@@ -532,14 +533,14 @@ public partial class WorkCentersPanel
             return;
         }
 
-        if (!decimal.TryParse(_rateOverhead.Trim().Replace(',', '.'), System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var overhead)
+        if (!decimal.TryParse(_rateOverhead.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var overhead)
             || overhead < 0 || overhead > 100)
         {
             _actionProblem = Missing("overheadPercentage", UiText.T("Enter overhead as a percentage between 0 and 100."));
             return;
         }
 
-        if (!DateOnly.TryParseExact(_rateFrom, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var effectiveFrom))
+        if (!DateOnly.TryParseExact(_rateFrom, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var effectiveFrom))
         {
             _actionProblem = Missing("effectiveFrom", UiText.T("Choose the date this rate takes effect."));
             return;
@@ -549,7 +550,7 @@ public partial class WorkCentersPanel
 
         if (!string.IsNullOrWhiteSpace(_rateTo))
         {
-            if (!DateOnly.TryParseExact(_rateTo, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsedTo))
+            if (!DateOnly.TryParseExact(_rateTo, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedTo))
             {
                 _actionProblem = Missing("effectiveTo", UiText.T("Enter the effective-to date as yyyy-MM-dd or leave it blank."));
                 return;
@@ -561,7 +562,7 @@ public partial class WorkCentersPanel
                 return;
             }
 
-            effectiveTo = parsedTo.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            effectiveTo = parsedTo.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         }
 
         var currency = string.IsNullOrWhiteSpace(Currency)
@@ -574,9 +575,9 @@ public partial class WorkCentersPanel
         {
             laborRatePerHour = new { amount = labor, currency },
             machineRatePerHour = new { amount = machine, currency },
-            overheadPercentage = overhead.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture),
+            overheadPercentage = overhead.ToString("0.0000", CultureInfo.InvariantCulture),
             effectiveFrom = _rateFrom,
-            effectiveTo,
+            effectiveTo
         };
         var result = _editingRateId is { } rateId
             ? await Api.PutAsync<WorkCenter>(
@@ -613,12 +614,12 @@ public partial class WorkCentersPanel
     {
         formatted = "";
 
-        if (!decimal.TryParse(raw.Trim().Replace(',', '.'), System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var value) || value < 0)
+        if (!decimal.TryParse(raw.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) || value < 0)
         {
             return false;
         }
 
-        formatted = value.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture);
+        formatted = value.ToString("0.0000", CultureInfo.InvariantCulture);
         return true;
     }
 
@@ -632,7 +633,7 @@ public partial class WorkCentersPanel
         id is null ? UiText.T("None") : id.Value.ToString()[..8];
 
     private static string OverheadText(string percentage) =>
-        decimal.TryParse(percentage, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var value)
+        decimal.TryParse(percentage, NumberStyles.Number, CultureInfo.InvariantCulture, out var value)
             ? $"{value:0.##}%"
             : percentage;
 }

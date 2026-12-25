@@ -1,6 +1,6 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.JSInterop;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Flow;
@@ -223,11 +223,11 @@ public partial class Flow
     private string ItemName(Guid itemId) =>
         _items.FirstOrDefault(item => item.Id == itemId)?.Name ?? UiText.T("Unknown item");
 
-    private static string Date(DateOnly date) => date.ToString("yyyy-MM-dd");
+    private static string Date(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private static double Fraction(int done, int total) => total == 0 ? 0 : (double)done / total;
 
-    private static string Number(decimal value) => value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+    private static string Number(decimal value) => value.ToString("0.###", CultureInfo.InvariantCulture);
 
     private async Task EntityChangedAsync()
     {

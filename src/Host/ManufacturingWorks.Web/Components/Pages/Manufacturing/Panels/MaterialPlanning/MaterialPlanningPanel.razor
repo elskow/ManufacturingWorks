@@ -1,3 +1,4 @@
+@using System.Globalization
         <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
             <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
                 <h2 id="material-planning">@UiText.T("Material planning")</h2>
@@ -30,14 +31,14 @@
                         <select id="plan-history" @bind="_selectedPlanId" @bind:after="LoadSelectedPlanAsync">
                             @foreach (var run in _plans)
                             {
-                                <option value="@run.Id">@UiText.T("{0} · {1} → {2} · {3} · {4} planned · {5} purchase", run.RunKey, run.HorizonStart.ToString("yyyy-MM-dd"), run.HorizonEnd.ToString("yyyy-MM-dd"), run.CompletedAt.ToString("yyyy-MM-dd HH:mm"), run.PlannedOrderCount, run.PurchaseSuggestionCount)</option>
+                                <option value="@run.Id">@UiText.T("{0} · {1} → {2} · {3} · {4} planned · {5} purchase", run.RunKey, run.HorizonStart.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), run.HorizonEnd.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), run.CompletedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), run.PlannedOrderCount, run.PurchaseSuggestionCount)</option>
                             }
                         </select>
                     </div>
                 </div>
             }
 
-            @if (_canPlanningRun)
+            @if (CanPlanningRun)
             {
                 <form @onsubmit="RunPlanningAsync" @onsubmit:preventDefault>
                     <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
@@ -73,7 +74,7 @@
                                         <td>
                                             <select @bind="line.ItemId" aria-label="@UiText.T("Demand line {0} item", index + 1)">
                                                 <option value="">@UiText.T("Choose an item")</option>
-                                                @foreach (var item in _items.Where(x => x.IsActive).OrderBy(x => x.Code))
+                                                @foreach (var item in _items.Where(x => x.IsActive).OrderBy(x => x.Code, StringComparer.Ordinal))
                                                 {
                                                     <option value="@item.Id">@item.Code · @item.Name</option>
                                                 }
@@ -104,7 +105,7 @@
                                     @UiText.T("Item")
                                     <select @bind="line.ItemId" aria-label="@UiText.T("Demand line {0} item", index + 1)">
                                         <option value="">@UiText.T("Choose an item")</option>
-                                        @foreach (var item in _items.Where(x => x.IsActive).OrderBy(x => x.Code))
+                                        @foreach (var item in _items.Where(x => x.IsActive).OrderBy(x => x.Code, StringComparer.Ordinal))
                                         {
                                             <option value="@item.Id">@item.Code · @item.Name</option>
                                         }
@@ -151,7 +152,7 @@
                                             <td>
                                                 <select @bind="line.ItemId" aria-label="@UiText.T("Supply line {0} item", index + 1)">
                                                     <option value="">@UiText.T("Choose an item")</option>
-                                                    @foreach (var item in _items.Where(x => x.IsActive).OrderBy(x => x.Code))
+                                                    @foreach (var item in _items.Where(x => x.IsActive).OrderBy(x => x.Code, StringComparer.Ordinal))
                                                     {
                                                         <option value="@item.Id">@item.Code · @item.Name</option>
                                                     }
@@ -182,7 +183,7 @@
                                         @UiText.T("Item")
                                         <select @bind="line.ItemId" aria-label="@UiText.T("Supply line {0} item", index + 1)">
                                             <option value="">@UiText.T("Choose an item")</option>
-                                            @foreach (var item in _items.Where(x => x.IsActive).OrderBy(x => x.Code))
+                                            @foreach (var item in _items.Where(x => x.IsActive).OrderBy(x => x.Code, StringComparer.Ordinal))
                                             {
                                                 <option value="@item.Id">@item.Code · @item.Name</option>
                                             }
@@ -223,7 +224,7 @@
                     @UiText.T("Run {0} {1} at {2} with {3} planned orders and {4} purchase suggestions · horizon {5} to {6}.",
                         lastPlan.RunKey, lastPlan.Status.ToLowerInvariant(), Display.Timestamp(lastPlan.CompletedAt),
                         lastPlan.PlannedOrderCount, lastPlan.PurchaseSuggestionCount,
-                        lastPlan.HorizonStart.ToString("yyyy-MM-dd"), lastPlan.HorizonEnd.ToString("yyyy-MM-dd"))
+                        lastPlan.HorizonStart.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), lastPlan.HorizonEnd.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
                 </p>
                 <p class="m-0 mb-3 text-xs text-muted">
                     @UiText.T("Demand is the open requirement in each weekly bucket; supply is stock on hand plus open supply. Net requirement is the shortfall after netting. A run records planned orders only. Confirm a planned production order to create one draft production order; ignore it to dismiss it. Buy-item shortages are sent to Procurement as draft requisitions.")
@@ -242,7 +243,7 @@
                             <span> · @UiText.T("failure") <code>@lastPlan.PurchaseSuggestionFailureCode</code>@(string.IsNullOrWhiteSpace(lastPlan.PurchaseSuggestionFailureMessage) ? "" : UiText.T(": {0}", lastPlan.PurchaseSuggestionFailureMessage))</span>
                         }
                     </span>
-                    @if (_canPlanningRun && lastPlan.PurchaseSuggestionStatus != "completed" && lastPlan.PlannedOrders.Any(order => order.Action == "purchase" && order.Status == "planned"))
+                    @if (CanPlanningRun && lastPlan.PurchaseSuggestionStatus != "completed" && lastPlan.PlannedOrders.Any(order => order.Action == "purchase" && order.Status == "planned"))
                     {
                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="RetrySuggestionsAsync" disabled="@_suggestionBusy">@(_suggestionBusy ? UiText.T("Retrying…") : UiText.T("Retry purchase suggestions"))</button>
                     }
@@ -278,7 +279,7 @@
                                         <td class="border-b border-line px-3 py-2.5">@Display.Label(order.Action)</td>
                                         <td class="border-b border-line px-3 py-2.5">@Display.Label(order.Status)</td>
                                         <td class="border-b border-line px-3 py-2.5 text-right">@Display.Quantity(order.Quantity)</td>
-                                        <td class="border-b border-line px-3 py-2.5">@order.NeedDate.ToString("yyyy-MM-dd")</td>
+                                        <td class="border-b border-line px-3 py-2.5">@order.NeedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
                                         <td class="border-b border-line px-3 py-2.5 font-mono text-xs">@(string.IsNullOrWhiteSpace(order.PeggedDemandDocument) ? "—" : order.PeggedDemandDocument)</td>
                                         <td class="border-b border-line px-3 py-2.5 font-mono text-[0.82em]">
                                             @if (order.ProductionOrderId is { } productionOrderId)
@@ -295,7 +296,7 @@
                                             }
                                         </td>
                                         <td class="border-b border-line px-3 py-2.5">
-                                            @if (_canPlanningRun && order.Status == "planned" && order.Action != "none")
+                                            @if (CanPlanningRun && order.Status == "planned" && order.Action != "none")
                                             {
                                                 <div class="flex flex-wrap gap-1.5">
                                                     @if (order.Action == "produce")
@@ -324,7 +325,7 @@
                         <p class="m-0 text-sm">
                             @UiText.T(string.IsNullOrWhiteSpace(requisitionLine.SourceReference) ? "Raise a purchase requisition for {0} · {1} · need {2}." : "Raise a purchase requisition for {0} · {1} · need {2} · pegged to {3}.",
                                 ItemLabel(requisitionLine.ItemId), Display.Quantity(requisitionLine.NetRequirement),
-                                requisitionLine.NeedDate.ToString("yyyy-MM-dd"), requisitionLine.SourceReference)
+                                requisitionLine.NeedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), requisitionLine.SourceReference)
                         </p>
                         <div class="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] items-end gap-3">
                             <div class="min-w-0">
@@ -380,7 +381,7 @@
                                     <tr @key="line.Id">
                                         <td>@ItemLabel(line.ItemId)</td>
                                         <td class="text-right tabular-nums">@Display.Quantity(line.NetRequirement)</td>
-                                        <td>@line.NeedDate.ToString("yyyy-MM-dd")</td>
+                                        <td>@line.NeedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
                                         <td class="font-mono text-[0.82em] text-xs">@Display.Text(line.SourceReference)</td>
                                         <td class="font-mono text-[0.82em]">
                                             @if (line.ProductionOrderId is { } productionOrderId)
@@ -406,7 +407,7 @@
                                     <span class="text-sm font-semibold">@ItemLabel(line.ItemId)</span>
                                     <span class="tabular-nums text-sm">@Display.Quantity(line.NetRequirement)</span>
                                 </div>
-                                <div class="text-xs text-muted">@UiText.T("Need {0} · {1}", line.NeedDate.ToString("yyyy-MM-dd"), Display.Text(line.SourceReference))</div>
+                                <div class="text-xs text-muted">@UiText.T("Need {0} · {1}", line.NeedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Display.Text(line.SourceReference))</div>
                                 @if (line.ProductionOrderId is { } productionOrderId)
                                 {
                                     <a class="text-xs font-semibold" href="@($"/manufacturing/orders?entity={EntityId}&order={productionOrderId}")">@OrderNumber(productionOrderId)</a>
@@ -442,14 +443,14 @@
                                     <tr @key="line.Id">
                                         <td>@ItemLabel(line.ItemId)</td>
                                         <td class="text-right tabular-nums">@Display.Quantity(line.NetRequirement)</td>
-                                        <td>@line.NeedDate.ToString("yyyy-MM-dd")</td>
+                                        <td>@line.NeedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
                                         <td class="font-mono text-[0.82em] text-xs">@Display.Text(line.SourceReference)</td>
                                         <td>
                                             @if (existing is not null)
                                             {
                                                 <a class="text-xs font-semibold text-accent-hover underline" href="@($"/procurement/requisitions?entity={EntityId}&requisition={existing.Id}")">@existing.DocumentNumber</a>
                                             }
-                                            else if (_canRequisitionManage)
+                                            else if (CanRequisitionManage)
                                             {
                                                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => BeginRequisition(line)" disabled="@_requisitionBusy">@UiText.T("Create requisition")</button>
                                             }
@@ -473,12 +474,12 @@
                                     <span class="text-sm font-semibold">@ItemLabel(line.ItemId)</span>
                                     <span class="tabular-nums text-sm">@Display.Quantity(line.NetRequirement)</span>
                                 </div>
-                                <div class="text-xs text-muted">@UiText.T("Need {0} · {1}", line.NeedDate.ToString("yyyy-MM-dd"), Display.Text(line.SourceReference))</div>
+                                <div class="text-xs text-muted">@UiText.T("Need {0} · {1}", line.NeedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Display.Text(line.SourceReference))</div>
                                 @if (existing is not null)
                                 {
                                     <a class="text-xs font-semibold text-accent-hover underline" href="@($"/procurement/requisitions?entity={EntityId}&requisition={existing.Id}")">@UiText.T("Requisition {0}", existing.DocumentNumber)</a>
                                 }
-                                else if (_canRequisitionManage)
+                                else if (CanRequisitionManage)
                                 {
                                     <div>
                                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => BeginRequisition(line)" disabled="@_requisitionBusy">@UiText.T("Create requisition")</button>

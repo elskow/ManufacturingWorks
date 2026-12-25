@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Accounting;
@@ -22,13 +21,13 @@ internal static class SubledgerStatuses
         Draft,
         Posted,
         PartiallyPaid,
-        Paid,
+        Paid
     };
 
     internal static readonly IReadOnlySet<string> BankStatement = new HashSet<string>(StringComparer.Ordinal)
     {
         Open,
-        Closed,
+        Closed
     };
 }
 
@@ -40,7 +39,7 @@ internal static class BankDirections
     internal static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
         In,
-        Out,
+        Out
     };
 
     internal static bool IsIn(string direction) => string.Equals(direction, In, StringComparison.Ordinal);
@@ -152,7 +151,7 @@ internal static class Subledger
                 $"No {documentCurrency}->{baseCurrency} exchange rate is effective on or before {onDate:yyyy-MM-dd}.",
                 new Dictionary<string, string>
                 {
-                    ["currency"] = $"An exchange rate {documentCurrency}->{baseCurrency} effective on or before the posting date.",
+                    ["currency"] = $"An exchange rate {documentCurrency}->{baseCurrency} effective on or before the posting date."
                 });
         }
 
@@ -210,7 +209,7 @@ internal static class Subledger
 
         var byRole = new Dictionary<string, Account>(StringComparer.Ordinal);
 
-        foreach (var account in accounts.OrderBy(x => x.Code))
+        foreach (var account in accounts.OrderBy(x => x.Code, StringComparer.Ordinal))
         {
             if (account.ControlKind is { } kind)
             {
@@ -314,7 +313,7 @@ internal static class Subledger
                     entry.SourceModule,
                     entry.SourceType,
                     entry.SourceId,
-                    entry.EventType,
+                    entry.EventType
                 }),
             cancellationToken);
 
@@ -395,7 +394,7 @@ internal static class Subledger
             Operation = operation,
             RequestFingerprint = fingerprint,
             DocumentId = documentId,
-            CreatedAt = now,
+            CreatedAt = now
         });
 
     internal static Task<List<SupplierInvoice>> LockSupplierInvoicesAsync(

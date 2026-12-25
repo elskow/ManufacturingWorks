@@ -6,7 +6,7 @@
                     {
                         <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_definitions.Count</span>
                     }
-                    @if (_canDefinitionManage)
+                    @if (CanDefinitionManage)
                     {
                         <CreatePanelLink PanelId="create-production-definition" Label="@UiText.T("New definition")" />
                     }
@@ -25,7 +25,7 @@
             {
             @if (_definitions.Count == 0)
             {
-                <EmptyState Icon="Lucide.Layers"
+                <EmptyState Icon="Layers"
                             Title="@UiText.T("No production definitions")"
                             Description="@UiText.T("Define the materials, operations, and output for a producible item.")" />
             }
@@ -89,7 +89,7 @@
             }
             }
 
-            @if (_canDefinitionManage)
+            @if (CanDefinitionManage)
             {
                 <DefinitionCreate EntityId="EntityId ?? Guid.Empty"
                                   Items="_items"

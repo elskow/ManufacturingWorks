@@ -1,17 +1,6 @@
 using ManufacturingWorks.Contracts;
-using System.Globalization;
-using System.Security.Claims;
-using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
-using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using ContractCreditExposure = ManufacturingWorks.Contracts.Accounting.CreditExposure;
-using ContractCustomerInvoiceRequest = ManufacturingWorks.Contracts.Accounting.CustomerInvoiceRequest;
-using ContractCustomerInvoiceResult = ManufacturingWorks.Contracts.Accounting.CustomerInvoiceResult;
-using ContractICreditExposureReader = ManufacturingWorks.Contracts.Accounting.ICreditExposureReader;
-using ContractICustomerInvoicing = ManufacturingWorks.Contracts.Accounting.ICustomerInvoicing;
 
 namespace ManufacturingWorks.Accounting;
 
@@ -145,7 +134,7 @@ internal static class CustomerInvoicePosting
             TaxCode = line.TaxCode,
             TaxRate = line.TaxRate,
             TaxAmount = line.TaxAmount,
-            GrossAmount = line.GrossAmount,
+            GrossAmount = line.GrossAmount
         }).ToList();
 
     internal static async Task<CustomerInvoicePostingResult> PostLockedAsync(
@@ -182,7 +171,7 @@ internal static class CustomerInvoicePosting
             Subledger.Debit(
                 accounts[ControlRoles.Ar],
                 invoice.GrossAmount,
-                $"{invoice.Number} {invoice.DeliveryNumber}"),
+                $"{invoice.Number} {invoice.DeliveryNumber}")
         };
 
         foreach (var line in lines)
@@ -236,7 +225,7 @@ internal static class CustomerInvoicePosting
             JournalEntryId = journal.Entry.Id,
             PostedAt = now,
             PostedByUserId = userId,
-            Version = invoice.Version + 1,
+            Version = invoice.Version + 1
         };
 
         database.Entry(invoice).CurrentValues.SetValues(posted);
@@ -292,7 +281,7 @@ internal static class CustomerInvoicePosting
                     dueDate = invoice.DueDate,
                     paymentTermsCode = invoice.PaymentTermsCode,
                     taxRegistration = invoice.TaxRegistration,
-                    occurredAt = now,
+                    occurredAt = now
                 },
                 now,
                 correlationId));

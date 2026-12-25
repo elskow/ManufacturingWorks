@@ -1,6 +1,5 @@
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Sales;
@@ -56,7 +55,7 @@ internal static class ShipmentWorkflow
             EstimatedDeliveryAt = estimatedDeliveryAt,
             CreatedBy = actorUserId,
             CreatedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Shipments.Add(shipment);
@@ -103,7 +102,7 @@ internal static class ShipmentWorkflow
                 Quantity = pack.Quantity,
                 GrossWeight = pack.GrossWeight,
                 Dimensions = pack.Dimensions,
-                CreatedAt = current?.CreatedAt ?? now,
+                CreatedAt = current?.CreatedAt ?? now
             };
 
             if (current is null)
@@ -159,7 +158,7 @@ internal static class ShipmentWorkflow
             Status = ShipmentStatuses.InTransit,
             ShippedAt = shippedAt,
             Version = shipment.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
         database.Entry(shipment).CurrentValues.SetValues(updated);
         return updated;
@@ -176,7 +175,7 @@ internal static class ShipmentWorkflow
             Status = ShipmentStatuses.Delivered,
             DeliveredAt = deliveredAt,
             Version = shipment.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
         database.Entry(shipment).CurrentValues.SetValues(updated);
         return updated;
@@ -191,7 +190,7 @@ internal static class ShipmentWorkflow
         {
             Status = ShipmentStatuses.Cancelled,
             Version = shipment.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
         database.Entry(shipment).CurrentValues.SetValues(updated);
         return updated;
@@ -234,7 +233,7 @@ internal static class ShipmentWorkflow
                     shippedAt = shipment.ShippedAt,
                     estimatedDeliveryAt = shipment.EstimatedDeliveryAt,
                     actorUserId,
-                    version = shipment.Version,
+                    version = shipment.Version
                 },
                 now,
                 correlationId));
@@ -278,7 +277,7 @@ internal static class ShipmentWorkflow
                     deliveredAt = shipment.DeliveredAt,
                     actorUserId,
                     reason,
-                    version = shipment.Version,
+                    version = shipment.Version
                 },
                 now,
                 correlationId));
@@ -336,9 +335,9 @@ internal static class ShipmentWorkflow
                         line.SalesOrderLineId,
                         line.ItemId,
                         line.DeliveredQuantity,
-                        line.Uom,
+                        line.Uom
                     }),
-                    version = shipment.Version,
+                    version = shipment.Version
                 },
                 now,
                 correlationId));
@@ -398,7 +397,7 @@ internal static class ShipmentWorkflow
                     recipientName = proof.RecipientName,
                     receivedAt = proof.ReceivedAt,
                     recordedBy = actorUserId,
-                    version = shipment.Version,
+                    version = shipment.Version
                 },
                 now,
                 correlationId));
@@ -454,7 +453,7 @@ internal static class ShipmentWorkflow
                     recordedBy = proof.RecordedBy,
                     actorUserId,
                     proofVersion = proof.Version,
-                    version = shipment.Version,
+                    version = shipment.Version
                 },
                 now,
                 correlationId));
@@ -596,7 +595,7 @@ internal static class ShipmentWorkflow
                 new Dictionary<string, string>
                 {
                     ["status"] = blocking.Status,
-                    ["shipmentId"] = blocking.Id.ToString(),
+                    ["shipmentId"] = blocking.Id.ToString()
                 });
         }
 

@@ -52,7 +52,7 @@ internal static class ItemsDeactivateEndpoint
         {
             IsActive = false,
             Version = item.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);

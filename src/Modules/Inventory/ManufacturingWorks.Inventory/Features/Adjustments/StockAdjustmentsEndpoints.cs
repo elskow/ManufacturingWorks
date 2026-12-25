@@ -4,10 +4,8 @@ using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Inventory;
 
@@ -139,7 +137,7 @@ internal static class StockAdjustmentsEndpoints
             IdempotencyKey = idempotencyKey,
             RequestFingerprint = fingerprint,
             PostingId = adjustmentId,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         if (!await InventoryPostingKeys.TryReserveAsync(database, postingKey, cancellationToken))
@@ -213,7 +211,7 @@ internal static class StockAdjustmentsEndpoints
                         pendingHeader.QuantityDelta,
                         pendingHeader.ValueDelta,
                         pendingHeader.ReasonCode,
-                        pendingHeader.ApprovalInstanceId,
+                        pendingHeader.ApprovalInstanceId
                     }),
                 cancellationToken);
 
@@ -252,7 +250,7 @@ internal static class StockAdjustmentsEndpoints
                     outcome.Header.QuantityDelta,
                     outcome.Header.ValueDelta,
                     outcome.Header.ReasonCode,
-                    outcome.Header.ApprovalInstanceId,
+                    outcome.Header.ApprovalInstanceId
                 }),
             cancellationToken);
 
@@ -413,7 +411,7 @@ internal static class StockAdjustmentsEndpoints
             Kind = PostKind,
             IdempotencyKey = idempotencyKey,
             PostingId = stockAdjustmentId,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         if (!await InventoryPostingKeys.TryReserveAsync(database, postingKey, cancellationToken))
@@ -600,7 +598,7 @@ internal static class StockAdjustmentsEndpoints
             database.Entry(locked).CurrentValues.SetValues(locked with
             {
                 Status = AdjustmentStatuses.Rejected,
-                Version = locked.Version + 1,
+                Version = locked.Version + 1
             });
             await database.SaveChangesAsync(cancellationToken);
         }

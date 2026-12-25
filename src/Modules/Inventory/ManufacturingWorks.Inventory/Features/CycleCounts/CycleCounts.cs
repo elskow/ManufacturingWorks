@@ -1,13 +1,12 @@
+using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Inventory;
 
@@ -107,7 +106,7 @@ internal static class CycleCounts
                 throw new Rejection(
                     RejectionCodes.INVENTORY_QUANTITY_INVALID,
                     "A counted quantity cannot be negative.",
-                    new Dictionary<string, string> { ["countedQuantity"] = quantity.ToString("0.000000") });
+                    new Dictionary<string, string> { ["countedQuantity"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture) });
             }
 
             var (ownership, ownerPartyId) = await StockOwnership.ResolveAsync(
@@ -166,7 +165,7 @@ internal static class CycleCounts
                 Ownership = ownership,
                 OwnerPartyId = ownerPartyId,
                 CountedQuantity = quantity,
-                Uom = snapshot.BaseUom,
+                Uom = snapshot.BaseUom
             });
         }
 
@@ -188,7 +187,7 @@ internal static class CycleCounts
                 x.StockStatus,
                 x.Ownership,
                 x.OwnerPartyId,
-                x.Quantity,
+                x.Quantity
             })
             .ToListAsync(cancellationToken);
 
@@ -213,7 +212,7 @@ internal static class CycleCounts
             resolved[index] = line with
             {
                 ProjectedQuantity = projected,
-                DifferenceQuantity = Amounts.RoundQuantity(line.CountedQuantity - projected),
+                DifferenceQuantity = Amounts.RoundQuantity(line.CountedQuantity - projected)
             };
         }
 
@@ -227,7 +226,7 @@ internal static class CycleCounts
             IdempotencyKey = idempotencyKey,
             RequestFingerprint = fingerprint,
             PostingId = countId,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         if (!await InventoryPostingKeys.TryReserveAsync(database, postingKey, cancellationToken))
@@ -243,11 +242,11 @@ internal static class CycleCounts
         var drafts = new List<PendingAdjustmentDraft>();
         var orderedLines = resolved
             .OrderBy(x => x.ItemId)
-            .ThenBy(x => x.LotId?.ToString("N") ?? "")
-            .ThenBy(x => x.SerialId?.ToString("N") ?? "")
+            .ThenBy(x => x.LotId?.ToString("N") ?? "", StringComparer.Ordinal)
+            .ThenBy(x => x.SerialId?.ToString("N") ?? "", StringComparer.Ordinal)
             .ThenBy(x => x.StockStatus, StringComparer.Ordinal)
-            .ThenBy(x => x.Ownership)
-            .ThenBy(x => x.OwnerPartyId?.ToString("N") ?? "")
+            .ThenBy(x => x.Ownership, StringComparer.Ordinal)
+            .ThenBy(x => x.OwnerPartyId?.ToString("N") ?? "", StringComparer.Ordinal)
             .ThenBy(x => x.Id)
             .ToList();
 
@@ -272,8 +271,8 @@ internal static class CycleCounts
                     new Dictionary<string, string>
                     {
                         ["itemId"] = line.ItemId.ToString(),
-                        ["recorded"] = line.ProjectedQuantity.ToString("0.000000"),
-                        ["current"] = current.ToString("0.000000"),
+                        ["recorded"] = line.ProjectedQuantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["current"] = current.ToString("0.000000", CultureInfo.InvariantCulture)
                     });
             }
 
@@ -331,7 +330,7 @@ internal static class CycleCounts
                 Version = 1,
                 ActorUserId = actorUserId,
                 IdempotencyKey = idempotencyKey,
-                CorrelationId = correlationId,
+                CorrelationId = correlationId
             };
 
             database.CycleCounts.Add(pending);
@@ -394,7 +393,7 @@ internal static class CycleCounts
             Version = 1,
             ActorUserId = actorUserId,
             IdempotencyKey = idempotencyKey,
-            CorrelationId = correlationId,
+            CorrelationId = correlationId
         };
         var finalLines = resolved
             .Select(line => lineById[line.Id])
@@ -573,7 +572,7 @@ internal static class CycleCounts
             Kind = PostKind,
             IdempotencyKey = idempotencyKey,
             PostingId = cycleCountId,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         if (!await InventoryPostingKeys.TryReserveAsync(database, postingKey, cancellationToken))
@@ -591,11 +590,11 @@ internal static class CycleCounts
         var outcomes = new List<AdjustmentOutcome>();
         var orderedLines = lines
             .OrderBy(x => x.ItemId)
-            .ThenBy(x => x.LotId?.ToString("N") ?? "")
-            .ThenBy(x => x.SerialId?.ToString("N") ?? "")
+            .ThenBy(x => x.LotId?.ToString("N") ?? "", StringComparer.Ordinal)
+            .ThenBy(x => x.SerialId?.ToString("N") ?? "", StringComparer.Ordinal)
             .ThenBy(x => x.StockStatus, StringComparer.Ordinal)
-            .ThenBy(x => x.Ownership)
-            .ThenBy(x => x.OwnerPartyId?.ToString("N") ?? "")
+            .ThenBy(x => x.Ownership, StringComparer.Ordinal)
+            .ThenBy(x => x.OwnerPartyId?.ToString("N") ?? "", StringComparer.Ordinal)
             .ThenBy(x => x.Id)
             .ToList();
 
@@ -620,8 +619,8 @@ internal static class CycleCounts
                     new Dictionary<string, string>
                     {
                         ["itemId"] = line.ItemId.ToString(),
-                        ["recorded"] = line.ProjectedQuantity.ToString("0.000000"),
-                        ["current"] = current.ToString("0.000000"),
+                        ["recorded"] = line.ProjectedQuantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["current"] = current.ToString("0.000000", CultureInfo.InvariantCulture)
                     });
             }
 
@@ -674,7 +673,7 @@ internal static class CycleCounts
         {
             Status = AdjustmentStatuses.Posted,
             PostedAt = now,
-            Version = version + 1,
+            Version = version + 1
         };
 
         database.Entry(count).CurrentValues.SetValues(updated);
@@ -790,7 +789,7 @@ internal static class CycleCounts
             database.Entry(locked).CurrentValues.SetValues(locked with
             {
                 Status = AdjustmentStatuses.Rejected,
-                Version = locked.Version + 1,
+                Version = locked.Version + 1
             });
             await database.SaveChangesAsync(cancellationToken);
         }
@@ -867,8 +866,8 @@ internal static class CycleCounts
         {
             ["itemId"] = key.ItemId.ToString(),
             ["warehouseId"] = key.WarehouseId.ToString(),
-            ["ledgerQuantity"] = ledgerQuantity.ToString("0.000000"),
-            ["projectedQuantity"] = projectedQuantity.ToString("0.000000"),
+            ["ledgerQuantity"] = ledgerQuantity.ToString("0.000000", CultureInfo.InvariantCulture),
+            ["projectedQuantity"] = projectedQuantity.ToString("0.000000", CultureInfo.InvariantCulture)
         });
 
     private static async Task RetryAccountingAsync(

@@ -141,7 +141,7 @@ internal static class ExchangeRatesCreateEndpoint
             FromCurrency = fromCurrency,
             ToCurrency = toCurrency,
             Rate = rate,
-            EffectiveFrom = effectiveFrom,
+            EffectiveFrom = effectiveFrom
         };
         database.ExchangeRates.Add(entity);
 

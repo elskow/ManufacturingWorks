@@ -1,5 +1,5 @@
+using System.Globalization;
 using ManufacturingWorks.Contracts.Inventory;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Inventory;
@@ -108,7 +108,7 @@ internal static class AdjustmentPoster
                     new Dictionary<string, string>
                     {
                         ["reversalOf"] = reversalOf.ToString(),
-                        ["quantityDelta"] = $"The exact data is {-original.Quantity:0.######}.",
+                        ["quantityDelta"] = $"The exact data is {-original.Quantity:0.######}."
                     });
             }
 
@@ -246,7 +246,7 @@ internal static class AdjustmentPoster
             CreatedAt = now,
             ActorUserId = actorUserId,
             IdempotencyKey = instruction.IdempotencyKey,
-            CorrelationId = correlationId,
+            CorrelationId = correlationId
         },
         new StockAdjustmentLine
         {
@@ -266,7 +266,7 @@ internal static class AdjustmentPoster
             UnitCost = preview.Computation.UnitCost,
             ValueDelta = preview.Computation.ValueDelta,
             ReversalOfEntryId = instruction.ReversalOfEntryId,
-            PostingId = instruction.PostingId,
+            PostingId = instruction.PostingId
         });
 
     internal static async Task<AdjustmentOutcome> PostAsync(
@@ -325,13 +325,13 @@ internal static class AdjustmentPoster
                 ThresholdExceeded = thresholdExceeded,
                 ValueDelta = computation.ValueDelta,
                 PostedAt = now,
-                Version = existingHeader.Version + 1,
+                Version = existingHeader.Version + 1
             };
             line = existingLine with
             {
                 UnitCost = computation.UnitCost,
                 ValueDelta = computation.ValueDelta,
-                PostingId = postingId,
+                PostingId = postingId
             };
             database.Entry(existingHeader).CurrentValues.SetValues(header);
             database.Entry(existingLine).CurrentValues.SetValues(line);
@@ -356,7 +356,7 @@ internal static class AdjustmentPoster
                 CreatedAt = now,
                 ActorUserId = actorUserId,
                 IdempotencyKey = instruction.IdempotencyKey,
-                CorrelationId = correlationId,
+                CorrelationId = correlationId
             };
             line = new StockAdjustmentLine
             {
@@ -376,7 +376,7 @@ internal static class AdjustmentPoster
                 UnitCost = computation.UnitCost,
                 ValueDelta = computation.ValueDelta,
                 ReversalOfEntryId = instruction.ReversalOfEntryId,
-                PostingId = postingId,
+                PostingId = postingId
             };
             database.StockAdjustments.Add(header);
             database.StockAdjustmentLines.Add(line);
@@ -408,7 +408,7 @@ internal static class AdjustmentPoster
             EventId = eventId,
             CorrelationId = correlationId,
             PostedAt = now,
-            ReversalOfEntryId = instruction.ReversalOfEntryId,
+            ReversalOfEntryId = instruction.ReversalOfEntryId
         });
 
         var posting = new StockPosting
@@ -432,7 +432,7 @@ internal static class AdjustmentPoster
                 : "",
             AccountingStatus = string.Equals(instruction.Ownership, StockOwnership.Owned, StringComparison.Ordinal)
                 ? InventoryAccounting.Pending
-                : InventoryAccounting.NotRequired,
+                : InventoryAccounting.NotRequired
         };
 
         var outbox = Outbox.Create(
@@ -461,7 +461,7 @@ internal static class AdjustmentPoster
                 valueDelta = computation.ValueDelta,
                 instruction.ReasonCode,
                 approvalInstanceId = resolvedApprovalInstanceId,
-                occurredAt = now,
+                occurredAt = now
             },
             now,
             correlationId);
@@ -505,8 +505,8 @@ internal static class AdjustmentPoster
                     "The reversal exceeds the on-hand quantity of the stock key.",
                     new Dictionary<string, string>
                     {
-                        ["onHand"] = balance.Quantity.ToString("0.000000"),
-                        ["requested"] = quantity.ToString("0.000000"),
+                        ["onHand"] = balance.Quantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["requested"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture)
                     });
             }
 
@@ -587,7 +587,7 @@ internal static class AdjustmentPoster
                         {
                             RemainingQuantity = restoredQuantity,
                             RemainingValue = Math.Min(restoredValue, layer.OriginalValue),
-                            Version = layer.Version + 1,
+                            Version = layer.Version + 1
                         };
                         database.Entry(layer).CurrentValues.SetValues(updatedLayer);
                         var index = layers.FindIndex(x => x.Id == layer.Id);
@@ -630,7 +630,7 @@ internal static class AdjustmentPoster
             Value = valueAfter,
             AverageCost = quantityAfter == 0 ? 0 : ValuationFifo.UnitCost(quantityAfter, valueAfter),
             Version = valuation.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
         var displayAverage = InventoryValuations.DisplayAverage(updatedValuation);
         var remaining = Amounts.RoundQuantity(balance.Quantity + (original.Quantity > 0 ? -quantity : quantity));
@@ -641,7 +641,7 @@ internal static class AdjustmentPoster
                 ? 0
                 : Math.Max(0, Valuation.RoundValue(balance.Value + valueDelta)),
             AverageCost = remaining == 0 ? 0 : displayAverage,
-            Version = balance.Version + 1,
+            Version = balance.Version + 1
         };
         var threshold = Math.Abs(balance.Value) * AdjustmentStatuses.ApprovalRatio;
         var requiresApproval = valueDelta != 0m && Math.Abs(valueDelta) > threshold;
@@ -694,7 +694,7 @@ internal static class AdjustmentPoster
                 Value = valueAfter,
                 AverageCost = quantityAfter == 0 ? 0 : ValuationFifo.UnitCost(quantityAfter, valueAfter),
                 Version = valuation.Version + 1,
-                UpdatedAt = now,
+                UpdatedAt = now
             };
             displayAverage = InventoryValuations.DisplayAverage(updatedValuation);
             updated = balance with
@@ -702,7 +702,7 @@ internal static class AdjustmentPoster
                 Quantity = Amounts.RoundQuantity(balance.Quantity + quantity),
                 Value = Valuation.RoundValue(balance.Value + valueDelta),
                 AverageCost = displayAverage,
-                Version = balance.Version + 1,
+                Version = balance.Version + 1
             };
 
             if (applyFifo)
@@ -733,8 +733,8 @@ internal static class AdjustmentPoster
                     "The adjustment exceeds the on-hand quantity of the stock key.",
                     new Dictionary<string, string>
                     {
-                        ["onHand"] = balance.Quantity.ToString("0.000000"),
-                        ["requested"] = quantity.ToString("0.000000"),
+                        ["onHand"] = balance.Quantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["requested"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture)
                     });
             }
 
@@ -745,8 +745,8 @@ internal static class AdjustmentPoster
                     "The adjustment exceeds the legal-entity quantity.",
                     new Dictionary<string, string>
                     {
-                        ["onHand"] = valuation.Quantity.ToString("0.000000"),
-                        ["requested"] = quantity.ToString("0.000000"),
+                        ["onHand"] = valuation.Quantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["requested"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture)
                     });
             }
 
@@ -791,7 +791,7 @@ internal static class AdjustmentPoster
                 Value = valueAfter,
                 AverageCost = quantityAfter == 0 ? 0 : ValuationFifo.UnitCost(quantityAfter, valueAfter),
                 Version = valuation.Version + 1,
-                UpdatedAt = now,
+                UpdatedAt = now
             };
             displayAverage = InventoryValuations.DisplayAverage(updatedValuation);
             var remaining = Amounts.RoundQuantity(balance.Quantity - quantity);
@@ -802,7 +802,7 @@ internal static class AdjustmentPoster
                     ? 0
                     : Math.Max(0, Valuation.RoundValue(balance.Value - issueValue)),
                 AverageCost = remaining == 0 ? 0 : displayAverage,
-                Version = balance.Version + 1,
+                Version = balance.Version + 1
             };
         }
 
@@ -841,8 +841,8 @@ internal static class AdjustmentPoster
                     "The reversal exceeds the on-hand quantity of the stock key.",
                     new Dictionary<string, string>
                     {
-                        ["onHand"] = balance.Quantity.ToString("0.000000"),
-                        ["requested"] = required.ToString("0.000000"),
+                        ["onHand"] = balance.Quantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["requested"] = required.ToString("0.000000", CultureInfo.InvariantCulture)
                     });
             }
 
@@ -853,8 +853,8 @@ internal static class AdjustmentPoster
                     "The reversal exceeds the legal-entity quantity.",
                     new Dictionary<string, string>
                     {
-                        ["onHand"] = valuation.Quantity.ToString("0.000000"),
-                        ["requested"] = required.ToString("0.000000"),
+                        ["onHand"] = valuation.Quantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["requested"] = required.ToString("0.000000", CultureInfo.InvariantCulture)
                     });
             }
         }
@@ -876,7 +876,7 @@ internal static class AdjustmentPoster
                 Value = quantityAfter == 0 ? 0 : Valuation.RoundValue(valuation.Value + valueDelta),
                 AverageCost = average,
                 Version = valuation.Version + 1,
-                UpdatedAt = now,
+                UpdatedAt = now
             };
             displayAverage = InventoryValuations.DisplayAverage(updatedValuation);
         }
@@ -887,7 +887,7 @@ internal static class AdjustmentPoster
             Quantity = remaining,
             Value = remaining == 0 ? 0 : Math.Max(0, Valuation.RoundValue(balance.Value + valueDelta)),
             AverageCost = remaining == 0 ? 0 : displayAverage,
-            Version = balance.Version + 1,
+            Version = balance.Version + 1
         };
 
         var threshold = Math.Abs(balance.Value) * AdjustmentStatuses.ApprovalRatio;
@@ -934,7 +934,7 @@ internal static class AdjustmentPoster
                 Value = Valuation.RoundValue(valuation.Value + valueDelta),
                 AverageCost = quantityAfter == 0 ? 0 : unitCost,
                 Version = valuation.Version + 1,
-                UpdatedAt = now,
+                UpdatedAt = now
             };
             displayAverage = InventoryValuations.DisplayAverage(updatedValuation);
             updated = balance with
@@ -942,7 +942,7 @@ internal static class AdjustmentPoster
                 Quantity = Amounts.RoundQuantity(balance.Quantity + quantity),
                 Value = Valuation.RoundValue(balance.Value + valueDelta),
                 AverageCost = displayAverage,
-                Version = balance.Version + 1,
+                Version = balance.Version + 1
             };
         }
         else
@@ -954,8 +954,8 @@ internal static class AdjustmentPoster
                     "The adjustment exceeds the on-hand quantity of the stock key.",
                     new Dictionary<string, string>
                     {
-                        ["onHand"] = balance.Quantity.ToString("0.000000"),
-                        ["requested"] = quantity.ToString("0.000000"),
+                        ["onHand"] = balance.Quantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["requested"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture)
                     });
             }
 
@@ -966,8 +966,8 @@ internal static class AdjustmentPoster
                     "The adjustment exceeds the legal-entity quantity.",
                     new Dictionary<string, string>
                     {
-                        ["onHand"] = valuation.Quantity.ToString("0.000000"),
-                        ["requested"] = quantity.ToString("0.000000"),
+                        ["onHand"] = valuation.Quantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["requested"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture)
                     });
             }
 
@@ -981,7 +981,7 @@ internal static class AdjustmentPoster
                     : Math.Max(0m, Valuation.RoundValue(valuation.Value + valueDelta)),
                 AverageCost = quantityAfter == 0 ? 0 : unitCost,
                 Version = valuation.Version + 1,
-                UpdatedAt = now,
+                UpdatedAt = now
             };
             displayAverage = InventoryValuations.DisplayAverage(updatedValuation);
             var remaining = Amounts.RoundQuantity(balance.Quantity - quantity);
@@ -992,7 +992,7 @@ internal static class AdjustmentPoster
                     ? 0
                     : Math.Max(0m, Valuation.RoundValue(balance.Value + valueDelta)),
                 AverageCost = remaining == 0 ? 0 : displayAverage,
-                Version = balance.Version + 1,
+                Version = balance.Version + 1
             };
         }
 
@@ -1039,7 +1039,7 @@ internal static class AdjustmentPoster
                     Value = Valuation.RoundValue(valuation.Value + valueDelta),
                     AverageCost = average,
                     Version = valuation.Version + 1,
-                    UpdatedAt = now,
+                    UpdatedAt = now
                 };
                 displayAverage = InventoryValuations.DisplayAverage(updatedValuation);
             }
@@ -1049,7 +1049,7 @@ internal static class AdjustmentPoster
                 Quantity = Amounts.RoundQuantity(balance.Quantity + quantity),
                 Value = Valuation.RoundValue(balance.Value + valueDelta),
                 AverageCost = displayAverage,
-                Version = balance.Version + 1,
+                Version = balance.Version + 1
             };
         }
         else
@@ -1061,8 +1061,8 @@ internal static class AdjustmentPoster
                     "The adjustment exceeds the on-hand quantity of the stock key.",
                     new Dictionary<string, string>
                     {
-                        ["onHand"] = balance.Quantity.ToString("0.000000"),
-                        ["requested"] = quantity.ToString("0.000000"),
+                        ["onHand"] = balance.Quantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["requested"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture)
                     });
             }
 
@@ -1073,8 +1073,8 @@ internal static class AdjustmentPoster
                     "The adjustment exceeds the legal-entity quantity.",
                     new Dictionary<string, string>
                     {
-                        ["onHand"] = valuation.Quantity.ToString("0.000000"),
-                        ["requested"] = quantity.ToString("0.000000"),
+                        ["onHand"] = valuation.Quantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["requested"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture)
                     });
             }
 
@@ -1091,7 +1091,7 @@ internal static class AdjustmentPoster
                     Value = quantityAfter == 0 ? 0 : Valuation.RoundValue(valuation.Value + valueDelta),
                     AverageCost = quantityAfter == 0 ? 0 : unitCost,
                     Version = valuation.Version + 1,
-                    UpdatedAt = now,
+                    UpdatedAt = now
                 };
                 displayAverage = InventoryValuations.DisplayAverage(updatedValuation);
             }
@@ -1102,7 +1102,7 @@ internal static class AdjustmentPoster
                 Quantity = remaining,
                 Value = Math.Max(0, Valuation.RoundValue(balance.Value + valueDelta)),
                 AverageCost = remaining == 0 ? 0 : displayAverage,
-                Version = balance.Version + 1,
+                Version = balance.Version + 1
             };
         }
 

@@ -4,7 +4,7 @@
 @inject ApiClient Api
 @inject SessionStore Session
 @inject WorkspaceScope Scope
-@inject IJSRuntime JS
+@inject IJSRuntime Js
 
 <PageTitle>@UiText.T("Reports") · ManufacturingWorks</PageTitle>
 
@@ -239,7 +239,7 @@ else
                                 class="inline-flex items-center justify-center gap-1.5 min-h-9 rounded-control border bg-surface border-line-strong px-3 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11"
                                 disabled="@_busy"
                                 @onclick="ExportCsvAsync">
-                            <Blazicon Svg="@(Lucide.Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                            <Blazicon Svg="@(Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
                             <span>@UiText.T("Export CSV")</span>
                         </button>
                     }
@@ -477,7 +477,7 @@ else
                                                         class="inline-flex items-center gap-1.5 min-h-7 rounded-control border-0 bg-transparent px-1 whitespace-nowrap text-accent-hover cursor-pointer hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-focus focus-visible:-outline-offset-2 pointer-coarse:min-h-11"
                                                         aria-expanded="@(expanded ? "true" : "false")"
                                                         @onclick="() => ToggleVariance(varianceOrder)">
-                                                    <Blazicon Svg="@((expanded ? Lucide.ChevronDown : Lucide.ChevronRight).WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                                    <Blazicon Svg="@((expanded ? ChevronDown : ChevronRight).WithSize("13px"))" aria-hidden="true" focusable="false" />
                                                     <span class="font-mono text-[0.82em]">@varianceOrder</span>
                                                 </button>
                                             </td>

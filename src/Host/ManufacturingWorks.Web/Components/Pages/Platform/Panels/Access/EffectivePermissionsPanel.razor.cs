@@ -60,7 +60,7 @@ public partial class EffectivePermissionsPanel
                 .OrderBy(x => x.Code, StringComparer.Ordinal)
                 .Select(x => (x.Id, $"{x.Code} · {x.Name}"))
                 .ToList(),
-            _ => [],
+            _ => []
         };
 
     private string PermCheckScopeLabel(AuthorizationDecision decision)
@@ -77,7 +77,7 @@ public partial class EffectivePermissionsPanel
             "legal_entity" => LegalEntities.FirstOrDefault(x => x.Id == scopeId) is { } entity ? $"{entity.Code} · {entity.Name}" : scopeId.ToString(),
             "facility" => Facilities.FirstOrDefault(x => x.Id == scopeId) is { } facility ? $"{facility.Code} · {facility.Name}" : scopeId.ToString(),
             "warehouse" => Warehouses.FirstOrDefault(x => x.Id == scopeId) is { } warehouse ? $"{warehouse.Code} · {warehouse.Name}" : scopeId.ToString(),
-            _ => scopeId.ToString(),
+            _ => scopeId.ToString()
         };
 
         return decision.DecidingScopeType is { } type ? UiText.T("{0}: {1}", ScopeTypeLabel(type), name) : name;
@@ -122,7 +122,7 @@ public partial class EffectivePermissionsPanel
                 userId = _permCheckUserId.Value,
                 permission = _permCheckPermission,
                 scopeType = _permCheckScopeType,
-                scopeId = _permCheckScopeId.Value,
+                scopeId = _permCheckScopeId.Value
             });
 
         _permCheckBusy = false;

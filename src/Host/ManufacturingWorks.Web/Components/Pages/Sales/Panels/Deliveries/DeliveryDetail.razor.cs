@@ -6,19 +6,18 @@ using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
-using static Blazicons.Lucide;
 
 namespace ManufacturingWorks.Web.Components.Pages.Sales.Panels.Deliveries;
 
 public partial class DeliveryDetail
 {
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
-    [Parameter, EditorRequired] public DeliveryRequest Delivery { get; set; } = default!;
+    [Parameter, EditorRequired] public DeliveryRequest Delivery { get; set; } = null!;
 
     [Parameter] public IReadOnlyList<SalesOrder> Orders { get; set; } = [];
 
@@ -44,7 +43,7 @@ public partial class DeliveryDetail
 
     private static IReadOnlyList<string> DeliveryProgressSteps => [UiText.T("Open"), UiText.T("Picked"), UiText.T("Packed"), UiText.T("Shipped")];
 
-    private bool _canDelivery => Session.HasPermission("sales.delivery.manage");
+    private bool CanDelivery => Session.HasPermission("sales.delivery.manage");
 
     private List<SalesPickTask> _pickTasks = [];
     private SalesPickTask? _pickTask;
@@ -140,13 +139,13 @@ public partial class DeliveryDetail
         return Task.CompletedTask;
     }
 
-    private bool CanEditInstructions => _canDelivery && Delivery.Status is "open" or "packed_ready" or "packed";
+    private bool CanEditInstructions => CanDelivery && Delivery.Status is "open" or "packed_ready" or "packed";
 
-    private bool CanPack => _canDelivery
+    private bool CanPack => CanDelivery
         && Delivery.Status is "packed_ready" or "packed"
         && _pickTask?.Status == "completed";
 
-    private bool CanShip => _canDelivery && Delivery.Status is "packed_ready" or "packed";
+    private bool CanShip => CanDelivery && Delivery.Status is "packed_ready" or "packed";
 
     private string OrderNumber(Guid orderId) => SalesPanelHelpers.OrderNumber(Orders, orderId);
 
@@ -393,7 +392,7 @@ public partial class DeliveryDetail
             lines.Add(new
             {
                 lineId = line.Id,
-                quantity = new { value = normalized, uom = line.Quantity.Uom },
+                quantity = new { value = normalized, uom = line.Quantity.Uom }
             });
         }
 
@@ -497,7 +496,7 @@ public partial class DeliveryDetail
 
         try
         {
-            _localProblem = await DocumentPrinter.PrintAsync(Api, JS, $"deliveries/{Delivery.Id}/document");
+            _localProblem = await DocumentPrinter.PrintAsync(Api, Js, $"deliveries/{Delivery.Id}/document");
             _success = _localProblem is null ? UiText.T("Opened printable delivery note.") : null;
         }
         finally
@@ -517,7 +516,7 @@ public partial class DeliveryDetail
         }
 
         var html = BuildPickListHtml(_pickTask);
-        var opened = await JS.InvokeAsync<bool>("mwShell.printHtml", html);
+        var opened = await Js.InvokeAsync<bool>("mwShell.printHtml", html);
 
         if (!opened)
         {
@@ -584,7 +583,7 @@ public partial class DeliveryDetail
                 shippingInstructions = _shippingInstructions,
                 carrier = _carrier,
                 trackingNumber = _trackingNumber,
-                specialHandling = _specialHandling,
+                specialHandling = _specialHandling
             },
             ifMatch: Delivery.Version);
 
@@ -692,7 +691,7 @@ public partial class DeliveryDetail
             contents.Add(new
             {
                 deliveryRequestLineId = line.DeliveryRequestLineId,
-                quantity = new { value = normalized, uom = line.RequestedQuantity.Uom },
+                quantity = new { value = normalized, uom = line.RequestedQuantity.Uom }
             });
         }
 
@@ -715,7 +714,7 @@ public partial class DeliveryDetail
                 quantity = _packQuantity,
                 grossWeight = string.IsNullOrWhiteSpace(_packGrossWeight) ? null : _packGrossWeight,
                 dimensions = string.IsNullOrWhiteSpace(_packDimensions) ? null : _packDimensions,
-                contents,
+                contents
             }
             : new
             {
@@ -723,7 +722,7 @@ public partial class DeliveryDetail
                 quantity = _packQuantity,
                 grossWeight = string.IsNullOrWhiteSpace(_packGrossWeight) ? null : _packGrossWeight,
                 dimensions = string.IsNullOrWhiteSpace(_packDimensions) ? null : _packDimensions,
-                contents,
+                contents
             };
 
         _localBusy = true;

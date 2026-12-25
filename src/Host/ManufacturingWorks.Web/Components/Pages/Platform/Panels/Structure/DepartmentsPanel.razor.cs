@@ -1,17 +1,5 @@
-using System.Net.Http;
-using System.Net.Http.Json;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.AspNetCore.Components.Forms;
-using Microsoft.AspNetCore.Components.Routing;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.Virtualization;
 using Microsoft.JSInterop;
-using ManufacturingWorks.Web;
-using ManufacturingWorks.Web.Components;
-using ManufacturingWorks.Web.Components.Layout;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
 
@@ -95,7 +83,7 @@ public partial class DepartmentsPanel
             facilityId = _newDepartmentFacilityId,
             code = _newDepartmentCode.Trim(),
             name = _newDepartmentName.Trim(),
-            costCenterCode = NullIfEmpty(_newDepartmentCostCenter),
+            costCenterCode = NullIfEmpty(_newDepartmentCostCenter)
         });
 
         _busy = false;
@@ -110,7 +98,7 @@ public partial class DepartmentsPanel
         _newDepartmentCode = "";
         _newDepartmentName = "";
         _newDepartmentCostCenter = "";
-        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-department");
+        await Js.InvokeVoidAsync("mwShell.closeCreatePanel", "create-department");
         await OnReload.InvokeAsync("departments");
     }
 
@@ -157,7 +145,7 @@ public partial class DepartmentsPanel
             {
                 ["name"] = _editDepartmentName.Trim(),
                 ["costCenterCode"] = NullIfEmpty(_editDepartmentCostCenter),
-                ["facilityId"] = _editDepartmentFacilityId,
+                ["facilityId"] = _editDepartmentFacilityId
             },
             department.Version);
 

@@ -38,47 +38,47 @@ public sealed class DemoWorkspaceSeeder(
 
     private sealed class DemoRun : IDisposable
     {
-        private readonly DemoApi operatorApi;
-        private readonly DemoApi operatorTenant;
-        private readonly DemoApi demo;
-        private readonly DemoApi approver;
-        private readonly DemoOptions options;
-        private readonly ILogger logger;
-        private readonly Uri baseAddress;
-        private readonly DemoState state = new();
-        private readonly DateOnly todayOne;
-        private readonly DateOnly todayTwo;
-        private readonly DateOnly monthStartOne;
+        private readonly DemoApi _operatorApi;
+        private readonly DemoApi _operatorTenant;
+        private readonly DemoApi _demo;
+        private readonly DemoApi _approver;
+        private readonly DemoOptions _options;
+        private readonly ILogger _logger;
+        private readonly Uri _baseAddress;
+        private readonly DemoState _state = new();
+        private readonly DateOnly _todayOne;
+        private readonly DateOnly _todayTwo;
+        private readonly DateOnly _monthStartOne;
 
-        private string operatorEmail = "";
-        private string operatorPassword = "";
+        private string _operatorEmail = "";
+        private string _operatorPassword = "";
 
         public DemoRun(Uri baseAddress, DemoOptions demoOptions, ILogger demoLogger)
         {
-            operatorApi = new DemoApi(baseAddress);
-            operatorTenant = new DemoApi(baseAddress);
-            demo = new DemoApi(baseAddress);
-            approver = new DemoApi(baseAddress);
-            options = demoOptions;
-            logger = demoLogger;
-            this.baseAddress = baseAddress;
-            todayOne = Today("Asia/Jakarta");
-            todayTwo = Today("Asia/Singapore");
-            monthStartOne = new DateOnly(todayOne.Year, todayOne.Month, 1);
+            _operatorApi = new DemoApi(baseAddress);
+            _operatorTenant = new DemoApi(baseAddress);
+            _demo = new DemoApi(baseAddress);
+            _approver = new DemoApi(baseAddress);
+            _options = demoOptions;
+            _logger = demoLogger;
+            this._baseAddress = baseAddress;
+            _todayOne = Today("Asia/Jakarta");
+            _todayTwo = Today("Asia/Singapore");
+            _monthStartOne = new DateOnly(_todayOne.Year, _todayOne.Month, 1);
         }
 
         public async Task ExecuteAsync(string email, string password)
         {
-            operatorEmail = email;
-            operatorPassword = password;
+            _operatorEmail = email;
+            _operatorPassword = password;
 
             try
             {
-                await operatorApi.SignInAsync(email, password, null, "platform");
+                await _operatorApi.SignInAsync(email, password, null, "platform");
             }
             catch (DemoException)
             {
-                logger.LogInformation("Demo seed skipped: bootstrap operator is not available.");
+                _logger.LogInformation("Demo seed skipped: bootstrap operator is not available.");
                 return;
             }
 
@@ -98,92 +98,92 @@ public sealed class DemoWorkspaceSeeder(
 
         public void Dispose()
         {
-            operatorApi.Dispose();
-            operatorTenant.Dispose();
-            demo.Dispose();
-            approver.Dispose();
+            _operatorApi.Dispose();
+            _operatorTenant.Dispose();
+            _demo.Dispose();
+            _approver.Dispose();
         }
 
         private async Task SeedAccountsAsync()
         {
-            var provisioned = await operatorApi.PostAsync<ProvisioningResult>(
+            var provisioned = await _operatorApi.PostAsync<ProvisioningResult>(
                 "/api/v1/tenants",
                 new
                 {
-                    legalName = options.TenantName,
+                    legalName = _options.TenantName,
                     countryCode = "ID",
                     timeZone = "Asia/Jakarta",
-                    baseCurrency = DemoRecipe.CurrencyOne,
+                    baseCurrency = DemoRecipe.CurrencyOne
                 },
-                options.TenantKey);
+                _options.TenantKey);
 
-            state.TenantId = provisioned.TenantId;
-            state.OrganizationId = provisioned.OrganizationId;
-            state.EntityOne = provisioned.LegalEntityId;
+            _state.TenantId = provisioned.TenantId;
+            _state.OrganizationId = provisioned.OrganizationId;
+            _state.EntityOne = provisioned.LegalEntityId;
 
-            await operatorTenant.SignInAsync(operatorEmail, operatorPassword, state.TenantId, "tenant");
+            await _operatorTenant.SignInAsync(_operatorEmail, _operatorPassword, _state.TenantId, "tenant");
 
-            var entities = await operatorTenant.GetAllAsync<LegalEntity>("/api/v1/legal-entities");
+            var entities = await _operatorTenant.GetAllAsync<LegalEntity>("/api/v1/legal-entities");
             var entityTwo = entities.FirstOrDefault(x => x.Code == "SG1");
 
             if (entityTwo is null)
             {
-                var (created, problem) = await operatorTenant.TryPostAsync<LegalEntity>(
+                var (created, problem) = await _operatorTenant.TryPostAsync<LegalEntity>(
                     "/api/v1/legal-entities",
                     new
                     {
-                        organizationId = state.OrganizationId,
+                        organizationId = _state.OrganizationId,
                         code = "SG1",
                         name = "Nusantara Precision Pte Ltd",
                         countryCode = "SG",
                         timeZone = "Asia/Singapore",
-                        baseCurrency = DemoRecipe.CurrencyTwo,
+                        baseCurrency = DemoRecipe.CurrencyTwo
                     });
 
                 entityTwo = created
-                    ?? (await operatorTenant.GetAllAsync<LegalEntity>("/api/v1/legal-entities")).FirstOrDefault(x => x.Code == "SG1")
+                    ?? (await _operatorTenant.GetAllAsync<LegalEntity>("/api/v1/legal-entities")).FirstOrDefault(x => x.Code == "SG1")
                     ?? throw new DemoException("POST", "/api/v1/legal-entities", problem ?? new DemoProblem(null, "The SG1 legal entity is missing.", 404));
             }
 
-            state.EntityTwo = entityTwo.Id;
+            _state.EntityTwo = entityTwo.Id;
 
-            await EnsureUserAsync(options.DemoEmail, options.DemoPassword);
-            await EnsureUserAsync(options.ApproverEmail, options.ApproverPassword);
+            await EnsureUserAsync(_options.DemoEmail, _options.DemoPassword);
+            await EnsureUserAsync(_options.ApproverEmail, _options.ApproverPassword);
 
-            var memberships = await operatorTenant.GetAllAsync<Membership>("/api/v1/memberships");
-            state.DemoUserId = memberships.FirstOrDefault(x => string.Equals(x.Email, options.DemoEmail, StringComparison.OrdinalIgnoreCase))?.UserId
+            var memberships = await _operatorTenant.GetAllAsync<Membership>("/api/v1/memberships");
+            _state.DemoUserId = memberships.FirstOrDefault(x => string.Equals(x.Email, _options.DemoEmail, StringComparison.OrdinalIgnoreCase))?.UserId
                 ?? memberships.FirstOrDefault()?.UserId
                 ?? Guid.Empty;
-            state.ApproverUserId = memberships.FirstOrDefault(x => string.Equals(x.Email, options.ApproverEmail, StringComparison.OrdinalIgnoreCase))?.UserId
-                ?? state.DemoUserId;
+            _state.ApproverUserId = memberships.FirstOrDefault(x => string.Equals(x.Email, _options.ApproverEmail, StringComparison.OrdinalIgnoreCase))?.UserId
+                ?? _state.DemoUserId;
 
-            await demo.SignInAsync(options.DemoEmail, options.DemoPassword, state.TenantId, "tenant");
-            await approver.SignInAsync(options.ApproverEmail, options.ApproverPassword, state.TenantId, "tenant");
+            await _demo.SignInAsync(_options.DemoEmail, _options.DemoPassword, _state.TenantId, "tenant");
+            await _approver.SignInAsync(_options.ApproverEmail, _options.ApproverPassword, _state.TenantId, "tenant");
         }
 
         private async Task EnsureUserAsync(string email, string password)
         {
-            var memberships = await operatorTenant.GetAllAsync<Membership>("/api/v1/memberships");
+            var memberships = await _operatorTenant.GetAllAsync<Membership>("/api/v1/memberships");
 
             if (memberships.Any(x => string.Equals(x.Email, email, StringComparison.OrdinalIgnoreCase)))
             {
                 return;
             }
 
-            var (invitation, invitationProblem) = await operatorTenant.TryPostAsync<InvitationCreated>(
+            var (invitation, invitationProblem) = await _operatorTenant.TryPostAsync<InvitationCreated>(
                 "/api/v1/user-invitations",
                 new
                 {
                     email,
                     scopeType = "tenant",
-                    scopeId = (Guid?)state.TenantId,
+                    scopeId = (Guid?)_state.TenantId
                 });
 
             DemoProblem? acceptProblem = invitationProblem;
 
             if (invitation is not null)
             {
-                var (accepted, acceptedProblem) = await operatorApi.TryPostAsync<Membership>(
+                var (accepted, acceptedProblem) = await _operatorApi.TryPostAsync<Membership>(
                     $"/api/v1/user-invitations/{invitation.Id}/accept",
                     new { token = invitation.Token, password });
 
@@ -191,7 +191,7 @@ public sealed class DemoWorkspaceSeeder(
 
                 if (acceptedProblem is null && accepted is not null)
                 {
-                    var (_, grantProblem) = await operatorTenant.TryPostAsync<RoleAssignmentCreated>(
+                    var (_, grantProblem) = await _operatorTenant.TryPostAsync<RoleAssignmentCreated>(
                         "/api/v1/role-assignments",
                         new
                         {
@@ -200,7 +200,7 @@ public sealed class DemoWorkspaceSeeder(
                             roleCode = "tenant-admin",
                             scopeType = "tenant",
                             scopeId = (Guid?)null,
-                            effectiveFrom = DateTimeOffset.UtcNow,
+                            effectiveFrom = DateTimeOffset.UtcNow
                         });
 
                     if (grantProblem is null || grantProblem.Code == "PLATFORM_ROLE_ASSIGNMENT_EXISTS")
@@ -218,11 +218,11 @@ public sealed class DemoWorkspaceSeeder(
                 throw new DemoException("POST", "/api/v1/user-invitations", acceptProblem);
             }
 
-            _ = await operatorTenant.TryPostAsync<Membership>(
+            _ = await _operatorTenant.TryPostAsync<Membership>(
                 "/api/v1/memberships",
                 new { email, roleCode = "tenant-admin" });
 
-            var refreshed = await operatorTenant.GetAllAsync<Membership>("/api/v1/memberships");
+            var refreshed = await _operatorTenant.GetAllAsync<Membership>("/api/v1/memberships");
 
             if (refreshed.Any(x => string.Equals(x.Email, email, StringComparison.OrdinalIgnoreCase)
                 && x.Roles is not null
@@ -239,11 +239,11 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task<bool> CanSignInAsync(string email, string password)
         {
-            using var probe = new DemoApi(baseAddress);
+            using var probe = new DemoApi(_baseAddress);
 
             try
             {
-                await probe.SignInAsync(email, password, state.TenantId, "tenant");
+                await probe.SignInAsync(email, password, _state.TenantId, "tenant");
                 return true;
             }
             catch (DemoException)
@@ -254,13 +254,13 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task SeedStructureAsync()
         {
-            if (state.TenantId == Guid.Empty)
+            if (_state.TenantId == Guid.Empty)
             {
                 return;
             }
 
-            state.FacilityOne = (await EnsureFacilityAsync(
-                state.EntityOne,
+            _state.FacilityOne = (await EnsureFacilityAsync(
+                _state.EntityOne,
                 "CIK",
                 "Plant Cikarang",
                 "Jl. Industri Selatan 5",
@@ -268,8 +268,8 @@ public sealed class DemoWorkspaceSeeder(
                 "17530",
                 "ID")).Id;
 
-            state.FacilityTwo = (await EnsureFacilityAsync(
-                state.EntityTwo,
+            _state.FacilityTwo = (await EnsureFacilityAsync(
+                _state.EntityTwo,
                 "JUR",
                 "Plant Jurong",
                 "22 Tuas Avenue 8",
@@ -277,23 +277,23 @@ public sealed class DemoWorkspaceSeeder(
                 "639245",
                 "SG")).Id;
 
-            var raw = await EnsureWarehouseAsync(state.EntityOne, state.FacilityOne, "RM", "Raw Material Store");
-            state.WarehouseRaw = raw.WarehouseId;
-            state.LocationRaw = raw.LocationId;
+            var raw = await EnsureWarehouseAsync(_state.EntityOne, _state.FacilityOne, "RM", "Raw Material Store");
+            _state.WarehouseRaw = raw.WarehouseId;
+            _state.LocationRaw = raw.LocationId;
 
-            var finished = await EnsureWarehouseAsync(state.EntityOne, state.FacilityOne, "FG", "Finished Goods Store");
-            state.WarehouseFinished = finished.WarehouseId;
-            state.LocationFinished = finished.LocationId;
+            var finished = await EnsureWarehouseAsync(_state.EntityOne, _state.FacilityOne, "FG", "Finished Goods Store");
+            _state.WarehouseFinished = finished.WarehouseId;
+            _state.LocationFinished = finished.LocationId;
 
-            var singapore = await EnsureWarehouseAsync(state.EntityTwo, state.FacilityTwo, "SG-MAIN", "Singapore Main Store");
-            state.WarehouseTwo = singapore.WarehouseId;
-            state.LocationTwo = singapore.LocationId;
+            var singapore = await EnsureWarehouseAsync(_state.EntityTwo, _state.FacilityTwo, "SG-MAIN", "Singapore Main Store");
+            _state.WarehouseTwo = singapore.WarehouseId;
+            _state.LocationTwo = singapore.LocationId;
 
             foreach (var department in DemoRecipe.Departments)
             {
-                var entityId = department.EntityKey == "two" ? state.EntityTwo : state.EntityOne;
+                var entityId = department.EntityKey == "two" ? _state.EntityTwo : _state.EntityOne;
                 var created = await EnsureDepartmentAsync(entityId, department);
-                state.Departments[$"{department.EntityKey}:{department.Code}"] = created.Id;
+                _state.Departments[$"{department.EntityKey}:{department.Code}"] = created.Id;
             }
         }
 
@@ -306,7 +306,7 @@ public sealed class DemoWorkspaceSeeder(
             string postalCode,
             string countryCode)
         {
-            var facilities = await demo.GetAllAsync<Facility>("/api/v1/facilities");
+            var facilities = await _demo.GetAllAsync<Facility>("/api/v1/facilities");
             var existing = facilities.FirstOrDefault(x => x.LegalEntityId == legalEntityId && x.Code == code);
 
             if (existing is not null)
@@ -314,18 +314,18 @@ public sealed class DemoWorkspaceSeeder(
                 return existing;
             }
 
-            var (created, problem) = await demo.TryPostAsync<Facility>(
+            var (created, problem) = await _demo.TryPostAsync<Facility>(
                 "/api/v1/facilities",
                 new
                 {
                     legalEntityId,
                     code,
                     name,
-                    address = new { line1, city, postalCode, countryCode },
+                    address = new { line1, city, postalCode, countryCode }
                 });
 
             return created
-                ?? (await demo.GetAllAsync<Facility>("/api/v1/facilities")).FirstOrDefault(x => x.LegalEntityId == legalEntityId && x.Code == code)
+                ?? (await _demo.GetAllAsync<Facility>("/api/v1/facilities")).FirstOrDefault(x => x.LegalEntityId == legalEntityId && x.Code == code)
                 ?? throw new DemoException("POST", "/api/v1/facilities", problem ?? new DemoProblem(null, "The facility is missing.", 500));
         }
 
@@ -335,21 +335,21 @@ public sealed class DemoWorkspaceSeeder(
             string code,
             string name)
         {
-            var warehouses = await demo.GetAllAsync<Warehouse>("/api/v1/warehouses");
+            var warehouses = await _demo.GetAllAsync<Warehouse>("/api/v1/warehouses");
             var warehouse = warehouses.FirstOrDefault(x => x.LegalEntityId == legalEntityId && x.Code == code);
 
             if (warehouse is null)
             {
-                var (created, problem) = await demo.TryPostAsync<Warehouse>(
+                var (created, problem) = await _demo.TryPostAsync<Warehouse>(
                     "/api/v1/warehouses",
                     new { facilityId, legalEntityId, code, name });
 
                 warehouse = created
-                    ?? (await demo.GetAllAsync<Warehouse>("/api/v1/warehouses")).FirstOrDefault(x => x.LegalEntityId == legalEntityId && x.Code == code)
+                    ?? (await _demo.GetAllAsync<Warehouse>("/api/v1/warehouses")).FirstOrDefault(x => x.LegalEntityId == legalEntityId && x.Code == code)
                     ?? throw new DemoException("POST", "/api/v1/warehouses", problem ?? new DemoProblem(null, "The warehouse is missing.", 500));
             }
 
-            var locations = await demo.GetAllAsync<StorageLocation>($"/api/v1/warehouses/{warehouse.Id}/storage-locations");
+            var locations = await _demo.GetAllAsync<StorageLocation>($"/api/v1/warehouses/{warehouse.Id}/storage-locations");
             var location = locations.FirstOrDefault(x => x.IsDefault)
                 ?? locations.FirstOrDefault(x => x.Code == "DEFAULT")
                 ?? locations.FirstOrDefault()
@@ -360,7 +360,7 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task<Department> EnsureDepartmentAsync(Guid legalEntityId, DepartmentRecipe recipe)
         {
-            var departments = await demo.GetAllAsync<Department>("/api/v1/departments");
+            var departments = await _demo.GetAllAsync<Department>("/api/v1/departments");
             var existing = departments.FirstOrDefault(x => x.LegalEntityId == legalEntityId && x.Code == recipe.Code);
 
             if (existing is not null)
@@ -368,30 +368,30 @@ public sealed class DemoWorkspaceSeeder(
                 return existing;
             }
 
-            var (created, problem) = await demo.TryPostAsync<Department>(
+            var (created, problem) = await _demo.TryPostAsync<Department>(
                 "/api/v1/departments",
                 new
                 {
                     legalEntityId,
                     code = recipe.Code,
                     name = recipe.Name,
-                    costCenterCode = recipe.CostCenter,
+                    costCenterCode = recipe.CostCenter
                 });
 
             return created
-                ?? (await demo.GetAllAsync<Department>("/api/v1/departments")).FirstOrDefault(x => x.LegalEntityId == legalEntityId && x.Code == recipe.Code)
+                ?? (await _demo.GetAllAsync<Department>("/api/v1/departments")).FirstOrDefault(x => x.LegalEntityId == legalEntityId && x.Code == recipe.Code)
                 ?? throw new DemoException("POST", "/api/v1/departments", problem ?? new DemoProblem(null, "The department is missing.", 500));
         }
 
         private async Task SeedMasterDataAsync()
         {
-            if (state.EntityOne == Guid.Empty)
+            if (_state.EntityOne == Guid.Empty)
             {
                 return;
             }
 
-            await EnsureTaxCodesAsync(state.EntityOne, DemoRecipe.TaxCodesOne);
-            await EnsureTaxCodesAsync(state.EntityTwo, DemoRecipe.TaxCodesTwo);
+            await EnsureTaxCodesAsync(_state.EntityOne, DemoRecipe.TaxCodesOne);
+            await EnsureTaxCodesAsync(_state.EntityTwo, DemoRecipe.TaxCodesTwo);
 
             foreach (var uom in DemoRecipe.Uoms)
             {
@@ -410,12 +410,12 @@ public sealed class DemoWorkspaceSeeder(
 
             foreach (var setting in DemoRecipe.SettingsOne)
             {
-                await EnsureItemSettingsAsync(state.EntityOne, setting);
+                await EnsureItemSettingsAsync(_state.EntityOne, setting);
             }
 
             foreach (var setting in DemoRecipe.SettingsTwo)
             {
-                await EnsureItemSettingsAsync(state.EntityTwo, setting);
+                await EnsureItemSettingsAsync(_state.EntityTwo, setting);
             }
 
             foreach (var term in DemoRecipe.PaymentTerms)
@@ -441,21 +441,21 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task EnsureUomConversionAsync(UomConversionRecipe recipe)
         {
-            var conversions = await demo.GetAllAsync<UomConversion>($"/api/v1/uoms/{recipe.BaseUom}/conversions");
+            var conversions = await _demo.GetAllAsync<UomConversion>($"/api/v1/uoms/{recipe.BaseUom}/conversions");
 
             if (conversions.Any(x => x.ItemId == RequireItem(recipe.ItemCode) && x.ToUom == recipe.AlternateUom))
             {
                 return;
             }
 
-            var (created, problem) = await demo.TryPostAsync<UomConversion>(
+            var (created, problem) = await _demo.TryPostAsync<UomConversion>(
                 $"/api/v1/uoms/{recipe.BaseUom}/conversions",
                 new
                 {
                     fromUom = recipe.BaseUom,
                     toUom = recipe.AlternateUom,
                     factor = recipe.Factor,
-                    itemId = RequireItem(recipe.ItemCode),
+                    itemId = RequireItem(recipe.ItemCode)
                 });
 
             if (created is not null)
@@ -463,7 +463,7 @@ public sealed class DemoWorkspaceSeeder(
                 return;
             }
 
-            var refreshed = await demo.GetAllAsync<UomConversion>($"/api/v1/uoms/{recipe.BaseUom}/conversions");
+            var refreshed = await _demo.GetAllAsync<UomConversion>($"/api/v1/uoms/{recipe.BaseUom}/conversions");
 
             if (!refreshed.Any(x => x.ItemId == RequireItem(recipe.ItemCode) && x.ToUom == recipe.AlternateUom))
             {
@@ -474,20 +474,20 @@ public sealed class DemoWorkspaceSeeder(
         private async Task EnsureTaxRegistrationAsync(TaxRegistrationRecipe recipe)
         {
             var partnerId = RequirePartner(recipe.PartnerCode);
-            var registrations = await demo.GetAllAsync<TaxRegistration>($"/api/v1/business-partners/{partnerId}/tax-registrations");
+            var registrations = await _demo.GetAllAsync<TaxRegistration>($"/api/v1/business-partners/{partnerId}/tax-registrations");
 
             if (registrations.Any(x => x.CountryCode == recipe.CountryCode && x.TaxType == recipe.TaxType))
             {
                 return;
             }
 
-            var (created, problem) = await demo.TryPostAsync<TaxRegistration>(
+            var (created, problem) = await _demo.TryPostAsync<TaxRegistration>(
                 $"/api/v1/business-partners/{partnerId}/tax-registrations",
                 new
                 {
                     countryCode = recipe.CountryCode,
                     taxType = recipe.TaxType,
-                    number = recipe.Number,
+                    number = recipe.Number
                 });
 
             if (created is not null)
@@ -495,7 +495,7 @@ public sealed class DemoWorkspaceSeeder(
                 return;
             }
 
-            var refreshed = await demo.GetAllAsync<TaxRegistration>($"/api/v1/business-partners/{partnerId}/tax-registrations");
+            var refreshed = await _demo.GetAllAsync<TaxRegistration>($"/api/v1/business-partners/{partnerId}/tax-registrations");
 
             if (!refreshed.Any(x => x.CountryCode == recipe.CountryCode && x.TaxType == recipe.TaxType))
             {
@@ -505,7 +505,7 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task EnsureTaxCodesAsync(Guid legalEntityId, IReadOnlyList<TaxCodeRecipe> recipes)
         {
-            var codes = await demo.GetAllAsync<TaxCode>($"/api/v1/tax-codes?legalEntityId={legalEntityId}");
+            var codes = await _demo.GetAllAsync<TaxCode>($"/api/v1/tax-codes?legalEntityId={legalEntityId}");
 
             foreach (var recipe in recipes)
             {
@@ -514,14 +514,14 @@ public sealed class DemoWorkspaceSeeder(
                     continue;
                 }
 
-                var (created, problem) = await demo.TryPostAsync<TaxCode>(
+                var (created, problem) = await _demo.TryPostAsync<TaxCode>(
                     "/api/v1/tax-codes",
                     new
                     {
                         legalEntityId,
                         code = recipe.Code,
                         rate = recipe.Rate,
-                        kind = recipe.Kind,
+                        kind = recipe.Kind
                     });
 
                 if (created is not null)
@@ -529,7 +529,7 @@ public sealed class DemoWorkspaceSeeder(
                     continue;
                 }
 
-                var refreshed = await demo.GetAllAsync<TaxCode>($"/api/v1/tax-codes?legalEntityId={legalEntityId}");
+                var refreshed = await _demo.GetAllAsync<TaxCode>($"/api/v1/tax-codes?legalEntityId={legalEntityId}");
 
                 if (!refreshed.Any(x => x.LegalEntityId == legalEntityId && x.Code == recipe.Code))
                 {
@@ -540,21 +540,21 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task EnsureUomAsync(string code)
         {
-            var uoms = await demo.GetAllAsync<Uom>("/api/v1/uoms");
+            var uoms = await _demo.GetAllAsync<Uom>("/api/v1/uoms");
 
             if (uoms.Any(x => x.Code == code))
             {
                 return;
             }
 
-            var (created, problem) = await demo.TryPostAsync<Uom>("/api/v1/uoms", new { code, name = code });
+            var (created, problem) = await _demo.TryPostAsync<Uom>("/api/v1/uoms", new { code, name = code });
 
             if (created is not null)
             {
                 return;
             }
 
-            if (!(await demo.GetAllAsync<Uom>("/api/v1/uoms")).Any(x => x.Code == code))
+            if (!(await _demo.GetAllAsync<Uom>("/api/v1/uoms")).Any(x => x.Code == code))
             {
                 throw new DemoException("POST", "/api/v1/uoms", problem ?? new DemoProblem(null, "The unit is missing.", 500));
             }
@@ -562,21 +562,21 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task EnsureCategoryAsync(string code, string name)
         {
-            var categories = await demo.GetAllAsync<ItemCategory>("/api/v1/item-categories");
+            var categories = await _demo.GetAllAsync<ItemCategory>("/api/v1/item-categories");
 
             if (categories.Any(x => x.Code == code))
             {
                 return;
             }
 
-            var (created, problem) = await demo.TryPostAsync<ItemCategory>("/api/v1/item-categories", new { code, name });
+            var (created, problem) = await _demo.TryPostAsync<ItemCategory>("/api/v1/item-categories", new { code, name });
 
             if (created is not null)
             {
                 return;
             }
 
-            if (!(await demo.GetAllAsync<ItemCategory>("/api/v1/item-categories")).Any(x => x.Code == code))
+            if (!(await _demo.GetAllAsync<ItemCategory>("/api/v1/item-categories")).Any(x => x.Code == code))
             {
                 throw new DemoException("POST", "/api/v1/item-categories", problem ?? new DemoProblem(null, "The category is missing.", 500));
             }
@@ -584,16 +584,16 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task EnsureItemAsync(ItemRecipe recipe)
         {
-            var items = await demo.GetAllAsync<Item>("/api/v1/items");
+            var items = await _demo.GetAllAsync<Item>("/api/v1/items");
             var existing = items.FirstOrDefault(x => x.Code == recipe.Code);
 
             if (existing is not null)
             {
-                state.Items[recipe.Code] = existing.Id;
+                _state.Items[recipe.Code] = existing.Id;
                 return;
             }
 
-            var (created, problem) = await demo.TryPostAsync<Item>(
+            var (created, problem) = await _demo.TryPostAsync<Item>(
                 "/api/v1/items",
                 new
                 {
@@ -601,18 +601,18 @@ public sealed class DemoWorkspaceSeeder(
                     name = recipe.Name,
                     itemType = recipe.ItemType,
                     baseUom = recipe.Uom,
-                    trackingPolicy = recipe.TrackingPolicy,
+                    trackingPolicy = recipe.TrackingPolicy
                 });
 
-            created ??= (await demo.GetAllAsync<Item>("/api/v1/items")).FirstOrDefault(x => x.Code == recipe.Code)
+            created ??= (await _demo.GetAllAsync<Item>("/api/v1/items")).FirstOrDefault(x => x.Code == recipe.Code)
                 ?? throw new DemoException("POST", "/api/v1/items", problem ?? new DemoProblem(null, "The item is missing.", 500));
 
-            state.Items[recipe.Code] = created.Id;
+            _state.Items[recipe.Code] = created.Id;
         }
 
         private async Task EnsureItemSettingsAsync(Guid legalEntityId, ItemSettingRecipe recipe)
         {
-            var existing = await demo.TryGetAsync<ItemSettingsView>(
+            var existing = await _demo.TryGetAsync<ItemSettingsView>(
                 $"/api/v1/items/{RequireItem(recipe.ItemCode)}/company-settings/{legalEntityId}");
 
             if (existing is not null)
@@ -620,7 +620,7 @@ public sealed class DemoWorkspaceSeeder(
                 return;
             }
 
-            await demo.SendAsync(
+            await _demo.SendAsync(
                 HttpMethod.Put,
                 $"/api/v1/items/{RequireItem(recipe.ItemCode)}/company-settings/{legalEntityId}",
                 new
@@ -628,27 +628,27 @@ public sealed class DemoWorkspaceSeeder(
                     purchasable = recipe.Purchasable,
                     sellable = recipe.Sellable,
                     stockManaged = recipe.StockManaged,
-                    defaultTaxCode = recipe.TaxCode,
+                    defaultTaxCode = recipe.TaxCode
                 });
         }
 
         private async Task EnsurePaymentTermAsync(PaymentTermRecipe recipe)
         {
-            var terms = await demo.GetAllAsync<PaymentTerm>("/api/v1/payment-terms");
+            var terms = await _demo.GetAllAsync<PaymentTerm>("/api/v1/payment-terms");
 
             if (terms.Any(x => x.Code == recipe.Code))
             {
                 return;
             }
 
-            var (created, problem) = await demo.TryPostAsync<PaymentTerm>(
+            var (created, problem) = await _demo.TryPostAsync<PaymentTerm>(
                 "/api/v1/payment-terms",
                 new
                 {
                     code = recipe.Code,
                     name = recipe.Name,
                     netDays = recipe.NetDays,
-                    dueDateRule = "invoice_date",
+                    dueDateRule = "invoice_date"
                 });
 
             if (created is not null)
@@ -656,7 +656,7 @@ public sealed class DemoWorkspaceSeeder(
                 return;
             }
 
-            if (!(await demo.GetAllAsync<PaymentTerm>("/api/v1/payment-terms")).Any(x => x.Code == recipe.Code))
+            if (!(await _demo.GetAllAsync<PaymentTerm>("/api/v1/payment-terms")).Any(x => x.Code == recipe.Code))
             {
                 throw new DemoException("POST", "/api/v1/payment-terms", problem ?? new DemoProblem(null, "The payment term is missing.", 500));
             }
@@ -664,13 +664,13 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task EnsurePartnerAsync(PartnerRecipe recipe)
         {
-            var legalEntityId = recipe.Entity == 2 ? state.EntityTwo : state.EntityOne;
-            var partners = await demo.GetAllAsync<BusinessPartner>("/api/v1/business-partners");
+            var legalEntityId = recipe.Entity == 2 ? _state.EntityTwo : _state.EntityOne;
+            var partners = await _demo.GetAllAsync<BusinessPartner>("/api/v1/business-partners");
             var partner = partners.FirstOrDefault(x => x.Code == recipe.Code);
 
             if (partner is null)
             {
-                var (created, problem) = await demo.TryPostAsync<BusinessPartner>(
+                var (created, problem) = await _demo.TryPostAsync<BusinessPartner>(
                     "/api/v1/business-partners",
                     new
                     {
@@ -689,8 +689,8 @@ public sealed class DemoWorkspaceSeeder(
                                 city = recipe.City,
                                 postalCode = recipe.PostalCode,
                                 countryCode = recipe.CountryCode,
-                                isDefault = true,
-                            },
+                                isDefault = true
+                            }
                         },
                         contacts = new[]
                         {
@@ -699,17 +699,17 @@ public sealed class DemoWorkspaceSeeder(
                                 name = recipe.ContactName,
                                 email = recipe.ContactEmail,
                                 phone = recipe.ContactPhone,
-                                role = recipe.ContactRole,
-                            },
-                        },
+                                role = recipe.ContactRole
+                            }
+                        }
                     });
 
                 partner = created
-                    ?? (await demo.GetAllAsync<BusinessPartner>("/api/v1/business-partners")).FirstOrDefault(x => x.Code == recipe.Code)
+                    ?? (await _demo.GetAllAsync<BusinessPartner>("/api/v1/business-partners")).FirstOrDefault(x => x.Code == recipe.Code)
                     ?? throw new DemoException("POST", "/api/v1/business-partners", problem ?? new DemoProblem(null, "The partner is missing.", 500));
             }
 
-            state.Partners[recipe.Code] = partner.Id;
+            _state.Partners[recipe.Code] = partner.Id;
 
             if (recipe.IsCustomer)
             {
@@ -724,7 +724,7 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task EnsureCustomerProfileAsync(Guid partnerId, Guid legalEntityId, PartnerRecipe recipe)
         {
-            var existing = await demo.TryGetAsync<PartnerProfile>(
+            var existing = await _demo.TryGetAsync<PartnerProfile>(
                 $"/api/v1/business-partners/{partnerId}/customer-profile?legalEntityId={legalEntityId}");
 
             if (existing is not null)
@@ -732,7 +732,7 @@ public sealed class DemoWorkspaceSeeder(
                 return;
             }
 
-            await demo.SendAsync(
+            await _demo.SendAsync(
                 HttpMethod.Put,
                 $"/api/v1/business-partners/{partnerId}/customer-profile",
                 new
@@ -740,13 +740,13 @@ public sealed class DemoWorkspaceSeeder(
                     legalEntityId,
                     creditLimit = recipe.CreditLimit,
                     paymentTermCode = recipe.PaymentTermCode,
-                    isActive = true,
+                    isActive = true
                 });
         }
 
         private async Task EnsureSupplierProfileAsync(Guid partnerId, Guid legalEntityId, PartnerRecipe recipe)
         {
-            var existing = await demo.TryGetAsync<PartnerProfile>(
+            var existing = await _demo.TryGetAsync<PartnerProfile>(
                 $"/api/v1/business-partners/{partnerId}/supplier-profile?legalEntityId={legalEntityId}");
 
             if (existing is not null)
@@ -754,41 +754,41 @@ public sealed class DemoWorkspaceSeeder(
                 return;
             }
 
-            await demo.SendAsync(
+            await _demo.SendAsync(
                 HttpMethod.Put,
                 $"/api/v1/business-partners/{partnerId}/supplier-profile",
                 new
                 {
                     legalEntityId,
                     paymentTermCode = recipe.PaymentTermCode,
-                    isActive = true,
+                    isActive = true
                 });
         }
 
         private async Task SeedQualityPlansAsync()
         {
-            if (state.EntityOne == Guid.Empty)
+            if (_state.EntityOne == Guid.Empty)
             {
                 return;
             }
 
-            var plans = await demo.GetAllAsync<InspectionPlan>($"/api/v1/inspection-plans?legalEntityId={state.EntityOne}");
+            var plans = await _demo.GetAllAsync<InspectionPlan>($"/api/v1/inspection-plans?legalEntityId={_state.EntityOne}");
 
             foreach (var recipe in DemoRecipe.QualityPlans)
             {
                 var itemId = RequireItem(recipe.ItemCode);
 
-                if (plans.Any(x => x.LegalEntityId == state.EntityOne && x.ItemId == itemId && x.SourceType == recipe.SourceType))
+                if (plans.Any(x => x.LegalEntityId == _state.EntityOne && x.ItemId == itemId && x.SourceType == recipe.SourceType))
                 {
                     continue;
                 }
 
-                var (created, problem) = await demo.TryPostAsync<InspectionPlan>(
+                var (created, problem) = await _demo.TryPostAsync<InspectionPlan>(
                     "/api/v1/inspection-plans",
                     new
                     {
                         itemId,
-                        legalEntityId = state.EntityOne,
+                        legalEntityId = _state.EntityOne,
                         sourceType = recipe.SourceType,
                         samplingRule = recipe.SamplingRule,
                         characteristics = recipe.Characteristics.Select(characteristic => new
@@ -797,15 +797,15 @@ public sealed class DemoWorkspaceSeeder(
                             uom = characteristic.Uom,
                             lowerLimit = characteristic.LowerLimit,
                             upperLimit = characteristic.UpperLimit,
-                            precision = characteristic.Precision,
-                        }),
+                            precision = characteristic.Precision
+                        })
                     });
 
                 if (created is null)
                 {
-                    var refreshed = await demo.GetAllAsync<InspectionPlan>($"/api/v1/inspection-plans?legalEntityId={state.EntityOne}");
+                    var refreshed = await _demo.GetAllAsync<InspectionPlan>($"/api/v1/inspection-plans?legalEntityId={_state.EntityOne}");
 
-                    if (!refreshed.Any(x => x.LegalEntityId == state.EntityOne && x.ItemId == itemId && x.SourceType == recipe.SourceType))
+                    if (!refreshed.Any(x => x.LegalEntityId == _state.EntityOne && x.ItemId == itemId && x.SourceType == recipe.SourceType))
                     {
                         throw new DemoException("POST", "/api/v1/inspection-plans", problem ?? new DemoProblem(null, "The inspection plan is missing.", 500));
                     }
@@ -819,8 +819,8 @@ public sealed class DemoWorkspaceSeeder(
 
             while (true)
             {
-                var one = await demo.GetAllAsync<FiscalPeriod>($"/api/v1/fiscal-periods?legalEntityId={state.EntityOne}");
-                var two = await demo.GetAllAsync<FiscalPeriod>($"/api/v1/fiscal-periods?legalEntityId={state.EntityTwo}");
+                var one = await _demo.GetAllAsync<FiscalPeriod>($"/api/v1/fiscal-periods?legalEntityId={_state.EntityOne}");
+                var two = await _demo.GetAllAsync<FiscalPeriod>($"/api/v1/fiscal-periods?legalEntityId={_state.EntityTwo}");
 
                 if (one.Count > 0 && two.Count > 0)
                 {
@@ -841,7 +841,7 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task SeedProcurementAsync()
         {
-            if (state.EntityOne == Guid.Empty)
+            if (_state.EntityOne == Guid.Empty)
             {
                 return;
             }
@@ -863,7 +863,7 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task RunOpenRfqAsync(OpenRfqRecipe recipe)
         {
-            var legalEntityId = recipe.Entity == 2 ? state.EntityTwo : state.EntityOne;
+            var legalEntityId = recipe.Entity == 2 ? _state.EntityTwo : _state.EntityOne;
             var entityKey = recipe.Entity == 2 ? "two" : "one";
             var currency = recipe.Entity == 2 ? DemoRecipe.CurrencyTwo : DemoRecipe.CurrencyOne;
             var today = TodayFor(legalEntityId);
@@ -880,12 +880,12 @@ public sealed class DemoWorkspaceSeeder(
             var approved = await ApproveRequisitionAsync(requisition);
             var itemId = RequireItem(recipe.ItemCode);
             var requisitionLine = approved.Lines![0];
-            var rfqs = await demo.GetAllAsync<Rfq>($"/api/v1/rfqs?legalEntityId={legalEntityId}");
+            var rfqs = await _demo.GetAllAsync<Rfq>($"/api/v1/rfqs?legalEntityId={legalEntityId}");
             var rfq = rfqs.FirstOrDefault(x => x.Lines?.Any(line => line.PurchaseRequisitionLineId == requisitionLine.Id) == true);
 
             if (rfq is null)
             {
-                var (created, problem) = await demo.TryPostAsync<Rfq>(
+                var (created, problem) = await _demo.TryPostAsync<Rfq>(
                     "/api/v1/rfqs",
                     new
                     {
@@ -898,13 +898,13 @@ public sealed class DemoWorkspaceSeeder(
                             {
                                 purchaseRequisitionLineId = requisitionLine.Id,
                                 itemId,
-                                quantity = Quantity(recipe.Quantity, recipe.Uom),
-                            },
-                        },
+                                quantity = Quantity(recipe.Quantity, recipe.Uom)
+                            }
+                        }
                     });
 
                 rfq = created
-                    ?? (await demo.GetAllAsync<Rfq>($"/api/v1/rfqs?legalEntityId={legalEntityId}"))
+                    ?? (await _demo.GetAllAsync<Rfq>($"/api/v1/rfqs?legalEntityId={legalEntityId}"))
                         .FirstOrDefault(x => x.Lines?.Any(line => line.PurchaseRequisitionLineId == requisitionLine.Id) == true)
                     ?? throw new DemoException("POST", "/api/v1/rfqs", problem ?? new DemoProblem(null, "The open RFQ is missing.", 500));
             }
@@ -916,7 +916,7 @@ public sealed class DemoWorkspaceSeeder(
                 return;
             }
 
-            await demo.SendAsync(
+            await _demo.SendAsync(
                 HttpMethod.Post,
                 $"/api/v1/rfqs/{rfq.Id}/quotations",
                 new
@@ -926,14 +926,14 @@ public sealed class DemoWorkspaceSeeder(
                     unitPrice = Money(recipe.QuotedUnitPrice, currency),
                     uom = recipe.Uom,
                     deliveryDate = Clamp(today.AddDays(10)),
-                    paymentTermsCode = DemoRecipe.PaymentTermsNet30,
+                    paymentTermsCode = DemoRecipe.PaymentTermsNet30
                 });
         }
 
         private async Task EnsurePurchaseReturnAsync()
         {
             var recipe = DemoRecipe.PurchaseReturn;
-            var requisitions = await demo.GetAllAsync<PurchaseRequisition>($"/api/v1/purchase-requisitions?legalEntityId={state.EntityOne}");
+            var requisitions = await _demo.GetAllAsync<PurchaseRequisition>($"/api/v1/purchase-requisitions?legalEntityId={_state.EntityOne}");
             var requisition = requisitions.FirstOrDefault(x => x.PeggedDemandRef == recipe.RequisitionKey);
 
             if (requisition is null)
@@ -941,7 +941,7 @@ public sealed class DemoWorkspaceSeeder(
                 return;
             }
 
-            var orders = await demo.GetAllAsync<PurchaseOrder>($"/api/v1/purchase-orders?legalEntityId={state.EntityOne}");
+            var orders = await _demo.GetAllAsync<PurchaseOrder>($"/api/v1/purchase-orders?legalEntityId={_state.EntityOne}");
             var order = orders.FirstOrDefault(x => x.Source?.DocumentId == requisition.Id);
 
             if (order?.Lines is not { Count: > 0 })
@@ -949,20 +949,20 @@ public sealed class DemoWorkspaceSeeder(
                 return;
             }
 
-            var existing = await demo.GetAllAsync<PurchaseReturn>($"/api/v1/purchase-returns?purchaseOrderId={order.Id}");
+            var existing = await _demo.GetAllAsync<PurchaseReturn>($"/api/v1/purchase-returns?purchaseOrderId={order.Id}");
 
             if (existing.Any(x => x.Status == "completed"))
             {
                 return;
             }
 
-            var balances = await demo.GetAllAsync<StockBalance>(
-                $"/api/v1/stock-balances?legalEntityId={state.EntityOne}&itemId={RequireItem(recipe.ItemCode)}");
+            var balances = await _demo.GetAllAsync<StockBalance>(
+                $"/api/v1/stock-balances?legalEntityId={_state.EntityOne}&itemId={RequireItem(recipe.ItemCode)}");
             var source = balances
                 .Where(x => string.Equals(x.StockStatus, "available", StringComparison.Ordinal)
                     && ParseQuantity(x.Quantity.Value) >= recipe.Quantity)
-                .OrderByDescending(x => x.WarehouseId == state.WarehouseRaw
-                    && x.StorageLocationId == state.LocationRaw)
+                .OrderByDescending(x => x.WarehouseId == _state.WarehouseRaw
+                    && x.StorageLocationId == _state.LocationRaw)
                 .ThenByDescending(x => ParseQuantity(x.Quantity.Value))
                 .FirstOrDefault();
 
@@ -971,7 +971,7 @@ public sealed class DemoWorkspaceSeeder(
                 return;
             }
 
-            await demo.SendAsync(
+            await _demo.SendAsync(
                 HttpMethod.Post,
                 "/api/v1/purchase-returns",
                 new
@@ -982,7 +982,7 @@ public sealed class DemoWorkspaceSeeder(
                     reasonCode = recipe.ReasonCode,
                     warehouseId = source.WarehouseId,
                     storageLocationId = source.StorageLocationId,
-                    lotId = source.LotId,
+                    lotId = source.LotId
                 },
                 $"demo:purchase-return:{order.Id}");
         }
@@ -990,7 +990,7 @@ public sealed class DemoWorkspaceSeeder(
         private async Task RunPurchaseAsync(PurchaseRecipe recipe)
         {
             var requisition = await EnsureRequisitionAsync(
-                state.EntityOne,
+                _state.EntityOne,
                 "one",
                 recipe.RequisitionKey,
                 recipe.ItemCode,
@@ -1007,12 +1007,12 @@ public sealed class DemoWorkspaceSeeder(
                 return;
             }
 
-            var receipts = await demo.GetAllAsync<GoodsReceipt>($"/api/v1/goods-receipts?purchaseOrderId={order.Id}");
+            var receipts = await _demo.GetAllAsync<GoodsReceipt>($"/api/v1/goods-receipts?purchaseOrderId={order.Id}");
             var receipt = receipts.FirstOrDefault();
 
             if (receipt is null)
             {
-                order = await demo.GetAsync<PurchaseOrder>($"/api/v1/purchase-orders/{order.Id}");
+                order = await _demo.GetAsync<PurchaseOrder>($"/api/v1/purchase-orders/{order.Id}");
 
                 if (order.Status is not ("issued" or "partially_received"))
                 {
@@ -1062,10 +1062,10 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task RunRfqPurchaseAsync(RfqPurchaseRecipe recipe)
         {
-            var legalEntityId = recipe.Entity == 2 ? state.EntityTwo : state.EntityOne;
+            var legalEntityId = recipe.Entity == 2 ? _state.EntityTwo : _state.EntityOne;
             var entityKey = recipe.Entity == 2 ? "two" : "one";
             var currency = recipe.Entity == 2 ? DemoRecipe.CurrencyTwo : DemoRecipe.CurrencyOne;
-            var today = recipe.Entity == 2 ? todayTwo : todayOne;
+            var today = recipe.Entity == 2 ? _todayTwo : _todayOne;
 
             var requisition = await EnsureRequisitionAsync(
                 legalEntityId,
@@ -1081,12 +1081,12 @@ public sealed class DemoWorkspaceSeeder(
             var itemId = RequireItem(recipe.ItemCode);
             var requisitionLineId = approved.Lines![0].Id;
 
-            var rfqs = await demo.GetAllAsync<Rfq>($"/api/v1/rfqs?legalEntityId={legalEntityId}");
+            var rfqs = await _demo.GetAllAsync<Rfq>($"/api/v1/rfqs?legalEntityId={legalEntityId}");
             var rfq = rfqs.FirstOrDefault(x => x.Lines?.Any(line => line.PurchaseRequisitionLineId == requisitionLineId) == true);
 
             if (rfq is null)
             {
-                var (created, problem) = await demo.TryPostAsync<Rfq>(
+                var (created, problem) = await _demo.TryPostAsync<Rfq>(
                     "/api/v1/rfqs",
                     new
                     {
@@ -1099,13 +1099,13 @@ public sealed class DemoWorkspaceSeeder(
                             {
                                 purchaseRequisitionLineId = requisitionLineId,
                                 itemId,
-                                quantity = Quantity(recipe.Quantity, recipe.Uom),
-                            },
-                        },
+                                quantity = Quantity(recipe.Quantity, recipe.Uom)
+                            }
+                        }
                     });
 
                 rfq = created
-                    ?? (await demo.GetAllAsync<Rfq>($"/api/v1/rfqs?legalEntityId={legalEntityId}"))
+                    ?? (await _demo.GetAllAsync<Rfq>($"/api/v1/rfqs?legalEntityId={legalEntityId}"))
                         .FirstOrDefault(x => x.Lines?.Any(line => line.PurchaseRequisitionLineId == requisitionLineId) == true)
                     ?? throw new DemoException("POST", "/api/v1/rfqs", problem ?? new DemoProblem(null, "The RFQ is missing.", 500));
             }
@@ -1117,7 +1117,7 @@ public sealed class DemoWorkspaceSeeder(
             {
                 if (rfq.Quotations?.Any(x => x.SupplierId == supplierId) != true)
                 {
-                    await demo.SendAsync(
+                    await _demo.SendAsync(
                         HttpMethod.Post,
                         $"/api/v1/rfqs/{rfq.Id}/quotations",
                         new
@@ -1127,11 +1127,11 @@ public sealed class DemoWorkspaceSeeder(
                             unitPrice = Money(recipe.UnitPrice, currency),
                             uom = recipe.Uom,
                             deliveryDate = Clamp(today.AddDays(7)),
-                            paymentTermsCode = DemoRecipe.PaymentTermsNet30,
+                            paymentTermsCode = DemoRecipe.PaymentTermsNet30
                         });
                 }
 
-                var comparison = await demo.GetAsync<QuotationComparison>($"/api/v1/rfqs/{rfq.Id}/comparison");
+                var comparison = await _demo.GetAsync<QuotationComparison>($"/api/v1/rfqs/{rfq.Id}/comparison");
                 var ranking = comparison.Lines?
                     .SelectMany(line => line.Rankings ?? [])
                     .Where(x => x.Eligible && x.Rank == 1)
@@ -1146,11 +1146,11 @@ public sealed class DemoWorkspaceSeeder(
                     ?? throw new DemoException("GET", $"/api/v1/rfqs/{rfq.Id}/quotations", new DemoProblem("PROCUREMENT_QUOTATION_MISSING", "The closed RFQ carries no supplier quotation.", 404));
             }
 
-            var orders = await demo.GetAllAsync<PurchaseOrder>($"/api/v1/purchase-orders?legalEntityId={legalEntityId}");
+            var orders = await _demo.GetAllAsync<PurchaseOrder>($"/api/v1/purchase-orders?legalEntityId={legalEntityId}");
 
             if (!orders.Any(x => x.Source?.Type == "supplier_quotation" && x.Source.DocumentId == quotationId))
             {
-                await demo.SendAsync(
+                await _demo.SendAsync(
                     HttpMethod.Post,
                     "/api/v1/purchase-orders",
                     new
@@ -1161,7 +1161,7 @@ public sealed class DemoWorkspaceSeeder(
                         source = new
                         {
                             type = "supplier_quotation",
-                            documentId = quotationId,
+                            documentId = quotationId
                         },
                         paymentTermsCode = DemoRecipe.PaymentTermsNet30,
                         promisedDate = Clamp(today.AddDays(14)),
@@ -1171,21 +1171,21 @@ public sealed class DemoWorkspaceSeeder(
                             {
                                 itemId,
                                 quantity = Quantity(recipe.Quantity, recipe.Uom),
-                                unitPrice = Money(recipe.UnitPrice, currency),
-                            },
-                        },
+                                unitPrice = Money(recipe.UnitPrice, currency)
+                            }
+                        }
                     });
             }
 
             if (rfq.Status == "issued")
             {
-                await demo.SendAsync(HttpMethod.Post, $"/api/v1/rfqs/{rfq.Id}/close", new { }, ifMatch: rfq.Version);
+                await _demo.SendAsync(HttpMethod.Post, $"/api/v1/rfqs/{rfq.Id}/close", new { }, ifMatch: rfq.Version);
             }
         }
 
         private async Task EnsureSubmittedRequisitionAsync() =>
             await EnsureRequisitionAsync(
-                state.EntityOne,
+                _state.EntityOne,
                 "one",
                 "demo-pr-qa-01",
                 "PK-FILM-500",
@@ -1206,7 +1206,7 @@ public sealed class DemoWorkspaceSeeder(
             int requiredOffset = 10,
             bool estimatedPrice = true)
         {
-            var requisitions = await demo.GetAllAsync<PurchaseRequisition>($"/api/v1/purchase-requisitions?legalEntityId={legalEntityId}");
+            var requisitions = await _demo.GetAllAsync<PurchaseRequisition>($"/api/v1/purchase-requisitions?legalEntityId={legalEntityId}");
             var existing = requisitions.FirstOrDefault(x => x.PeggedDemandRef == key);
 
             if (existing is not null)
@@ -1217,7 +1217,7 @@ public sealed class DemoWorkspaceSeeder(
             var departmentId = RequireDepartment(entityKey, "PROC");
             var itemId = RequireItem(itemCode);
             var requiredDate = Clamp(TodayFor(legalEntityId).AddDays(requiredOffset));
-            var currency = legalEntityId == state.EntityTwo ? DemoRecipe.CurrencyTwo : DemoRecipe.CurrencyOne;
+            var currency = legalEntityId == _state.EntityTwo ? DemoRecipe.CurrencyTwo : DemoRecipe.CurrencyOne;
 
             object line = estimatedPrice
                 ? new
@@ -1225,16 +1225,16 @@ public sealed class DemoWorkspaceSeeder(
                     itemId,
                     quantity = Quantity(quantity, uom),
                     estimatedUnitPrice = Money(unitPrice, currency),
-                    needDate = requiredDate,
+                    needDate = requiredDate
                 }
                 : new
                 {
                     itemId,
                     quantity = Quantity(quantity, uom),
-                    needDate = requiredDate,
+                    needDate = requiredDate
                 };
 
-            var (created, problem) = await demo.TryPostAsync<PurchaseRequisition>(
+            var (created, problem) = await _demo.TryPostAsync<PurchaseRequisition>(
                 "/api/v1/purchase-requisitions",
                 new
                 {
@@ -1242,11 +1242,11 @@ public sealed class DemoWorkspaceSeeder(
                     departmentId,
                     requiredDate,
                     peggedDemandRef = key,
-                    lines = new[] { line },
+                    lines = new[] { line }
                 });
 
             return created
-                ?? (await demo.GetAllAsync<PurchaseRequisition>($"/api/v1/purchase-requisitions?legalEntityId={legalEntityId}")).FirstOrDefault(x => x.PeggedDemandRef == key)
+                ?? (await _demo.GetAllAsync<PurchaseRequisition>($"/api/v1/purchase-requisitions?legalEntityId={legalEntityId}")).FirstOrDefault(x => x.PeggedDemandRef == key)
                 ?? throw new DemoException("POST", "/api/v1/purchase-requisitions", problem ?? new DemoProblem(null, "The requisition is missing.", 500));
         }
 
@@ -1257,7 +1257,7 @@ public sealed class DemoWorkspaceSeeder(
                 return requisition;
             }
 
-            return await approver.PostAsync<PurchaseRequisition>(
+            return await _approver.PostAsync<PurchaseRequisition>(
                 $"/api/v1/purchase-requisitions/{requisition.Id}/approve",
                 new { decision = "approved" },
                 ifMatch: requisition.Version);
@@ -1268,7 +1268,7 @@ public sealed class DemoWorkspaceSeeder(
             string supplierCode,
             decimal unitPrice)
         {
-            var orders = await demo.GetAllAsync<PurchaseOrder>($"/api/v1/purchase-orders?legalEntityId={requisition.LegalEntityId}");
+            var orders = await _demo.GetAllAsync<PurchaseOrder>($"/api/v1/purchase-orders?legalEntityId={requisition.LegalEntityId}");
             var existing = orders.FirstOrDefault(x => x.Source?.DocumentId == requisition.Id);
 
             if (existing is not null)
@@ -1280,10 +1280,10 @@ public sealed class DemoWorkspaceSeeder(
             var line = requisition.Lines?[0]
                 ?? throw new DemoException("GET", $"/api/v1/purchase-requisitions/{requisition.Id}", new DemoProblem(null, "The requisition carries no line.", 500));
 
-            var currency = requisition.LegalEntityId == state.EntityTwo ? DemoRecipe.CurrencyTwo : DemoRecipe.CurrencyOne;
+            var currency = requisition.LegalEntityId == _state.EntityTwo ? DemoRecipe.CurrencyTwo : DemoRecipe.CurrencyOne;
             var promisedDate = Clamp(TodayFor(requisition.LegalEntityId).AddDays(14));
 
-            var (created, problem) = await demo.TryPostAsync<PurchaseOrder>(
+            var (created, problem) = await _demo.TryPostAsync<PurchaseOrder>(
                 "/api/v1/purchase-orders",
                 new
                 {
@@ -1294,7 +1294,7 @@ public sealed class DemoWorkspaceSeeder(
                     {
                         type = "purchase_requisition",
                         documentId = requisition.Id,
-                        documentNumber = requisition.DocumentNumber,
+                        documentNumber = requisition.DocumentNumber
                     },
                     paymentTermsCode = DemoRecipe.PaymentTermsNet30,
                     promisedDate,
@@ -1306,13 +1306,13 @@ public sealed class DemoWorkspaceSeeder(
                             quantity = Quantity(ParseQuantity(line.Quantity.Value), line.Quantity.Uom),
                             taxCode = TaxCodeFor(line.ItemId, requisition.LegalEntityId),
                             promisedDate,
-                            unitPrice = Money(unitPrice, currency),
-                        },
-                    },
+                            unitPrice = Money(unitPrice, currency)
+                        }
+                    }
                 });
 
             return created
-                ?? (await demo.GetAllAsync<PurchaseOrder>($"/api/v1/purchase-orders?legalEntityId={requisition.LegalEntityId}")).FirstOrDefault(x => x.Source?.DocumentId == requisition.Id)
+                ?? (await _demo.GetAllAsync<PurchaseOrder>($"/api/v1/purchase-orders?legalEntityId={requisition.LegalEntityId}")).FirstOrDefault(x => x.Source?.DocumentId == requisition.Id)
                 ?? throw new DemoException("POST", "/api/v1/purchase-orders", problem ?? new DemoProblem(null, "The purchase order is missing.", 500));
         }
 
@@ -1320,7 +1320,7 @@ public sealed class DemoWorkspaceSeeder(
         {
             if (order.Status == "draft")
             {
-                order = await demo.PostAsync<PurchaseOrder>(
+                order = await _demo.PostAsync<PurchaseOrder>(
                     $"/api/v1/purchase-orders/{order.Id}/submit",
                     new { },
                     ifMatch: order.Version);
@@ -1328,7 +1328,7 @@ public sealed class DemoWorkspaceSeeder(
 
             if (order.Status == "pending_approval")
             {
-                order = await approver.PostAsync<PurchaseOrder>(
+                order = await _approver.PostAsync<PurchaseOrder>(
                     $"/api/v1/purchase-orders/{order.Id}/approve",
                     new { },
                     ifMatch: order.Version);
@@ -1339,7 +1339,7 @@ public sealed class DemoWorkspaceSeeder(
                 return order;
             }
 
-            return await approver.PostAsync<PurchaseOrder>(
+            return await _approver.PostAsync<PurchaseOrder>(
                 $"/api/v1/purchase-orders/{order.Id}/issue",
                 new { },
                 ifMatch: order.Version);
@@ -1351,7 +1351,7 @@ public sealed class DemoWorkspaceSeeder(
             string? lotPrefix,
             string itemCode)
         {
-            var receipts = await demo.GetAllAsync<GoodsReceipt>($"/api/v1/goods-receipts?purchaseOrderId={order.Id}");
+            var receipts = await _demo.GetAllAsync<GoodsReceipt>($"/api/v1/goods-receipts?purchaseOrderId={order.Id}");
 
             if (receipts.FirstOrDefault() is { } existing)
             {
@@ -1367,25 +1367,25 @@ public sealed class DemoWorkspaceSeeder(
                 ? new
                 {
                     purchaseOrderLineId = line.Id,
-                    quantity = Quantity(requested, line.Uom),
+                    quantity = Quantity(requested, line.Uom)
                 }
                 : new
                 {
                     purchaseOrderLineId = line.Id,
                     quantity = Quantity(requested, line.Uom),
-                    lotCode = DemoRecipe.LotCode(lotPrefix, todayOne.Year),
+                    lotCode = DemoRecipe.LotCode(lotPrefix, _todayOne.Year)
                 };
 
-            var receipt = await demo.PostAsync<GoodsReceipt>(
+            var receipt = await _demo.PostAsync<GoodsReceipt>(
                 "/api/v1/goods-receipts",
                 new
                 {
                     legalEntityId = order.LegalEntityId,
                     purchaseOrderId = order.Id,
-                    warehouseId = state.WarehouseRaw,
-                    storageLocationId = state.LocationRaw,
+                    warehouseId = _state.WarehouseRaw,
+                    storageLocationId = _state.LocationRaw,
                     receivedAt = DateTimeOffset.UtcNow,
-                    lines = new[] { receiptLine },
+                    lines = new[] { receiptLine }
                 },
                 $"demo:receive:{order.Id}:{order.Version}");
 
@@ -1400,7 +1400,7 @@ public sealed class DemoWorkspaceSeeder(
 
             if (lot?.LotId is { } lotId)
             {
-                state.Lots[itemCode] = lotId;
+                _state.Lots[itemCode] = lotId;
             }
         }
 
@@ -1417,7 +1417,7 @@ public sealed class DemoWorkspaceSeeder(
                 return;
             }
 
-            var inspections = await demo.GetAllAsync<Inspection>($"/api/v1/inspections?sourceDocumentId={sourceDocumentId}");
+            var inspections = await _demo.GetAllAsync<Inspection>($"/api/v1/inspections?sourceDocumentId={sourceDocumentId}");
             var inspection = inspections.FirstOrDefault();
 
             if (inspection is null)
@@ -1437,14 +1437,14 @@ public sealed class DemoWorkspaceSeeder(
                     continue;
                 }
 
-                inspection = await demo.PostAsync<Inspection>(
+                inspection = await _demo.PostAsync<Inspection>(
                     $"/api/v1/inspections/{inspection.Id}/results",
                     new
                     {
                         characteristicCode = characteristic.Code,
                         measuredValue = characteristic.MeasuredValue,
                         uom = characteristic.Uom,
-                        passed = true,
+                        passed = true
                     },
                     ifMatch: inspection.Version);
             }
@@ -1469,14 +1469,14 @@ public sealed class DemoWorkspaceSeeder(
                 return;
             }
 
-            await demo.SendAsync(
+            await _demo.SendAsync(
                 HttpMethod.Post,
                 $"/api/v1/inspections/{inspection.Id}/release",
                 new
                 {
                     decision = "accept",
                     quantity = Quantity(releaseQuantity, inspection.Quantity?.Uom ?? baseUom),
-                    appliesToStockStatus = "available",
+                    appliesToStockStatus = "available"
                 },
                 $"demo:release:{inspection.Id}",
                 inspection.Version);
@@ -1484,12 +1484,12 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task EnsureScrapAsync(Inspection inspection, decimal quantity, string uom)
         {
-            var nonconformances = await demo.GetAllAsync<Nonconformance>($"/api/v1/nonconformances?legalEntityId={inspection.LegalEntityId}");
+            var nonconformances = await _demo.GetAllAsync<Nonconformance>($"/api/v1/nonconformances?legalEntityId={inspection.LegalEntityId}");
             var nonconformance = nonconformances.FirstOrDefault(x => x.InspectionId == inspection.Id);
 
             if (nonconformance is null)
             {
-                var (created, problem) = await demo.TryPostAsync<Nonconformance>(
+                var (created, problem) = await _demo.TryPostAsync<Nonconformance>(
                     "/api/v1/nonconformances",
                     new
                     {
@@ -1499,7 +1499,7 @@ public sealed class DemoWorkspaceSeeder(
                         lotId = inspection.LotId,
                         quantityAffected = Quantity(quantity, uom),
                         reasonCode = "DAMAGED",
-                        detectedAt = DateTimeOffset.UtcNow,
+                        detectedAt = DateTimeOffset.UtcNow
                     });
 
                 nonconformance = created
@@ -1507,7 +1507,7 @@ public sealed class DemoWorkspaceSeeder(
                     ?? throw new DemoException("POST", "/api/v1/nonconformances", problem ?? new DemoProblem(null, "The nonconformance is missing.", 500));
             }
 
-            await demo.SendAsync(
+            await _demo.SendAsync(
                 HttpMethod.Post,
                 $"/api/v1/nonconformances/{nonconformance.Id}/dispositions",
                 new
@@ -1515,7 +1515,7 @@ public sealed class DemoWorkspaceSeeder(
                     decision = "scrap",
                     quantity = Quantity(quantity, uom),
                     appliesToStockStatus = "scrap",
-                    inspectionId = inspection.Id,
+                    inspectionId = inspection.Id
                 },
                 $"demo:scrap:{nonconformance.Id}",
                 nonconformance.Version);
@@ -1523,14 +1523,14 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task<SupplierInvoice> EnsureSupplierInvoiceAsync(Guid purchaseOrderId)
         {
-            var order = await demo.GetAsync<PurchaseOrder>($"/api/v1/purchase-orders/{purchaseOrderId}");
+            var order = await _demo.GetAsync<PurchaseOrder>($"/api/v1/purchase-orders/{purchaseOrderId}");
             var supplierInvoiceNumber = $"SUP-{order.DocumentNumber}";
-            var invoices = await demo.GetAllAsync<SupplierInvoice>($"/api/v1/supplier-invoices?legalEntityId={order.LegalEntityId}&supplierId={order.SupplierId}");
+            var invoices = await _demo.GetAllAsync<SupplierInvoice>($"/api/v1/supplier-invoices?legalEntityId={order.LegalEntityId}&supplierId={order.SupplierId}");
             var invoice = invoices.FirstOrDefault(x => x.SupplierInvoiceNumber == supplierInvoiceNumber);
 
             if (invoice is null)
             {
-                var receipts = await demo.GetAllAsync<GoodsReceipt>($"/api/v1/goods-receipts?purchaseOrderId={order.Id}");
+                var receipts = await _demo.GetAllAsync<GoodsReceipt>($"/api/v1/goods-receipts?purchaseOrderId={order.Id}");
                 var receipt = receipts.FirstOrDefault()
                     ?? throw new DemoException("GET", $"/api/v1/goods-receipts?purchaseOrderId={order.Id}", new DemoProblem(null, "The goods receipt is missing.", 404));
 
@@ -1543,11 +1543,11 @@ public sealed class DemoWorkspaceSeeder(
                         uom = x.Uom,
                         unitPrice = Money(ParseQuantity(x.UnitPrice.Amount), order.Currency),
                         taxCode = x.TaxCode,
-                        accountRole = "gr_ir",
+                        accountRole = "gr_ir"
                     })
                     .ToList();
 
-                invoice = await demo.PostAsync<SupplierInvoice>(
+                invoice = await _demo.PostAsync<SupplierInvoice>(
                     "/api/v1/supplier-invoices",
                     new
                     {
@@ -1557,11 +1557,11 @@ public sealed class DemoWorkspaceSeeder(
                         purchaseOrderId = order.Id,
                         goodsReceiptId = receipt.Id,
                         matchReferenceId = receipt.Id,
-                        invoiceDate = todayOne,
-                        dueDate = todayOne.AddDays(30),
+                        invoiceDate = _todayOne,
+                        dueDate = _todayOne.AddDays(30),
                         paymentTerms = order.PaymentTermsCode ?? DemoRecipe.PaymentTermsNet30,
                         currency = order.Currency,
-                        lines,
+                        lines
                     },
                     $"demo:supplier-invoice:{order.Id}");
             }
@@ -1571,7 +1571,7 @@ public sealed class DemoWorkspaceSeeder(
                 return invoice;
             }
 
-            return await demo.PostAsync<SupplierInvoice>(
+            return await _demo.PostAsync<SupplierInvoice>(
                 $"/api/v1/supplier-invoices/{invoice.Id}/post",
                 new { },
                 $"demo:supplier-invoice-post:{invoice.Id}",
@@ -1587,14 +1587,14 @@ public sealed class DemoWorkspaceSeeder(
                 return;
             }
 
-            var payment = await demo.PostAsync<SupplierPayment>(
+            var payment = await _demo.PostAsync<SupplierPayment>(
                 "/api/v1/supplier-payments",
                 new
                 {
                     supplierId = invoice.SupplierId,
-                    legalEntityId = state.EntityOne,
+                    legalEntityId = _state.EntityOne,
                     bankAccountCode = DemoRecipe.BankAccountCode,
-                    paymentDate = todayOne,
+                    paymentDate = _todayOne,
                     currency = invoice.OutstandingAmount.Currency,
                     amount = Money(outstanding, invoice.OutstandingAmount.Currency),
                     allocations = new[]
@@ -1602,9 +1602,9 @@ public sealed class DemoWorkspaceSeeder(
                         new
                         {
                             supplierInvoiceId = invoice.Id,
-                            amount = Money(outstanding, invoice.OutstandingAmount.Currency),
-                        },
-                    },
+                            amount = Money(outstanding, invoice.OutstandingAmount.Currency)
+                        }
+                    }
                 },
                 $"demo:supplier-payment:{invoice.Id}");
 
@@ -1613,7 +1613,7 @@ public sealed class DemoWorkspaceSeeder(
                 return;
             }
 
-            await demo.SendAsync(
+            await _demo.SendAsync(
                 HttpMethod.Post,
                 $"/api/v1/supplier-payments/{payment.Id}/post",
                 new { },
@@ -1623,7 +1623,7 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task ClosePurchaseOrderAsync(Guid purchaseOrderId)
         {
-            var order = await demo.GetAsync<PurchaseOrder>($"/api/v1/purchase-orders/{purchaseOrderId}");
+            var order = await _demo.GetAsync<PurchaseOrder>($"/api/v1/purchase-orders/{purchaseOrderId}");
 
             if (order.Status == "closed")
             {
@@ -1635,7 +1635,7 @@ public sealed class DemoWorkspaceSeeder(
                 return;
             }
 
-            await approver.SendAsync(
+            await _approver.SendAsync(
                 HttpMethod.Post,
                 $"/api/v1/purchase-orders/{order.Id}/close",
                 new { },
@@ -1644,7 +1644,7 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task SeedManufacturingAsync()
         {
-            if (state.EntityOne == Guid.Empty)
+            if (_state.EntityOne == Guid.Empty)
             {
                 return;
             }
@@ -1667,25 +1667,25 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task SeedInventoryAsync()
         {
-            if (state.EntityOne == Guid.Empty)
+            if (_state.EntityOne == Guid.Empty)
             {
                 return;
             }
 
             foreach (var recipe in DemoRecipe.StockTransfers)
             {
-                var transfer = await demo.PostAsync<StockTransfer>(
+                var transfer = await _demo.PostAsync<StockTransfer>(
                     "/api/v1/stock-transfers",
                     new
                     {
-                        legalEntityId = state.EntityOne,
+                        legalEntityId = _state.EntityOne,
                         itemId = RequireItem(recipe.ItemCode),
                         lotId = (Guid?)null,
                         quantity = Quantity(recipe.Quantity, RequireItemUom(recipe.ItemCode)),
-                        fromWarehouseId = state.WarehouseRaw,
-                        fromStorageLocationId = state.LocationRaw,
-                        toWarehouseId = state.WarehouseFinished,
-                        toStorageLocationId = state.LocationFinished,
+                        fromWarehouseId = _state.WarehouseRaw,
+                        fromStorageLocationId = _state.LocationRaw,
+                        toWarehouseId = _state.WarehouseFinished,
+                        toStorageLocationId = _state.LocationFinished
                     },
                     $"demo:transfer:{recipe.Key}");
 
@@ -1694,7 +1694,7 @@ public sealed class DemoWorkspaceSeeder(
                     continue;
                 }
 
-                await demo.SendAsync(
+                await _demo.SendAsync(
                     HttpMethod.Post,
                     $"/api/v1/stock-transfers/{transfer.Id}/receive",
                     new { },
@@ -1704,34 +1704,34 @@ public sealed class DemoWorkspaceSeeder(
 
             foreach (var recipe in DemoRecipe.StockAdjustments)
             {
-                await demo.SendAsync(
+                await _demo.SendAsync(
                     HttpMethod.Post,
                     "/api/v1/stock-adjustments",
                     new
                     {
-                        legalEntityId = state.EntityOne,
+                        legalEntityId = _state.EntityOne,
                         itemId = RequireItem(recipe.ItemCode),
-                        warehouseId = state.WarehouseRaw,
-                        storageLocationId = state.LocationRaw,
+                        warehouseId = _state.WarehouseRaw,
+                        storageLocationId = _state.LocationRaw,
                         stockStatus = "available",
                         quantityDelta = Quantity(recipe.QuantityDelta, RequireItemUom(recipe.ItemCode)),
                         reasonCode = recipe.ReasonCode,
                         lotId = (Guid?)null,
-                        serialId = (Guid?)null,
+                        serialId = (Guid?)null
                     },
                     $"demo:adjustment:{recipe.Key}");
             }
 
-            var counts = (await demo.GetAllAsync<CycleCount>(
-                $"/api/v1/cycle-counts?legalEntityId={state.EntityOne}")).ToList();
+            var counts = (await _demo.GetAllAsync<CycleCount>(
+                $"/api/v1/cycle-counts?legalEntityId={_state.EntityOne}")).ToList();
 
             foreach (var recipe in DemoRecipe.CycleCounts)
             {
                 var itemId = RequireItem(recipe.ItemCode);
                 var uom = RequireItemUom(recipe.ItemCode);
                 var count = counts.FirstOrDefault(x =>
-                    x.WarehouseId == state.WarehouseRaw
-                    && x.StorageLocationId == state.LocationRaw
+                    x.WarehouseId == _state.WarehouseRaw
+                    && x.StorageLocationId == _state.LocationRaw
                     && (x.Lines ?? []).Any(line => line.ItemId == itemId
                         && line.StockStatus == "available"
                         && ParseQuantity(line.DifferenceQuantity.Value) == recipe.Difference));
@@ -1740,13 +1740,13 @@ public sealed class DemoWorkspaceSeeder(
                 {
                     var projected = await AvailableAtRawAsync(itemId);
 
-                    count = await demo.PostAsync<CycleCount>(
+                    count = await _demo.PostAsync<CycleCount>(
                         "/api/v1/cycle-counts",
                         new
                         {
-                            legalEntityId = state.EntityOne,
-                            warehouseId = state.WarehouseRaw,
-                            storageLocationId = state.LocationRaw,
+                            legalEntityId = _state.EntityOne,
+                            warehouseId = _state.WarehouseRaw,
+                            storageLocationId = _state.LocationRaw,
                             lines = new[]
                             {
                                 new
@@ -1755,9 +1755,9 @@ public sealed class DemoWorkspaceSeeder(
                                     stockStatus = "available",
                                     countedQuantity = Quantity(projected + recipe.Difference, uom),
                                     lotId = (Guid?)null,
-                                    serialId = (Guid?)null,
-                                },
-                            },
+                                    serialId = (Guid?)null
+                                }
+                            }
                         },
                         $"demo:cycle-count:{recipe.Key}");
                     counts.Add(count);
@@ -1768,7 +1768,7 @@ public sealed class DemoWorkspaceSeeder(
                     continue;
                 }
 
-                await demo.SendAsync(
+                await _demo.SendAsync(
                     HttpMethod.Post,
                     $"/api/v1/cycle-counts/{count.Id}/post",
                     new { },
@@ -1779,12 +1779,12 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task<decimal> AvailableAtRawAsync(Guid itemId)
         {
-            var balances = await demo.GetAllAsync<StockBalance>(
-                $"/api/v1/stock-balances?legalEntityId={state.EntityOne}&itemId={itemId}");
+            var balances = await _demo.GetAllAsync<StockBalance>(
+                $"/api/v1/stock-balances?legalEntityId={_state.EntityOne}&itemId={itemId}");
 
             return balances
-                .Where(x => x.WarehouseId == state.WarehouseRaw
-                    && x.StorageLocationId == state.LocationRaw
+                .Where(x => x.WarehouseId == _state.WarehouseRaw
+                    && x.StorageLocationId == _state.LocationRaw
                     && x.LotId is null
                     && x.SerialId is null
                     && string.Equals(x.StockStatus, "available", StringComparison.Ordinal))
@@ -1793,32 +1793,32 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task EnsureWorkCenterAsync(WorkCenterRecipe recipe)
         {
-            var workCenters = await demo.GetAllAsync<WorkCenter>($"/api/v1/work-centers?legalEntityId={state.EntityOne}");
+            var workCenters = await _demo.GetAllAsync<WorkCenter>($"/api/v1/work-centers?legalEntityId={_state.EntityOne}");
             var workCenter = workCenters.FirstOrDefault(x => x.Code == recipe.Code);
 
             if (workCenter is null)
             {
-                workCenter = await demo.PostAsync<WorkCenter>(
+                workCenter = await _demo.PostAsync<WorkCenter>(
                     "/api/v1/work-centers",
                     new
                     {
-                        legalEntityId = state.EntityOne,
-                        facilityId = state.FacilityOne,
+                        legalEntityId = _state.EntityOne,
+                        facilityId = _state.FacilityOne,
                         code = recipe.Code,
-                        name = recipe.Name,
+                        name = recipe.Name
                     });
             }
 
-            state.WorkCenters[recipe.Code] = workCenter.Id;
+            _state.WorkCenters[recipe.Code] = workCenter.Id;
 
-            var details = await demo.GetAsync<WorkCenter>($"/api/v1/work-centers/{workCenter.Id}");
+            var details = await _demo.GetAsync<WorkCenter>($"/api/v1/work-centers/{workCenter.Id}");
 
-            if (details.Rates?.Any(x => x.EffectiveFrom == monthStartOne) == true)
+            if (details.Rates?.Any(x => x.EffectiveFrom == _monthStartOne) == true)
             {
                 return;
             }
 
-            await demo.SendAsync(
+            await _demo.SendAsync(
                 HttpMethod.Post,
                 $"/api/v1/work-centers/{workCenter.Id}/rates",
                 new
@@ -1826,7 +1826,7 @@ public sealed class DemoWorkspaceSeeder(
                     laborRatePerHour = Money(recipe.LaborRate, DemoRecipe.CurrencyOne),
                     machineRatePerHour = Money(recipe.MachineRate, DemoRecipe.CurrencyOne),
                     overheadPercentage = recipe.OverheadPercent.ToString("0.0000", CultureInfo.InvariantCulture),
-                    effectiveFrom = monthStartOne,
+                    effectiveFrom = _monthStartOne
                 },
                 null,
                 details.Version);
@@ -1834,63 +1834,63 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task EnsureDefinitionAsync(ProductionDefinitionRecipe recipe)
         {
-            var definitions = await demo.GetAllAsync<ProductionDefinition>($"/api/v1/production-definitions?legalEntityId={state.EntityOne}");
+            var definitions = await _demo.GetAllAsync<ProductionDefinition>($"/api/v1/production-definitions?legalEntityId={_state.EntityOne}");
             var definition = definitions.FirstOrDefault(x => x.Code == recipe.Code);
 
             if (definition is null)
             {
-                definition = await demo.PostAsync<ProductionDefinition>(
+                definition = await _demo.PostAsync<ProductionDefinition>(
                     "/api/v1/production-definitions",
                     new
                     {
-                        legalEntityId = state.EntityOne,
+                        legalEntityId = _state.EntityOne,
                         itemId = RequireItem(recipe.ItemCode),
                         code = recipe.Code,
                         name = recipe.Name,
                         productionModel = "discrete",
-                        facilityId = state.FacilityOne,
+                        facilityId = _state.FacilityOne
                     });
             }
 
-            state.Definitions[recipe.Code] = definition.Id;
+            _state.Definitions[recipe.Code] = definition.Id;
 
-            var details = await demo.GetAsync<ProductionDefinition>($"/api/v1/production-definitions/{definition.Id}");
+            var details = await _demo.GetAsync<ProductionDefinition>($"/api/v1/production-definitions/{definition.Id}");
             var revision = details.Revisions?.FirstOrDefault(x => x.RevisionCode == "A");
 
             if (revision is null)
             {
-                revision = await demo.PostAsync<ProductionDefinitionRevision>(
+                revision = await _demo.PostAsync<ProductionDefinitionRevision>(
                     $"/api/v1/production-definitions/{definition.Id}/revisions",
                     new
                     {
                         revisionCode = "A",
-                        effectiveFrom = monthStartOne,
+                        effectiveFrom = _monthStartOne,
                         lines = recipe.Inputs.Select(input => new
                         {
                             lineType = "input",
                             itemId = RequireItem(input.ItemCode),
-                            quantity = Quantity(input.Quantity, RequireItemUom(input.ItemCode)),
+                            quantity = Quantity(input.Quantity, RequireItemUom(input.ItemCode))
                         }),
                         operations = recipe.Operations.Select(operation => new
                         {
                             sequence = operation.Sequence,
-                            workCenterId = state.WorkCenters[operation.WorkCenterCode],
+                            workCenterId = _state.WorkCenters[operation.WorkCenterCode],
                             setupMinutes = operation.SetupMinutes,
-                            runTimeMinutesPerUnit = operation.RunTimeMinutesPerUnit.ToString("0.0000", CultureInfo.InvariantCulture),
-                        }),
+                            runTimeMinutesPerUnit = operation.RunTimeMinutesPerUnit.ToString("0.0000", CultureInfo.InvariantCulture)
+                        })
                     });
             }
 
-            state.Revisions[recipe.Code] = revision.Id;
+            _state.Revisions[recipe.Code] = revision.Id;
 
-            details = await demo.GetAsync<ProductionDefinition>($"/api/v1/production-definitions/{definition.Id}");
+            details = await _demo.GetAsync<ProductionDefinition>($"/api/v1/production-definitions/{definition.Id}");
 
             if (details.ActiveRevisionId == revision.Id)
             {
                 return;
             }
 
-            await demo.SendAsync(
+            await _demo.SendAsync(
                 HttpMethod.Post,
                 $"/api/v1/production-definitions/{definition.Id}/activate-revision",
                 new { revisionId = revision.Id });
@@ -1900,33 +1900,33 @@ public sealed class DemoWorkspaceSeeder(
         {
             var itemCode = DemoRecipe.Definitions.First(x => x.Code == recipe.DefinitionCode).ItemCode;
             var outputItemId = RequireItem(itemCode);
-            var revisionId = state.Revisions[recipe.DefinitionCode];
-            var plannedStart = Clamp(todayOne.AddDays(recipe.StartOffset));
-            var plannedFinish = Clamp(todayOne.AddDays(recipe.FinishOffset));
+            var revisionId = _state.Revisions[recipe.DefinitionCode];
+            var plannedStart = Clamp(_todayOne.AddDays(recipe.StartOffset));
+            var plannedFinish = Clamp(_todayOne.AddDays(recipe.FinishOffset));
 
-            var orders = await demo.GetAllAsync<ProductionOrder>($"/api/v1/production-orders?legalEntityId={state.EntityOne}");
+            var orders = await _demo.GetAllAsync<ProductionOrder>($"/api/v1/production-orders?legalEntityId={_state.EntityOne}");
             var order = orders.FirstOrDefault(x =>
                 x.OutputItemId == outputItemId
                 && ParseQuantity(x.PlannedQuantity.Value) == recipe.Quantity);
 
             if (order is null)
             {
-                order = await demo.PostAsync<ProductionOrder>(
+                order = await _demo.PostAsync<ProductionOrder>(
                     "/api/v1/production-orders",
                     new
                     {
-                        legalEntityId = state.EntityOne,
-                        facilityId = state.FacilityOne,
+                        legalEntityId = _state.EntityOne,
+                        facilityId = _state.FacilityOne,
                         outputItemId,
                         plannedQuantity = Quantity(recipe.Quantity, RequireItemUom(itemCode)),
                         productionModel = "discrete",
                         definitionRevisionIds = new
                         {
                             bomRevisionId = revisionId,
-                            routingRevisionId = revisionId,
+                            routingRevisionId = revisionId
                         },
                         plannedStart,
-                        plannedFinish,
+                        plannedFinish
                     });
             }
 
@@ -1940,13 +1940,13 @@ public sealed class DemoWorkspaceSeeder(
                 return;
             }
 
-            order = await demo.GetAsync<ProductionOrder>($"/api/v1/production-orders/{order.Id}");
+            order = await _demo.GetAsync<ProductionOrder>($"/api/v1/production-orders/{order.Id}");
 
             if (recipe.Stage == "cancelled")
             {
                 if (order.Status != "cancelled")
                 {
-                    await approver.PostAsync<ProductionOrder>(
+                    await _approver.PostAsync<ProductionOrder>(
                         $"/api/v1/production-orders/{order.Id}/cancel",
                         new { reason = "The demo request was withdrawn." },
                         ifMatch: order.Version);
@@ -1957,7 +1957,7 @@ public sealed class DemoWorkspaceSeeder(
 
             if (order.Status == "draft")
             {
-                order = await demo.PostAsync<ProductionOrder>(
+                order = await _demo.PostAsync<ProductionOrder>(
                     $"/api/v1/production-orders/{order.Id}/plan",
                     new { },
                     ifMatch: order.Version);
@@ -1965,7 +1965,7 @@ public sealed class DemoWorkspaceSeeder(
 
             if (order.Status == "planned")
             {
-                order = await approver.PostAsync<ProductionOrder>(
+                order = await _approver.PostAsync<ProductionOrder>(
                     $"/api/v1/production-orders/{order.Id}/release",
                     new { },
                     ifMatch: order.Version);
@@ -1977,7 +1977,7 @@ public sealed class DemoWorkspaceSeeder(
             }
 
             await EnsureMaterialIssuedAsync(order);
-            order = await demo.GetAsync<ProductionOrder>($"/api/v1/production-orders/{order.Id}");
+            order = await _demo.GetAsync<ProductionOrder>($"/api/v1/production-orders/{order.Id}");
 
             if (recipe.Stage == "in_progress")
             {
@@ -1988,7 +1988,7 @@ public sealed class DemoWorkspaceSeeder(
                 {
                     var half = ParseQuantity(operation.PlannedQuantity.Value) / 2m;
 
-                    await demo.SendAsync(
+                    await _demo.SendAsync(
                         HttpMethod.Post,
                         $"/api/v1/production-orders/{order.Id}/report",
                         new
@@ -1996,7 +1996,7 @@ public sealed class DemoWorkspaceSeeder(
                             reportedAt = ProductionReportAt(order),
                             operationSequence = operation.Sequence,
                             startedQuantity = Quantity(half, operation.PlannedQuantity.Uom),
-                            completedQuantity = Quantity(half, operation.PlannedQuantity.Uom),
+                            completedQuantity = Quantity(half, operation.PlannedQuantity.Uom)
                         },
                         $"demo:operation:{order.Id}:{operation.Sequence}");
                 }
@@ -2013,7 +2013,7 @@ public sealed class DemoWorkspaceSeeder(
 
                 var planned = ParseQuantity(operation.PlannedQuantity.Value);
 
-                await demo.SendAsync(
+                await _demo.SendAsync(
                     HttpMethod.Post,
                     $"/api/v1/production-orders/{order.Id}/report",
                     new
@@ -2021,19 +2021,19 @@ public sealed class DemoWorkspaceSeeder(
                         reportedAt = ProductionReportAt(order),
                         operationSequence = operation.Sequence,
                         startedQuantity = Quantity(planned, operation.PlannedQuantity.Uom),
-                        completedQuantity = Quantity(planned, operation.PlannedQuantity.Uom),
+                        completedQuantity = Quantity(planned, operation.PlannedQuantity.Uom)
                     },
                     $"demo:operation:{order.Id}:{operation.Sequence}");
             }
 
-            order = await demo.GetAsync<ProductionOrder>($"/api/v1/production-orders/{order.Id}");
+            order = await _demo.GetAsync<ProductionOrder>($"/api/v1/production-orders/{order.Id}");
 
             if (ParseQuantity(order.OutputQuantity.Value) < ParseQuantity(order.PlannedQuantity.Value))
             {
                 var remaining = ParseQuantity(order.PlannedQuantity.Value) - ParseQuantity(order.OutputQuantity.Value);
                 var prefix = recipe.DefinitionCode == "DEF-BRK" ? "BRK" : "ENC";
 
-                var report = await demo.PostAsync<ProductionReport>(
+                var report = await _demo.PostAsync<ProductionReport>(
                     $"/api/v1/production-orders/{order.Id}/report",
                     new
                     {
@@ -2044,27 +2044,27 @@ public sealed class DemoWorkspaceSeeder(
                             {
                                 itemId = order.OutputItemId,
                                 quantity = Quantity(remaining, order.PlannedQuantity.Uom),
-                                warehouseId = state.WarehouseFinished,
-                                storageLocationId = state.LocationFinished,
-                                lotCode = DemoRecipe.LotCode(prefix, todayOne.Year),
-                            },
-                        },
+                                warehouseId = _state.WarehouseFinished,
+                                storageLocationId = _state.LocationFinished,
+                                lotCode = DemoRecipe.LotCode(prefix, _todayOne.Year)
+                            }
+                        }
                     },
                     $"demo:output:{order.Id}");
 
                 if (report.Outputs?.FirstOrDefault(x => x.LotId is not null)?.LotId is { } lotId)
                 {
-                    state.Lots[itemCode] = lotId;
+                    _state.Lots[itemCode] = lotId;
                 }
             }
 
-            order = await demo.GetAsync<ProductionOrder>($"/api/v1/production-orders/{order.Id}");
+            order = await _demo.GetAsync<ProductionOrder>($"/api/v1/production-orders/{order.Id}");
             await EnsureInspectionReleasedAsync(order.Id, itemCode, "production_output", 0m);
-            order = await demo.GetAsync<ProductionOrder>($"/api/v1/production-orders/{order.Id}");
+            order = await _demo.GetAsync<ProductionOrder>($"/api/v1/production-orders/{order.Id}");
 
             if (order.Status == "in_progress")
             {
-                order = await approver.PostAsync<ProductionOrder>(
+                order = await _approver.PostAsync<ProductionOrder>(
                     $"/api/v1/production-orders/{order.Id}/complete",
                     new { },
                     ifMatch: order.Version);
@@ -2072,7 +2072,7 @@ public sealed class DemoWorkspaceSeeder(
 
             if (recipe.Stage == "closed" && order.Status == "completed")
             {
-                await approver.SendAsync(
+                await _approver.SendAsync(
                     HttpMethod.Post,
                     $"/api/v1/production-orders/{order.Id}/close",
                     new { },
@@ -2101,13 +2101,13 @@ public sealed class DemoWorkspaceSeeder(
                 var item = DemoRecipe.Items.First(x => x.Code == itemCode);
                 var tracked = item.TrackingPolicy == "lot";
 
-                if (tracked && !state.Lots.ContainsKey(itemCode))
+                if (tracked && !_state.Lots.ContainsKey(itemCode))
                 {
                     throw new DemoException("GET", $"/api/v1/production-orders/{order.Id}", new DemoProblem("INVENTORY_LOT_MISSING", $"The lot for {itemCode} is missing.", 404));
                 }
 
                 var issueLot = tracked
-                    ? await ResolveIssueLotAsync(order.LegalEntityId, itemCode, remaining, state.Lots[itemCode])
+                    ? await ResolveIssueLotAsync(order.LegalEntityId, itemCode, remaining, _state.Lots[itemCode])
                     : (Guid?)null;
 
                 await EnsureRawStockAsync(
@@ -2121,13 +2121,13 @@ public sealed class DemoWorkspaceSeeder(
                 {
                     materialLineId = material.Id,
                     quantity = Quantity(remaining, item.Uom),
-                    warehouseId = state.WarehouseRaw,
-                    storageLocationId = state.LocationRaw,
-                    lotId = issueLot,
+                    warehouseId = _state.WarehouseRaw,
+                    storageLocationId = _state.LocationRaw,
+                    lotId = issueLot
                 });
             }
 
-            var issued = await demo.PostAsync<ProductionReport>(
+            var issued = await _demo.PostAsync<ProductionReport>(
                 $"/api/v1/production-orders/{order.Id}/material-issue",
                 new { lines },
                 $"demo:material:{order.Id}:{order.Version}",
@@ -2140,15 +2140,15 @@ public sealed class DemoWorkspaceSeeder(
                     itemId = line.ItemId,
                     operationSequence = sequence,
                     quantity = line.Quantity,
-                    warehouseId = state.WarehouseRaw,
-                    storageLocationId = state.LocationRaw,
-                    lotId = line.LotId,
+                    warehouseId = _state.WarehouseRaw,
+                    storageLocationId = _state.LocationRaw,
+                    lotId = line.LotId
                 })
                 .ToList();
 
             if (consumptions.Count > 0)
             {
-                await demo.SendAsync(
+                await _demo.SendAsync(
                     HttpMethod.Post,
                     $"/api/v1/production-orders/{order.Id}/report",
                     new { reportedAt = ProductionReportAt(order), consumptions },
@@ -2162,12 +2162,12 @@ public sealed class DemoWorkspaceSeeder(
             decimal required,
             Guid preferredLotId)
         {
-            var balances = await demo.GetAllAsync<StockBalance>(
+            var balances = await _demo.GetAllAsync<StockBalance>(
                 $"/api/v1/stock-balances?legalEntityId={legalEntityId}&itemId={RequireItem(itemCode)}");
 
             var stocked = balances
-                .Where(x => x.WarehouseId == state.WarehouseRaw
-                    && x.StorageLocationId == state.LocationRaw
+                .Where(x => x.WarehouseId == _state.WarehouseRaw
+                    && x.StorageLocationId == _state.LocationRaw
                     && string.Equals(x.StockStatus, "available", StringComparison.Ordinal)
                     && x.LotId is not null)
                 .OrderByDescending(x => ParseQuantity(x.Quantity.Value))
@@ -2189,12 +2189,12 @@ public sealed class DemoWorkspaceSeeder(
             decimal required,
             Guid? lotId)
         {
-            var balances = await demo.GetAllAsync<StockBalance>(
+            var balances = await _demo.GetAllAsync<StockBalance>(
                 $"/api/v1/stock-balances?legalEntityId={legalEntityId}&itemId={RequireItem(itemCode)}");
 
             var available = balances
-                .Where(x => x.WarehouseId == state.WarehouseRaw
-                    && x.StorageLocationId == state.LocationRaw
+                .Where(x => x.WarehouseId == _state.WarehouseRaw
+                    && x.StorageLocationId == _state.LocationRaw
                     && string.Equals(x.StockStatus, "available", StringComparison.Ordinal)
                     && (lotId is null || x.LotId == lotId))
                 .Sum(x => ParseQuantity(x.Quantity.Value));
@@ -2208,7 +2208,7 @@ public sealed class DemoWorkspaceSeeder(
             var source = balances
                 .Where(x => string.Equals(x.StockStatus, "available", StringComparison.Ordinal)
                     && (lotId is null || x.LotId == lotId)
-                    && !(x.WarehouseId == state.WarehouseRaw && x.StorageLocationId == state.LocationRaw)
+                    && !(x.WarehouseId == _state.WarehouseRaw && x.StorageLocationId == _state.LocationRaw)
                     && ParseQuantity(x.Quantity.Value) >= shortfall)
                 .OrderByDescending(x => ParseQuantity(x.Quantity.Value))
                 .FirstOrDefault()
@@ -2217,7 +2217,7 @@ public sealed class DemoWorkspaceSeeder(
                     "/api/v1/stock-transfers",
                     new DemoProblem("DEMO_STOCK_UNAVAILABLE", $"No store holds {shortfall} {uom} of {itemCode} to restock the raw store.", 422));
 
-            var transfer = await demo.PostAsync<StockTransfer>(
+            var transfer = await _demo.PostAsync<StockTransfer>(
                 "/api/v1/stock-transfers",
                 new
                 {
@@ -2227,12 +2227,12 @@ public sealed class DemoWorkspaceSeeder(
                     quantity = Quantity(shortfall, uom),
                     fromWarehouseId = source.WarehouseId,
                     fromStorageLocationId = source.StorageLocationId,
-                    toWarehouseId = state.WarehouseRaw,
-                    toStorageLocationId = state.LocationRaw,
+                    toWarehouseId = _state.WarehouseRaw,
+                    toStorageLocationId = _state.LocationRaw
                 },
                 $"demo:transfer:{itemCode}:{required}:{available}");
 
-            await demo.SendAsync(
+            await _demo.SendAsync(
                 HttpMethod.Post,
                 $"/api/v1/stock-transfers/{transfer.Id}/receive",
                 new { },
@@ -2242,7 +2242,7 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task SeedSalesAsync()
         {
-            if (state.EntityOne == Guid.Empty)
+            if (_state.EntityOne == Guid.Empty)
             {
                 return;
             }
@@ -2266,8 +2266,8 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task ResolveAvailableLotAsync(string itemCode)
         {
-            var rows = await demo.GetAllAsync<StockBalance>(
-                $"/api/v1/stock-balances?legalEntityId={state.EntityOne}&itemId={RequireItem(itemCode)}");
+            var rows = await _demo.GetAllAsync<StockBalance>(
+                $"/api/v1/stock-balances?legalEntityId={_state.EntityOne}&itemId={RequireItem(itemCode)}");
 
             var lotId = rows
                 .Where(x => x.StockStatus == "available" && x.LotId is not null && ParseQuantity(x.Quantity.Value) > 0m)
@@ -2277,26 +2277,26 @@ public sealed class DemoWorkspaceSeeder(
 
             if (lotId != Guid.Empty)
             {
-                state.Lots[itemCode] = lotId;
+                _state.Lots[itemCode] = lotId;
             }
         }
 
         private async Task<Quotation> EnsureQuotationAsync(SalesRecipe recipe)
         {
-            var quotations = await demo.GetAllAsync<Quotation>($"/api/v1/quotations?legalEntityId={state.EntityOne}");
+            var quotations = await _demo.GetAllAsync<Quotation>($"/api/v1/quotations?legalEntityId={_state.EntityOne}");
             var quotation = quotations.FirstOrDefault(x =>
-                x.CustomerId == RequirePartner(recipe.CustomerCode) && x.QuotationDate == todayOne);
+                x.CustomerId == RequirePartner(recipe.CustomerCode) && x.QuotationDate == _todayOne);
 
             if (quotation is null)
             {
-                quotation = await demo.PostAsync<Quotation>(
+                quotation = await _demo.PostAsync<Quotation>(
                     "/api/v1/quotations",
                     new
                     {
-                        legalEntityId = state.EntityOne,
+                        legalEntityId = _state.EntityOne,
                         customerId = RequirePartner(recipe.CustomerCode),
-                        quotationDate = todayOne,
-                        requestedDeliveryDate = Clamp(todayOne.AddDays(recipe.RequestedOffset)),
+                        quotationDate = _todayOne,
+                        requestedDeliveryDate = Clamp(_todayOne.AddDays(recipe.RequestedOffset)),
                         lines = new[]
                         {
                             new
@@ -2304,9 +2304,9 @@ public sealed class DemoWorkspaceSeeder(
                                 itemId = RequireItem(recipe.ItemCode),
                                 quantity = Quantity(recipe.Quantity, RequireItemUom(recipe.ItemCode)),
                                 uom = RequireItemUom(recipe.ItemCode),
-                                unitPrice = Money(recipe.UnitPrice, DemoRecipe.CurrencyOne),
-                            },
-                        },
+                                unitPrice = Money(recipe.UnitPrice, DemoRecipe.CurrencyOne)
+                            }
+                        }
                     });
             }
 
@@ -2317,13 +2317,13 @@ public sealed class DemoWorkspaceSeeder(
 
             if (quotation.Status == "draft")
             {
-                quotation = await demo.PostAsync<Quotation>(
+                quotation = await _demo.PostAsync<Quotation>(
                     $"/api/v1/quotations/{quotation.Id}/issue",
                     new { },
                     ifMatch: quotation.Version);
             }
 
-            return await demo.PostAsync<Quotation>(
+            return await _demo.PostAsync<Quotation>(
                 $"/api/v1/quotations/{quotation.Id}/accept",
                 new { },
                 ifMatch: quotation.Version);
@@ -2331,18 +2331,18 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task EnsureDraftQuotationAsync(DraftQuotationRecipe recipe)
         {
-            var legalEntityId = recipe.Entity == 2 ? state.EntityTwo : state.EntityOne;
+            var legalEntityId = recipe.Entity == 2 ? _state.EntityTwo : _state.EntityOne;
             var currency = recipe.Entity == 2 ? DemoRecipe.CurrencyTwo : DemoRecipe.CurrencyOne;
             var today = TodayFor(legalEntityId);
             var customerId = RequirePartner(recipe.CustomerCode);
-            var quotations = await demo.GetAllAsync<Quotation>($"/api/v1/quotations?legalEntityId={legalEntityId}");
+            var quotations = await _demo.GetAllAsync<Quotation>($"/api/v1/quotations?legalEntityId={legalEntityId}");
 
             if (quotations.Any(x => x.LegalEntityId == legalEntityId && x.CustomerId == customerId && x.Status == "draft"))
             {
                 return;
             }
 
-            await demo.PostAsync<Quotation>(
+            await _demo.PostAsync<Quotation>(
                 "/api/v1/quotations",
                 new
                 {
@@ -2357,23 +2357,23 @@ public sealed class DemoWorkspaceSeeder(
                             itemId = RequireItem(recipe.ItemCode),
                             quantity = Quantity(recipe.Quantity, RequireItemUom(recipe.ItemCode)),
                             uom = RequireItemUom(recipe.ItemCode),
-                            unitPrice = Money(recipe.UnitPrice, currency),
-                        },
-                    },
+                            unitPrice = Money(recipe.UnitPrice, currency)
+                        }
+                    }
                 });
         }
 
         private async Task RunSalesOrderAsync(SalesRecipe recipe, Quotation? quotation)
         {
-            var legalEntityId = recipe.Entity == 2 ? state.EntityTwo : state.EntityOne;
+            var legalEntityId = recipe.Entity == 2 ? _state.EntityTwo : _state.EntityOne;
             var currency = recipe.Entity == 2 ? DemoRecipe.CurrencyTwo : DemoRecipe.CurrencyOne;
-            var warehouseId = recipe.Entity == 2 ? state.WarehouseTwo : state.WarehouseFinished;
-            var locationId = recipe.Entity == 2 ? state.LocationTwo : state.LocationFinished;
-            var today = recipe.Entity == 2 ? todayTwo : todayOne;
+            var warehouseId = recipe.Entity == 2 ? _state.WarehouseTwo : _state.WarehouseFinished;
+            var locationId = recipe.Entity == 2 ? _state.LocationTwo : _state.LocationFinished;
+            var today = recipe.Entity == 2 ? _todayTwo : _todayOne;
             var requestedDate = Clamp(today.AddDays(recipe.RequestedOffset));
             var itemId = RequireItem(recipe.ItemCode);
 
-            var orders = await demo.GetAllAsync<SalesOrder>($"/api/v1/sales-orders?legalEntityId={legalEntityId}");
+            var orders = await _demo.GetAllAsync<SalesOrder>($"/api/v1/sales-orders?legalEntityId={legalEntityId}");
             var order = orders.FirstOrDefault(x =>
                 x.CustomerId == RequirePartner(recipe.CustomerCode)
                 && x.RequestedDeliveryDate == requestedDate
@@ -2381,7 +2381,7 @@ public sealed class DemoWorkspaceSeeder(
 
             if (order is null)
             {
-                order = await demo.PostAsync<SalesOrder>(
+                order = await _demo.PostAsync<SalesOrder>(
                     "/api/v1/sales-orders",
                     new
                     {
@@ -2399,11 +2399,11 @@ public sealed class DemoWorkspaceSeeder(
                                 uom = RequireItemUom(recipe.ItemCode),
                                 warehouseId,
                                 storageLocationId = locationId,
-                                lotId = state.Lots.TryGetValue(recipe.ItemCode, out var orderLotId) ? orderLotId : (Guid?)null,
+                                lotId = _state.Lots.TryGetValue(recipe.ItemCode, out var orderLotId) ? orderLotId : (Guid?)null,
                                 requiredDate = requestedDate,
-                                unitPrice = Money(recipe.UnitPrice, currency),
-                            },
-                        },
+                                unitPrice = Money(recipe.UnitPrice, currency)
+                            }
+                        }
                     });
             }
 
@@ -2441,14 +2441,14 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task<SalesOrder> ConfirmSalesOrderAsync(SalesOrder order)
         {
-            order = await demo.GetAsync<SalesOrder>($"/api/v1/sales-orders/{order.Id}");
+            order = await _demo.GetAsync<SalesOrder>($"/api/v1/sales-orders/{order.Id}");
 
             if (order.Status != "draft")
             {
                 return order;
             }
 
-            return await demo.PostAsync<SalesOrder>(
+            return await _demo.PostAsync<SalesOrder>(
                 $"/api/v1/sales-orders/{order.Id}/confirm",
                 new { },
                 ifMatch: order.Version);
@@ -2456,7 +2456,7 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task<SalesOrder> ReserveSalesOrderAsync(SalesOrder order)
         {
-            order = await demo.GetAsync<SalesOrder>($"/api/v1/sales-orders/{order.Id}");
+            order = await _demo.GetAsync<SalesOrder>($"/api/v1/sales-orders/{order.Id}");
 
             if (order.Status is not ("confirmed" or "partially_reserved"))
             {
@@ -2469,11 +2469,11 @@ public sealed class DemoWorkspaceSeeder(
                 {
                     salesOrderLineId = x.Id,
                     storageLocationId = x.StorageLocationId,
-                    lotId = x.LotId ?? (state.Lots.TryGetValue(CodeOf(x.ItemId), out var reserveLotId) ? reserveLotId : (Guid?)null),
+                    lotId = x.LotId ?? (_state.Lots.TryGetValue(CodeOf(x.ItemId), out var reserveLotId) ? reserveLotId : (Guid?)null)
                 })
                 .ToList();
 
-            return await demo.PostAsync<SalesOrder>(
+            return await _demo.PostAsync<SalesOrder>(
                 $"/api/v1/sales-orders/{order.Id}/reserve",
                 new { lines },
                 ifMatch: order.Version);
@@ -2481,14 +2481,14 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task<DeliveryRequest?> EnsureDeliveryAsync(SalesOrder order, bool confirm)
         {
-            order = await demo.GetAsync<SalesOrder>($"/api/v1/sales-orders/{order.Id}");
+            order = await _demo.GetAsync<SalesOrder>($"/api/v1/sales-orders/{order.Id}");
 
             if (order.Status is not ("reserved" or "partially_reserved" or "partially_delivered"))
             {
                 return null;
             }
 
-            var deliveries = await demo.GetAllAsync<DeliveryRequest>($"/api/v1/delivery-requests?salesOrderId={order.Id}");
+            var deliveries = await _demo.GetAllAsync<DeliveryRequest>($"/api/v1/delivery-requests?salesOrderId={order.Id}");
 
             if (deliveries.FirstOrDefault() is { } existing)
             {
@@ -2502,23 +2502,23 @@ public sealed class DemoWorkspaceSeeder(
 
             var itemCode = CodeOf(line.ItemId);
 
-            var delivery = await demo.PostAsync<DeliveryRequest>(
+            var delivery = await _demo.PostAsync<DeliveryRequest>(
                 "/api/v1/delivery-requests",
                 new
                 {
                     salesOrderId = order.Id,
                     warehouseId = line.WarehouseId,
-                    shipDate = todayOne,
+                    shipDate = _todayOne,
                     lines = new[]
                     {
                         new
                         {
                             salesOrderLineId = line.Id,
                             quantity = Quantity(quantity, line.Uom),
-                            lotId = state.Lots.TryGetValue(itemCode, out var lotId) ? lotId : (Guid?)null,
-                            storageLocationId = line.StorageLocationId,
-                        },
-                    },
+                            lotId = _state.Lots.TryGetValue(itemCode, out var lotId) ? lotId : (Guid?)null,
+                            storageLocationId = line.StorageLocationId
+                        }
+                    }
                 });
 
             return confirm ? await ConfirmDeliveryAsync(delivery) : delivery;
@@ -2527,7 +2527,7 @@ public sealed class DemoWorkspaceSeeder(
         private Task<DeliveryRequest> ConfirmDeliveryAsync(DeliveryRequest delivery) =>
             delivery.Status == "confirmed"
                 ? Task.FromResult(delivery)
-                : demo.PostAsync<DeliveryRequest>(
+                : _demo.PostAsync<DeliveryRequest>(
                     $"/api/v1/delivery-requests/{delivery.Id}/confirm",
                     new { },
                     $"demo:delivery:{delivery.Id}",
@@ -2540,8 +2540,8 @@ public sealed class DemoWorkspaceSeeder(
                 return;
             }
 
-            var invoices = await demo.GetAllAsync<CustomerInvoice>(
-                $"/api/v1/customer-invoices?legalEntityId={state.EntityOne}&customerId={RequirePartner(recipe.CustomerCode)}");
+            var invoices = await _demo.GetAllAsync<CustomerInvoice>(
+                $"/api/v1/customer-invoices?legalEntityId={_state.EntityOne}&customerId={RequirePartner(recipe.CustomerCode)}");
 
             var invoice = invoices.FirstOrDefault(x => x.DocumentNumber == delivery.InvoiceNumber);
 
@@ -2561,14 +2561,14 @@ public sealed class DemoWorkspaceSeeder(
                 ? Math.Min(DemoRecipe.PartialCustomerReceipt, outstanding)
                 : outstanding;
 
-            var receipt = await demo.PostAsync<CustomerReceipt>(
+            var receipt = await _demo.PostAsync<CustomerReceipt>(
                 "/api/v1/customer-receipts",
                 new
                 {
                     customerId = invoice.CustomerId,
-                    legalEntityId = state.EntityOne,
+                    legalEntityId = _state.EntityOne,
                     bankAccountCode = DemoRecipe.BankAccountCode,
-                    valueDate = todayOne,
+                    valueDate = _todayOne,
                     currency = invoice.OutstandingAmount.Currency,
                     amount = Money(amount, invoice.OutstandingAmount.Currency),
                     allocations = new[]
@@ -2576,9 +2576,9 @@ public sealed class DemoWorkspaceSeeder(
                         new
                         {
                             customerInvoiceId = invoice.Id,
-                            amount = Money(amount, invoice.OutstandingAmount.Currency),
-                        },
-                    },
+                            amount = Money(amount, invoice.OutstandingAmount.Currency)
+                        }
+                    }
                 },
                 $"demo:customer-receipt:{invoice.Id}");
 
@@ -2587,7 +2587,7 @@ public sealed class DemoWorkspaceSeeder(
                 return;
             }
 
-            await demo.SendAsync(
+            await _demo.SendAsync(
                 HttpMethod.Post,
                 $"/api/v1/customer-receipts/{receipt.Id}/post",
                 new { },
@@ -2597,14 +2597,14 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task CancelSalesOrderAsync(SalesOrder order)
         {
-            order = await demo.GetAsync<SalesOrder>($"/api/v1/sales-orders/{order.Id}");
+            order = await _demo.GetAsync<SalesOrder>($"/api/v1/sales-orders/{order.Id}");
 
             if (order.Status == "cancelled")
             {
                 return;
             }
 
-            await demo.SendAsync(
+            await _demo.SendAsync(
                 HttpMethod.Post,
                 $"/api/v1/sales-orders/{order.Id}/cancel",
                 new { reason = "Customer withdrew the request." },
@@ -2613,7 +2613,7 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task SeedAccountingAsync()
         {
-            if (state.EntityOne == Guid.Empty)
+            if (_state.EntityOne == Guid.Empty)
             {
                 return;
             }
@@ -2622,15 +2622,15 @@ public sealed class DemoWorkspaceSeeder(
             await EnsureCreditNoteAsync();
 
             var recipe = DemoRecipe.BankStatement;
-            var statements = await demo.GetAllAsync<BankStatement>($"/api/v1/bank-statements?legalEntityId={state.EntityOne}");
+            var statements = await _demo.GetAllAsync<BankStatement>($"/api/v1/bank-statements?legalEntityId={_state.EntityOne}");
             var statement = statements.FirstOrDefault(x =>
                 x.BankAccountCode == DemoRecipe.BankAccountCode
                 && ParseQuantity(x.OpeningBalance.Amount) == recipe.OpeningBalance);
 
             if (statement is null)
             {
-                var receipts = await demo.GetAllAsync<CustomerReceipt>($"/api/v1/customer-receipts?legalEntityId={state.EntityOne}");
-                var payments = await demo.GetAllAsync<SupplierPayment>($"/api/v1/supplier-payments?legalEntityId={state.EntityOne}");
+                var receipts = await _demo.GetAllAsync<CustomerReceipt>($"/api/v1/customer-receipts?legalEntityId={_state.EntityOne}");
+                var payments = await _demo.GetAllAsync<SupplierPayment>($"/api/v1/supplier-payments?legalEntityId={_state.EntityOne}");
 
                 var lines = recipe.Lines
                     .Where(line => line.Direction == "in"
@@ -2640,22 +2640,22 @@ public sealed class DemoWorkspaceSeeder(
 
                 var closing = lines.Sum(line => line.Direction == "in" ? line.Amount : -line.Amount);
 
-                statement = await demo.PostAsync<BankStatement>(
+                statement = await _demo.PostAsync<BankStatement>(
                     "/api/v1/bank-statements",
                     new
                     {
-                        legalEntityId = state.EntityOne,
+                        legalEntityId = _state.EntityOne,
                         bankAccountCode = DemoRecipe.BankAccountCode,
                         currency = DemoRecipe.CurrencyOne,
                         openingBalance = Money(recipe.OpeningBalance, DemoRecipe.CurrencyOne),
                         closingBalance = Money(closing, DemoRecipe.CurrencyOne),
                         lines = lines.Select(line => new
                         {
-                            valueDate = todayOne,
+                            valueDate = _todayOne,
                             amount = Money(line.Amount, DemoRecipe.CurrencyOne),
                             direction = line.Direction,
-                            reference = line.Reference,
-                        }),
+                            reference = line.Reference
+                        })
                     });
             }
 
@@ -2664,7 +2664,7 @@ public sealed class DemoWorkspaceSeeder(
                 return;
             }
 
-            statement = await demo.PostAsync<BankStatement>(
+            statement = await _demo.PostAsync<BankStatement>(
                 $"/api/v1/bank-statements/{statement.Id}/match",
                 new { },
                 ifMatch: statement.Version);
@@ -2674,7 +2674,7 @@ public sealed class DemoWorkspaceSeeder(
                 return;
             }
 
-            await demo.SendAsync(
+            await _demo.SendAsync(
                 HttpMethod.Post,
                 $"/api/v1/bank-statements/{statement.Id}/close",
                 new { },
@@ -2683,8 +2683,8 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task EnsureSalesReturnsAsync()
         {
-            var orders = await demo.GetAllAsync<SalesOrder>($"/api/v1/sales-orders?legalEntityId={state.EntityOne}");
-            var returns = (await demo.GetAllAsync<SalesReturn>($"/api/v1/sales-returns?legalEntityId={state.EntityOne}")).ToList();
+            var orders = await _demo.GetAllAsync<SalesOrder>($"/api/v1/sales-orders?legalEntityId={_state.EntityOne}");
+            var returns = (await _demo.GetAllAsync<SalesReturn>($"/api/v1/sales-returns?legalEntityId={_state.EntityOne}")).ToList();
 
             foreach (var recipe in DemoRecipe.SalesReturns)
             {
@@ -2692,7 +2692,7 @@ public sealed class DemoWorkspaceSeeder(
 
                 foreach (var order in orders.Where(x => x.CustomerId == customerId))
                 {
-                    var deliveries = await demo.GetAllAsync<DeliveryRequest>($"/api/v1/delivery-requests?salesOrderId={order.Id}");
+                    var deliveries = await _demo.GetAllAsync<DeliveryRequest>($"/api/v1/delivery-requests?salesOrderId={order.Id}");
                     var delivery = deliveries.FirstOrDefault(x =>
                         x.Status == "confirmed" && !string.IsNullOrEmpty(x.InvoiceNumber));
 
@@ -2706,7 +2706,7 @@ public sealed class DemoWorkspaceSeeder(
                     if (salesReturn is null)
                     {
                         var line = delivery.Lines[0];
-                        salesReturn = await demo.PostAsync<SalesReturn>(
+                        salesReturn = await _demo.PostAsync<SalesReturn>(
                             "/api/v1/sales-returns",
                             new
                             {
@@ -2723,9 +2723,9 @@ public sealed class DemoWorkspaceSeeder(
                                         uom = RequireItemUom(line.ItemId),
                                         lotId = line.LotId,
                                         deliveryRequestLineId = line.Id,
-                                        storageLocationId = line.StorageLocationId,
-                                    },
-                                },
+                                        storageLocationId = line.StorageLocationId
+                                    }
+                                }
                             },
                             $"demo:sales-return:{delivery.Id}");
                         returns.Add(salesReturn);
@@ -2733,7 +2733,7 @@ public sealed class DemoWorkspaceSeeder(
 
                     if (recipe.Authorize && salesReturn.Status != "authorized")
                     {
-                        await demo.SendAsync(
+                        await _demo.SendAsync(
                             HttpMethod.Post,
                             $"/api/v1/sales-returns/{salesReturn.Id}/authorize",
                             new { },
@@ -2749,8 +2749,8 @@ public sealed class DemoWorkspaceSeeder(
         {
             var recipe = DemoRecipe.CreditNote;
             var customerId = RequirePartner(recipe.CustomerCode);
-            var invoices = await demo.GetAllAsync<CustomerInvoice>(
-                $"/api/v1/customer-invoices?legalEntityId={state.EntityOne}&customerId={customerId}");
+            var invoices = await _demo.GetAllAsync<CustomerInvoice>(
+                $"/api/v1/customer-invoices?legalEntityId={_state.EntityOne}&customerId={customerId}");
             var invoice = invoices.FirstOrDefault(x => x.Status is "posted" or "partially_paid");
 
             if (invoice is null)
@@ -2758,8 +2758,8 @@ public sealed class DemoWorkspaceSeeder(
                 return;
             }
 
-            var notes = await demo.GetAllAsync<CustomerCreditNote>(
-                $"/api/v1/customer-credit-notes?legalEntityId={state.EntityOne}");
+            var notes = await _demo.GetAllAsync<CustomerCreditNote>(
+                $"/api/v1/customer-credit-notes?legalEntityId={_state.EntityOne}");
 
             if (notes.Any(x => x.CorrectsInvoiceId == invoice.Id && x.Reason == recipe.Reason))
             {
@@ -2768,15 +2768,15 @@ public sealed class DemoWorkspaceSeeder(
 
             var itemId = RequireItem(recipe.ItemCode);
 
-            await demo.SendAsync(
+            await _demo.SendAsync(
                 HttpMethod.Post,
                 "/api/v1/customer-credit-notes",
                 new
                 {
                     customerId,
-                    legalEntityId = state.EntityOne,
+                    legalEntityId = _state.EntityOne,
                     correctsInvoiceId = invoice.Id,
-                    creditDate = todayOne,
+                    creditDate = _todayOne,
                     currency = DemoRecipe.CurrencyOne,
                     reason = recipe.Reason,
                     lines = new[]
@@ -2787,17 +2787,17 @@ public sealed class DemoWorkspaceSeeder(
                             quantity = recipe.Quantity,
                             uom = RequireItemUom(recipe.ItemCode),
                             unitPrice = Money(recipe.UnitPrice, DemoRecipe.CurrencyOne),
-                            taxCode = TaxCodeFor(itemId, state.EntityOne),
-                            description = recipe.Description,
-                        },
-                    },
+                            taxCode = TaxCodeFor(itemId, _state.EntityOne),
+                            description = recipe.Description
+                        }
+                    }
                 },
                 $"demo:credit-note:{invoice.Id}");
         }
 
         private async Task SeedQualityAsync()
         {
-            if (state.EntityOne == Guid.Empty)
+            if (_state.EntityOne == Guid.Empty)
             {
                 return;
             }
@@ -2821,10 +2821,10 @@ public sealed class DemoWorkspaceSeeder(
                 }
             }
 
-            var allNonconformances = await demo.GetAllAsync<Nonconformance>(
-                $"/api/v1/nonconformances?legalEntityId={state.EntityOne}");
-            var allActions = await demo.GetAllAsync<CorrectiveAction>(
-                $"/api/v1/corrective-actions?legalEntityId={state.EntityOne}");
+            var allNonconformances = await _demo.GetAllAsync<Nonconformance>(
+                $"/api/v1/nonconformances?legalEntityId={_state.EntityOne}");
+            var allActions = await _demo.GetAllAsync<CorrectiveAction>(
+                $"/api/v1/corrective-actions?legalEntityId={_state.EntityOne}");
 
             foreach (var recipe in DemoRecipe.CorrectiveActions)
             {
@@ -2847,16 +2847,16 @@ public sealed class DemoWorkspaceSeeder(
 
                 if (action is null)
                 {
-                    action = await demo.PostAsync<CorrectiveAction>(
+                    action = await _demo.PostAsync<CorrectiveAction>(
                         "/api/v1/corrective-actions",
                         new
                         {
-                            legalEntityId = state.EntityOne,
-                            ownerId = state.DemoUserId != Guid.Empty ? state.DemoUserId : state.ApproverUserId,
-                            dueDate = todayOne.AddDays(14),
+                            legalEntityId = _state.EntityOne,
+                            ownerId = _state.DemoUserId != Guid.Empty ? _state.DemoUserId : _state.ApproverUserId,
+                            dueDate = _todayOne.AddDays(14),
                             rootCause = recipe.RootCause,
                             actionTaken = recipe.ActionTaken,
-                            nonconformanceIds = new[] { nonconformance.Id },
+                            nonconformanceIds = new[] { nonconformance.Id }
                         });
                 }
 
@@ -2865,7 +2865,7 @@ public sealed class DemoWorkspaceSeeder(
                     continue;
                 }
 
-                await demo.SendAsync(
+                await _demo.SendAsync(
                     HttpMethod.Post,
                     $"/api/v1/corrective-actions/{action.Id}/close",
                     new { verificationNote = recipe.VerificationNote },
@@ -2877,8 +2877,8 @@ public sealed class DemoWorkspaceSeeder(
                 await DisposeFailedInspectionAsync(inspection);
             }
 
-            var inspections = await demo.GetAllAsync<Inspection>(
-                $"/api/v1/inspections?legalEntityId={state.EntityOne}");
+            var inspections = await _demo.GetAllAsync<Inspection>(
+                $"/api/v1/inspections?legalEntityId={_state.EntityOne}");
 
             foreach (var scenario in DemoRecipe.InspectionScenarios)
             {
@@ -2888,17 +2888,17 @@ public sealed class DemoWorkspaceSeeder(
 
                 if (inspection is null)
                 {
-                    inspection = await demo.PostAsync<Inspection>(
+                    inspection = await _demo.PostAsync<Inspection>(
                         "/api/v1/inspections",
                         new
                         {
                             itemId = RequireItem(scenario.ItemCode),
-                            legalEntityId = state.EntityOne,
+                            legalEntityId = _state.EntityOne,
                             sourceType = scenario.SourceType,
                             sourceEventId = scenario.Key,
                             sourceDocumentId = (Guid?)Guid.NewGuid(),
-                            lotId = state.Lots.TryGetValue(scenario.ItemCode, out var lotId) ? lotId : (Guid?)null,
-                            quantity = Quantity(scenario.Quantity, scenario.Uom),
+                            lotId = _state.Lots.TryGetValue(scenario.ItemCode, out var lotId) ? lotId : (Guid?)null,
+                            quantity = Quantity(scenario.Quantity, scenario.Uom)
                         });
                 }
 
@@ -2923,7 +2923,7 @@ public sealed class DemoWorkspaceSeeder(
                     continue;
                 }
 
-                await demo.SendAsync(
+                await _demo.SendAsync(
                     HttpMethod.Post,
                     $"/api/v1/inspections/{inspection.Id}/results",
                     new
@@ -2931,7 +2931,7 @@ public sealed class DemoWorkspaceSeeder(
                         characteristicCode = characteristic.Code,
                         measuredValue = scenario.MeasuredValue,
                         uom = characteristic.Uom,
-                        passed = true,
+                        passed = true
                     },
                     ifMatch: inspection.Version);
             }
@@ -2939,8 +2939,8 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task<Inspection?> FindPurchaseInspectionAsync(string requisitionKey)
         {
-            var requisitions = await demo.GetAllAsync<PurchaseRequisition>(
-                $"/api/v1/purchase-requisitions?legalEntityId={state.EntityOne}");
+            var requisitions = await _demo.GetAllAsync<PurchaseRequisition>(
+                $"/api/v1/purchase-requisitions?legalEntityId={_state.EntityOne}");
             var requisition = requisitions.FirstOrDefault(x => x.PeggedDemandRef == requisitionKey);
 
             if (requisition is null)
@@ -2948,8 +2948,8 @@ public sealed class DemoWorkspaceSeeder(
                 return null;
             }
 
-            var orders = await demo.GetAllAsync<PurchaseOrder>(
-                $"/api/v1/purchase-orders?legalEntityId={state.EntityOne}");
+            var orders = await _demo.GetAllAsync<PurchaseOrder>(
+                $"/api/v1/purchase-orders?legalEntityId={_state.EntityOne}");
             var order = orders.FirstOrDefault(x => x.Source?.DocumentId == requisition.Id);
 
             if (order is null)
@@ -2957,7 +2957,7 @@ public sealed class DemoWorkspaceSeeder(
                 return null;
             }
 
-            var receipts = await demo.GetAllAsync<GoodsReceipt>(
+            var receipts = await _demo.GetAllAsync<GoodsReceipt>(
                 $"/api/v1/goods-receipts?purchaseOrderId={order.Id}");
             var receipt = receipts.FirstOrDefault();
 
@@ -2966,7 +2966,7 @@ public sealed class DemoWorkspaceSeeder(
                 return null;
             }
 
-            var inspections = await demo.GetAllAsync<Inspection>(
+            var inspections = await _demo.GetAllAsync<Inspection>(
                 $"/api/v1/inspections?sourceDocumentId={receipt.Id}");
             return inspections.FirstOrDefault();
         }
@@ -2990,7 +2990,7 @@ public sealed class DemoWorkspaceSeeder(
             if (inspection.Results?.Any(x =>
                 string.Equals(x.CharacteristicCode, characteristic.Code, StringComparison.OrdinalIgnoreCase)) == true)
             {
-                return await demo.GetAsync<Inspection>($"/api/v1/inspections/{inspection.Id}");
+                return await _demo.GetAsync<Inspection>($"/api/v1/inspections/{inspection.Id}");
             }
 
             var measured = ParseQuantity(characteristic.UpperLimit) + 1m;
@@ -2998,22 +2998,22 @@ public sealed class DemoWorkspaceSeeder(
                 $"F{characteristic.Precision}",
                 CultureInfo.InvariantCulture);
 
-            return await demo.PostAsync<Inspection>(
+            return await _demo.PostAsync<Inspection>(
                 $"/api/v1/inspections/{inspection.Id}/results",
                 new
                 {
                     characteristicCode = characteristic.Code,
                     measuredValue = formatted,
                     uom = characteristic.Uom,
-                    passed = false,
+                    passed = false
                 },
                 ifMatch: inspection.Version);
         }
 
         private async Task DisposeFailedInspectionAsync(Inspection inspection)
         {
-            var nonconformances = await demo.GetAllAsync<Nonconformance>(
-                $"/api/v1/nonconformances?legalEntityId={state.EntityOne}");
+            var nonconformances = await _demo.GetAllAsync<Nonconformance>(
+                $"/api/v1/nonconformances?legalEntityId={_state.EntityOne}");
             var nonconformance = nonconformances.FirstOrDefault(x => x.InspectionId == inspection.Id);
 
             if (nonconformance is null || nonconformance.Status != "open")
@@ -3028,7 +3028,7 @@ public sealed class DemoWorkspaceSeeder(
                 return;
             }
 
-            await demo.SendAsync(
+            await _demo.SendAsync(
                 HttpMethod.Post,
                 $"/api/v1/nonconformances/{nonconformance.Id}/dispositions",
                 new
@@ -3036,7 +3036,7 @@ public sealed class DemoWorkspaceSeeder(
                     decision = "scrap",
                     quantity = Quantity(remaining, nonconformance.RemainingQuantity.Uom),
                     appliesToStockStatus = "scrap",
-                    inspectionId = inspection.Id,
+                    inspectionId = inspection.Id
                 },
                 $"demo:qa-dispose:{nonconformance.Id}",
                 nonconformance.Version);
@@ -3044,23 +3044,23 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task LogCompletionAsync()
         {
-            if (state.TenantId == Guid.Empty)
+            if (_state.TenantId == Guid.Empty)
             {
                 return;
             }
 
             try
             {
-                var items = (await demo.GetAllAsync<Item>("/api/v1/items")).Count;
-                var salesOrders = (await demo.GetAllAsync<SalesOrder>($"/api/v1/sales-orders?legalEntityId={state.EntityOne}")).Count;
-                var purchaseOrders = (await demo.GetAllAsync<PurchaseOrder>($"/api/v1/purchase-orders?legalEntityId={state.EntityOne}")).Count;
-                var productionOrders = (await demo.GetAllAsync<ProductionOrder>($"/api/v1/production-orders?legalEntityId={state.EntityOne}")).Count;
+                var items = (await _demo.GetAllAsync<Item>("/api/v1/items")).Count;
+                var salesOrders = (await _demo.GetAllAsync<SalesOrder>($"/api/v1/sales-orders?legalEntityId={_state.EntityOne}")).Count;
+                var purchaseOrders = (await _demo.GetAllAsync<PurchaseOrder>($"/api/v1/purchase-orders?legalEntityId={_state.EntityOne}")).Count;
+                var productionOrders = (await _demo.GetAllAsync<ProductionOrder>($"/api/v1/production-orders?legalEntityId={_state.EntityOne}")).Count;
 
-                logger.LogInformation(
+                _logger.LogInformation(
                     "Demo workspace ready: tenant {TenantId}, demo {DemoEmail}, approver {ApproverEmail}, {Items} items, {SalesOrders} sales orders, {PurchaseOrders} purchase orders, {ProductionOrders} production orders.",
-                    state.TenantId,
-                    options.DemoEmail,
-                    options.ApproverEmail,
+                    _state.TenantId,
+                    _options.DemoEmail,
+                    _options.ApproverEmail,
                     items,
                     salesOrders,
                     purchaseOrders,
@@ -3068,7 +3068,7 @@ public sealed class DemoWorkspaceSeeder(
             }
             catch (DemoException exception)
             {
-                logger.LogError(
+                _logger.LogError(
                     "Demo seed phase {Phase} failed at {Method} {Path}: {Code} {Detail}",
                     "summary",
                     exception.Method,
@@ -3086,7 +3086,7 @@ public sealed class DemoWorkspaceSeeder(
             }
             catch (DemoException exception)
             {
-                logger.LogError(
+                _logger.LogError(
                     "Demo seed phase {Phase} failed at {Method} {Path}: {Code} {Detail}",
                     name,
                     exception.Method,
@@ -3096,12 +3096,12 @@ public sealed class DemoWorkspaceSeeder(
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                logger.LogError(exception, "Demo seed phase {Phase} failed: {Message}", name, exception.Message);
+                _logger.LogError(exception, "Demo seed phase {Phase} failed: {Message}", name, exception.Message);
             }
         }
 
         private Guid RequireItem(string code) =>
-            state.Items.TryGetValue(code, out var id)
+            _state.Items.TryGetValue(code, out var id)
                 ? id
                 : throw new DemoException("GET", "/api/v1/items", new DemoProblem("PLATFORM_RESOURCE_NOT_FOUND", $"The demo item {code} is missing.", 404));
 
@@ -3113,7 +3113,7 @@ public sealed class DemoWorkspaceSeeder(
 
         private string CodeOf(Guid itemId)
         {
-            foreach (var entry in state.Items)
+            foreach (var entry in _state.Items)
             {
                 if (entry.Value == itemId)
                 {
@@ -3125,18 +3125,18 @@ public sealed class DemoWorkspaceSeeder(
         }
 
         private Guid RequirePartner(string code) =>
-            state.Partners.TryGetValue(code, out var id)
+            _state.Partners.TryGetValue(code, out var id)
                 ? id
                 : throw new DemoException("GET", "/api/v1/business-partners", new DemoProblem("PLATFORM_RESOURCE_NOT_FOUND", $"The demo partner {code} is missing.", 404));
 
         private Guid RequireDepartment(string entityKey, string code)
         {
-            if (state.Departments.TryGetValue($"{entityKey}:{code}", out var id))
+            if (_state.Departments.TryGetValue($"{entityKey}:{code}", out var id))
             {
                 return id;
             }
 
-            if (state.Departments.TryGetValue($"{entityKey}:PROD", out var fallback))
+            if (_state.Departments.TryGetValue($"{entityKey}:PROD", out var fallback))
             {
                 return fallback;
             }
@@ -3147,7 +3147,7 @@ public sealed class DemoWorkspaceSeeder(
         private string TaxCodeFor(Guid itemId, Guid legalEntityId)
         {
             var code = CodeOf(itemId);
-            var settings = legalEntityId == state.EntityTwo ? DemoRecipe.SettingsTwo : DemoRecipe.SettingsOne;
+            var settings = legalEntityId == _state.EntityTwo ? DemoRecipe.SettingsTwo : DemoRecipe.SettingsOne;
 
             return settings.FirstOrDefault(x => x.ItemCode == code)?.TaxCode
                 ?? throw new DemoException("GET", "/api/v1/items", new DemoProblem("MASTERDATA_ITEM_SETTINGS_MISSING", "The item settings are missing.", 404));
@@ -3159,17 +3159,17 @@ public sealed class DemoWorkspaceSeeder(
             && currency == DemoRecipe.CurrencyOne
             && amount == expected;
 
-        private DateOnly TodayFor(Guid legalEntityId) => legalEntityId == state.EntityTwo ? todayTwo : todayOne;
+        private DateOnly TodayFor(Guid legalEntityId) => legalEntityId == _state.EntityTwo ? _todayTwo : _todayOne;
 
-        private DateOnly Clamp(DateOnly value) => value < monthStartOne ? monthStartOne : value;
+        private DateOnly Clamp(DateOnly value) => value < _monthStartOne ? _monthStartOne : value;
 
         private DateTimeOffset ProductionReportAt(ProductionOrder order)
         {
-            var date = todayOne < order.PlannedStart
+            var date = _todayOne < order.PlannedStart
                 ? order.PlannedStart
-                : todayOne > order.PlannedFinish
+                : _todayOne > order.PlannedFinish
                     ? order.PlannedFinish
-                    : todayOne;
+                    : _todayOne;
 
             return new DateTimeOffset(date.ToDateTime(new TimeOnly(12, 0)), TimeSpan.Zero);
         }
@@ -3177,13 +3177,13 @@ public sealed class DemoWorkspaceSeeder(
         private static object Quantity(decimal value, string uom) => new
         {
             value = value.ToString("0.000000", CultureInfo.InvariantCulture),
-            uom,
+            uom
         };
 
         private static object Money(decimal value, string currency) => new
         {
             amount = value.ToString("0.0000", CultureInfo.InvariantCulture),
-            currency,
+            currency
         };
 
         private static decimal ParseQuantity(string value) =>

@@ -3,10 +3,8 @@ using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Sales;
 
@@ -198,7 +196,7 @@ internal static class PackingEndpoints
                         "The content line does not belong to this delivery request.",
                         new Dictionary<string, string>
                         {
-                            [$"{contentField}.deliveryRequestLineId"] = content.DeliveryRequestLineId.ToString(),
+                            [$"{contentField}.deliveryRequestLineId"] = content.DeliveryRequestLineId.ToString()
                         });
                 }
 
@@ -250,7 +248,7 @@ internal static class PackingEndpoints
                     LotId = lotId,
                     SerialId = serialId,
                     Quantity = Amounts.RoundQuantity(quantity.Value),
-                    Uom = deliveryLine.Uom,
+                    Uom = deliveryLine.Uom
                 });
             }
 
@@ -267,7 +265,7 @@ internal static class PackingEndpoints
                 GrossWeight = grossWeight,
                 Dimensions = dimensions,
                 PackedBy = session.UserId,
-                PackedAt = now,
+                PackedAt = now
             };
 
             finalPackages[packageIdValue] = package;
@@ -298,7 +296,7 @@ internal static class PackingEndpoints
                     new Dictionary<string, string>
                     {
                         ["deliveryRequestLineId"] = deliveryLine.Id.ToString(),
-                        ["quantity.value"] = limit.ToString("0.000000"),
+                        ["quantity.value"] = limit.ToString("0.000000", CultureInfo.InvariantCulture)
                     });
             }
         }
@@ -314,7 +312,7 @@ internal static class PackingEndpoints
         {
             Status = nextStatus,
             Version = delivery.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         var newPackageIds = finalPackages.Keys.Where(id => !existingById.ContainsKey(id)).ToList();
@@ -389,9 +387,9 @@ internal static class PackingEndpoints
                                 line.LotId,
                                 line.SerialId,
                                 line.Quantity,
-                                line.Uom,
-                            }),
-                    }),
+                                line.Uom
+                            })
+                    })
                 },
                 now,
                 SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
@@ -412,7 +410,7 @@ internal static class PackingEndpoints
                     deliveryStatus = updatedDelivery.Status,
                     packingComplete,
                     packageIds = finalPackages.Keys.ToList(),
-                    requestedPackageCount = requestedPackages.Count,
+                    requestedPackageCount = requestedPackages.Count
                 }),
             cancellationToken);
 

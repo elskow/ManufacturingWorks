@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using ManufacturingWorks.Web.Services;
@@ -54,8 +53,8 @@ public partial class PaymentInstructionsPanel
             && x.Environment == _catalog.InstructionEnvironment
             && x.IsActive);
 
-    private bool _canCreate => Session.HasPermission("accounting.subledger.manage");
-    private bool _canManageSettings => Session.HasPermission("accounting.account.manage");
+    private bool CanCreate => Session.HasPermission("accounting.subledger.manage");
+    private bool CanManageSettings => Session.HasPermission("accounting.account.manage");
 
     protected override async Task OnParametersSetAsync()
     {
@@ -255,7 +254,7 @@ public partial class PaymentInstructionsPanel
                     provider = _settingProvider,
                     environment = _settingEnvironment,
                     credentials,
-                    isActive = _isActive,
+                    isActive = _isActive
                 },
                 ifMatch: existing?.Version);
             if (!result.Ok)
@@ -300,7 +299,7 @@ public partial class PaymentInstructionsPanel
                     provider = _instructionProvider,
                     method = _method,
                     bankCode = _method == "va" ? _bankCode : null,
-                    bankAccountCode = _bankAccountCode,
+                    bankAccountCode = _bankAccountCode
                 },
                 idempotencyKey: _createKey);
             if (!result.Ok)
@@ -333,7 +332,7 @@ public partial class PaymentInstructionsPanel
 
         try
         {
-            if (await JS.InvokeAsync<bool>("mwShell.copyText", text))
+            if (await Js.InvokeAsync<bool>("mwShell.copyText", text))
             {
                 _success = UiText.T("Virtual account number copied.");
             }

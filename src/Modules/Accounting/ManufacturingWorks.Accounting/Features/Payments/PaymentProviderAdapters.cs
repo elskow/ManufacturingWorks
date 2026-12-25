@@ -4,7 +4,6 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using ManufacturingWorks.SharedKernel;
 
 namespace ManufacturingWorks.Accounting;
 
@@ -23,7 +22,7 @@ internal sealed class MidtransPaymentAdapter(MidtransSnapClient client) : IPayme
                 true,
                 true,
                 256,
-                false),
+                false)
         ],
         [
             new(PaymentMethods.Qris, "QRIS", []),
@@ -40,8 +39,8 @@ internal sealed class MidtransPaymentAdapter(MidtransSnapClient client) : IPayme
                     new("bsi", "BSI"),
                     new("mandiri", "Mandiri"),
                     new("seabank", "SeaBank"),
-                    new("saqu", "Saqu"),
-                ]),
+                    new("saqu", "Saqu")
+                ])
         ]);
 
     public PaymentProviderDescriptor Descriptor => ProviderDescriptor;
@@ -93,7 +92,7 @@ internal sealed class MidtransPaymentAdapter(MidtransSnapClient client) : IPayme
             "deny" or "failure" => PaymentInstructionStatuses.Failed,
             "cancel" => PaymentInstructionStatuses.Cancelled,
             "expire" => PaymentInstructionStatuses.Expired,
-            _ => null,
+            _ => null
         };
         var paidAt = paid
             ? PaymentJson.ParseDate(
@@ -163,7 +162,7 @@ internal sealed class MidtransSnapClient(HttpClient http)
             transaction_details = new
             {
                 order_id = request.Reference,
-                gross_amount = wholeAmount,
+                gross_amount = wholeAmount
             },
             item_details = new[]
             {
@@ -172,10 +171,10 @@ internal sealed class MidtransSnapClient(HttpClient http)
                     id = request.InvoiceNumber,
                     price = wholeAmount,
                     quantity = 1,
-                    name = itemName,
-                },
+                    name = itemName
+                }
             },
-            enabled_payments = enabled,
+            enabled_payments = enabled
         });
 
         HttpResponseMessage response;
@@ -257,8 +256,8 @@ internal sealed class MidtransSnapClient(HttpClient http)
                 "The virtual account bank code is not supported by the provider adapter.",
                 new Dictionary<string, string>
                 {
-                    ["bankCode"] = "Supported: bca, bni, bri, permata, cimb, danamon, bsi, mandiri, seabank, saqu.",
-                }),
+                    ["bankCode"] = "Supported: bca, bni, bri, permata, cimb, danamon, bsi, mandiri, seabank, saqu."
+                })
         };
 
         return [paymentType];
@@ -291,7 +290,7 @@ internal sealed class XenditPaymentAdapter(XenditSessionClient client) : IPaymen
                 true,
                 true,
                 256,
-                true),
+                true)
         ],
         [
             new(PaymentMethods.Qris, "QRIS", []),
@@ -305,8 +304,8 @@ internal sealed class XenditPaymentAdapter(XenditSessionClient client) : IPaymen
                     new("bsi", "BSI"),
                     new("cimb", "CIMB"),
                     new("mandiri", "Mandiri"),
-                    new("permata", "Permata"),
-                ]),
+                    new("permata", "Permata")
+                ])
         ]);
 
     public PaymentProviderDescriptor Descriptor => ProviderDescriptor;
@@ -372,7 +371,7 @@ internal sealed class XenditPaymentAdapter(XenditSessionClient client) : IPaymen
         {
             "payment_session.completed" when status == "COMPLETED" => PaymentInstructionStatuses.Paid,
             "payment_session.expired" when status == "EXPIRED" => PaymentInstructionStatuses.Expired,
-            _ => null,
+            _ => null
         };
         var paidAt = targetStatus == PaymentInstructionStatuses.Paid
             ? PaymentJson.ParseDate(PaymentJson.OptionalString(data, "updated"))
@@ -435,7 +434,7 @@ internal sealed class XenditSessionClient(HttpClient http)
             allow_save_payment_method = "DISABLED",
             locale = "id",
             description = $"Invoice {request.InvoiceNumber}",
-            allowed_payment_channels = new[] { channel },
+            allowed_payment_channels = new[] { channel }
         });
 
         HttpResponseMessage response;
@@ -522,8 +521,8 @@ internal sealed class XenditSessionClient(HttpClient http)
                 "The virtual account bank code is not supported by the provider adapter.",
                 new Dictionary<string, string>
                 {
-                    ["bankCode"] = "Supported: bca, bni, bri, bsi, cimb, mandiri, permata.",
-                }),
+                    ["bankCode"] = "Supported: bca, bni, bri, bsi, cimb, mandiri, permata."
+                })
         };
     }
 

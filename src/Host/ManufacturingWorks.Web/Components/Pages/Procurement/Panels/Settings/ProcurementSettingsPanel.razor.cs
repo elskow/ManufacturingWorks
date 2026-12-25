@@ -1,6 +1,5 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Procurement.Panels.Settings;
@@ -9,9 +8,9 @@ public partial class ProcurementSettingsPanel
 {
     [Parameter] public Guid EntityId { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     private ApiProblem? _pageProblem;
     private ApiProblem? _actionProblem;
@@ -23,11 +22,11 @@ public partial class ProcurementSettingsPanel
     private string _quantityTolerance = "0.000000";
     private string _overReceiptTolerancePercent = "0.0000";
 
-    private bool _canManage => Session.HasPermission("procurement.match.override");
+    private bool CanManage => Session.HasPermission("procurement.match.override");
 
     protected override async Task OnInitializedAsync()
     {
-        if (_canManage)
+        if (CanManage)
         {
             await LoadAsync();
         }
@@ -92,7 +91,7 @@ public partial class ProcurementSettingsPanel
                 legalEntityId = EntityId,
                 priceTolerance,
                 quantityTolerance,
-                overReceiptTolerancePercent,
+                overReceiptTolerancePercent
             });
 
         _saving = false;

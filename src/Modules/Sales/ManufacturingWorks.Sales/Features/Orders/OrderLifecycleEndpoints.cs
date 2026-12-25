@@ -1,13 +1,11 @@
+using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Sales;
 
@@ -74,7 +72,7 @@ internal static class OrderLifecycleEndpoints
                 throw new Rejection(
                     RejectionCodes.SALES_QUOTATION_EXPIRED,
                     "The source quotation passed its validity end date.",
-                    new Dictionary<string, string> { ["validityEndDate"] = quotation.ValidityEndDate.ToString("yyyy-MM-dd") });
+                    new Dictionary<string, string> { ["validityEndDate"] = quotation.ValidityEndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
             }
         }
 
@@ -144,7 +142,7 @@ internal static class OrderLifecycleEndpoints
                     new Dictionary<string, string>
                     {
                         ["overrideReason"] = "A different user must approve the override.",
-                        ["createdBy"] = order.CreatedBy.ToString(),
+                        ["createdBy"] = order.CreatedBy.ToString()
                     });
             }
 
@@ -161,9 +159,9 @@ internal static class OrderLifecycleEndpoints
                         : "The order would exceed the credit limit for the legal entity.",
                     new Dictionary<string, string>
                     {
-                        ["exposure"] = projectedExposure.ToString("0.0000"),
-                        ["creditLimit"] = exposure.CreditLimit.ToString("0.0000"),
-                        ["customerInactive"] = exposure.CustomerInactive ? "true" : "false",
+                        ["exposure"] = projectedExposure.ToString("0.0000", CultureInfo.InvariantCulture),
+                        ["creditLimit"] = exposure.CreditLimit.ToString("0.0000", CultureInfo.InvariantCulture),
+                        ["customerInactive"] = exposure.CustomerInactive ? "true" : "false"
                     });
             }
 
@@ -182,7 +180,7 @@ internal static class OrderLifecycleEndpoints
             CreditOverrideActorId = overrideActorId,
             CreditOverrideReason = overrideReason,
             ConfirmedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(order).CurrentValues.SetValues(updated);
@@ -217,7 +215,7 @@ internal static class OrderLifecycleEndpoints
                         decision = updated.CreditDecision,
                         observedAt = now,
                         overrideActorId,
-                        overrideReason,
+                        overrideReason
                     },
                     lines = lines.Select(x => new
                     {
@@ -229,8 +227,8 @@ internal static class OrderLifecycleEndpoints
                         x.Uom,
                         x.RequiredDate,
                         x.UnitPrice,
-                        x.Currency,
-                    }),
+                        x.Currency
+                    })
                 },
                 now,
                 SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
@@ -251,7 +249,7 @@ internal static class OrderLifecycleEndpoints
                     updated.Version,
                     credit = updated.CreditDecision,
                     overrideActorId,
-                    overrideReason,
+                    overrideReason
                 }),
             cancellationToken);
 
@@ -453,7 +451,7 @@ internal static class OrderLifecycleEndpoints
                 new DocumentReference("Sales", "sales_order", order.Id)
                 {
                     DocumentNumber = order.DocumentNumber,
-                    Version = order.Version,
+                    Version = order.Version
                 },
                 now.AddDays(expiryDays),
                 candidate.LotId,
@@ -482,7 +480,7 @@ internal static class OrderLifecycleEndpoints
                 Quantity = Amounts.RoundQuantity(reservation.Quantity),
                 LotId = requestLine.LotId,
                 SerialId = requestLine.SerialId,
-                CreatedAt = now,
+                CreatedAt = now
             };
 
             database.SalesOrderLineReservations.Add(lineReservation);
@@ -502,7 +500,7 @@ internal static class OrderLifecycleEndpoints
                         - line.ReservedQuantity
                         - line.DeliveredQuantity
                         - reservation.Quantity
-                        - line.CancelledQuantity)),
+                        - line.CancelledQuantity))
             };
 
             SalesReservations.UpdateLine(database, updatedLine);
@@ -533,7 +531,7 @@ internal static class OrderLifecycleEndpoints
         {
             Version = order.Version + 1,
             Status = nextStatus,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(order).CurrentValues.SetValues(updated);
@@ -564,8 +562,8 @@ internal static class OrderLifecycleEndpoints
                         x.OrderedQuantity,
                         x.ReservedQuantity,
                         x.BackorderQuantity,
-                        x.Uom,
-                    }),
+                        x.Uom
+                    })
                 },
                 now,
                 SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
@@ -585,7 +583,7 @@ internal static class OrderLifecycleEndpoints
                     status = updated.Status,
                     updated.Version,
                     reserved = currentLines.Sum(x => x.ReservedQuantity),
-                    backorder = currentLines.Sum(x => x.BackorderQuantity),
+                    backorder = currentLines.Sum(x => x.BackorderQuantity)
                 }),
             cancellationToken);
 
@@ -691,7 +689,7 @@ internal static class OrderLifecycleEndpoints
                 CancelledQuantity = Amounts.RoundQuantity(line.CancelledQuantity + cancelledQuantity),
                 ReservedQuantity = 0,
                 BackorderQuantity = 0,
-                ReservationId = null,
+                ReservationId = null
             };
 
             SalesReservations.UpdateLine(database, updatedLine);
@@ -705,7 +703,7 @@ internal static class OrderLifecycleEndpoints
             Status = SalesOrderStatuses.Cancelled,
             CancellationReason = reason.Length == 0 ? null : reason,
             CancelledAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(order).CurrentValues.SetValues(updated);
@@ -733,7 +731,7 @@ internal static class OrderLifecycleEndpoints
                     reason = updated.CancellationReason,
                     actorUserId = session.UserId,
                     cancelledAt = now,
-                    releasedReservations = released,
+                    releasedReservations = released
                 },
                 now,
                 SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
@@ -825,7 +823,7 @@ internal static class OrderLifecycleEndpoints
             {
                 ReservedQuantity = 0,
                 BackorderQuantity = 0,
-                ReservationId = null,
+                ReservationId = null
             };
 
             SalesReservations.UpdateLine(database, updatedLine);
@@ -839,7 +837,7 @@ internal static class OrderLifecycleEndpoints
             Status = SalesOrderStatuses.Rejected,
             RejectionReason = reason.Length == 0 ? null : reason,
             RejectedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(order).CurrentValues.SetValues(updated);
@@ -867,7 +865,7 @@ internal static class OrderLifecycleEndpoints
                     reason = updated.RejectionReason,
                     actorUserId = session.UserId,
                     rejectedAt = now,
-                    releasedReservations = released,
+                    releasedReservations = released
                 },
                 now,
                 SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
@@ -967,8 +965,8 @@ internal static class OrderLifecycleEndpoints
         {
             if (!decimal.TryParse(
                     body.Quantity,
-                    System.Globalization.NumberStyles.Number,
-                    System.Globalization.CultureInfo.InvariantCulture,
+                    NumberStyles.Number,
+                    CultureInfo.InvariantCulture,
                     out var requested))
             {
                 throw new Rejection(
@@ -986,8 +984,8 @@ internal static class OrderLifecycleEndpoints
                     "The cancelled quantity must be positive and cannot exceed the remaining quantity.",
                     new Dictionary<string, string>
                     {
-                        ["quantity"] = quantity.ToString("0.000000", System.Globalization.CultureInfo.InvariantCulture),
-                        ["remaining"] = remaining.ToString("0.000000", System.Globalization.CultureInfo.InvariantCulture),
+                        ["quantity"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["remaining"] = remaining.ToString("0.000000", CultureInfo.InvariantCulture)
                     });
             }
         }
@@ -999,7 +997,7 @@ internal static class OrderLifecycleEndpoints
             BackorderQuantity = Math.Max(
                 0,
                 Amounts.RoundQuantity(
-                    line.OrderedQuantity - line.ReservedQuantity - line.DeliveredQuantity - cancelledQuantity)),
+                    line.OrderedQuantity - line.ReservedQuantity - line.DeliveredQuantity - cancelledQuantity))
         };
 
         SalesReservations.UpdateLine(database, updatedLine);
@@ -1026,7 +1024,7 @@ internal static class OrderLifecycleEndpoints
                 ? reason
                 : order.CancellationReason,
             CancelledAt = nextStatus == SalesOrderStatuses.Cancelled ? now : order.CancelledAt,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(order).CurrentValues.SetValues(updated);
@@ -1052,7 +1050,7 @@ internal static class OrderLifecycleEndpoints
                     reason = reason.Length == 0 ? null : reason,
                     actorUserId = session.UserId,
                     status = nextStatus,
-                    releasedReservations = 0,
+                    releasedReservations = 0
                 },
                 now,
                 SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));

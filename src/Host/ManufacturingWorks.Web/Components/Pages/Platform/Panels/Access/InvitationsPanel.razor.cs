@@ -82,7 +82,7 @@ public partial class InvitationsPanel
         _email = "";
         SetInviteProblem(null);
         await OnCreated.InvokeAsync(result.Value);
-        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "invite-user");
+        await Js.InvokeVoidAsync("mwShell.closeCreatePanel", "invite-user");
         await ReloadRequested.InvokeAsync();
     }
 

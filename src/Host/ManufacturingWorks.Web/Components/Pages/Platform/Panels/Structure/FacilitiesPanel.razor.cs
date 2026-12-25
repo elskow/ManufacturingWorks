@@ -1,17 +1,5 @@
-using System.Net.Http;
-using System.Net.Http.Json;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.AspNetCore.Components.Forms;
-using Microsoft.AspNetCore.Components.Routing;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.Virtualization;
 using Microsoft.JSInterop;
-using ManufacturingWorks.Web;
-using ManufacturingWorks.Web.Components;
-using ManufacturingWorks.Web.Components.Layout;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
 
@@ -95,8 +83,8 @@ public partial class FacilitiesPanel
                 line2 = NullIfEmpty(_newFacilityLine2),
                 city = _newFacilityCity.Trim(),
                 postalCode = NullIfEmpty(_newFacilityPostalCode),
-                countryCode = _newFacilityCountry.Trim(),
-            },
+                countryCode = _newFacilityCountry.Trim()
+            }
         });
 
         _busy = false;
@@ -115,7 +103,7 @@ public partial class FacilitiesPanel
         _newFacilityCity = "";
         _newFacilityPostalCode = "";
         _newFacilityCountry = "";
-        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-facility");
+        await Js.InvokeVoidAsync("mwShell.closeCreatePanel", "create-facility");
         await OnReload.InvokeAsync("all");
     }
 
@@ -170,8 +158,8 @@ public partial class FacilitiesPanel
                     line2 = NullIfEmpty(_editFacilityLine2),
                     city = _editFacilityCity.Trim(),
                     postalCode = NullIfEmpty(_editFacilityPostalCode),
-                    countryCode = _editFacilityCountry.Trim(),
-                },
+                    countryCode = _editFacilityCountry.Trim()
+                }
             },
             facility.Version);
 

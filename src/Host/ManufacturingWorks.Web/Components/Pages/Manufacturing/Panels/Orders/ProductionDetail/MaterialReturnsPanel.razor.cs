@@ -6,7 +6,7 @@ namespace ManufacturingWorks.Web.Components.Pages.Manufacturing.Panels.Orders.Pr
 
 public partial class MaterialReturnsPanel
 {
-    [Parameter, EditorRequired] public ProductionOrder Order { get; set; } = default!;
+    [Parameter, EditorRequired] public ProductionOrder Order { get; set; } = null!;
 
     [Parameter] public IReadOnlyList<Item> Items { get; set; } = [];
 
@@ -26,7 +26,7 @@ public partial class MaterialReturnsPanel
 
     [Parameter] public EventCallback Closed { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
     private int _openRequestSeen = -1;
     private string _returnReason = "";
@@ -193,7 +193,7 @@ public partial class MaterialReturnsPanel
                 serialId = line.SerialId,
                 warehouseId,
                 storageLocationId = locationId,
-                reason = string.IsNullOrWhiteSpace(line.Reason) ? null : line.Reason.Trim(),
+                reason = string.IsNullOrWhiteSpace(line.Reason) ? null : line.Reason.Trim()
             });
         }
 
@@ -211,7 +211,7 @@ public partial class MaterialReturnsPanel
             new
             {
                 lines,
-                reason = _returnReason.Trim(),
+                reason = _returnReason.Trim()
             },
             idempotencyKey: NewKey("material_return"),
             ifMatch: Order.Version);

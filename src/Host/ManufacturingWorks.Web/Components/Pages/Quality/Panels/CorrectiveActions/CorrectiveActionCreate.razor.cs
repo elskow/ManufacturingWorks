@@ -22,9 +22,9 @@ public partial class CorrectiveActionCreate
 
     [Parameter] public EventCallback<CorrectiveAction> OnCreated { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     private CreatePanel? _panel;
     private bool _busy;
@@ -79,7 +79,7 @@ public partial class CorrectiveActionCreate
             dueDate,
             rootCause = string.IsNullOrWhiteSpace(_capaRootCause) ? null : _capaRootCause.Trim(),
             actionTaken = string.IsNullOrWhiteSpace(_capaActionTaken) ? null : _capaActionTaken.Trim(),
-            nonconformanceIds = new[] { _capaNonconformanceId },
+            nonconformanceIds = new[] { _capaNonconformanceId }
         });
         _busy = false;
 

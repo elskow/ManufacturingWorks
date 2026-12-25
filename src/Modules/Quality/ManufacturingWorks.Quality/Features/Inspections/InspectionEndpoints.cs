@@ -1,11 +1,8 @@
-using System.Security.Claims;
+using System.Globalization;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Procurement;
-using ManufacturingWorks.SharedKernel;
-using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Quality;
 
@@ -96,7 +93,7 @@ internal static partial class InspectionEndpoints
             VoidedAt = null,
             Version = 1,
             ActorUserId = actorUserId,
-            CorrelationId = correlationId,
+            CorrelationId = correlationId
         };
 
         database.Nonconformances.Add(nonconformance);
@@ -176,7 +173,7 @@ internal static partial class InspectionEndpoints
 
         var raw = body.MeasuredValue.Trim();
 
-        if (!decimal.TryParse(raw, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var value))
+        if (!decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out var value))
         {
             throw new Rejection(
                 RejectionCodes.QUALITY_MEASUREMENT_INVALID,
@@ -191,7 +188,7 @@ internal static partial class InspectionEndpoints
                 $"The measured value carries more than {characteristic.Precision} decimal places.",
                 new Dictionary<string, string>
                 {
-                    ["measuredValue"] = $"At most {characteristic.Precision} decimal places.",
+                    ["measuredValue"] = $"At most {characteristic.Precision} decimal places."
                 });
         }
 
@@ -243,7 +240,7 @@ internal static partial class InspectionEndpoints
                     nonconformance.DueDate,
                     nonconformance.Containment,
                     nonconformance.DetectedAt,
-                    nonconformance.Status,
+                    nonconformance.Status
                 },
                 now,
                 correlationId));
@@ -258,8 +255,8 @@ internal static partial class InspectionEndpoints
                 "The from-date cannot follow the to-date.",
                 new Dictionary<string, string>
                 {
-                    ["fromDate"] = start.ToString("yyyy-MM-dd"),
-                    ["toDate"] = end.ToString("yyyy-MM-dd"),
+                    ["fromDate"] = start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    ["toDate"] = end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
                 });
         }
 

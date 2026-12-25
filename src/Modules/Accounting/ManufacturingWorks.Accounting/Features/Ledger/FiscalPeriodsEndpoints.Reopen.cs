@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -88,7 +87,7 @@ internal static partial class FiscalPeriodsEndpoints
                     new Dictionary<string, string>
                     {
                         ["period"] = AccountingFormat.PeriodMonth(period.Year, period.Month),
-                        ["latest"] = AccountingFormat.PeriodMonth(openPeriod.Year, openPeriod.Month),
+                        ["latest"] = AccountingFormat.PeriodMonth(openPeriod.Year, openPeriod.Month)
                     });
             }
 
@@ -120,7 +119,7 @@ internal static partial class FiscalPeriodsEndpoints
                 Status = "closed",
                 ClosedAt = now,
                 ClosedByUserId = session.UserId,
-                Version = openPeriod.Version + 1,
+                Version = openPeriod.Version + 1
             };
 
             database.Entry(openPeriod).CurrentValues.SetValues(closedOpenPeriod);
@@ -148,7 +147,7 @@ internal static partial class FiscalPeriodsEndpoints
                         ["period"] = AccountingFormat.PeriodMonth(period.Year, period.Month),
                         ["latest"] = latestClosed is null
                             ? ""
-                            : AccountingFormat.PeriodMonth(latestClosed.Year, latestClosed.Month),
+                            : AccountingFormat.PeriodMonth(latestClosed.Year, latestClosed.Month)
                     });
             }
         }
@@ -159,7 +158,7 @@ internal static partial class FiscalPeriodsEndpoints
             Status = "open",
             ClosedAt = null,
             ClosedByUserId = null,
-            Version = period.Version + 1,
+            Version = period.Version + 1
         };
 
         database.Entry(period).CurrentValues.SetValues(reopened);
@@ -184,7 +183,7 @@ internal static partial class FiscalPeriodsEndpoints
                     reopenedBy = session.UserId,
                     reopenedAt = now,
                     reason,
-                    occurredAt = now,
+                    occurredAt = now
                 },
                 now,
                 correlationId));

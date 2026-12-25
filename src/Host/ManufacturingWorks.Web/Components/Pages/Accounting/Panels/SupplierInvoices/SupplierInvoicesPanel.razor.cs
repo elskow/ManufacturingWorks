@@ -39,8 +39,8 @@ public partial class SupplierInvoicesPanel
     private int _loadVersion;
     private bool _wasActive;
 
-    private bool _canSubledgerManage => Session.HasPermission("accounting.subledger.manage");
-    private bool _canLedgerPost => Session.HasPermission("accounting.ledger.post");
+    private bool CanSubledgerManage => Session.HasPermission("accounting.subledger.manage");
+    private bool CanLedgerPost => Session.HasPermission("accounting.ledger.post");
 
     private IReadOnlyList<(string Status, int Count)> InvoiceStatusGroups =>
         _supplierInvoices
@@ -145,7 +145,7 @@ public partial class SupplierInvoicesPanel
             _partners = partners.Value;
         }
 
-        if (_canSubledgerManage && _items.Count == 0)
+        if (CanSubledgerManage && _items.Count == 0)
         {
             var items = await Api.GetAllAsync<Item>("items");
 
@@ -193,7 +193,7 @@ public partial class SupplierInvoicesPanel
             }
         }
 
-        if (_canSubledgerManage)
+        if (CanSubledgerManage)
         {
             var taxCodes = await Api.GetAllAsync<TaxCode>($"tax-codes?legalEntityId={entityId}");
 
@@ -257,10 +257,10 @@ public partial class SupplierInvoicesPanel
                     Display.Money(invoice.TaxAmount),
                     Display.Money(invoice.GrossAmount),
                     Display.Money(invoice.OutstandingAmount),
-                    invoice.Duplicate ? UiText.T("Yes") : UiText.T("No"),
+                    invoice.Duplicate ? UiText.T("Yes") : UiText.T("No")
                 })
                 .ToList();
-            await CsvExport.DownloadAsync(JS, "supplier-invoices", headers, rows);
+            await CsvExport.DownloadAsync(Js, "supplier-invoices", headers, rows);
         }
         finally
         {
@@ -314,8 +314,8 @@ public partial class SupplierInvoicesPanel
     }
 
     private bool CanPaySupplierInvoice(SupplierInvoice invoice) =>
-        _canSubledgerManage
-        && _canLedgerPost
+        CanSubledgerManage
+        && CanLedgerPost
         && invoice.Status is "posted" or "partially_paid"
         && invoice.OutstandingAmount.AmountValue > 0;
 
@@ -395,7 +395,7 @@ public partial class SupplierInvoicesPanel
 
         try
         {
-            _actionProblem = await DocumentPrinter.PrintAsync(Api, JS, $"supplier-invoices/{invoice.Id}/document");
+            _actionProblem = await DocumentPrinter.PrintAsync(Api, Js, $"supplier-invoices/{invoice.Id}/document");
 
             if (_actionProblem is null)
             {

@@ -38,7 +38,7 @@ public sealed class TokenIssuer
         {
             new(SessionClaims.UserId, userId.ToString()),
             new(SessionClaims.Scope, scope),
-            new(SessionClaims.SessionId, sessionId.ToString()),
+            new(SessionClaims.SessionId, sessionId.ToString())
         };
 
         if (tenantId is { } tenant)

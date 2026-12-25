@@ -18,7 +18,7 @@
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted tabular-nums">@_deliveries.Count</span>
         </div>
         <div class="flex items-center gap-2">
-            @if (_canDelivery)
+            @if (CanDelivery)
             {
                 <CreatePanelLink PanelId="create-delivery" Label="@UiText.T("New delivery")" />
             }
@@ -27,7 +27,7 @@
 
     @if (_deliveries.Count == 0)
     {
-        <EmptyState Icon="Lucide.Truck"
+        <EmptyState Icon="Truck"
                     Title="@UiText.T("No delivery requests")"
                     Description="@UiText.T("Request a delivery from a confirmed sales order to move stock out.")" />
     }
@@ -134,10 +134,10 @@
                                 <td class="font-mono text-[0.82em]">@Display.Text(delivery.StockPostingNumber)</td>
                                 <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation @onkeydown:stopPropagation>
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectDelivery(delivery)" disabled="@_busy">
-                                        <Blazicon Svg="@(Lucide.List.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                        <Blazicon Svg="@(List.WithSize("13px"))" aria-hidden="true" focusable="false" />
                                         <span>@(isSelected ? UiText.T("Hide") : UiText.T("Details"))</span>
                                     </button>
-                                    @if (delivery.Status == "open" && _canDelivery)
+                                    @if (delivery.Status == "open" && CanDelivery)
                                     {
                                         @if (delivery.PickTaskStatus is not ("open" or "in_progress"))
                                         {
@@ -194,7 +194,7 @@
                         </div>
                         <div class="flex flex-wrap gap-1.5">
                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectDelivery(delivery)" disabled="@_busy">@UiText.T("Open details")</button>
-                            @if (delivery.Status == "open" && _canDelivery)
+                            @if (delivery.Status == "open" && CanDelivery)
                             {
                                 @if (delivery.PickTaskStatus is not ("open" or "in_progress"))
                                 {
@@ -217,7 +217,7 @@
         }
     }
 
-    @if (_canDelivery)
+    @if (CanDelivery)
     {
         <DeliveryCreate @key="EntityId" EntityId="@EntityId" Orders="_orders" Deliveries="_deliveries" Partners="_partners" Items="_items" Warehouses="_warehouses" Locations="@Locations"
                         PreselectOrderId="PreselectOrderId" OnCreated="OnDeliveryCreatedAsync" />

@@ -1,6 +1,7 @@
+@using System.Globalization
 @inject ApiClient Api
 @inject SessionStore Session
-@inject IJSRuntime JS
+@inject IJSRuntime Js
 
 <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
     <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
@@ -9,7 +10,7 @@
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@Invitations.Count</span>
             @if (!Loading && TenantRoles.Any())
             {
-                <CreatePanelLink PanelId="invite-user" Label="@UiText.T("Invite user")" Icon="Lucide.Users" />
+                <CreatePanelLink PanelId="invite-user" Label="@UiText.T("Invite user")" Icon="Users" />
             }
         </div>
     </div>
@@ -31,7 +32,7 @@
     }
     else if (Invitations.Count == 0)
     {
-        <EmptyState Icon="Lucide.Inbox"
+        <EmptyState Icon="Inbox"
                     Title="@UiText.T("No invitations")"
                     Description="@UiText.T("Invite a colleague by email and assign their first permission role.")" />
     }
@@ -57,8 +58,8 @@
                         <tr @key="invitation.Id">
                             <td><span class="break-all">@invitation.Email</span></td>
                             <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(status)">@Display.Label(status)</span></td>
-                            <td>@invitation.IssuedAt.ToString("yyyy-MM-dd")</td>
-                            <td>@invitation.ExpiresAt.ToString("yyyy-MM-dd")</td>
+                            <td>@invitation.IssuedAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
+                            <td>@invitation.ExpiresAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
                             <td>
                                 <div class="flex flex-wrap items-center gap-1.5">
                                     @if (invitation.Status == "pending")
@@ -89,11 +90,11 @@
                     <dl class="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
                         <div>
                             <dt class="m-0 text-muted">@UiText.T("Issued")</dt>
-                            <dd class="m-0 mt-0.5 text-ink">@invitation.IssuedAt.ToString("yyyy-MM-dd")</dd>
+                            <dd class="m-0 mt-0.5 text-ink">@invitation.IssuedAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</dd>
                         </div>
                         <div>
                             <dt class="m-0 text-muted">@UiText.T("Expires")</dt>
-                            <dd class="m-0 mt-0.5 text-ink">@invitation.ExpiresAt.ToString("yyyy-MM-dd")</dd>
+                            <dd class="m-0 mt-0.5 text-ink">@invitation.ExpiresAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</dd>
                         </div>
                     </dl>
                     @if (invitation.Status == "pending")
@@ -112,7 +113,7 @@
     }
 </section>
 
-<CreatePanel Id="invite-user" Label="@UiText.T("Invite a user")" Description="@UiText.T("Send a one-time link to join this tenant. Accepting grants no roles; assign roles after they join.")" Icon="Lucide.Users" Compact="true">
+<CreatePanel Id="invite-user" Label="@UiText.T("Invite a user")" Description="@UiText.T("Send a one-time link to join this tenant. Accepting grants no roles; assign roles after they join.")" Icon="Users" Compact="true">
     @if (_inviteSummary is not null)
     {
         <div class="mb-4">

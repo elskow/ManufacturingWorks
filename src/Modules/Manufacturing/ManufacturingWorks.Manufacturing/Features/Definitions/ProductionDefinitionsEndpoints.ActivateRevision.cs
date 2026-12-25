@@ -1,11 +1,7 @@
-using System.Globalization;
 using System.Security.Claims;
-using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Manufacturing;
 
@@ -79,7 +75,7 @@ internal static partial class ProductionDefinitionsEndpoints
             {
                 Status = RevisionStatuses.Inactive,
                 Version = active.Version + 1,
-                UpdatedAt = now,
+                UpdatedAt = now
             });
         }
 
@@ -90,7 +86,7 @@ internal static partial class ProductionDefinitionsEndpoints
             Status = RevisionStatuses.Active,
             ActivatedAt = revision.ActivatedAt ?? now,
             Version = revision.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(revision).CurrentValues.SetValues(activated);
@@ -99,7 +95,7 @@ internal static partial class ProductionDefinitionsEndpoints
         {
             Version = definition.Version + 1,
             ActiveRevisionId = revision.Id,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(definition).CurrentValues.SetValues(updatedDefinition);
@@ -121,7 +117,7 @@ internal static partial class ProductionDefinitionsEndpoints
                     revisionId = revision.Id,
                     revisionCode = revision.RevisionCode,
                     previousRevisionId = definition.ActiveRevisionId,
-                    definitionVersion = updatedDefinition.Version,
+                    definitionVersion = updatedDefinition.Version
                 },
                 now,
                 ManufacturingRequestContext.CorrelationId(context)));

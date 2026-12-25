@@ -60,7 +60,7 @@ internal static class ManufacturingProblems
             "MANUFACTURING_CONSUMPTION_EXCEEDS_ISSUED" => UiText.T("Consumption cannot exceed the quantity issued to the order."),
             "MANUFACTURING_QUALITY_HOLD_OPEN" => UiText.T("The order is blocked by an open quality hold or inspection."),
             "MANUFACTURING_OPEN_NONCONFORMANCE" => UiText.T("The order or lot has an open nonconformance."),
-            _ => UiText.T("Check the listed items."),
+            _ => UiText.T("Check the listed items.")
         };
     }
 
@@ -105,7 +105,7 @@ internal static class ManufacturingProblems
                 "formulaRevisionId" => UiText.T("Formula revision"),
                 "bomRevisionId" => UiText.T("BOM revision"),
                 "routingRevisionId" => UiText.T("Routing revision"),
-                _ => UiText.T("Definition revisions"),
+                _ => UiText.T("Definition revisions")
             };
         }
 
@@ -278,7 +278,7 @@ internal static class ManufacturingProblems
         "model" => UiText.T("Production model"),
         "legalEntity" => UiText.T("Legal entity"),
         "authorization" => UiText.T("Authorization"),
-        _ => SplitWords(field),
+        _ => SplitWords(field)
     };
 
     private static string SplitWords(string field)

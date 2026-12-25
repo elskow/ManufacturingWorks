@@ -2,7 +2,6 @@ using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Procurement;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Procurement;
@@ -199,7 +198,7 @@ public sealed class PurchaseRequisitionSuggester(
                 ApprovalInstanceId = null,
                 RejectionReason = null,
                 CreatedAt = now,
-                UpdatedAt = now,
+                UpdatedAt = now
             };
             var line = new PurchaseRequisitionLine
             {
@@ -213,7 +212,7 @@ public sealed class PurchaseRequisitionSuggester(
                 EstimatedUnitPrice = resolved.UnitPrice,
                 Currency = entity.BaseCurrency,
                 NeedDate = suggestion.NeedDate,
-                PeggedDemandRef = pegged.Length == 0 ? null : pegged,
+                PeggedDemandRef = pegged.Length == 0 ? null : pegged
             };
 
             created.Add((suggestion, requisition, line));
@@ -232,7 +231,7 @@ public sealed class PurchaseRequisitionSuggester(
                 Operation = Operation,
                 Key = suggestion.IdempotencyKey,
                 ResourceId = requisition.Id,
-                CreatedAt = now,
+                CreatedAt = now
             });
         }
 
@@ -306,7 +305,7 @@ public sealed class PurchaseRequisitionSuggester(
                         line.ItemId,
                         line.Quantity,
                         line.Uom,
-                        line.NeedDate,
+                        line.NeedDate
                     }),
                 cancellationToken);
         }

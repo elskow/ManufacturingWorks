@@ -176,7 +176,7 @@ public sealed class ProvisioningConsumer(
             {
                 TenantId = request.TenantId,
                 LegalEntityId = request.LegalEntityId,
-                CompletedAt = now,
+                CompletedAt = now
             });
         }
 
@@ -186,7 +186,7 @@ public sealed class ProvisioningConsumer(
             Consumer = Consumer,
             EventId = eventId,
             PayloadHash = payloadHash,
-            ProcessedAt = now,
+            ProcessedAt = now
         });
 
         await database.SaveChangesAsync(cancellationToken);

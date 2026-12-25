@@ -76,7 +76,7 @@ internal static class Memberships
                     group => (IReadOnlyList<string>)group
                         .Select(x => x.RoleCode)
                         .Distinct()
-                        .OrderBy(x => x)
+                        .OrderBy(x => x, StringComparer.Ordinal)
                         .ToList());
 
             var views = items
@@ -145,7 +145,7 @@ internal static class Memberships
                 TenantId = tenantId,
                 UserId = user.Id,
                 Status = PlatformStatuses.Active,
-                CreatedAt = now,
+                CreatedAt = now
             };
 
             var assignment = new RoleAssignment
@@ -157,7 +157,7 @@ internal static class Memberships
                 ScopeType = AccessSupport.TenantScope,
                 ScopeId = null,
                 EffectiveFrom = now,
-                CreatedAt = now,
+                CreatedAt = now
             };
 
             await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -268,7 +268,7 @@ internal static class Memberships
                         userId = suspended.UserId,
                         membershipId = suspended.Id,
                         suspendedAt = now,
-                        reasonCode = request?.ReasonCode,
+                        reasonCode = request?.ReasonCode
                     },
                     now,
                     http.TraceIdentifier));

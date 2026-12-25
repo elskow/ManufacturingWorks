@@ -3,7 +3,6 @@ using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Procurement;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 
 namespace ManufacturingWorks.Procurement;
@@ -86,7 +85,7 @@ internal static class MatchResultEndpoint
                 new Dictionary<string, string>
                 {
                     ["matchResultId"] = existing.Id.ToString(),
-                    ["supplierInvoiceId"] = existing.SupplierInvoiceId.ToString(),
+                    ["supplierInvoiceId"] = existing.SupplierInvoiceId.ToString()
                 });
         }
 

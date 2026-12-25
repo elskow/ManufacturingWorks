@@ -1,18 +1,5 @@
 using System.Globalization;
-using System.Net.Http;
-using System.Net.Http.Json;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.AspNetCore.Components.Forms;
-using Microsoft.AspNetCore.Components.Routing;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.Virtualization;
-using Microsoft.JSInterop;
-using ManufacturingWorks.Web;
-using ManufacturingWorks.Web.Components;
-using ManufacturingWorks.Web.Components.Layout;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.MasterData.Panels.Partners;
@@ -117,7 +104,7 @@ public partial class PaymentTermsPanel
                 netDays = _newTermNetDays,
                 dueDateRule = _newTermRule,
                 discountDays,
-                discountPercent,
+                discountPercent
             },
             idempotencyKey: NewKey("payment_terms"));
 
@@ -230,7 +217,7 @@ public partial class PaymentTermsPanel
                 netDays = _editTermNetDays,
                 dueDateRule = _editTermRule,
                 discountDays = discountDaysValue,
-                discountPercent = discountPercentValue,
+                discountPercent = discountPercentValue
             },
             existing.Version);
 

@@ -68,7 +68,7 @@ internal static class AuthEndpoints
                     password,
                     totpCode = totpCode.Length > 0 ? totpCode : null,
                     tenantId,
-                    scope = platformScope ? "platform" : null,
+                    scope = platformScope ? "platform" : null
                 },
                 ApiJson.Options);
 
@@ -335,7 +335,7 @@ internal static class AuthEndpoints
         return app;
     }
 
-    static string? LocalReturnUrl(string? value)
+    private static string? LocalReturnUrl(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
@@ -352,7 +352,7 @@ internal static class AuthEndpoints
         return Uri.TryCreate(trimmed, UriKind.Relative, out _) ? trimmed : null;
     }
 
-    static string SignInUrl(
+    private static string SignInUrl(
         string code,
         string detail,
         string email,
@@ -363,7 +363,7 @@ internal static class AuthEndpoints
         var parts = new List<string>
     {
         "error=" + Uri.EscapeDataString(code),
-        "detail=" + Uri.EscapeDataString(detail),
+        "detail=" + Uri.EscapeDataString(detail)
     };
 
         if (email.Length > 0)
@@ -389,11 +389,11 @@ internal static class AuthEndpoints
         return "/sign-in?" + string.Join("&", parts);
     }
 
-    static string SignInNoticeUrl(string notice, string email, string? mode = null)
+    private static string SignInNoticeUrl(string notice, string email, string? mode = null)
     {
         var parts = new List<string>
         {
-            "notice=" + Uri.EscapeDataString(notice),
+            "notice=" + Uri.EscapeDataString(notice)
         };
 
         if (email.Length > 0)
@@ -409,7 +409,7 @@ internal static class AuthEndpoints
         return "/sign-in?" + string.Join("&", parts);
     }
 
-    static async Task<bool> HasValidAntiforgeryAsync(HttpContext http, IAntiforgery antiforgery)
+    private static async Task<bool> HasValidAntiforgeryAsync(HttpContext http, IAntiforgery antiforgery)
     {
         try
         {
@@ -422,7 +422,7 @@ internal static class AuthEndpoints
         }
     }
 
-    static string AcceptInvitationUrl(Guid? invitationId, string token, string code, string detail) =>
+    private static string AcceptInvitationUrl(Guid? invitationId, string token, string code, string detail) =>
         "/accept-invitation"
         + $"?invitationId={invitationId?.ToString() ?? ""}"
         + $"&token={Uri.EscapeDataString(token)}"
@@ -444,11 +444,11 @@ internal static class AuthEndpoints
         await http.SignInAsync("web", principal, new AuthenticationProperties
         {
             IsPersistent = true,
-            ExpiresUtc = DateTimeOffset.UtcNow.AddDays(7),
+            ExpiresUtc = DateTimeOffset.UtcNow.AddDays(7)
         });
     }
 
-    static async Task<(string Code, string Detail)> ReadProblemAsync(HttpResponseMessage response)
+    private static async Task<(string Code, string Detail)> ReadProblemAsync(HttpResponseMessage response)
     {
         var fallback = $"HTTP_{(int)response.StatusCode}";
 
@@ -473,7 +473,7 @@ internal static class AuthEndpoints
         }
     }
 
-    static async Task RevokeApiSessionAsync(IHttpClientFactory clients, string accessToken)
+    private static async Task RevokeApiSessionAsync(IHttpClientFactory clients, string accessToken)
     {
         try
         {

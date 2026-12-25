@@ -161,7 +161,7 @@ public partial class RoleAssignmentsPanel
                 membershipId = membership.Id,
                 roleCode = _assignmentRoleCode,
                 scopeType = _assignmentScopeType,
-                scopeId = _assignmentScopeId,
+                scopeId = _assignmentScopeId
             });
 
         await SetBusyAsync(false);

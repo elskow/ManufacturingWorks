@@ -1,10 +1,10 @@
+using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -103,7 +103,7 @@ internal static class GoodsReceiptsEndpoints
                 new Dictionary<string, string>
                 {
                     ["legalEntityId"] = "Required.",
-                    ["purchaseOrderId"] = "Required.",
+                    ["purchaseOrderId"] = "Required."
                 });
         }
 
@@ -190,7 +190,7 @@ internal static class GoodsReceiptsEndpoints
                 new Dictionary<string, string>
                 {
                     ["supplierId"] = supplierId.ToString(),
-                    ["purchaseOrderSupplierId"] = order.SupplierId.ToString(),
+                    ["purchaseOrderSupplierId"] = order.SupplierId.ToString()
                 });
         }
 
@@ -259,8 +259,8 @@ internal static class GoodsReceiptsEndpoints
                     "The rejected quantity must not exceed the received quantity.",
                     new Dictionary<string, string>
                     {
-                        ["quantity"] = baseQuantity.ToString("0.000000"),
-                        ["rejectedQuantity"] = rejectedBase.ToString("0.000000"),
+                        ["quantity"] = baseQuantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["rejectedQuantity"] = rejectedBase.ToString("0.000000", CultureInfo.InvariantCulture)
                     });
             }
 
@@ -288,8 +288,8 @@ internal static class GoodsReceiptsEndpoints
                     "The receipt quantity converts to a positive purchase order line quantity.",
                     new Dictionary<string, string>
                     {
-                        ["quantity"] = orderedQuantity.ToString("0.000000"),
-                        ["uom"] = orderLine.Uom,
+                        ["quantity"] = orderedQuantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["uom"] = orderLine.Uom
                     });
             }
 
@@ -300,8 +300,8 @@ internal static class GoodsReceiptsEndpoints
                     "The rejected quantity must not exceed the received quantity.",
                     new Dictionary<string, string>
                     {
-                        ["quantity"] = orderedQuantity.ToString("0.000000"),
-                        ["rejectedQuantity"] = rejectedOrdered.ToString("0.000000"),
+                        ["quantity"] = orderedQuantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["rejectedQuantity"] = rejectedOrdered.ToString("0.000000", CultureInfo.InvariantCulture)
                     });
             }
 
@@ -312,7 +312,7 @@ internal static class GoodsReceiptsEndpoints
                 throw new Rejection(
                     RejectionCodes.PROCUREMENT_SERIAL_QUANTITY_INVALID,
                     "A rejected quantity cannot be recorded on a serial-tracked receipt line.",
-                    new Dictionary<string, string> { ["rejectedQuantity"] = rejectedBase.ToString("0.000000") });
+                    new Dictionary<string, string> { ["rejectedQuantity"] = rejectedBase.ToString("0.000000", CultureInfo.InvariantCulture) });
             }
 
             var (unitCost, costCurrency) = line.UnitCost is null
@@ -440,7 +440,7 @@ internal static class GoodsReceiptsEndpoints
                     throw new Rejection(
                         RejectionCodes.PROCUREMENT_SERIAL_QUANTITY_INVALID,
                         "A serial code receipt line carries a quantity of exactly one.",
-                        new Dictionary<string, string> { ["quantity"] = acceptedOrdered.ToString("0.000000") });
+                        new Dictionary<string, string> { ["quantity"] = acceptedOrdered.ToString("0.000000", CultureInfo.InvariantCulture) });
                 }
 
                 var serial = await tracking.ResolveSerial(
@@ -497,8 +497,8 @@ internal static class GoodsReceiptsEndpoints
                         "The receipt quantity must equal the number of serial numbers.",
                         new Dictionary<string, string>
                         {
-                            ["quantity"] = acceptedOrdered.ToString("0.000000"),
-                            ["serialIds"] = serialIds.Length.ToString(),
+                            ["quantity"] = acceptedOrdered.ToString("0.000000", CultureInfo.InvariantCulture),
+                            ["serialIds"] = serialIds.Length.ToString()
                         });
                 }
             }
@@ -573,9 +573,9 @@ internal static class GoodsReceiptsEndpoints
                     new Dictionary<string, string>
                     {
                         ["purchaseOrderLineId"] = orderLineId.ToString(),
-                        ["remaining"] = available.ToString("0.000000"),
-                        ["requested"] = accepted.ToString("0.000000"),
-                        ["overReceiptTolerancePercent"] = overReceiptTolerancePercent.ToString("0.0000"),
+                        ["remaining"] = available.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["requested"] = accepted.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["overReceiptTolerancePercent"] = overReceiptTolerancePercent.ToString("0.0000", CultureInfo.InvariantCulture)
                     });
             }
         }
@@ -598,7 +598,7 @@ internal static class GoodsReceiptsEndpoints
             StockPostingId = null,
             Status = GoodsReceiptStatuses.Open,
             PostedAt = null,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         var receiptLines = prepared
@@ -620,7 +620,7 @@ internal static class GoodsReceiptsEndpoints
                 StorageLocationId = line.StorageLocationId,
                 LandedCostAmount = line.LandedCostAmount,
                 Ownership = line.Ownership,
-                OwnerPartyId = line.OwnerPartyId,
+                OwnerPartyId = line.OwnerPartyId
             })
             .ToList();
 
@@ -649,7 +649,7 @@ internal static class GoodsReceiptsEndpoints
                         requestedQty = receiptLine.Quantity,
                         warehouseId = receipt.WarehouseId,
                         receiptLine.StorageLocationId,
-                        requestedBy = session.UserId,
+                        requestedBy = session.UserId
                     },
                     now,
                     requestCorrelationId));
@@ -901,7 +901,7 @@ internal static class GoodsReceiptsEndpoints
                     new Dictionary<string, string>
                     {
                         ["purchaseOrderLineId"] = line.PurchaseOrderLineId.ToString(),
-                        ["itemId"] = line.ItemId.ToString(),
+                        ["itemId"] = line.ItemId.ToString()
                     });
             }
 
@@ -921,8 +921,8 @@ internal static class GoodsReceiptsEndpoints
                     new Dictionary<string, string>
                     {
                         ["lineNumber"] = line.LineNumber.ToString(),
-                        ["quantity"] = line.Quantity.ToString("0.000000"),
-                        ["rejectedQuantity"] = line.RejectedQuantity.ToString("0.000000"),
+                        ["quantity"] = line.Quantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["rejectedQuantity"] = line.RejectedQuantity.ToString("0.000000", CultureInfo.InvariantCulture)
                     });
             }
 
@@ -960,9 +960,9 @@ internal static class GoodsReceiptsEndpoints
                     new Dictionary<string, string>
                     {
                         ["purchaseOrderLineId"] = orderLineId.ToString(),
-                        ["remaining"] = allowed.ToString("0.000000"),
-                        ["requested"] = plannedAccepted.ToString("0.000000"),
-                        ["overReceiptTolerancePercent"] = overReceiptTolerancePercent.ToString("0.0000"),
+                        ["remaining"] = allowed.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["requested"] = plannedAccepted.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["overReceiptTolerancePercent"] = overReceiptTolerancePercent.ToString("0.0000", CultureInfo.InvariantCulture)
                     });
             }
         }
@@ -988,7 +988,7 @@ internal static class GoodsReceiptsEndpoints
                     $"No {receiptCurrency}->{entity.BaseCurrency} exchange rate is effective on or before {receivedOn:yyyy-MM-dd}; the receipt stays open until the rate is recorded.",
                     new Dictionary<string, string>
                     {
-                        ["currency"] = $"An exchange rate {receiptCurrency}->{entity.BaseCurrency}.",
+                        ["currency"] = $"An exchange rate {receiptCurrency}->{entity.BaseCurrency}."
                     });
             }
 
@@ -996,7 +996,7 @@ internal static class GoodsReceiptsEndpoints
                 .Select(line => line with
                 {
                     UnitCost = Amounts.ConvertCurrency(line.UnitCost, rate.Value),
-                    LandedCostAmount = Amounts.ConvertCurrency(line.LandedCostAmount, rate.Value),
+                    LandedCostAmount = Amounts.ConvertCurrency(line.LandedCostAmount, rate.Value)
                 })
                 .ToList();
         }
@@ -1072,9 +1072,9 @@ internal static class GoodsReceiptsEndpoints
                     new Dictionary<string, string>
                     {
                         ["lineNumber"] = line.LineNumber.ToString(),
-                        ["quantity"] = line.Quantity.ToString("0.000000"),
-                        ["acceptedQuantity"] = accepted.ToString("0.000000"),
-                        ["rejectedQuantity"] = rejected.ToString("0.000000"),
+                        ["quantity"] = line.Quantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["acceptedQuantity"] = accepted.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["rejectedQuantity"] = rejected.ToString("0.000000", CultureInfo.InvariantCulture)
                     });
             }
 
@@ -1135,16 +1135,16 @@ internal static class GoodsReceiptsEndpoints
                         new Dictionary<string, string>
                         {
                             ["purchaseOrderLineId"] = orderLineId.ToString(),
-                            ["remaining"] = allowed.ToString("0.000000"),
-                            ["requested"] = accepted.ToString("0.000000"),
-                            ["overReceiptTolerancePercent"] = overReceiptTolerancePercent.ToString("0.0000"),
+                            ["remaining"] = allowed.ToString("0.000000", CultureInfo.InvariantCulture),
+                            ["requested"] = accepted.ToString("0.000000", CultureInfo.InvariantCulture),
+                            ["overReceiptTolerancePercent"] = overReceiptTolerancePercent.ToString("0.0000", CultureInfo.InvariantCulture)
                         });
                 }
             }
 
             var updatedLine = orderLine with
             {
-                ReceivedQuantity = Amounts.RoundQuantity(orderLine.ReceivedQuantity + accepted),
+                ReceivedQuantity = Amounts.RoundQuantity(orderLine.ReceivedQuantity + accepted)
             };
             database.Entry(orderLine).CurrentValues.SetValues(updatedLine);
             orderLineById[orderLineId] = updatedLine;
@@ -1169,7 +1169,7 @@ internal static class GoodsReceiptsEndpoints
         {
             Version = order.Version + 1,
             Status = nextStatus,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
         database.Entry(order).CurrentValues.SetValues(updatedOrder);
 
@@ -1180,7 +1180,7 @@ internal static class GoodsReceiptsEndpoints
             StorageLocationId = lockedReceipt.StorageLocationId
                 ?? headerLocationId
                 ?? outcomes.Select(x => x.ResolvedLocationId).FirstOrDefault(),
-            PostedAt = now,
+            PostedAt = now
         };
         database.Entry(lockedReceipt).CurrentValues.SetValues(updatedReceipt);
 
@@ -1191,7 +1191,7 @@ internal static class GoodsReceiptsEndpoints
             var updatedLine = outcome.Line with
             {
                 StorageLocationId = outcome.ResolvedLocationId,
-                RejectedQuantity = outcome.Rejected,
+                RejectedQuantity = outcome.Rejected
             };
             database.Entry(outcome.Line).CurrentValues.SetValues(updatedLine);
             postedLines.Add(updatedLine);
@@ -1234,7 +1234,7 @@ internal static class GoodsReceiptsEndpoints
                     status = updatedReceipt.Status,
                     lineCount = postedLines.Count,
                     quantity = postedLines.Sum(x => x.Quantity),
-                    rejectedQuantity = postedLines.Sum(x => x.RejectedQuantity),
+                    rejectedQuantity = postedLines.Sum(x => x.RejectedQuantity)
                 }),
             cancellationToken);
 

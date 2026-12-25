@@ -2,9 +2,6 @@ using System.Globalization;
 using System.Text.Json;
 using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.JSInterop;
 
 namespace ManufacturingWorks.Web.Components.Pages.Reporting;
 
@@ -20,7 +17,7 @@ public partial class Reports
                 ActiveItems = IntValue(row, "activeItemCount"),
                 OpenPo = IntValue(row, "openPurchaseOrderCount"),
                 OpenSo = IntValue(row, "openSalesOrderCount"),
-                Production = IntValue(row, "productionOrdersInProgress"),
+                Production = IntValue(row, "productionOrdersInProgress")
             })
             .ToList();
 
@@ -30,7 +27,7 @@ public partial class Reports
             new(UiText.T("Active items"), rows.Sum(row => row.ActiveItems).ToString(CultureInfo.InvariantCulture), UiText.T("Across entities")),
             new(UiText.T("Open sales orders"), rows.Sum(row => row.OpenSo).ToString(CultureInfo.InvariantCulture), UiText.T("Awaiting fulfillment")),
             new(UiText.T("Open purchase orders"), rows.Sum(row => row.OpenPo).ToString(CultureInfo.InvariantCulture), UiText.T("Awaiting receipt")),
-            new(UiText.T("In production"), rows.Sum(row => row.Production).ToString(CultureInfo.InvariantCulture), UiText.T("Production orders in progress")),
+            new(UiText.T("In production"), rows.Sum(row => row.Production).ToString(CultureInfo.InvariantCulture), UiText.T("Production orders in progress"))
         ];
 
         if (rows.Count > 0)
@@ -106,7 +103,7 @@ public partial class Reports
             new(UiText.T("Work in progress"), FormatMoney(wip, currency), UiText.T("WIP control balance")),
             new(UiText.T("Accounts receivable"), FormatMoney(receivable, currency), UiText.T("AR control balance")),
             new(UiText.T("Accounts payable"), FormatMoney(payable, currency), UiText.T("AP control balance")),
-            new(UiText.T("Revenue"), FormatMoney(revenue, currency), UiText.T("Month to date")),
+            new(UiText.T("Revenue"), FormatMoney(revenue, currency), UiText.T("Month to date"))
         ];
 
         var lineSets = new (string Label, decimal Value)[]
@@ -115,7 +112,7 @@ public partial class Reports
             (UiText.T("WIP"), wip),
             (UiText.T("Receivable"), receivable),
             (UiText.T("Payable"), payable),
-            (UiText.T("Revenue"), revenue),
+            (UiText.T("Revenue"), revenue)
         };
 
         if (currency is not null && lineSets.Any(item => item.Value != 0))
@@ -138,7 +135,7 @@ public partial class Reports
                 Key = TextValue(section, "section"),
                 Amount = TryGet(section, "amount", out var amountElement) && TryMoney(amountElement, out var amount, out var amountCurrency)
                     ? (Amount: amount, Currency: amountCurrency)
-                    : (Amount: 0m, Currency: ""),
+                    : (Amount: 0m, Currency: "")
             })
             .Where(section => section.Key.Length > 0)
             .ToList();
@@ -160,7 +157,7 @@ public partial class Reports
                 new(UiText.T("Total debit"), FormatMoney(debit, currency), UiText.T("Posted entries in period")),
                 new(UiText.T("Total credit"), FormatMoney(credit, currency), UiText.T("Posted entries in period")),
                 new(UiText.T("Difference"), difference == 0 ? UiText.T("Balanced") : FormatMoney(difference, currency), difference == 0 ? UiText.T("Debits equal credits") : UiText.T("Debits do not equal credits"), difference == 0 ? "success" : "danger"),
-                new(UiText.T("Accounts"), activeAccounts.ToString(CultureInfo.InvariantCulture), UiText.T("Accounts with postings")),
+                new(UiText.T("Accounts"), activeAccounts.ToString(CultureInfo.InvariantCulture), UiText.T("Accounts with postings"))
             ];
 
             var activity = _rows
@@ -176,7 +173,7 @@ public partial class Reports
                 .Select(group => new
                 {
                     Type = group.Key,
-                    Activity = group.Sum(row => row.Activity),
+                    Activity = group.Sum(row => row.Activity)
                 })
                 .Where(group => group.Activity != 0)
                 .OrderByDescending(group => group.Activity)
@@ -217,7 +214,7 @@ public partial class Reports
                 new(UiText.T("Financing"), FormatMoney(financing, currency), UiText.T("Financing cash flow")),
                 new(UiText.T("Net change"), FormatMoney(netChange, currency), netChange >= 0 ? UiText.T("Cash increase for the period") : UiText.T("Cash decrease for the period"), netChange >= 0 ? "success" : "danger"),
                 new(UiText.T("Opening cash"), FormatMoney(opening, currency), UiText.T("Bank balances before the period")),
-                new(UiText.T("Closing cash"), FormatMoney(closing, currency), cashCheck == 0 ? UiText.T("Opening plus net change") : UiText.T("Opening plus net change differs"), cashCheck == 0 ? "success" : "danger"),
+                new(UiText.T("Closing cash"), FormatMoney(closing, currency), cashCheck == 0 ? UiText.T("Opening plus net change") : UiText.T("Opening plus net change differs"), cashCheck == 0 ? "success" : "danger")
             ];
 
             var cashSections = sections
@@ -247,7 +244,7 @@ public partial class Reports
             [
                 new(UiText.T("Revenue"), FormatMoney(revenue, currency), UiText.T("Statement revenue")),
                 new(UiText.T("Expenses"), FormatMoney(expense, currency), UiText.T("Statement expenses")),
-                new(UiText.T("Net income"), FormatMoney(netIncome, currency), netIncome >= 0 ? UiText.T("Profit for the period") : UiText.T("Loss for the period"), netIncome >= 0 ? "success" : "danger"),
+                new(UiText.T("Net income"), FormatMoney(netIncome, currency), netIncome >= 0 ? UiText.T("Profit for the period") : UiText.T("Loss for the period"), netIncome >= 0 ? "success" : "danger")
             ];
 
             var chartSections = sections
@@ -275,7 +272,7 @@ public partial class Reports
             new(UiText.T("Assets"), FormatMoney(assets, currency), UiText.T("As of period end")),
             new(UiText.T("Liabilities"), FormatMoney(liabilities, currency), UiText.T("As of period end")),
             new(UiText.T("Equity"), FormatMoney(equity, currency), UiText.T("As of period end")),
-            new(UiText.T("Balance check"), check == 0 ? UiText.T("Balanced") : FormatMoney(check, currency), check == 0 ? UiText.T("Assets equal liabilities and equity") : UiText.T("Assets do not equal liabilities and equity"), check == 0 ? "success" : "danger"),
+            new(UiText.T("Balance check"), check == 0 ? UiText.T("Balanced") : FormatMoney(check, currency), check == 0 ? UiText.T("Assets equal liabilities and equity") : UiText.T("Assets do not equal liabilities and equity"), check == 0 ? "success" : "danger")
         ];
 
         var balanceSections = sections

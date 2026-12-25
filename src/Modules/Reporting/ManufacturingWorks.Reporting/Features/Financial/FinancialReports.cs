@@ -297,7 +297,7 @@ internal static class FinancialReports
             sql,
             [
                 new ReportParameter("@tenantId", tenantId),
-                new ReportParameter("@supplierIds", supplierIds.ToArray()),
+                new ReportParameter("@supplierIds", supplierIds.ToArray())
             ],
             reader => new SupplierLabel(
                 reader.Identifier(0),
@@ -323,8 +323,8 @@ internal static class FinancialReports
                 "statement must be trial-balance, income-statement, balance-sheet, or cash-flow.",
                 new Dictionary<string, string>
                 {
-                    ["statement"] = "trial-balance, income-statement, balance-sheet, or cash-flow.",
-                }),
+                    ["statement"] = "trial-balance, income-statement, balance-sheet, or cash-flow."
+                })
         };
     }
 }

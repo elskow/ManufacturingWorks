@@ -24,7 +24,7 @@ internal static class SessionAudit
             BeforeJson = AuditJson.Serialize(new { session.UserId, session.TenantId, session.RevokedAt }),
             AfterJson = AuditJson.Serialize(new { session.UserId, session.TenantId, revokedAt }),
             CorrelationId = http.TraceIdentifier,
-            OccurredAt = revokedAt,
+            OccurredAt = revokedAt
         };
 
     internal static AuditRecord Listed(
@@ -46,7 +46,7 @@ internal static class SessionAudit
             EntityId = targetUserId,
             AfterJson = AuditJson.Serialize(new { userId = targetUserId, returnedCount, after }),
             CorrelationId = http.TraceIdentifier,
-            OccurredAt = DateTimeOffset.UtcNow,
+            OccurredAt = DateTimeOffset.UtcNow
         };
 
     internal static AuditRecord RevokedAll(
@@ -68,6 +68,6 @@ internal static class SessionAudit
             EntityId = targetUserId,
             AfterJson = AuditJson.Serialize(new { userId = targetUserId, sessionIds, revokedAt }),
             CorrelationId = http.TraceIdentifier,
-            OccurredAt = revokedAt,
+            OccurredAt = revokedAt
         };
 }

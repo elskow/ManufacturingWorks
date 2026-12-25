@@ -5,7 +5,6 @@ using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -83,7 +82,7 @@ internal static class MarketplaceConnectorRules
         "tiktok_shop",
         "lazada",
         "woocommerce",
-        "custom",
+        "custom"
     };
 
     internal static string Provider(string? value)
@@ -270,7 +269,7 @@ internal static class MarketplaceConnectorsEndpoints
                 {
                     ["legalEntityId"] = "Required.",
                     ["defaultCustomerId"] = "Required.",
-                    ["defaultWarehouseId"] = "Required.",
+                    ["defaultWarehouseId"] = "Required."
                 });
         }
 
@@ -313,7 +312,7 @@ internal static class MarketplaceConnectorsEndpoints
             Active = body.Active ?? true,
             Version = 1,
             CreatedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.MarketplaceConnectors.Add(connector);
@@ -343,7 +342,7 @@ internal static class MarketplaceConnectorsEndpoints
                     connector.DefaultWarehouseId,
                     connector.DefaultStorageLocationId,
                     connector.DefaultRequestedDeliveryDays,
-                    connector.Active,
+                    connector.Active
                 }),
             cancellationToken);
 
@@ -383,7 +382,7 @@ internal static class MarketplaceConnectorsEndpoints
                 new Dictionary<string, string>
                 {
                     ["defaultCustomerId"] = "Required.",
-                    ["defaultWarehouseId"] = "Required.",
+                    ["defaultWarehouseId"] = "Required."
                 });
         }
 
@@ -421,7 +420,7 @@ internal static class MarketplaceConnectorsEndpoints
             DefaultRequestedDeliveryDays = deliveryDays,
             Active = active,
             Version = version + 1,
-            UpdatedAt = DateTimeOffset.UtcNow,
+            UpdatedAt = DateTimeOffset.UtcNow
         };
 
         database.Entry(connector).CurrentValues.SetValues(updated);
@@ -450,7 +449,7 @@ internal static class MarketplaceConnectorsEndpoints
                     connector.DefaultWarehouseId,
                     connector.DefaultStorageLocationId,
                     connector.DefaultRequestedDeliveryDays,
-                    connector.Active,
+                    connector.Active
                 },
                 new
                 {
@@ -459,7 +458,7 @@ internal static class MarketplaceConnectorsEndpoints
                     updated.DefaultWarehouseId,
                     updated.DefaultStorageLocationId,
                     updated.DefaultRequestedDeliveryDays,
-                    updated.Active,
+                    updated.Active
                 }),
             cancellationToken);
 

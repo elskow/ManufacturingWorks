@@ -226,7 +226,7 @@ internal static class SupplierItemPricesCreateEndpoint
                     new Dictionary<string, string>
                     {
                         ["effectiveFrom"] = "The date range overlaps an active price.",
-                        ["effectiveTo"] = "The date range overlaps an active price.",
+                        ["effectiveTo"] = "The date range overlaps an active price."
                     });
             }
         }
@@ -244,7 +244,7 @@ internal static class SupplierItemPricesCreateEndpoint
             CurrencyCode = currencyCode,
             EffectiveFrom = effectiveFrom,
             EffectiveTo = effectiveTo,
-            IsActive = isActive,
+            IsActive = isActive
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -263,7 +263,7 @@ internal static class SupplierItemPricesCreateEndpoint
                 new Dictionary<string, string>
                 {
                     ["effectiveFrom"] = "The date range overlaps an active price.",
-                    ["effectiveTo"] = "The date range overlaps an active price.",
+                    ["effectiveTo"] = "The date range overlaps an active price."
                 });
         }
 
@@ -322,7 +322,7 @@ internal static class SupplierItemPricesDeactivateEndpoint
         var after = supplierPrice with
         {
             IsActive = false,
-            Version = supplierPrice.Version + 1,
+            Version = supplierPrice.Version + 1
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);

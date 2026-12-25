@@ -1,11 +1,5 @@
-using System.Security.Claims;
-using System.Text.Json;
 using ManufacturingWorks.Contracts.MasterData;
-using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
-using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Procurement;
 
@@ -108,7 +102,7 @@ internal static class PurchaseOrderSourceResolver
                 {
                     ["source.documentId"] = requisition.Id.ToString(),
                     ["purchaseOrderId"] = existingOrder.Id.ToString(),
-                    ["purchaseOrderNumber"] = existingOrder.DocumentNumber,
+                    ["purchaseOrderNumber"] = existingOrder.DocumentNumber
                 });
         }
 
@@ -422,7 +416,7 @@ internal static class PurchaseOrderSourceResolver
                     new Dictionary<string, string>
                     {
                         ["itemId"] = itemId.ToString(),
-                        ["quantity"] = $"At most {remaining:0.######} remaining on the source document.",
+                        ["quantity"] = $"At most {remaining:0.######} remaining on the source document."
                     });
             }
         }

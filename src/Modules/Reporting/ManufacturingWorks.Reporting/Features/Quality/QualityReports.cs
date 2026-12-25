@@ -61,7 +61,7 @@ internal static partial class QualityReports
                     InspectionCount = entry.InspectionCount + row.InspectionCount,
                     PassedInspectionCount = entry.PassedInspectionCount + row.PassedInspectionCount,
                     FailedInspectionCount = entry.FailedInspectionCount + row.FailedInspectionCount,
-                    OpenInspectionCount = entry.OpenInspectionCount + row.OpenInspectionCount,
+                    OpenInspectionCount = entry.OpenInspectionCount + row.OpenInspectionCount
                 };
             }
 
@@ -80,7 +80,7 @@ internal static partial class QualityReports
                     NonconformanceCount = entry.NonconformanceCount + row.NonconformanceCount,
                     OpenNonconformanceCount = entry.OpenNonconformanceCount + row.OpenNonconformanceCount,
                     AffectedQuantity = Amounts.RoundQuantity(entry.AffectedQuantity + row.AffectedQuantity),
-                    RemainingQuantity = Amounts.RoundQuantity(entry.RemainingQuantity + row.RemainingQuantity),
+                    RemainingQuantity = Amounts.RoundQuantity(entry.RemainingQuantity + row.RemainingQuantity)
                 };
             }
 
@@ -106,7 +106,7 @@ internal static partial class QualityReports
                 {
                     CorrectiveActionCount = entry.CorrectiveActionCount + row.CorrectiveActionCount,
                     OpenCorrectiveActionCount = entry.OpenCorrectiveActionCount + row.OpenCorrectiveActionCount,
-                    OverdueCorrectiveActionCount = entry.OverdueCorrectiveActionCount + row.OverdueCorrectiveActionCount,
+                    OverdueCorrectiveActionCount = entry.OverdueCorrectiveActionCount + row.OverdueCorrectiveActionCount
                 };
             }
         }
@@ -181,7 +181,7 @@ internal static partial class QualityReports
                 new ReportParameter("@tenantId", tenantId),
                 new ReportParameter("@legalEntityId", legalEntityId),
                 new ReportParameter("@fromInstant", fromInstant),
-                new ReportParameter("@toInstant", toInstant),
+                new ReportParameter("@toInstant", toInstant)
             ],
             reader => new InspectionEntry(
                 reader.Identifier(0),
@@ -295,7 +295,7 @@ internal static partial class QualityReports
                 new ReportParameter("@tenantId", tenantId),
                 new ReportParameter("@legalEntityId", legalEntityId),
                 new ReportParameter("@fromInstant", fromInstant),
-                new ReportParameter("@toInstant", toInstant),
+                new ReportParameter("@toInstant", toInstant)
             ],
             reader => new NonconformanceEntry(
                 reader.Identifier(0),
@@ -350,7 +350,7 @@ internal static partial class QualityReports
                 new ReportParameter("@legalEntityId", legalEntityId),
                 new ReportParameter("@fromInstant", fromInstant),
                 new ReportParameter("@toInstant", toInstant),
-                new ReportParameter("@asOf", asOf),
+                new ReportParameter("@asOf", asOf)
             ],
             reader => new CorrectiveActionEntry(
                 reader.Identifier(0),
@@ -379,7 +379,7 @@ internal static partial class QualityReports
             {
                 ItemCode = existing.ItemCode.Length == 0 ? itemCode : existing.ItemCode,
                 ItemName = existing.ItemName.Length == 0 ? itemName : existing.ItemName,
-                Uom = existing.Uom.Length == 0 ? normalized : existing.Uom,
+                Uom = existing.Uom.Length == 0 ? normalized : existing.Uom
             };
         }
 

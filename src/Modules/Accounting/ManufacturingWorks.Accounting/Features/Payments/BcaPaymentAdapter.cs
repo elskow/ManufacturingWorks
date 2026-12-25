@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using ManufacturingWorks.SharedKernel;
 
 namespace ManufacturingWorks.Accounting;
 
@@ -59,15 +58,15 @@ internal sealed class BcaPaymentAdapter : IPaymentProviderAdapter, IPaymentProvi
                 false,
                 false,
                 5,
-                false),
+                false)
         ],
         [
             new(
                 PaymentMethods.VirtualAccount,
                 "Virtual account",
                 [
-                    new("bca", "BCA"),
-                ]),
+                    new("bca", "BCA")
+                ])
         ])
     {
         Callbacks =
@@ -87,8 +86,8 @@ internal sealed class BcaPaymentAdapter : IPaymentProviderAdapter, IPaymentProvi
             new(
                 "VA payment endpoint",
                 PaymentPath,
-                "BCA posts payment flags here with SNAP HMAC-SHA512 signatures."),
-        ],
+                "BCA posts payment flags here with SNAP HMAC-SHA512 signatures.")
+        ]
     };
 
     public PaymentProviderDescriptor Descriptor => ProviderDescriptor;

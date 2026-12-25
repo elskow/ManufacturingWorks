@@ -87,7 +87,7 @@ public sealed class SessionStore(WebSessionStore webSessions)
             AccessTokenExpiresAt = tokens.AccessTokenExpiresAt,
             RefreshTokenExpiresAt = tokens.RefreshTokenExpiresAt,
             IsPlatformOperator = accessToken.IsPlatformOperator,
-            Permissions = accessToken.Permissions,
+            Permissions = accessToken.Permissions
         };
 
         if (_sid is { } sid)

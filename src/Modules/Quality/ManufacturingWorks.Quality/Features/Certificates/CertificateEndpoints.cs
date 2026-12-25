@@ -3,7 +3,6 @@ using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -80,7 +79,7 @@ internal static class CertificateEndpoints
             Status = CertificateStatuses.Draft,
             SnapshotJson = CertificateSnapshots.Serialize(snapshot),
             Version = 1,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         database.CertificatesOfAnalysis.Add(certificate);
@@ -110,7 +109,7 @@ internal static class CertificateEndpoints
                     certificate.LotId,
                     certificate.ItemId,
                     certificate.Status,
-                    certificate.Version,
+                    certificate.Version
                 }),
             cancellationToken);
 
@@ -192,7 +191,7 @@ internal static class CertificateEndpoints
             IssuedAt = now,
             IssuedByUserId = actorUserId,
             SnapshotJson = CertificateSnapshots.Serialize(snapshot),
-            Version = certificate.Version + 1,
+            Version = certificate.Version + 1
         };
 
         database.Entry(certificate).CurrentValues.SetValues(updated);
@@ -221,7 +220,7 @@ internal static class CertificateEndpoints
                     updated.ItemId,
                     itemCode = snapshot.ItemCode,
                     updated.IssuedAt,
-                    issuedBy = actorUserId,
+                    issuedBy = actorUserId
                 },
                 now,
                 correlationId));
@@ -254,7 +253,7 @@ internal static class CertificateEndpoints
                     number = updated.Number,
                     issuedAt = now,
                     issuedBy = actorUserId,
-                    version = updated.Version,
+                    version = updated.Version
                 }),
             cancellationToken);
 
@@ -311,7 +310,7 @@ internal static class CertificateEndpoints
             Status = CertificateStatuses.Voided,
             VoidedAt = now,
             VoidReason = reason,
-            Version = certificate.Version + 1,
+            Version = certificate.Version + 1
         };
 
         database.Entry(certificate).CurrentValues.SetValues(updated);
@@ -331,7 +330,7 @@ internal static class CertificateEndpoints
                     voidReason = reason,
                     voidedAt = now,
                     voidedBy = actorUserId,
-                    version = updated.Version,
+                    version = updated.Version
                 }),
             cancellationToken);
 
@@ -472,7 +471,7 @@ internal static class CertificateEndpoints
         var fields = new Dictionary<string, string>
         {
             ["inspectionId"] = inspectionId.ToString(),
-            ["lotId"] = lotId.ToString(),
+            ["lotId"] = lotId.ToString()
         };
 
         if (existingId is { } id)

@@ -3,7 +3,6 @@ using System.Security.Claims;
 using System.Text;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -159,7 +158,7 @@ internal static class SingaporeGstReportEndpoint
                 row.Transaction.Rate,
                 row.Transaction.Direction,
                 row.Transaction.Recoverable,
-                row.Transaction.ReportCode,
+                row.Transaction.ReportCode
             })
             .Select(group => new SingaporeGstLineView(
                 group.Key.TaxCode,
@@ -231,7 +230,7 @@ internal static class SingaporeGstReportEndpoint
             new[] { "TaxablePurchases", report.TaxablePurchases.Amount },
             new[] { "OutputTax", report.OutputTax.Amount },
             new[] { "InputTax", report.InputTax.Amount },
-            new[] { "NetGstPayable", report.NetGstPayable.Amount },
+            new[] { "NetGstPayable", report.NetGstPayable.Amount }
         };
         var headers = new[] { "TaxCode", "Rate", "Direction", "Recoverable", "ReportCode", "TaxableAmount", "TaxAmount", "Count" };
         var rows = report.Lines
@@ -244,7 +243,7 @@ internal static class SingaporeGstReportEndpoint
                 line.ReportCode,
                 line.TaxableAmount.ToString(CultureInfo.InvariantCulture),
                 line.TaxAmount.ToString(CultureInfo.InvariantCulture),
-                line.Count.ToString(CultureInfo.InvariantCulture),
+                line.Count.ToString(CultureInfo.InvariantCulture)
             })
             .ToList();
         var builder = new StringBuilder(CsvFormat.Build(["Field", "Value"], metadata));

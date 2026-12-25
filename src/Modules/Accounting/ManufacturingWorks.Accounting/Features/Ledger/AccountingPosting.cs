@@ -1,9 +1,8 @@
+using System.Globalization;
 using ManufacturingWorks.Contracts;
-using System.Security.Claims;
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -87,7 +86,7 @@ public sealed class AccountingPosting(
                     $"No {currency}->{baseCurrency} exchange rate is effective on or before {request.EffectiveDate:yyyy-MM-dd}.",
                     new Dictionary<string, string>
                     {
-                        ["currency"] = $"An exchange rate {currency}->{baseCurrency} effective on or before the posting date.",
+                        ["currency"] = $"An exchange rate {currency}->{baseCurrency} effective on or before the posting date."
                     });
             }
 
@@ -106,7 +105,7 @@ public sealed class AccountingPosting(
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PERIOD_CLOSED,
                 "No open fiscal period covers the effective date.",
-                new Dictionary<string, string> { ["effectiveDate"] = request.EffectiveDate.ToString("yyyy-MM-dd") });
+                new Dictionary<string, string> { ["effectiveDate"] = request.EffectiveDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
         }
 
         var rule = await database.PostingRules
@@ -195,7 +194,7 @@ public sealed class AccountingPosting(
                 Credit = 0,
                 Currency = baseCurrency,
                 Description = Format.TrimTo(description, JournalLine.DescriptionMaxLength),
-                Dimensions = AccountingJson.SerializeDimensions(request.Dimensions),
+                Dimensions = AccountingJson.SerializeDimensions(request.Dimensions)
             });
             lines.Add(new JournalLine
             {
@@ -208,7 +207,7 @@ public sealed class AccountingPosting(
                 Credit = value,
                 Currency = baseCurrency,
                 Description = Format.TrimTo(description, JournalLine.DescriptionMaxLength),
-                Dimensions = AccountingJson.SerializeDimensions(request.Dimensions),
+                Dimensions = AccountingJson.SerializeDimensions(request.Dimensions)
             });
 
             totalDebit += value;
@@ -225,8 +224,8 @@ public sealed class AccountingPosting(
                 "The generated journal entry does not balance.",
                 new Dictionary<string, string>
                 {
-                    ["totalDebit"] = totalDebit.ToString("0.0000"),
-                    ["totalCredit"] = totalCredit.ToString("0.0000"),
+                    ["totalDebit"] = totalDebit.ToString("0.0000", CultureInfo.InvariantCulture),
+                    ["totalCredit"] = totalCredit.ToString("0.0000", CultureInfo.InvariantCulture)
                 });
         }
 
@@ -259,7 +258,7 @@ public sealed class AccountingPosting(
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PERIOD_CLOSED,
                 "The fiscal period closed while the posting was processed.",
-                new Dictionary<string, string> { ["effectiveDate"] = request.EffectiveDate.ToString("yyyy-MM-dd") });
+                new Dictionary<string, string> { ["effectiveDate"] = request.EffectiveDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
         }
 
         var number = (await FinancialNumbering.AllocateAsync(database, numbering,
@@ -292,7 +291,7 @@ public sealed class AccountingPosting(
             PostedByUserId = request.ActorUserId,
             CreatedByUserId = request.ActorUserId,
             CreatedAt = now,
-            Version = 1,
+            Version = 1
         };
 
         database.JournalEntries.Add(entry);
@@ -322,7 +321,7 @@ public sealed class AccountingPosting(
                     totalDebit,
                     totalCredit,
                     postingRuleVersion = rule.Version,
-                    occurredAt = now,
+                    occurredAt = now
                 },
                 now,
                 AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
@@ -375,7 +374,7 @@ public sealed class AccountingPosting(
                     entry.EventType,
                     totalDebit,
                     totalCredit,
-                    postingRuleVersion = rule.Version,
+                    postingRuleVersion = rule.Version
                 },
                 TenantId: tenantId,
                 ActorUserId: request.ActorUserId),
@@ -413,7 +412,7 @@ public sealed class AccountingPosting(
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_PERIOD_CLOSED,
                     "No open fiscal period covers the effective date.",
-                    new Dictionary<string, string> { ["effectiveDate"] = date.ToString("yyyy-MM-dd") });
+                    new Dictionary<string, string> { ["effectiveDate"] = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
             }
 
             _periodLock = transaction;

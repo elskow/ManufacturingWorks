@@ -21,7 +21,7 @@ else
 
     @if (_accessDenied)
     {
-        <EmptyState Icon="Lucide.Shield"
+        <EmptyState Icon="Shield"
                     Title="@UiText.T("Quality gates are not available to you")"
                     Description="@UiText.T("Your account does not have permission to view quality inspections. Ask a tenant administrator for the Quality inspector or Quality manager role.")" />
     }
@@ -44,11 +44,11 @@ else
             </div>
             <div class="ml-auto flex flex-wrap items-center gap-2">
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="RefreshAsync">
-                    <Blazicon Svg="@(Lucide.RefreshCw.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                    <Blazicon Svg="@(RefreshCw.WithSize("14px"))" aria-hidden="true" focusable="false" />
                     <span>@UiText.T("Refresh")</span>
                 </button>
                 <a class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" href="@($"/quality/inspections?entity={_entityId}")">
-                    <Blazicon Svg="@(Lucide.ArrowUpRight.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                    <Blazicon Svg="@(ArrowUpRight.WithSize("14px"))" aria-hidden="true" focusable="false" />
                     <span>@UiText.T("All inspections")</span>
                 </a>
             </div>
@@ -62,7 +62,7 @@ else
         </div>
 
         <p class="m-0 inline-flex items-center gap-1.5 text-xs text-muted" aria-live="polite">
-            <Blazicon Svg="@(Lucide.GripVertical.WithSize("13px"))" aria-hidden="true" focusable="false" />
+            <Blazicon Svg="@(GripVertical.WithSize("13px"))" aria-hidden="true" focusable="false" />
             @if (_dragCard is { } dragging)
             {
                 <span>@UiText.T("Dragging {0}. Drop it on a highlighted gate.", dragging.Inspection.InspectionNumber)</span>
@@ -77,7 +77,7 @@ else
 
         @if (_inspections.Count == 0)
         {
-            <EmptyState Icon="Lucide.CircleCheck"
+            <EmptyState Icon="CircleCheck"
                         Title="@UiText.T("No inspections in this legal entity")"
                         Description="@UiText.T("Inspections appear when a quality plan requires one during receiving, production output, or a sales return.")" />
         }
@@ -173,10 +173,10 @@ else
 @if (_toast is not null)
 {
     <div class="fixed right-5 bottom-5 z-[150] flex max-w-[min(26rem,calc(100vw_-_2.5rem))] items-center gap-3 rounded-lg border border-success-line border-l-[3px] border-l-success bg-surface px-3.5 py-3 shadow-popover [transition:opacity_180ms_ease-out,translate_180ms_ease-out] starting:opacity-0 starting:translate-y-2 motion-reduce:transition-none" role="status" aria-live="polite">
-        <Blazicon Svg="@(Lucide.CircleCheck.WithSize("16px"))" aria-hidden="true" focusable="false" />
+        <Blazicon Svg="@(CircleCheck.WithSize("16px"))" aria-hidden="true" focusable="false" />
         <p class="m-0 text-[0.8125rem] text-ink">@_toast</p>
         <button type="button" class="inline-grid place-items-center size-8 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="@UiText.T("Dismiss message")" @onclick="DismissToast">
-            <Blazicon Svg="@(Lucide.X.WithSize("14px"))" aria-hidden="true" focusable="false" />
+            <Blazicon Svg="@(X.WithSize("14px"))" aria-hidden="true" focusable="false" />
         </button>
     </div>
 }

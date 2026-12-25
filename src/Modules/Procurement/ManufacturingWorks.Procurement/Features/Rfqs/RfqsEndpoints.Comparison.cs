@@ -1,11 +1,8 @@
 using ManufacturingWorks.Contracts;
 using System.Security.Claims;
-using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Procurement;
 internal static partial class RfqsEndpoints
@@ -59,7 +56,7 @@ internal static partial class RfqsEndpoints
                         Quotation = quotation,
                         Line = x,
                         Eligible = exclusionCode is null,
-                        exclusionCode,
+                        exclusionCode
                     };
                 })
                 .ToList();
@@ -69,7 +66,7 @@ internal static partial class RfqsEndpoints
                 .OrderBy(x => x.Line.DeliveryDate)
                 .ThenBy(x => x.Line.UnitPrice)
                 .ThenBy(x => string.IsNullOrWhiteSpace(x.Line.PaymentTermsCode) ? 1 : 0)
-                .ThenBy(x => x.Line.PaymentTermsCode ?? "")
+                .ThenBy(x => x.Line.PaymentTermsCode ?? "", StringComparer.Ordinal)
                 .ThenBy(x => x.Quotation.SupplierId)
                 .ThenBy(x => x.Quotation.Id)
                 .Select((x, index) => new QuotationRankingView(

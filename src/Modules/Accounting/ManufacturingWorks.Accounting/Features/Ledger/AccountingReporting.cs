@@ -1,6 +1,5 @@
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.MasterData;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Accounting;
@@ -82,8 +81,8 @@ public sealed class AccountingReporting(
                 "statement must be income-statement, balance-sheet, or cash-flow.",
                 new Dictionary<string, string>
                 {
-                    ["statement"] = "income-statement, balance-sheet, or cash-flow.",
-                }),
+                    ["statement"] = "income-statement, balance-sheet, or cash-flow."
+                })
         };
 
         if (statement == CashFlow)
@@ -157,7 +156,7 @@ public sealed class AccountingReporting(
                 [
                     new AccountingReportSection("revenue", revenue),
                     new AccountingReportSection("expense", expense),
-                    new AccountingReportSection("net_income", netAmount),
+                    new AccountingReportSection("net_income", netAmount)
                 ],
                 roundedDebit,
                 roundedCredit,
@@ -210,7 +209,7 @@ public sealed class AccountingReporting(
                 new AccountingReportSection("assets", assets),
                 new AccountingReportSection("liabilities", liabilities),
                 new AccountingReportSection("equity", equity),
-                new AccountingReportSection("liabilities_and_equity", Amounts.RoundMoney(liabilities + equity)),
+                new AccountingReportSection("liabilities_and_equity", Amounts.RoundMoney(liabilities + equity))
             ],
             roundedDebit,
             roundedCredit,
@@ -262,7 +261,7 @@ public sealed class AccountingReporting(
                 {
                     AccountId = grouped.Key,
                     Debit = grouped.Sum(line => line.Debit),
-                    Credit = grouped.Sum(line => line.Credit),
+                    Credit = grouped.Sum(line => line.Credit)
                 })
             .ToListAsync(cancellationToken);
         var byAccount = totals.ToDictionary(x => x.AccountId);
@@ -320,7 +319,7 @@ public sealed class AccountingReporting(
                     select new
                     {
                         InvoiceId = grouped.Key,
-                        Amount = grouped.Sum(x => x.Amount),
+                        Amount = grouped.Sum(x => x.Amount)
                     })
                 .ToDictionaryAsync(x => x.InvoiceId, x => x.Amount, cancellationToken);
         var credits = invoiceIds.Length == 0
@@ -336,7 +335,7 @@ public sealed class AccountingReporting(
                 .Select(grouped => new
                 {
                     InvoiceId = grouped.Key,
-                    Amount = grouped.Sum(x => x.GrossAmount),
+                    Amount = grouped.Sum(x => x.GrossAmount)
                 })
                 .ToDictionaryAsync(x => x.InvoiceId, x => x.Amount, cancellationToken);
         var items = new List<ArOpenItem>(rows.Count);
@@ -405,7 +404,7 @@ public sealed class AccountingReporting(
                     select new
                     {
                         InvoiceId = grouped.Key,
-                        Amount = grouped.Sum(x => x.Amount),
+                        Amount = grouped.Sum(x => x.Amount)
                     })
                 .ToDictionaryAsync(x => x.InvoiceId, x => x.Amount, cancellationToken);
         var notes = invoiceIds.Length == 0
@@ -421,7 +420,7 @@ public sealed class AccountingReporting(
                 .Select(grouped => new
                 {
                     InvoiceId = grouped.Key,
-                    Amount = grouped.Sum(x => x.Kind == SupplierNoteKinds.Debit ? x.GrossAmount : -x.GrossAmount),
+                    Amount = grouped.Sum(x => x.Kind == SupplierNoteKinds.Debit ? x.GrossAmount : -x.GrossAmount)
                 })
                 .ToDictionaryAsync(x => x.InvoiceId, x => x.Amount, cancellationToken);
         var items = new List<ApOpenItem>(rows.Count);
@@ -576,7 +575,7 @@ public sealed class AccountingReporting(
                     new AccountingReportSection("financing", 0m),
                     new AccountingReportSection("net_change_cash", 0m),
                     new AccountingReportSection("opening_cash", 0m),
-                    new AccountingReportSection("closing_cash", 0m),
+                    new AccountingReportSection("closing_cash", 0m)
                 ],
                 0m,
                 0m,
@@ -614,7 +613,7 @@ public sealed class AccountingReporting(
                     line.JournalEntryId,
                     line.AccountId,
                     line.Debit,
-                    line.Credit,
+                    line.Credit
                 })
             .ToListAsync(cancellationToken);
         var entryIds = cashLines.Select(line => line.JournalEntryId).Distinct().ToArray();
@@ -633,7 +632,7 @@ public sealed class AccountingReporting(
         {
             ["operating"] = 0m,
             ["investing"] = 0m,
-            ["financing"] = 0m,
+            ["financing"] = 0m
         };
         var perAccount = cashAccounts.ToDictionary(
             account => account.Id,
@@ -702,7 +701,7 @@ public sealed class AccountingReporting(
                 new AccountingReportSection("financing", financing),
                 new AccountingReportSection("net_change_cash", netChange),
                 new AccountingReportSection("opening_cash", opening),
-                new AccountingReportSection("closing_cash", Amounts.RoundMoney(opening + netChange)),
+                new AccountingReportSection("closing_cash", Amounts.RoundMoney(opening + netChange))
             ],
             Amounts.RoundMoney(totalDebit),
             Amounts.RoundMoney(totalCredit),
@@ -722,7 +721,7 @@ public sealed class AccountingReporting(
         {
             AccountTypes.Asset => "investing",
             AccountTypes.Liability or AccountTypes.Equity => "financing",
-            _ => "operating",
+            _ => "operating"
         };
     }
 
@@ -800,7 +799,7 @@ public sealed class AccountingReporting(
                 {
                     AccountId = grouped.Key,
                     Debit = grouped.Sum(line => line.Debit),
-                    Credit = grouped.Sum(line => line.Credit),
+                    Credit = grouped.Sum(line => line.Credit)
                 })
             .ToListAsync(cancellationToken);
 

@@ -5,10 +5,8 @@ using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Procurement;
 using ManufacturingWorks.Contracts.Sales;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Manufacturing;
 
@@ -760,7 +758,7 @@ internal static partial class MaterialPlanningEndpoints
                                 Version = 1,
                                 CreatedBy = session.UserId,
                                 CreatedAt = now,
-                                UpdatedAt = now,
+                                UpdatedAt = now
                             };
                             plannedOrders.Add(plannedOrder);
 
@@ -812,7 +810,7 @@ internal static partial class MaterialPlanningEndpoints
                             Version = 1,
                             CreatedBy = session.UserId,
                             CreatedAt = now,
-                            UpdatedAt = now,
+                            UpdatedAt = now
                         };
                         plannedOrders.Add(plannedOrder);
                         purchaseOrders.Add(plannedOrder);
@@ -837,7 +835,7 @@ internal static partial class MaterialPlanningEndpoints
                     SourceReference = peggedDemand,
                     DemandPegs = demandPegs.ToArray(),
                     SupplyPegs = supplyPegs.ToArray(),
-                    NeedDate = demandAccumulator.NeedDate,
+                    NeedDate = demandAccumulator.NeedDate
                 });
             }
 
@@ -863,7 +861,7 @@ internal static partial class MaterialPlanningEndpoints
             WarningCodes = warnings.OrderBy(code => code, StringComparer.Ordinal).ToArray(),
             CreatedBy = session.UserId,
             StartedAt = now,
-            CompletedAt = now,
+            CompletedAt = now
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -905,8 +903,8 @@ internal static partial class MaterialPlanningEndpoints
                         order.Status,
                         order.ProductionModel,
                         order.DefinitionRevisionId,
-                        definitionRevisionIds = PlannedOrderQueries.DefinitionRevisionIds(order),
-                    }),
+                        definitionRevisionIds = PlannedOrderQueries.DefinitionRevisionIds(order)
+                    })
                 },
                 now,
                 correlationId));
@@ -935,7 +933,7 @@ internal static partial class MaterialPlanningEndpoints
                         uom = order.Uom,
                         needDate = order.NeedDate,
                         sourceDemandReference = order.PeggedDemandDocument,
-                        planningRunKey = runKey,
+                        planningRunKey = runKey
                     },
                     now,
                     correlationId));
@@ -1026,7 +1024,7 @@ internal static partial class MaterialPlanningEndpoints
                 purchaseSuggestionCount = purchaseOrders.Count,
                 plan.PurchaseSuggestionStatus,
                 plan.PurchaseSuggestionFailureCode,
-                warningCodes = plan.WarningCodes,
+                warningCodes = plan.WarningCodes
             }),
             cancellationToken);
 
@@ -1117,7 +1115,7 @@ internal static partial class MaterialPlanningEndpoints
             {
                 plan.PurchaseSuggestionStatus,
                 plan.PurchaseSuggestionFailureCode,
-                suggestionCount = purchaseOrders.Count,
+                suggestionCount = purchaseOrders.Count
             }),
             cancellationToken);
 
@@ -1190,7 +1188,7 @@ internal static partial class MaterialPlanningEndpoints
         {
             PurchaseSuggestionStatus = status,
             PurchaseSuggestionFailureCode = failureCode,
-            PurchaseSuggestionFailureMessage = failureMessage,
+            PurchaseSuggestionFailureMessage = failureMessage
         };
         var tracked = await database.MaterialPlans
             .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == plan.Id, cancellationToken);

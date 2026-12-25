@@ -21,7 +21,7 @@ public sealed class ManufacturingQualityGate(QualityDbContext database) : IManuf
                 x.Id,
                 x.Status,
                 x.OpenedAt,
-                x.ReinspectionOfInspectionId,
+                x.ReinspectionOfInspectionId
             })
             .ToListAsync(cancellationToken);
 

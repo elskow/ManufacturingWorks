@@ -41,7 +41,7 @@ public sealed class ReportingDbContext(DbContextOptions<ReportingDbContext> opti
                     Grain = "supplier-month",
                     RefreshIntervalSeconds = 300,
                     Version = 1,
-                    UpdatedAt = SeededAt,
+                    UpdatedAt = SeededAt
                 },
                 new KpiDefinition
                 {
@@ -51,7 +51,7 @@ public sealed class ReportingDbContext(DbContextOptions<ReportingDbContext> opti
                     Grain = "production-order",
                     RefreshIntervalSeconds = 300,
                     Version = 1,
-                    UpdatedAt = SeededAt,
+                    UpdatedAt = SeededAt
                 },
                 new KpiDefinition
                 {
@@ -61,7 +61,7 @@ public sealed class ReportingDbContext(DbContextOptions<ReportingDbContext> opti
                     Grain = "production-order-operation",
                     RefreshIntervalSeconds = 300,
                     Version = 1,
-                    UpdatedAt = SeededAt,
+                    UpdatedAt = SeededAt
                 });
         });
 

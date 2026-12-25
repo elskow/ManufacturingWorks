@@ -45,7 +45,7 @@ internal static partial class WebhookSubscriptionEndpoints
             Attempts = 0,
             NextAttemptAt = null,
             CreatedAt = now,
-            Sandbox = true,
+            Sandbox = true
         };
 
         var outcome = await sender.SendAsync(subscription, delivery, cancellationToken);
@@ -58,7 +58,7 @@ internal static partial class WebhookSubscriptionEndpoints
             ResponseStatus = outcome.ResponseStatus,
             LastError = outcome.Success ? null : WebhookValidation.Truncate(outcome.Error, 1000),
             NextAttemptAt = null,
-            CompletedAt = attemptedAt,
+            CompletedAt = attemptedAt
         };
 
         database.WebhookDeliveries.Add(completed);
@@ -79,7 +79,7 @@ internal static partial class WebhookSubscriptionEndpoints
                 subscriptionId = subscription.Id,
                 success = outcome.Success,
                 outcome.ResponseStatus,
-                sandbox = true,
+                sandbox = true
             },
             cancellationToken);
 

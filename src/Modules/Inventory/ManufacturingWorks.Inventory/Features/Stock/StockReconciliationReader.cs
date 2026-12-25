@@ -2,7 +2,6 @@ using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Inventory;
@@ -38,7 +37,7 @@ internal sealed class StockReconciliationReader(
                 x.SerialId,
                 x.StockStatus,
                 x.Ownership,
-                x.OwnerPartyId,
+                x.OwnerPartyId
             })
             .Select(group => new
             {
@@ -51,7 +50,7 @@ internal sealed class StockReconciliationReader(
                 group.Key.Ownership,
                 group.Key.OwnerPartyId,
                 Quantity = group.Sum(x => x.Quantity),
-                Value = group.Sum(x => x.Value),
+                Value = group.Sum(x => x.Value)
             })
             .ToListAsync(cancellationToken);
         var valuationLedgerQuery = database.StockLedgerEntries
@@ -74,7 +73,7 @@ internal sealed class StockReconciliationReader(
                 group.Key.Ownership,
                 group.Key.OwnerPartyId,
                 Quantity = group.Sum(x => x.Quantity),
-                Value = group.Sum(x => x.Value),
+                Value = group.Sum(x => x.Value)
             })
             .ToListAsync(cancellationToken);
         var balanceQuery = database.StockBalances
@@ -124,7 +123,7 @@ internal sealed class StockReconciliationReader(
                 group.Key.Ownership,
                 group.Key.OwnerPartyId,
                 Quantity = group.Sum(x => x.RemainingQuantity),
-                Value = group.Sum(x => x.RemainingValue),
+                Value = group.Sum(x => x.RemainingValue)
             })
             .ToListAsync(cancellationToken);
         var ledgerByKey = ledgerRows.ToDictionary(
@@ -151,7 +150,7 @@ internal sealed class StockReconciliationReader(
             x => (x.Quantity, x.Value));
         var keys = ledgerByKey.Keys
             .Union(balanceByKey.Keys)
-            .OrderBy(x => x.Order)
+            .OrderBy(x => x.Order, StringComparer.Ordinal)
             .ToList();
         var ledgerValuationByItem = ledgerValuations.ToDictionary(
             x => new ValuationKey(x.ItemId, x.Ownership, x.OwnerPartyId),
@@ -162,8 +161,8 @@ internal sealed class StockReconciliationReader(
         var valuationItems = ledgerValuationByItem.Keys
             .Union(valuationByItem.Keys)
             .OrderBy(x => x.ItemId)
-            .ThenBy(x => x.Ownership)
-            .ThenBy(x => x.OwnerPartyId?.ToString("N") ?? "")
+            .ThenBy(x => x.Ownership, StringComparer.Ordinal)
+            .ThenBy(x => x.OwnerPartyId?.ToString("N") ?? "", StringComparer.Ordinal)
             .ToList();
         var layerByItem = layerAggregates.ToDictionary(
             x => new ValuationKey(x.ItemId, x.Ownership, x.OwnerPartyId),
@@ -173,8 +172,8 @@ internal sealed class StockReconciliationReader(
             : layerByItem.Keys;
         var layerItems = layerKeys
             .OrderBy(x => x.ItemId)
-            .ThenBy(x => x.Ownership)
-            .ThenBy(x => x.OwnerPartyId?.ToString("N") ?? "")
+            .ThenBy(x => x.Ownership, StringComparer.Ordinal)
+            .ThenBy(x => x.OwnerPartyId?.ToString("N") ?? "", StringComparer.Ordinal)
             .ToList();
         var itemSnapshots = await InventoryItems.SnapshotsAsync(
             items,

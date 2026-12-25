@@ -33,7 +33,7 @@ public static class RejectionProblem
             new Rejection(RejectionCodes.PLATFORM_ATTACHMENT_TOO_LARGE, "The request body exceeds the allowed size."),
         BadHttpRequestException { StatusCode: StatusCodes.Status415UnsupportedMediaType } =>
             new Rejection(RejectionCodes.PLATFORM_ATTACHMENT_TYPE_NOT_ALLOWED, "The request content type is not accepted."),
-        _ => null,
+        _ => null
     };
 
     public static int StatusFor(string code) => code switch
@@ -224,6 +224,6 @@ public static class RejectionProblem
             or RejectionCodes.SALES_ORDER_QUANTITY_BELOW_COMMITTED
             or RejectionCodes.SALES_PROOF_OF_DELIVERY_INVALID
             or RejectionCodes.SALES_SHIPMENT_EVENT_TIMESTAMP_INVALID => StatusCodes.Status422UnprocessableEntity,
-        _ => StatusCodes.Status422UnprocessableEntity,
+        _ => StatusCodes.Status422UnprocessableEntity
     };
 }

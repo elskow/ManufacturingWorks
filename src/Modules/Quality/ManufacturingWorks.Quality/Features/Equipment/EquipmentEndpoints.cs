@@ -1,10 +1,8 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Quality;
 
@@ -164,7 +162,7 @@ internal static class EquipmentEndpoints
             NextCalibrationDueAt = null,
             Version = 1,
             CreatedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.MeasurementEquipment.Add(equipment);
@@ -203,7 +201,7 @@ internal static class EquipmentEndpoints
                     equipment.SerialNumber,
                     equipment.Location,
                     equipment.Status,
-                    equipment.CalibrationIntervalDays,
+                    equipment.CalibrationIntervalDays
                 }),
             cancellationToken);
 
@@ -279,7 +277,7 @@ internal static class EquipmentEndpoints
             CalibrationIntervalDays = interval,
             Status = status,
             Version = priorVersion + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(equipment).CurrentValues.SetValues(updated);
@@ -314,7 +312,7 @@ internal static class EquipmentEndpoints
                     Location = priorLocation,
                     CalibrationIntervalDays = priorInterval,
                     Status = priorStatus,
-                    Version = priorVersion,
+                    Version = priorVersion
                 },
                 new
                 {
@@ -322,7 +320,7 @@ internal static class EquipmentEndpoints
                     updated.Location,
                     updated.CalibrationIntervalDays,
                     updated.Status,
-                    updated.Version,
+                    updated.Version
                 }),
             cancellationToken);
 
@@ -444,7 +442,7 @@ internal static class EquipmentEndpoints
             LastCalibratedAt = lastCalibratedAt,
             NextCalibrationDueAt = nextCalibrationDueAt,
             Version = priorVersion + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(equipment).CurrentValues.SetValues(updated);
@@ -461,7 +459,7 @@ internal static class EquipmentEndpoints
             Notes = notes,
             NextDueAt = effectiveNextDue,
             Version = 1,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         database.CalibrationRecords.Add(record);
@@ -492,7 +490,7 @@ internal static class EquipmentEndpoints
                     lastCalibratedAt,
                     nextCalibrationDueAt,
                     equipmentStatus = status,
-                    equipmentVersion = updated.Version,
+                    equipmentVersion = updated.Version
                 },
                 now,
                 correlationId));
@@ -534,7 +532,7 @@ internal static class EquipmentEndpoints
                     record.Result,
                     record.CertificateReference,
                     record.Notes,
-                    record.NextDueAt,
+                    record.NextDueAt
                 }),
             cancellationToken);
 
@@ -549,7 +547,7 @@ internal static class EquipmentEndpoints
                     Status = priorStatus,
                     LastCalibratedAt = priorLastCalibratedAt,
                     NextCalibrationDueAt = priorNextCalibrationDueAt,
-                    Version = priorVersion,
+                    Version = priorVersion
                 },
                 new
                 {
@@ -557,7 +555,7 @@ internal static class EquipmentEndpoints
                     updated.LastCalibratedAt,
                     updated.NextCalibrationDueAt,
                     updated.Version,
-                    calibrationRecordId = record.Id,
+                    calibrationRecordId = record.Id
                 }),
             cancellationToken);
 
@@ -641,7 +639,7 @@ internal static class EquipmentEndpoints
                     reason,
                     calibrationRecordId,
                     nextCalibrationDueAt = equipment.NextCalibrationDueAt,
-                    changedBy = actorUserId,
+                    changedBy = actorUserId
                 },
                 now,
                 correlationId));

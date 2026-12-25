@@ -1,3 +1,4 @@
+@using System.Globalization
 <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
     <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
         <ProblemAlert Problem="@_pageProblem" />
@@ -17,7 +18,7 @@
         <h2 id="nonconformances">@UiText.T("Nonconformances")</h2>
         <div class="flex items-center gap-2">
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_nonconformances.Count</span>
-            @if (_canRecord)
+            @if (CanRecord)
             {
                 <CreatePanelLink PanelId="create-nonconformance" Label="@UiText.T("Record nonconformance")" />
             }
@@ -26,7 +27,7 @@
 
     @if (_nonconformances.Count == 0)
     {
-        <EmptyState Icon="Lucide.TriangleExclamationPoint"
+        <EmptyState Icon="TriangleExclamationPoint"
                     Title="@UiText.T("No nonconformances")"
                     Description="@UiText.T("Record a failed inspection or quality deviation to start resolution.")" />
     }
@@ -95,11 +96,11 @@
                             <td class="font-mono">@nonconformance.ReasonCode</td>
                             <td>@Display.Label(nonconformance.Severity)</td>
                             <td>@Display.Label(nonconformance.SourceType)</td>
-                            <td class="tabular-nums">@(nonconformance.DueDate?.ToString("yyyy-MM-dd") ?? "—")</td>
+                            <td class="tabular-nums">@(nonconformance.DueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "—")</td>
                             <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(nonconformance.IsVoided ? "voided" : nonconformance.Status)">@(nonconformance.IsVoided ? UiText.T("Voided") : Display.Label(nonconformance.Status))</span></td>
                             <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation>
                                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectNonconformance(nonconformance)" disabled="@_busy">@UiText.T("Details")</button>
-                                @if (nonconformance.Status == "open" && _canDecide)
+                                @if (nonconformance.Status == "open" && CanDecide)
                                 {
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => StartDispositionAsync(nonconformance)" disabled="@_busy">@UiText.T("Record disposition")</button>
                                 }
@@ -128,7 +129,7 @@
                     </div>
                     <div class="flex flex-wrap gap-1.5">
                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectNonconformance(nonconformance)" disabled="@_busy">@UiText.T("Details")</button>
-                        @if (nonconformance.Status == "open" && _canDecide)
+                        @if (nonconformance.Status == "open" && CanDecide)
                         {
                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-9 px-3 text-xs" @onclick="() => StartDispositionAsync(nonconformance)" disabled="@_busy">@UiText.T("Record disposition")</button>
                         }
@@ -144,7 +145,7 @@
         <NonconformanceDetail Nonconformance="nonconformanceDetail" Items="_items" Lots="_lots" Inspections="_inspections" Nonconformances="_nonconformances" Members="_members" Timezone="@Timezone" Busy="_busy" OnClose="() => _selectedNonconformance = null" OnDispose="StartDispositionAsync" OnEdit="StartEdit" OnCorrect="StartCorrection" OnVoid="StartVoid" />
     }
 
-    @if (_voidingNonconformance is { } voidTarget && _canRecord)
+    @if (_voidingNonconformance is { } voidTarget && CanRecord)
     {
         <DetailPanel Eyebrow="@UiText.T("Nonconformance")" Title="@UiText.T("Void · {0}", voidTarget.NonconformanceNumber)" OnClose="CancelVoid" Problem="@_actionProblem">
             <form @onsubmit="VoidNonconformanceAsync" @onsubmit:preventDefault>
@@ -165,7 +166,7 @@
         </DetailPanel>
     }
 
-    @if (_correctingNonconformance is { } correctionTarget && _canRecord)
+    @if (_correctingNonconformance is { } correctionTarget && CanRecord)
     {
         <DetailPanel Eyebrow="@UiText.T("Nonconformance")" Title="@UiText.T("Correct · {0}", correctionTarget.NonconformanceNumber)" OnClose="CancelCorrection" Problem="@_actionProblem">
             <form @onsubmit="CorrectNonconformanceAsync" @onsubmit:preventDefault>
@@ -202,7 +203,7 @@
         </DetailPanel>
     }
 
-    @if (_editingNonconformance is { } editTarget && _canRecord)
+    @if (_editingNonconformance is { } editTarget && CanRecord)
     {
         <DetailPanel Eyebrow="@UiText.T("Nonconformance")" Title="@UiText.T("Edit · {0}", editTarget.NonconformanceNumber)" OnClose="CancelEdit" Problem="@_actionProblem">
             <form @onsubmit="UpdateNonconformanceAsync" @onsubmit:preventDefault>
@@ -268,7 +269,7 @@
         </DetailPanel>
     }
 
-    @if (_dispositionNonconformance is { } dispositionTarget && _canDecide)
+    @if (_dispositionNonconformance is { } dispositionTarget && CanDecide)
     {
         <DetailPanel Eyebrow="@UiText.T("Nonconformance")" Title="@UiText.T("Record disposition · {0}", dispositionTarget.NonconformanceNumber)" OnClose="CancelDisposition" Problem="@_actionProblem">
             <div class="mb-3 rounded-control border border-line bg-surface-2 px-3 py-2.5" aria-label="@UiText.T("Lot stock context")">
@@ -354,7 +355,7 @@
         </DetailPanel>
     }
 
-    @if (_canRecord)
+    @if (CanRecord)
     {
         <NonconformanceCreate @ref="_nonconformanceCreate" EntityId="EntityId" Items="_items" Lots="_lots" Inspections="_inspections" ReasonCodes="_reasonCodes" Members="_members" Suppliers="_suppliers" PurchaseOrders="_purchaseOrders" Compact="true" OnCreated="NonconformanceCreatedAsync" />
     }

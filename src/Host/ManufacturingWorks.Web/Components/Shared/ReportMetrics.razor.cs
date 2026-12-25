@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Components;
-using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Shared;
 
@@ -14,6 +13,6 @@ public partial class ReportMetrics
         "danger" => "text-danger-text",
         "accent" => "text-accent",
         "muted" => "text-muted",
-        _ => "text-ink",
+        _ => "text-ink"
     };
 }

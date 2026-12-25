@@ -3,7 +3,6 @@ using System.Security.Claims;
 using System.Text;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,6 +10,8 @@ namespace ManufacturingWorks.Accounting;
 
 internal static class TaxReportsEndpoints
 {
+    private static readonly string[] ReportMetadata = ["Report", "Tax report"];
+
     internal static async Task<IResult> Get(
         AccountingDbContext database,
         IScopeAuthorizer scopeAuthorizer,
@@ -179,7 +180,7 @@ internal static class TaxReportsEndpoints
                     ? TaxTransactions.NormalizeCode(row.Transaction.TaxCode)
                     : row.Transaction.ReportCode.Trim().ToUpperInvariant(),
                 row.TaxableAmount,
-                row.TaxAmount,
+                row.TaxAmount
             })
             .GroupBy(x => new { x.Jurisdiction, x.ReportCode, x.TaxCode, x.Rate, x.Direction, x.Recoverable })
             .Select(group => new
@@ -192,7 +193,7 @@ internal static class TaxReportsEndpoints
                 group.Key.Recoverable,
                 Net = Amounts.RoundMoney(group.Sum(x => x.TaxableAmount)),
                 Tax = Amounts.RoundMoney(group.Sum(x => x.TaxAmount)),
-                Count = group.Count(),
+                Count = group.Count()
             })
             .OrderBy(x => x.Jurisdiction, StringComparer.Ordinal)
             .ThenBy(x => x.ReportCode, StringComparer.Ordinal)
@@ -244,7 +245,7 @@ internal static class TaxReportsEndpoints
     {
         var metadata = new List<IReadOnlyList<string?>>
         {
-            new[] { "Report", "Tax report" },
+            ReportMetadata,
             new[] { "LegalEntityId", report.Scope.LegalEntityIds.FirstOrDefault().ToString() },
             new[] { "PeriodFrom", report.PeriodFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) },
             new[] { "PeriodTo", report.PeriodTo.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) },
@@ -254,7 +255,7 @@ internal static class TaxReportsEndpoints
             new[] { "TotalTax", report.TotalTax.Amount },
             new[] { "TotalGross", report.TotalGross.Amount },
             new[] { "WithholdingTax", report.WithholdingTax.Amount },
-            new[] { "NetPayable", report.NetPayable.Amount },
+            new[] { "NetPayable", report.NetPayable.Amount }
         };
         var rows = report.Lines
             .Select(line => (IReadOnlyList<string?>)new[]
@@ -268,7 +269,7 @@ internal static class TaxReportsEndpoints
                 line.NetAmount.Amount,
                 line.TaxAmount.Amount,
                 line.GrossAmount.Amount,
-                line.LineCount.ToString(CultureInfo.InvariantCulture),
+                line.LineCount.ToString(CultureInfo.InvariantCulture)
             })
             .ToList();
         var headers = new[]
@@ -282,7 +283,7 @@ internal static class TaxReportsEndpoints
             "NetAmount",
             "TaxAmount",
             "GrossAmount",
-            "LineCount",
+            "LineCount"
         };
         var builder = new StringBuilder(CsvFormat.Build(["Field", "Value"], metadata));
         builder.Append('\n');

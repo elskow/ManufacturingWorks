@@ -1,10 +1,7 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Sales;
 
@@ -71,7 +68,7 @@ internal static class DeliveryInstructionsEndpoints
                 new Dictionary<string, string>
                 {
                     ["trackingNumber"] = "Provide a carrier with a tracking number.",
-                    ["carrier"] = "Required when a tracking number is present.",
+                    ["carrier"] = "Required when a tracking number is present."
                 });
         }
 
@@ -82,7 +79,7 @@ internal static class DeliveryInstructionsEndpoints
             TrackingNumber = tracking.Length == 0 ? null : tracking,
             SpecialHandling = specialHandling.Length == 0 ? null : specialHandling,
             Version = delivery.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(delivery).CurrentValues.SetValues(updated);
@@ -100,14 +97,14 @@ internal static class DeliveryInstructionsEndpoints
                     delivery.Carrier,
                     delivery.TrackingNumber,
                     delivery.ShippingInstructions,
-                    delivery.SpecialHandling,
+                    delivery.SpecialHandling
                 },
                 new
                 {
                     updated.Carrier,
                     updated.TrackingNumber,
                     updated.ShippingInstructions,
-                    updated.SpecialHandling,
+                    updated.SpecialHandling
                 }),
             cancellationToken);
 

@@ -1,7 +1,7 @@
+using System.Globalization;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Sales;
@@ -67,7 +67,7 @@ internal static class PickTaskValidation
             x.WarehouseId,
             x.StorageLocationId,
             x.LotId,
-            x.SerialId,
+            x.SerialId
         }))
         {
             var required = Amounts.RoundQuantity(group.Sum(x => x.Quantity));
@@ -99,8 +99,8 @@ internal static class PickTaskValidation
                 "The picked quantity exceeds the remaining stock reservation for the line, location, and tracking identity.",
                 new Dictionary<string, string>
                 {
-                    [$"{field}.quantity.value"] = reserved.ToString("0.000000"),
-                    ["salesOrderLineId"] = group.Key.OrderLineId.ToString(),
+                    [$"{field}.quantity.value"] = reserved.ToString("0.000000", CultureInfo.InvariantCulture),
+                    ["salesOrderLineId"] = group.Key.OrderLineId.ToString()
                 });
         }
     }
@@ -159,7 +159,7 @@ internal static class PickTaskValidation
                 line.ItemId,
                 line.StorageLocationId,
                 line.LotId,
-                line.SerialId,
+                line.SerialId
             });
 
         foreach (var group in groups)
@@ -198,8 +198,8 @@ internal static class PickTaskValidation
                 new Dictionary<string, string>
                 {
                     ["lines"] = group.First().Id.ToString(),
-                    ["onHand"] = onHand.ToString("0.000000"),
-                    ["required"] = required.ToString("0.000000"),
+                    ["onHand"] = onHand.ToString("0.000000", CultureInfo.InvariantCulture),
+                    ["required"] = required.ToString("0.000000", CultureInfo.InvariantCulture)
                 });
         }
     }

@@ -1,17 +1,4 @@
 using System.Globalization;
-using System.Net.Http;
-using System.Net.Http.Json;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.AspNetCore.Components.Forms;
-using Microsoft.AspNetCore.Components.Routing;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.Virtualization;
-using Microsoft.JSInterop;
-using ManufacturingWorks.Web;
-using ManufacturingWorks.Web.Components;
-using ManufacturingWorks.Web.Components.Layout;
 using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
@@ -94,7 +81,7 @@ public partial class Tax
     private DateOnly _reportFrom = new(2026, 12, 1);
     private DateOnly _reportTo = new(2026, 12, 31);
 
-    private bool _canManage => Session.HasPermission("accounting.subledger.manage");
+    private bool CanManage => Session.HasPermission("accounting.subledger.manage");
 
     private string AccountRole => _newKind == "input" ? "tax_input" : "tax_output";
 
@@ -344,7 +331,7 @@ public partial class Tax
                 isInclusive,
                 isActive,
                 jurisdiction,
-                reportCode,
+                reportCode
             },
             taxCode.Version);
 
@@ -400,7 +387,7 @@ public partial class Tax
                 recoverable = _newKind == "withholding" ? false : _newRecoverable,
                 isInclusive = _newKind == "withholding" ? false : _newInclusive,
                 jurisdiction = string.IsNullOrWhiteSpace(_newJurisdiction) ? null : _newJurisdiction.Trim().ToUpperInvariant(),
-                reportCode = string.IsNullOrWhiteSpace(_newReportCode) ? null : _newReportCode.Trim().ToUpperInvariant(),
+                reportCode = string.IsNullOrWhiteSpace(_newReportCode) ? null : _newReportCode.Trim().ToUpperInvariant()
             });
 
         _busy = false;

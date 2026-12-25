@@ -1,4 +1,3 @@
-using ManufacturingWorks.SharedKernel;
 
 namespace ManufacturingWorks.Inventory;
 
@@ -40,8 +39,8 @@ internal static class DirectedWarehousePlanner
                      .OrderBy(x => x.PickPriority)
                      .ThenBy(x => x.LotExpiresAt ?? DateTimeOffset.MaxValue)
                      .ThenBy(x => x.LocationCode, StringComparer.Ordinal)
-                     .ThenBy(x => x.LotId?.ToString("N") ?? "")
-                     .ThenBy(x => x.SerialId?.ToString("N") ?? ""))
+                     .ThenBy(x => x.LotId?.ToString("N") ?? "", StringComparer.Ordinal)
+                     .ThenBy(x => x.SerialId?.ToString("N") ?? "", StringComparer.Ordinal))
         {
             if (remaining <= 0)
             {

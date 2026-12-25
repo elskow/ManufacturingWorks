@@ -1,16 +1,4 @@
-using System.Net.Http;
-using System.Net.Http.Json;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.AspNetCore.Components.Forms;
-using Microsoft.AspNetCore.Components.Routing;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.Virtualization;
-using Microsoft.JSInterop;
-using ManufacturingWorks.Web;
-using ManufacturingWorks.Web.Components;
-using ManufacturingWorks.Web.Components.Layout;
 using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
@@ -39,7 +27,7 @@ public partial class Units
     private string? _editingUomCode;
     private string _editUomName = "";
 
-    private bool _canManageUoms => Session.HasPermission("masterdata.uom.manage");
+    private bool CanManageUoms => Session.HasPermission("masterdata.uom.manage");
 
     private string _selectedBaseUom = "";
     private Guid? _selectedItemId;
@@ -61,7 +49,7 @@ public partial class Units
             {
                 "active" => x.IsActive,
                 "inactive" => !x.IsActive,
-                _ => true,
+                _ => true
             })
             .OrderBy(x => x.Code, StringComparer.OrdinalIgnoreCase);
 
@@ -203,7 +191,7 @@ public partial class Units
         var result = await Api.PostAsync<Uom>("uoms", new
         {
             code = _newUomCode.Trim(),
-            name = _newUomName.Trim(),
+            name = _newUomName.Trim()
         });
 
         _busy = false;
@@ -240,7 +228,7 @@ public partial class Units
                 fromUom = _selectedBaseUom,
                 toUom = _newAlternateUom.Trim(),
                 factor = _newFactor.Trim(),
-                itemId,
+                itemId
             });
 
         _busy = false;
@@ -286,7 +274,7 @@ public partial class Units
                 fromUom = conversion.FromUom,
                 toUom = conversion.ToUom,
                 factor = _editConversionFactor.Trim(),
-                itemId = conversion.ItemId,
+                itemId = conversion.ItemId
             },
             conversion.Version);
 

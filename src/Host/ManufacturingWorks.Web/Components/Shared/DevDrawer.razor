@@ -23,12 +23,12 @@
                                 class="inline-grid size-6 cursor-pointer place-items-center rounded-md text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
                                 @onclick="RefreshAsync" disabled="@_busy" title="@UiText.T("Refresh the API probe")"
                                 aria-label="@UiText.T("Refresh the API probe")">
-                            <Blazicon Svg="@(Lucide.RefreshCw.WithSize("12px"))" aria-hidden="true" focusable="false" />
+                            <Blazicon Svg="@(RefreshCw.WithSize("12px"))" aria-hidden="true" focusable="false" />
                         </button>
                         <button type="button"
                                 class="inline-grid size-6 cursor-pointer place-items-center rounded-md text-muted transition-colors hover:bg-surface-2 hover:text-ink"
                                 @onclick="CloseAsync" title="@UiText.T("Close (Esc)")" aria-label="@UiText.T("Close the development console")">
-                            <Blazicon Svg="@(Lucide.X.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                            <Blazicon Svg="@(X.WithSize("13px"))" aria-hidden="true" focusable="false" />
                         </button>
                     </div>
                 </header>
@@ -136,7 +136,7 @@
                                                                 class="inline-grid size-5 shrink-0 cursor-pointer place-items-center rounded text-muted transition-colors hover:bg-surface-2 hover:text-ink"
                                                                 @onclick="CopyTenantAsync" aria-label="@UiText.T("Copy the tenant identifier")">
                                                             <Blazicon
-                                                            Svg="@(Copied == "tenant" ? Lucide.Check.WithSize("11px") : Lucide.Copy.WithSize("11px"))"
+                                                            Svg="@(Copied == "tenant" ? Check.WithSize("11px") : Copy.WithSize("11px"))"
                                                             aria-hidden="true" focusable="false" />
                                                         </button>
                                                     }
@@ -193,7 +193,7 @@
                                                                         @onclick="() => CopyEntityAsync(entity)"
                                                                          aria-label="@UiText.T("Copy the identifier of {0}", entity.Code)">
                                                                     <Blazicon
-                                                                    Svg="@(Copied == entity.Code ? Lucide.Check.WithSize("11px") : Lucide.Copy.WithSize("11px"))"
+                                                                    Svg="@(Copied == entity.Code ? Check.WithSize("11px") : Copy.WithSize("11px"))"
                                                                     aria-hidden="true" focusable="false" />
                                                                 </button>
                                                             </div>
@@ -271,7 +271,7 @@
                         <kbd
                             class="rounded border border-line bg-surface-2 px-1.5 py-0.5 text-[0.625rem] font-normal text-muted max-sm:hidden">Ctrl
                             + ⇧ + D</kbd>
-                            <Blazicon Svg="@((_open ? Lucide.ChevronDown : Lucide.ChevronUp).WithSize("12px"))" class="text-muted"
+                            <Blazicon Svg="@((_open ? ChevronDown : ChevronUp).WithSize("12px"))" class="text-muted"
                                       aria-hidden="true" focusable="false" />
                         </button>
                     </div>

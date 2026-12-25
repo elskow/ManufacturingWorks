@@ -1,7 +1,6 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
-using ManufacturingWorks.Web.Components.Pages.Accounting.Panels;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Accounting.Panels.CustomerCreditNotes;
@@ -22,12 +21,12 @@ public partial class CreditNoteCreate
 
     [Parameter] public EventCallback<CustomerCreditNote> OnCreated { get; set; }
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
     private Guid? _creditCustomerId;
     private Guid? _creditInvoiceId;
     private Guid? _creditItemId;
-    private string _creditDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _creditDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private string _creditReason = "";
     private string _creditDescription = "";
     private string _creditQuantity = "1";
@@ -273,12 +272,12 @@ public partial class CreditNoteCreate
                         unitPrice = new
                         {
                             amount = review.UnitPrice.ToString("0.0000", CultureInfo.InvariantCulture),
-                            currency = review.Currency,
+                            currency = review.Currency
                         },
                         taxCode = review.TaxCode,
-                        description = review.Description,
-                    },
-                },
+                        description = review.Description
+                    }
+                }
             },
             idempotencyKey: AccountingInputs.NewKey("customer_credit_note"));
 
@@ -300,7 +299,7 @@ public partial class CreditNoteCreate
         _creditInvoiceId = null;
         _reviewing = false;
         _review = null;
-        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-credit-note");
+        await Js.InvokeVoidAsync("mwShell.closeCreatePanel", "create-credit-note");
         await OnCreated.InvokeAsync(result.Value);
     }
 

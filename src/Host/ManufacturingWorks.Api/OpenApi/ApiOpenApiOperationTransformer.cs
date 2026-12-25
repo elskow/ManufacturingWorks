@@ -282,7 +282,7 @@ internal sealed class ApiOpenApiOperationTransformer : IOpenApiOperationTransfor
             ? string.Empty
             : $"{tag.ToLowerInvariant()}.";
 
-        return prefix + builder.ToString();
+        return prefix + builder;
     }
 
     private static string ToPascal(string value)

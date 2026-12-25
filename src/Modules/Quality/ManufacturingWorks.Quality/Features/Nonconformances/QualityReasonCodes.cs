@@ -1,10 +1,8 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Quality;
 
@@ -19,7 +17,7 @@ internal static class QualityReasonCodes
         ("SHORT_WEIGHT", "Short weight or quantity"),
         ("TEMPERATURE_DEVIATION", "Temperature deviation"),
         ("VISUAL_DEFECT", "Visual defect"),
-        ("WRONG_ITEM", "Wrong item"),
+        ("WRONG_ITEM", "Wrong item")
     ];
 
     internal static async Task EnsureSeededAsync(
@@ -55,7 +53,7 @@ internal static class QualityReasonCodes
                 Description = x.Description,
                 IsActive = true,
                 Version = 1,
-                CreatedAt = now,
+                CreatedAt = now
             }));
 
             await database.SaveChangesAsync(cancellationToken);
@@ -184,7 +182,7 @@ internal static class QualityReasonCodeEndpoints
         {
             Description = description,
             IsActive = isActive,
-            Version = reasonCode.Version + 1,
+            Version = reasonCode.Version + 1
         };
 
         database.Entry(reasonCode).CurrentValues.SetValues(updated);
@@ -282,7 +280,7 @@ internal static class QualityReasonCodeEndpoints
             Description = description,
             IsActive = true,
             Version = 1,
-            CreatedAt = DateTimeOffset.UtcNow,
+            CreatedAt = DateTimeOffset.UtcNow
         };
 
         database.QualityReasonCodes.Add(reasonCode);

@@ -7,7 +7,7 @@ namespace ManufacturingWorks.Web.Components.Pages.Quality;
 
 public partial class QualityResultsSheet
 {
-    [Parameter, EditorRequired] public Inspection Inspection { get; set; } = default!;
+    [Parameter, EditorRequired] public Inspection Inspection { get; set; } = null!;
 
     [Parameter] public bool DefaultPassed { get; set; } = true;
 
@@ -15,9 +15,9 @@ public partial class QualityResultsSheet
 
     [Parameter] public EventCallback OnCancel { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -166,7 +166,7 @@ public partial class QualityResultsSheet
 
         await CircuitClosed.IgnoreAsync(async () =>
         {
-            var raw = await JS.InvokeAsync<string?>("mwShell.loadQualityDraft", DraftKey(_selectedSample));
+            var raw = await Js.InvokeAsync<string?>("mwShell.loadQualityDraft", DraftKey(_selectedSample));
 
             if (string.IsNullOrWhiteSpace(raw))
             {
@@ -204,7 +204,7 @@ public partial class QualityResultsSheet
         var payload = JsonSerializer.Serialize(draft, JsonOptions);
 
         await CircuitClosed.IgnoreAsync(async () =>
-            await JS.InvokeVoidAsync("mwShell.saveQualityDraft", DraftKey(_selectedSample), payload));
+            await Js.InvokeVoidAsync("mwShell.saveQualityDraft", DraftKey(_selectedSample), payload));
     }
 
     private async Task SetOutcomeAsync(ResultRow row, bool passed)
@@ -270,7 +270,7 @@ public partial class QualityResultsSheet
                     observation = string.IsNullOrWhiteSpace(row.Observation) ? null : row.Observation.Trim(),
                     passed = row.Passed,
                     equipmentId = _equipmentId,
-                    sampleNumber = _selectedSample,
+                    sampleNumber = _selectedSample
                 },
                 ifMatch: _version);
 
@@ -304,7 +304,7 @@ public partial class QualityResultsSheet
         _busy = false;
         _rows = BuildRows(_selectedSample);
         await CircuitClosed.IgnoreAsync(async () =>
-            await JS.InvokeVoidAsync("mwShell.clearQualityDraft", DraftKey(_selectedSample)));
+            await Js.InvokeVoidAsync("mwShell.clearQualityDraft", DraftKey(_selectedSample)));
 
         if (Enumerable.Range(1, _sampleCount).All(IsSampleComplete))
         {
@@ -312,7 +312,7 @@ public partial class QualityResultsSheet
             {
                 foreach (var sampleNumber in Enumerable.Range(1, _sampleCount))
                 {
-                    await JS.InvokeVoidAsync("mwShell.clearQualityDraft", DraftKey(sampleNumber));
+                    await Js.InvokeVoidAsync("mwShell.clearQualityDraft", DraftKey(sampleNumber));
                 }
             });
             await OnCompleted.InvokeAsync(UiText.T("Results recorded on {0}.", Inspection.InspectionNumber));

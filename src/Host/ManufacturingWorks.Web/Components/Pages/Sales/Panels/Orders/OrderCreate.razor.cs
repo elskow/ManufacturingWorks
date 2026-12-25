@@ -7,11 +7,11 @@ namespace ManufacturingWorks.Web.Components.Pages.Sales.Panels.Orders;
 
 public partial class OrderCreate
 {
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
     [Parameter] public Guid? EntityId { get; set; }
 
@@ -58,13 +58,13 @@ public partial class OrderCreate
     private bool IsQuotationDerived => _sourceQuotationId is not null;
 
     private IEnumerable<BusinessPartner> Customers =>
-        Partners.Where(x => x.IsActive && x.IsCustomer).OrderBy(x => x.Code);
+        Partners.Where(x => x.IsActive && x.IsCustomer).OrderBy(x => x.Code, StringComparer.Ordinal);
 
     private IEnumerable<Item> SellableItems =>
-        Items.Where(x => x.IsActive).OrderBy(x => x.Code);
+        Items.Where(x => x.IsActive).OrderBy(x => x.Code, StringComparer.Ordinal);
 
     private IEnumerable<Warehouse> WarehousesForEntity =>
-        Warehouses.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code);
+        Warehouses.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code, StringComparer.Ordinal);
 
     private Guid? DefaultWarehouseId() =>
         WarehousesForEntity.FirstOrDefault(x => x.DefaultStorageLocationId is not null)?.Id
@@ -114,7 +114,7 @@ public partial class OrderCreate
         }
 
         _pendingOpen = false;
-        await CircuitClosed.IgnoreAsync(() => JS.InvokeVoidAsync("mwShell.openCreatePanel", "create-sales-order").AsTask());
+        await CircuitClosed.IgnoreAsync(() => Js.InvokeVoidAsync("mwShell.openCreatePanel", "create-sales-order").AsTask());
     }
 
     private async Task ApplyQuotationToOrderAsync()
@@ -147,7 +147,7 @@ public partial class OrderCreate
                 UnitPrice = (line.Quantity.Amount == 0
                         ? line.UnitPrice.AmountValue
                         : line.LineAmount.AmountValue / line.Quantity.Amount)
-                    .ToString("0.####", CultureInfo.InvariantCulture),
+                    .ToString("0.####", CultureInfo.InvariantCulture)
             })
             .ToList();
 
@@ -414,7 +414,7 @@ public partial class OrderCreate
             _shipToCountryCode,
             _shipToContactName,
             _shipToContactEmail,
-            _shipToContactPhone,
+            _shipToContactPhone
         };
         object? shipTo = shipToValues.Any(value => !string.IsNullOrWhiteSpace(value))
             ? new
@@ -427,7 +427,7 @@ public partial class OrderCreate
                 countryCode = _shipToCountryCode.Trim(),
                 contactName = _shipToContactName.Trim(),
                 contactEmail = _shipToContactEmail.Trim(),
-                contactPhone = _shipToContactPhone.Trim(),
+                contactPhone = _shipToContactPhone.Trim()
             }
             : null;
 
@@ -481,7 +481,7 @@ public partial class OrderCreate
                 ["itemId"] = item.Id,
                 ["quantity"] = new { value = line.Quantity, uom },
                 ["uom"] = uom,
-                ["warehouseId"] = lineWarehouseId,
+                ["warehouseId"] = lineWarehouseId
             };
 
             if (line.StorageLocationId is { } storageLocationId)
@@ -568,7 +568,7 @@ public partial class OrderCreate
             customerPurchaseOrderNumber = string.IsNullOrWhiteSpace(_customerPurchaseOrderNumber) ? null : _customerPurchaseOrderNumber.Trim(),
             customerPurchaseOrderDate,
             shipTo,
-            lines,
+            lines
         });
         _busy = false;
 

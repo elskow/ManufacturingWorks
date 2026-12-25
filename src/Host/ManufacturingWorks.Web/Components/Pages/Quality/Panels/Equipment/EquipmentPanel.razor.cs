@@ -12,9 +12,9 @@ public partial class EquipmentPanel
 
     [Parameter] public string Timezone { get; set; } = "";
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     private bool _loading = true;
     private bool _busy;
@@ -44,9 +44,9 @@ public partial class EquipmentPanel
     private List<CalibrationRecord> _history = [];
     private bool _historyLoading;
 
-    private bool _canManage => Session.HasPermission("quality.equipment.manage");
+    private bool CanManage => Session.HasPermission("quality.equipment.manage");
 
-    private bool _canReturnToService =>
+    private bool CanReturnToService =>
         Session.HasPermission("quality.equipment.manage")
         && Session.HasPermission("quality.plan.manage");
 
@@ -292,7 +292,7 @@ public partial class EquipmentPanel
                 name = _name.Trim(),
                 serialNumber = string.IsNullOrWhiteSpace(_serialNumber) ? null : _serialNumber.Trim(),
                 location = string.IsNullOrWhiteSpace(_location) ? null : _location.Trim(),
-                calibrationIntervalDays = intervalDays,
+                calibrationIntervalDays = intervalDays
             });
         _busy = false;
 
@@ -327,7 +327,7 @@ public partial class EquipmentPanel
                 name = _name.Trim(),
                 location = _location.Trim(),
                 calibrationIntervalDays = intervalDays,
-                status = _status,
+                status = _status
             },
             ifMatch: equipment.Version);
         _busy = false;
@@ -385,7 +385,7 @@ public partial class EquipmentPanel
                 certificateReference = string.IsNullOrWhiteSpace(_certificateReference) ? null : _certificateReference.Trim(),
                 notes = string.IsNullOrWhiteSpace(_notes) ? null : _notes.Trim(),
                 nextDueAt,
-                returnToService = _canReturnToService && _returnToService,
+                returnToService = CanReturnToService && _returnToService
             },
             ifMatch: equipment.Version);
         _busy = false;

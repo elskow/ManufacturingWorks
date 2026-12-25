@@ -13,7 +13,7 @@ internal static class TenantExportEndpoint
 {
     private static readonly JsonSerializerOptions ManifestJson = new()
     {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
     internal static async Task<IResult> Export(
@@ -104,7 +104,7 @@ internal static class TenantExportEndpoint
                         redactedColumns = TenantSnapshotExport.RedactedColumns,
                         excludedTables = PlatformTenantExportContributor.ExcludedTables.OrderBy(x => x, StringComparer.Ordinal).ToArray(),
                         entries,
-                        warnings = sink.Warnings.ToArray(),
+                        warnings = sink.Warnings.ToArray()
                     },
                     cancellationToken);
             }
@@ -124,11 +124,11 @@ internal static class TenantExportEndpoint
                     {
                         exportId,
                         format = TenantSnapshotExport.SchemaName,
-                        modules = orderedContributors.Select(x => x.Module).ToArray(),
+                        modules = orderedContributors.Select(x => x.Module).ToArray()
                     },
                     ManifestJson),
                 CorrelationId = httpContext.TraceIdentifier,
-                OccurredAt = now,
+                OccurredAt = now
             });
             await database.SaveChangesAsync(cancellationToken);
 
@@ -166,7 +166,7 @@ internal static class TenantExportEndpoint
 
     private sealed class TenantExportSink(ZipArchive archive) : ITenantExportSink
     {
-        private readonly HashSet<string> paths = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _paths = new(StringComparer.Ordinal);
 
         internal List<string> Entries { get; } = [];
         internal List<string> Warnings { get; } = [];
@@ -181,7 +181,7 @@ internal static class TenantExportEndpoint
                 throw new InvalidOperationException("A tenant export entry path must be a relative path inside the archive.");
             }
 
-            if (!paths.Add(path))
+            if (!_paths.Add(path))
             {
                 throw new InvalidOperationException($"The tenant export already contains an entry at {path}.");
             }

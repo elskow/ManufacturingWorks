@@ -4,7 +4,6 @@ using System.Text;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -41,7 +40,7 @@ public sealed class StockAvailabilityReader(
         {
             Ownership = ownership,
             OwnerPartyId = ownerPartyId,
-            StockStatus = status,
+            StockStatus = status
         };
         var rows = await QueryAsync(tenantId, normalized, null, null, cancellationToken);
         var catalog = await CatalogAsync(tenantId, rows, cancellationToken);
@@ -101,7 +100,7 @@ public sealed class StockAvailabilityReader(
         {
             Ownership = ownership,
             OwnerPartyId = ownerPartyId,
-            StockStatus = status,
+            StockStatus = status
         };
         var rows = await QueryAsync(tenantId, normalized, limit, cursor, cancellationToken);
         var hasMore = rows.Count > limit;
@@ -266,7 +265,7 @@ public sealed class StockAvailabilityReader(
                 AvailableQuantity = g.Sum(x => x.StockStatus == StockStatuses.Available ? x.Quantity : 0m),
                 AvailableReserved = g.Sum(x => x.StockStatus == StockStatuses.Available ? x.Reserved : 0m),
                 HasAvailable = g.Any(x => x.StockStatus == StockStatuses.Available),
-                DominantStatus = g.Max(x => x.StockStatus) ?? StockStatuses.Available,
+                DominantStatus = g.Max(x => x.StockStatus) ?? StockStatuses.Available
             });
 
         if (cursor is { } after)
@@ -373,7 +372,7 @@ internal static class StockAvailabilityEndpoint
                 new Dictionary<string, string>
                 {
                     ["legalEntityId"] = legalEntityId is null ? "Required." : "Present.",
-                    ["storageLocationId"] = storageLocationId is null ? "Required." : "Present.",
+                    ["storageLocationId"] = storageLocationId is null ? "Required." : "Present."
                 });
         }
 

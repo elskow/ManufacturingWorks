@@ -143,7 +143,7 @@ public partial class AccountingOverview
             UiText.T("1–30 days"),
             UiText.T("31–60 days"),
             UiText.T("61–90 days"),
-            UiText.T("90+ days"),
+            UiText.T("90+ days")
         ];
         return labels.Select((label, index) => new AgingBucket(label, counts[index], buckets[index])).ToList();
     }

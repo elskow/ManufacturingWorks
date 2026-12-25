@@ -17,7 +17,7 @@
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted tabular-nums">@_returns.Count</span>
         </div>
         <div class="flex items-center gap-2">
-            @if (_canReturn && ReturnableDeliveries.Count > 0)
+            @if (CanReturn && ReturnableDeliveries.Count > 0)
             {
                 <CreatePanelLink PanelId="create-sales-return" Label="@UiText.T("SalesReturn.New")" />
             }
@@ -28,13 +28,13 @@
     {
         @if (ReturnableDeliveries.Count > 0)
         {
-            <EmptyState Icon="Lucide.Undo2"
+            <EmptyState Icon="Undo2"
                         Title="@UiText.T("No sales returns")"
                         Description="@UiText.T("Create a return when delivered goods come back from a customer.")" />
         }
         else
         {
-            <EmptyState Icon="Lucide.Undo2"
+            <EmptyState Icon="Undo2"
                         Title="@UiText.T("No sales returns")"
                         Description="@UiText.T("A return starts from a confirmed delivery that still has quantity to come back. Confirm a delivery first.")"
                         Href="@($"/sales/deliveries?entity={EntityId}")"
@@ -120,10 +120,10 @@
                                 <td>@salesReturn.Lines.Count</td>
                                 <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation @onkeydown:stopPropagation>
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectReturnAsync(salesReturn)" disabled="@_busy">
-                                        <Blazicon Svg="@(Lucide.List.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                        <Blazicon Svg="@(List.WithSize("13px"))" aria-hidden="true" focusable="false" />
                                         <span>@(isSelected ? UiText.T("Hide") : UiText.T("Details"))</span>
                                     </button>
-                                    @if (salesReturn.Status == "draft" && _canReturn)
+                                    @if (salesReturn.Status == "draft" && CanReturn)
                                     {
                                         <ConfirmAction Label="@UiText.T("Authorize")" Variant="primary"
                                                        Prompt="@UiText.T("Authorize this return and receive the stock?")"
@@ -169,7 +169,7 @@
                         </div>
                         <div class="flex flex-wrap gap-1.5">
                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectReturnAsync(salesReturn)" disabled="@_busy">@UiText.T("Open details")</button>
-                            @if (salesReturn.Status == "draft" && _canReturn)
+                            @if (salesReturn.Status == "draft" && CanReturn)
                             {
                                 <ConfirmAction Label="@UiText.T("Authorize")" Variant="primary"
                                                Prompt="@UiText.T("Authorize this return and receive the stock?")"
@@ -192,11 +192,11 @@
         }
     }
 
-    @if (_canReturn && ReturnableDeliveries.Count > 0)
+    @if (CanReturn && ReturnableDeliveries.Count > 0)
     {
         <ReturnCreate @key="EntityId" Orders="_orders" Deliveries="_deliveries" Items="_items" Returns="_returns" OnCreated="OnReturnCreatedAsync" />
     }
-    else if (_canReturn && _returns.Count > 0)
+    else if (CanReturn && _returns.Count > 0)
     {
         <p class="mt-4 mb-0 text-xs text-muted">@UiText.T("Every confirmed delivery has been fully returned. Nothing is waiting to come back.")</p>
     }

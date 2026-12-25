@@ -26,7 +26,7 @@ internal static class CultureEndpoints
                     IsEssential = true,
                     SameSite = SameSiteMode.Lax,
                     Secure = http.Request.IsHttps,
-                    Path = "/",
+                    Path = "/"
                 });
 
             return Results.Redirect(LocalReturnUrl(returnUrl) ?? "/");

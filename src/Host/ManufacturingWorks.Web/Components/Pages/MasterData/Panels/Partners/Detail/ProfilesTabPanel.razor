@@ -17,7 +17,7 @@
                                         @if (!Selected!.IsCustomer)
                                         {
                                             <p class="m-0 rounded-control border border-dashed border-line bg-surface px-3 py-2.5 text-xs text-muted">
-                                                @((Microsoft.AspNetCore.Components.MarkupString)UiText.T("Enable the {0} on the Identity tab first.", "<strong class='text-ink'>" + UiText.T("Customer role") + "</strong>"))
+                                                @((MarkupString)UiText.T("Enable the {0} on the Identity tab first.", "<strong class='text-ink'>" + UiText.T("Customer role") + "</strong>"))
                                             </p>
                                         }
                                         else if (CanManage)
@@ -96,7 +96,7 @@
                                                 <div><dt>@UiText.T("Sales currency")</dt><dd>@Display.Text(_customerProfile.SalesCurrencyCode)</dd></div>
                                                 <div><dt>@UiText.T("Price list")</dt><dd>@PriceListLabel(_customerProfile.PriceListId)</dd></div>
                                                 <div><dt>@UiText.T("Credit limit reference")</dt><dd>@Display.Text(_customerProfile.CreditLimitReference)</dd></div>
-                                                <div><dt>@UiText.T("Due date preview")</dt><dd>@(_customerProfile.DueDatePreview is { } due ? due.ToString("yyyy-MM-dd") : UiText.T("None"))</dd></div>
+                                                <div><dt>@UiText.T("Due date preview")</dt><dd>@(_customerProfile.DueDatePreview is { } due ? due.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : UiText.T("None"))</dd></div>
                                             </dl>
                                         }
                                         else
@@ -121,7 +121,7 @@
                                         @if (!Selected!.IsSupplier)
                                         {
                                             <p class="m-0 rounded-control border border-dashed border-line bg-surface px-3 py-2.5 text-xs text-muted">
-                                                @((Microsoft.AspNetCore.Components.MarkupString)UiText.T("Enable the {0} on the Identity tab first.", "<strong class='text-ink'>" + UiText.T("Supplier role") + "</strong>"))
+                                                @((MarkupString)UiText.T("Enable the {0} on the Identity tab first.", "<strong class='text-ink'>" + UiText.T("Supplier role") + "</strong>"))
                                             </p>
                                         }
                                         else if (CanManage)

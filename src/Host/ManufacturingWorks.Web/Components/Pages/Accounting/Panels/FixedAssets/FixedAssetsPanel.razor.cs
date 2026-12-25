@@ -12,9 +12,9 @@ public partial class FixedAssetsPanel
 
     [Parameter] public string Currency { get; set; } = "";
 
-    private bool _canManage => Session.HasPermission("accounting.subledger.manage");
+    private bool CanManage => Session.HasPermission("accounting.subledger.manage");
 
-    private bool _canPost => Session.HasPermission("accounting.journal.post");
+    private bool CanPost => Session.HasPermission("accounting.journal.post");
 
     private bool _loading = true;
     private bool _busy;
@@ -28,8 +28,8 @@ public partial class FixedAssetsPanel
     private string _code = "";
     private string _name = "";
     private string _category = "";
-    private string _acquired = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
-    private string _placed = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _acquired = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string _placed = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private string _cost = "";
     private string _salvage = "0";
     private string _lifeMonths = "60";
@@ -38,10 +38,10 @@ public partial class FixedAssetsPanel
     private string _expenseAccountId = "";
     private string _locationNote = "";
 
-    private string _runDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _runDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private FixedAsset? _disposeAsset;
-    private string _disposeDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _disposeDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private string _disposeProceeds = "0";
     private string _disposeAccountId = "";
 
@@ -118,7 +118,7 @@ public partial class FixedAssetsPanel
             return;
         }
 
-        if (!int.TryParse(_lifeMonths.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var lifeMonths)
+        if (!int.TryParse(_lifeMonths.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var lifeMonths)
             || lifeMonths < 1)
         {
             _actionProblem = AccountingInputs.Missing("usefulLifeMonths", UiText.T("Enter a useful life of at least one month."));
@@ -133,8 +133,8 @@ public partial class FixedAssetsPanel
             return;
         }
 
-        if (!DateOnly.TryParseExact(_acquired, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var acquired)
-            || !DateOnly.TryParseExact(_placed, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var placed))
+        if (!DateOnly.TryParseExact(_acquired, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var acquired)
+            || !DateOnly.TryParseExact(_placed, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var placed))
         {
             _actionProblem = AccountingInputs.Missing("acquisitionDate", UiText.T("Choose valid acquisition and placed-in-service dates."));
             return;
@@ -150,15 +150,15 @@ public partial class FixedAssetsPanel
                 code = _code.Trim(),
                 name = _name.Trim(),
                 category = NullIfEmpty(_category),
-                acquisitionDate = acquired.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
-                placedInServiceDate = placed.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
-                costAmount = new { amount = cost.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture), currency = Currency },
-                salvageAmount = new { amount = salvageValue.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture), currency = Currency },
+                acquisitionDate = acquired.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                placedInServiceDate = placed.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                costAmount = new { amount = cost.ToString("0.0000", CultureInfo.InvariantCulture), currency = Currency },
+                salvageAmount = new { amount = salvageValue.ToString("0.0000", CultureInfo.InvariantCulture), currency = Currency },
                 usefulLifeMonths = lifeMonths,
                 assetAccountId,
                 accumulatedDepreciationAccountId = accumAccountId,
                 depreciationExpenseAccountId = expenseAccountId,
-                locationNote = NullIfEmpty(_locationNote),
+                locationNote = NullIfEmpty(_locationNote)
             },
             idempotencyKey: $"fixed-asset-{Guid.NewGuid():N}");
 
@@ -187,7 +187,7 @@ public partial class FixedAssetsPanel
             return;
         }
 
-        if (!DateOnly.TryParseExact(_runDate, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var asOf))
+        if (!DateOnly.TryParseExact(_runDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var asOf))
         {
             _actionProblem = AccountingInputs.Missing("asOfDate", UiText.T("Choose the depreciation date."));
             return;
@@ -200,7 +200,7 @@ public partial class FixedAssetsPanel
             new
             {
                 legalEntityId = entityId,
-                asOfDate = asOf.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                asOfDate = asOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
             },
             idempotencyKey: $"depreciation-{entityId:N}-{asOf:yyyy-MM-dd}");
 
@@ -221,7 +221,7 @@ public partial class FixedAssetsPanel
     private void BeginDispose(FixedAsset asset)
     {
         _disposeAsset = asset;
-        _disposeDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+        _disposeDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         _disposeProceeds = "0";
         _disposeAccountId = "";
         _actionProblem = null;
@@ -259,7 +259,7 @@ public partial class FixedAssetsPanel
             return;
         }
 
-        if (!DateOnly.TryParseExact(_disposeDate, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var date))
+        if (!DateOnly.TryParseExact(_disposeDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
         {
             _actionProblem = AccountingInputs.Missing("date", UiText.T("Choose the disposal date."));
             return;
@@ -271,9 +271,9 @@ public partial class FixedAssetsPanel
             $"fixed-assets/{asset.Id}/dispose",
             new
             {
-                date = date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
-                proceedsAmount = new { amount = proceedsValue.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture), currency = Currency },
-                proceedsAccountId,
+                date = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                proceedsAmount = new { amount = proceedsValue.ToString("0.0000", CultureInfo.InvariantCulture), currency = Currency },
+                proceedsAccountId
             },
             idempotencyKey: $"dispose-{asset.Id:N}",
             ifMatch: asset.Version);

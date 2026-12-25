@@ -16,7 +16,7 @@ public static class Display
         ["GBP"] = new("£", ',', '.', 2),
         ["JPY"] = new("¥", ',', '.', 0),
         ["CNY"] = new("CN¥", ',', '.', 2),
-        ["AUD"] = new("A$", ',', '.', 2),
+        ["AUD"] = new("A$", ',', '.', 2)
     };
 
     public static string Quantity(QuantityValue quantity) =>

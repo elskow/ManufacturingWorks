@@ -1,5 +1,4 @@
 using ManufacturingWorks.Contracts.Inventory;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 

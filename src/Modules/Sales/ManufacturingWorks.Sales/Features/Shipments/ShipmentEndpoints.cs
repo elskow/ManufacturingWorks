@@ -1,10 +1,8 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Sales;
 
@@ -116,7 +114,7 @@ internal static class ShipmentEndpoints
                     "status is not a shipment status.",
                     new Dictionary<string, string>
                     {
-                        ["status"] = "planned, in_transit, delivered, or cancelled.",
+                        ["status"] = "planned, in_transit, delivered, or cancelled."
                     });
             }
 
@@ -211,7 +209,7 @@ internal static class ShipmentEndpoints
             deliveryRequestId,
             carrier,
             trackingNumber,
-            estimatedDeliveryAt,
+            estimatedDeliveryAt
         });
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
@@ -291,7 +289,7 @@ internal static class ShipmentEndpoints
                     {
                         ["shipmentId"] = activeShipment.Id.ToString(),
                         ["shipmentNumber"] = activeShipment.ShipmentNumber,
-                        ["status"] = activeShipment.Status,
+                        ["status"] = activeShipment.Status
                     });
             }
 
@@ -328,7 +326,7 @@ internal static class ShipmentEndpoints
                 Key = idempotencyKey,
                 ResourceId = shipment.Id,
                 RequestFingerprint = fingerprint,
-                CreatedAt = now,
+                CreatedAt = now
             });
 
             try
@@ -373,7 +371,7 @@ internal static class ShipmentEndpoints
                     shipment.DeliveryRequestId,
                     shipment.Carrier,
                     shipment.TrackingNumber,
-                    shipment.Status,
+                    shipment.Status
                 }),
             cancellationToken);
 
@@ -448,7 +446,7 @@ internal static class ShipmentEndpoints
             TrackingNumber = trackingNumber,
             EstimatedDeliveryAt = estimatedDeliveryAt,
             Version = shipment.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
         database.Entry(shipment).CurrentValues.SetValues(updated);
 
@@ -479,13 +477,13 @@ internal static class ShipmentEndpoints
                 {
                     shipment.Carrier,
                     shipment.TrackingNumber,
-                    shipment.EstimatedDeliveryAt,
+                    shipment.EstimatedDeliveryAt
                 },
                 new
                 {
                     updated.Carrier,
                     updated.TrackingNumber,
-                    updated.EstimatedDeliveryAt,
+                    updated.EstimatedDeliveryAt
                 }),
             cancellationToken);
 
@@ -551,7 +549,7 @@ internal static class ShipmentEndpoints
                 new Dictionary<string, string>
                 {
                     ["status"] = delivery.Status,
-                    ["stockPostingId"] = delivery.StockPostingId?.ToString() ?? "",
+                    ["stockPostingId"] = delivery.StockPostingId?.ToString() ?? ""
                 });
         }
 
@@ -630,7 +628,7 @@ internal static class ShipmentEndpoints
                     updated.Version,
                     updated.ShippedAt,
                     carrier,
-                    trackingNumber = trackingText.Length == 0 ? null : trackingText,
+                    trackingNumber = trackingText.Length == 0 ? null : trackingText
                 }),
             cancellationToken);
 
@@ -711,7 +709,7 @@ internal static class ShipmentEndpoints
                     new Dictionary<string, string>
                     {
                         ["receivedAt"] = proofValues.ReceivedAt.ToString("O"),
-                        ["shippedAt"] = shippedAt.ToString("O"),
+                        ["shippedAt"] = shippedAt.ToString("O")
                     });
             }
 
@@ -760,7 +758,7 @@ internal static class ShipmentEndpoints
                 DocumentReference = proofValues.DocumentReference,
                 RecordedBy = session.UserId,
                 CreatedAt = now,
-                UpdatedAt = now,
+                UpdatedAt = now
             };
             database.ProofsOfDelivery.Add(proof);
             updated = ShipmentWorkflow.MarkDelivered(database, shipment, proofValues.ReceivedAt, now);
@@ -807,7 +805,7 @@ internal static class ShipmentEndpoints
                     updated.Version,
                     updated.DeliveredAt,
                     proof.RecipientName,
-                    proof.ReceivedAt,
+                    proof.ReceivedAt
                 }),
             cancellationToken);
         await auditTrail.Append(
@@ -822,7 +820,7 @@ internal static class ShipmentEndpoints
                     proof.ShipmentId,
                     proof.RecipientName,
                     proof.ReceivedAt,
-                    proof.Version,
+                    proof.Version
                 }),
             cancellationToken);
 
@@ -887,7 +885,7 @@ internal static class ShipmentEndpoints
                     new Dictionary<string, string>
                     {
                         ["receivedAt"] = proofValues.ReceivedAt.ToString("O"),
-                        ["shippedAt"] = shippedAt.ToString("O"),
+                        ["shippedAt"] = shippedAt.ToString("O")
                     });
             }
 
@@ -908,14 +906,14 @@ internal static class ShipmentEndpoints
                 PhotoReference = proofValues.PhotoReference,
                 DocumentReference = proofValues.DocumentReference,
                 Version = proof.Version + 1,
-                UpdatedAt = now,
+                UpdatedAt = now
             };
             database.Entry(proof).CurrentValues.SetValues(updatedProof);
             updated = shipment with
             {
                 DeliveredAt = proofValues.ReceivedAt,
                 Version = shipment.Version + 1,
-                UpdatedAt = now,
+                UpdatedAt = now
             };
             database.Entry(shipment).CurrentValues.SetValues(updated);
 
@@ -951,7 +949,7 @@ internal static class ShipmentEndpoints
                 new
                 {
                     proofVersion = updatedProof.Version - 1,
-                    deliveredAt = shipment.DeliveredAt,
+                    deliveredAt = shipment.DeliveredAt
                 },
                 new
                 {
@@ -962,7 +960,7 @@ internal static class ShipmentEndpoints
                     updatedProof.PhotoReference,
                     updatedProof.DocumentReference,
                     proofVersion = updatedProof.Version,
-                    updated.DeliveredAt,
+                    updated.DeliveredAt
                 }),
             cancellationToken);
 
@@ -1042,14 +1040,14 @@ internal static class ShipmentEndpoints
                     new Dictionary<string, string>
                     {
                         ["occurredAt"] = occurredAt.ToString("O"),
-                        ["shippedAt"] = shippedAt.ToString("O"),
+                        ["shippedAt"] = shippedAt.ToString("O")
                     });
             }
 
             updated = shipment with
             {
                 Version = shipment.Version + 1,
-                UpdatedAt = now,
+                UpdatedAt = now
             };
             database.Entry(shipment).CurrentValues.SetValues(updated);
             database.ShipmentEvents.Add(new ShipmentEvent
@@ -1063,7 +1061,7 @@ internal static class ShipmentEndpoints
                 Description = descriptionText.Length == 0 ? null : descriptionText,
                 RecordedBy = session.UserId,
                 ShipmentVersion = updated.Version,
-                CreatedAt = now,
+                CreatedAt = now
             });
 
             await database.SaveChangesAsync(cancellationToken);
@@ -1083,7 +1081,7 @@ internal static class ShipmentEndpoints
                     occurredAt,
                     location = locationText.Length == 0 ? null : locationText,
                     description = descriptionText.Length == 0 ? null : descriptionText,
-                    shipmentVersion = updated.Version,
+                    shipmentVersion = updated.Version
                 }),
             cancellationToken);
 
@@ -1173,7 +1171,7 @@ internal static class ShipmentEndpoints
                 {
                     status = updated.Status,
                     updated.Version,
-                    reason,
+                    reason
                 }),
             cancellationToken);
 

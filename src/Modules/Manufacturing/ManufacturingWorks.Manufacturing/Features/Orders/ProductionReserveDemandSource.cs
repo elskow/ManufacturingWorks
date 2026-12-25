@@ -8,7 +8,7 @@ internal sealed class ProductionReserveDemandSource(ManufacturingDbContext datab
     private static readonly HashSet<string> ReservableStatuses = new(StringComparer.Ordinal)
     {
         ProductionOrderStatuses.Released,
-        ProductionOrderStatuses.InProgress,
+        ProductionOrderStatuses.InProgress
     };
 
     public string Module => "Manufacturing";

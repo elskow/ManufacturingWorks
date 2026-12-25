@@ -22,20 +22,20 @@ internal sealed class DemoApi : IDisposable
 {
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
-    private readonly HttpClient client;
+    private readonly HttpClient _client;
 
-    private string? email;
-    private string? password;
-    private string? accessToken;
-    private Guid? tenantId;
-    private string? scope;
+    private string? _email;
+    private string? _password;
+    private string? _accessToken;
+    private Guid? _tenantId;
+    private string? _scope;
 
     public DemoApi(Uri baseAddress)
     {
-        client = new HttpClient
+        _client = new HttpClient
         {
             BaseAddress = baseAddress,
-            Timeout = TimeSpan.FromSeconds(120),
+            Timeout = TimeSpan.FromSeconds(120)
         };
     }
 
@@ -159,7 +159,7 @@ internal sealed class DemoApi : IDisposable
         }
     }
 
-    public void Dispose() => client.Dispose();
+    public void Dispose() => _client.Dispose();
 
     private async Task AuthenticateAsync(
         string signInEmail,
@@ -173,7 +173,7 @@ internal sealed class DemoApi : IDisposable
             email = signInEmail,
             password = signInPassword,
             tenantId = signInTenantId,
-            scope = signInScope,
+            scope = signInScope
         };
 
         var response = await SendRawAsync(HttpMethod.Post, "/api/v1/sessions", body, null, null, cancellationToken);
@@ -186,11 +186,11 @@ internal sealed class DemoApi : IDisposable
             throw new DemoException("POST", "/api/v1/sessions", new DemoProblem("PLATFORM_SESSION_MISSING", "Sign-in returned no access token.", 401));
         }
 
-        accessToken = token;
-        email = signInEmail;
-        password = signInPassword;
-        tenantId = signInTenantId;
-        scope = signInScope;
+        _accessToken = token;
+        _email = signInEmail;
+        _password = signInPassword;
+        _tenantId = signInTenantId;
+        _scope = signInScope;
     }
 
     private async Task<HttpResponseMessage> SendCoreAsync(
@@ -204,15 +204,15 @@ internal sealed class DemoApi : IDisposable
         var response = await SendRawAsync(method, path, body, idempotencyKey, ifMatch, cancellationToken);
 
         if (response.StatusCode != HttpStatusCode.Unauthorized
-            || email is null
-            || password is null
+            || _email is null
+            || _password is null
             || path.StartsWith("/api/v1/sessions", StringComparison.Ordinal))
         {
             return response;
         }
 
         response.Dispose();
-        await AuthenticateAsync(email, password, tenantId, scope, cancellationToken);
+        await AuthenticateAsync(_email, _password, _tenantId, _scope, cancellationToken);
 
         return await SendRawAsync(method, path, body, idempotencyKey, ifMatch, cancellationToken);
     }
@@ -243,12 +243,12 @@ internal sealed class DemoApi : IDisposable
             request.Headers.TryAddWithoutValidation("If-Match", version.ToString(CultureInfo.InvariantCulture));
         }
 
-        if (!string.IsNullOrEmpty(accessToken))
+        if (!string.IsNullOrEmpty(_accessToken))
         {
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _accessToken);
         }
 
-        return await client.SendAsync(request, cancellationToken);
+        return await _client.SendAsync(request, cancellationToken);
     }
 
     private async Task<T?> ReadAsync<T>(

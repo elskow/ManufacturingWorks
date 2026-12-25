@@ -30,7 +30,7 @@ internal static class HealthEndpoints
         {
             status = "ok",
             checkedAt = DateTimeOffset.UtcNow,
-            processId = Environment.ProcessId,
+            processId = Environment.ProcessId
         });
     }
 

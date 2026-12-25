@@ -1,5 +1,4 @@
 using Blazicons;
-using static Blazicons.Lucide;
 
 namespace ManufacturingWorks.Web.Services;
 

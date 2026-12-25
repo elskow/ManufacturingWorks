@@ -1,8 +1,5 @@
-using Blazicons;
 using Microsoft.AspNetCore.Components;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
-using static Blazicons.Lucide;
 
 namespace ManufacturingWorks.Web.Components.Pages.Procurement.Panels.Matching;
 
@@ -12,9 +9,9 @@ public partial class MatchingPanel
 
     [Parameter] public Guid? InvoicePreselect { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     private ApiProblem? _pageProblem;
     private ApiProblem? _actionProblem;
@@ -29,9 +26,9 @@ public partial class MatchingPanel
     private readonly HashSet<Guid> _clearingLines = [];
     private Guid? _preselectApplied;
 
-    private bool _canMatch => Session.HasPermission("procurement.read");
+    private bool CanMatch => Session.HasPermission("procurement.read");
 
-    private bool _canOverride => Session.HasPermission("procurement.match.override");
+    private bool CanOverride => Session.HasPermission("procurement.match.override");
 
     protected override async Task OnInitializedAsync()
     {
@@ -40,7 +37,7 @@ public partial class MatchingPanel
 
     private async Task LoadAsync()
     {
-        if (!_canMatch)
+        if (!CanMatch)
         {
             return;
         }
@@ -165,7 +162,7 @@ public partial class MatchingPanel
         _actionProblem = null;
         _success = null;
 
-        if (!_canOverride)
+        if (!CanOverride)
         {
             _actionProblem = new ApiProblem(
                 "PROCUREMENT_MATCH_OVERRIDE_FORBIDDEN",

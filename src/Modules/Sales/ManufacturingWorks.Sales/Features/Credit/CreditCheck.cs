@@ -1,5 +1,4 @@
 using ManufacturingWorks.Contracts.Accounting;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Sales;
 

@@ -1,7 +1,6 @@
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Accounting;
@@ -108,7 +107,7 @@ internal static class TaxInvoiceWriter
             ReplacementReason = replacementReason,
             IssuedByUserId = actorUserId,
             IssuedAt = now,
-            Version = 1,
+            Version = 1
         };
 
         var lines = sourceLines
@@ -128,7 +127,7 @@ internal static class TaxInvoiceWriter
                 TaxCode = line.TaxCode,
                 TaxRate = line.TaxRate,
                 TaxAmount = line.TaxAmount,
-                GrossAmount = line.GrossAmount,
+                GrossAmount = line.GrossAmount
             })
             .ToList();
 

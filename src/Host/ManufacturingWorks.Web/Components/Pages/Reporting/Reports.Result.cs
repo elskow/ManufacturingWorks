@@ -1,10 +1,6 @@
-using System.Globalization;
 using System.Text.Json;
 using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.JSInterop;
 
 namespace ManufacturingWorks.Web.Components.Pages.Reporting;
 
@@ -17,7 +13,7 @@ public partial class Reports
         new("Item", "itemCode"),
         new("Quantity", "quantity"),
         new("Source", "sourceType"),
-        new("Created", "createdAt"),
+        new("Created", "createdAt")
     ];
 
     private const int PageSize = 25;
@@ -129,7 +125,7 @@ public partial class Reports
             new("In transit", "inTransit"),
             new("Scrap", "scrap"),
             new("Unit cost", "unitCost"),
-            new("Value", "value"),
+            new("Value", "value")
         ],
         "inventory-movements" =>
         [
@@ -143,7 +139,7 @@ public partial class Reports
             new("Lot", "lotCode"),
             new("Quantity", "quantity"),
             new("Running balance", "runningBalance"),
-            new("Document", "documentRef.documentNumber"),
+            new("Document", "documentRef.documentNumber")
         ],
         "stock-aging" =>
         [
@@ -157,7 +153,7 @@ public partial class Reports
             new("Value", "value"),
             new("Last receipt", "lastReceiptDate"),
             new("Days", "daysSinceReceipt"),
-            new("Bucket", "bucket"),
+            new("Bucket", "bucket")
         ],
         "stock-card" =>
         [
@@ -175,7 +171,7 @@ public partial class Reports
             new("Out value", "outValue"),
             new("Closing qty", "closingQuantity"),
             new("Closing value", "closingValue"),
-            new("Documents", "documentCount"),
+            new("Documents", "documentCount")
         ],
         "expiring-lots" =>
         [
@@ -189,7 +185,7 @@ public partial class Reports
             new("Value", "value"),
             new("Expires", "expiresAt"),
             new("Days to expiry", "daysToExpiry"),
-            new("Expired", "expired"),
+            new("Expired", "expired")
         ],
         "below-minimum" =>
         [
@@ -199,7 +195,7 @@ public partial class Reports
             new("On hand", "onHandQuantity"),
             new("Safety stock", "safetyStockQuantity"),
             new("Shortfall", "shortfallQuantity"),
-            new("Shortfall %", "shortfallPercentage"),
+            new("Shortfall %", "shortfallPercentage")
         ],
         "dead-stock" =>
         [
@@ -212,7 +208,7 @@ public partial class Reports
             new("Quantity", "quantity"),
             new("Value", "value"),
             new("Last movement", "lastMovementAt"),
-            new("Days idle", "daysSinceLastMovement"),
+            new("Days idle", "daysSinceLastMovement")
         ],
         "count-variance" =>
         [
@@ -228,14 +224,14 @@ public partial class Reports
             new("Counted", "countedQuantity"),
             new("Difference", "differenceQuantity"),
             new("Counted at", "countedAt"),
-            new("Posted", "postedAt"),
+            new("Posted", "postedAt")
         ],
         "procurement-spend" =>
         [
             new("Supplier", "supplierCode"),
             new("Name", "supplierName"),
             new("Ordered", "orderedValue"),
-            new("Received", "receivedValue"),
+            new("Received", "receivedValue")
         ],
         "supplier-performance" =>
         [
@@ -245,7 +241,7 @@ public partial class Reports
             new("On time", "onTimeCount"),
             new("On-time %", "onTimePercentage"),
             new("Avg days late", "averageDaysLate"),
-            new("Reason", "reason"),
+            new("Reason", "reason")
         ],
         "open-purchase-orders" =>
         [
@@ -262,7 +258,7 @@ public partial class Reports
             new("Open value", "openValue"),
             new("Promised", "promisedDate"),
             new("Days overdue", "daysOverdue"),
-            new("Status", "deliveryState"),
+            new("Status", "deliveryState")
         ],
         "sales-fulfillment" =>
         [
@@ -275,7 +271,7 @@ public partial class Reports
             new("Reserved", "reserved"),
             new("Delivered", "delivered"),
             new("Invoiced", "invoiced"),
-            new("Lead time", "leadTimeDays"),
+            new("Lead time", "leadTimeDays")
         ],
         "sales-margin" =>
         [
@@ -290,7 +286,7 @@ public partial class Reports
             new("Revenue", "revenue"),
             new("Cost", "cost"),
             new("Margin", "margin"),
-            new("Margin %", "marginPercentage"),
+            new("Margin %", "marginPercentage")
         ],
         "outstanding-invoices" =>
         [
@@ -301,7 +297,7 @@ public partial class Reports
             new("Due date", "dueDate"),
             new("Days overdue", "daysOverdue"),
             new("Gross", "grossAmount"),
-            new("Column.OpenAmount", "openAmount"),
+            new("Column.OpenAmount", "openAmount")
         ],
         "production-output" =>
         [
@@ -315,7 +311,7 @@ public partial class Reports
             new("Actual", "actualQuantity"),
             new("Scrap", "scrapQuantity"),
             new("Yield %", "yieldPercentage"),
-            new("Planned finish", "plannedFinish"),
+            new("Planned finish", "plannedFinish")
         ],
         "production-variance" =>
         [
@@ -332,7 +328,7 @@ public partial class Reports
             new("Scrap", "scrapQuantity"),
             new("WIP value", "wipValue"),
             new("Output value", "outputValue"),
-            new("Variance value", "varianceValue"),
+            new("Variance value", "varianceValue")
         ],
         "production-scrap" =>
         [
@@ -345,7 +341,7 @@ public partial class Reports
             new("Quantity", "quantity"),
             new("Rate %", "ratePercentage"),
             new("Records", "recordCount"),
-            new("Last recorded", "lastRecordedAt"),
+            new("Last recorded", "lastRecordedAt")
         ],
         "quality-metrics" =>
         [
@@ -363,7 +359,7 @@ public partial class Reports
             new("Remaining qty", "remainingQuantity"),
             new("CAPAs", "correctiveActionCount"),
             new("Open CAPAs", "openCorrectiveActionCount"),
-            new("Overdue CAPAs", "overdueCorrectiveActionCount"),
+            new("Overdue CAPAs", "overdueCorrectiveActionCount")
         ],
         "quality-reason-pareto" =>
         [
@@ -375,7 +371,7 @@ public partial class Reports
             new("Items", "itemCount"),
             new("Affected qty", "affectedQuantity"),
             new("Remaining qty", "remainingQuantity"),
-            new("Share %", "sharePercentage"),
+            new("Share %", "sharePercentage")
         ],
         "quality-disposition-outcomes" =>
         [
@@ -384,7 +380,7 @@ public partial class Reports
             new("Unit", "uom"),
             new("Dispositions", "dispositionCount"),
             new("NCRs", "nonconformanceCount"),
-            new("Quantity", "quantity"),
+            new("Quantity", "quantity")
         ],
         "supplier-quality" =>
         [
@@ -399,7 +395,7 @@ public partial class Reports
             new("Major", "majorCount"),
             new("Minor", "minorCount"),
             new("Affected qty", "affectedQuantity"),
-            new("Remaining qty", "remainingQuantity"),
+            new("Remaining qty", "remainingQuantity")
         ],
         "ap-aging" =>
         [
@@ -412,7 +408,7 @@ public partial class Reports
             new("Days overdue", "daysOverdue"),
             new("Status", "status"),
             new("Gross", "grossAmount"),
-            new("Column.OpenAmount", "openAmount"),
+            new("Column.OpenAmount", "openAmount")
         ],
         "capa-aging" =>
         [
@@ -425,7 +421,7 @@ public partial class Reports
             new("Overdue", "overdue"),
             new("Days overdue", "daysOverdue"),
             new("Linked NCRs", "nonconformanceCount"),
-            new("NCR numbers", "nonconformanceNumbers"),
+            new("NCR numbers", "nonconformanceNumbers")
         ],
         "group-summary" =>
         [
@@ -435,7 +431,7 @@ public partial class Reports
             new("Open PO", "openPurchaseOrderCount"),
             new("Open SO", "openSalesOrderCount"),
             new("Production in progress", "productionOrdersInProgress"),
-            new("Inventory value", "inventoryValue"),
+            new("Inventory value", "inventoryValue")
         ],
         "group-financials" =>
         [
@@ -445,7 +441,7 @@ public partial class Reports
             new("Work in progress", "workInProgress"),
             new("Accounts receivable", "accountsReceivable"),
             new("Accounts payable", "accountsPayable"),
-            new("Revenue", "revenue"),
+            new("Revenue", "revenue")
         ],
         "intercompany" =>
         [
@@ -460,7 +456,7 @@ public partial class Reports
             new("Unmatched receivable", "unmatchedReceivable"),
             new("Unmatched payable", "unmatchedPayable"),
             new("Linked sales orders", "linkedSalesOrderCount"),
-            new("Linked purchase orders", "linkedPurchaseOrderCount"),
+            new("Linked purchase orders", "linkedPurchaseOrderCount")
         ],
         "financial-statements" =>
         [
@@ -472,12 +468,12 @@ public partial class Reports
             new("Credit", "credit"),
             new("Amount", "amount"),
             new("Excluded", "excluded"),
-            new("Exclusion reason", "exclusionReason"),
+            new("Exclusion reason", "exclusionReason")
         ],
         _ =>
         [
-            new("Value", ""),
-        ],
+            new("Value", "")
+        ]
     };
 
     private void BuildVisuals()

@@ -1,4 +1,4 @@
-<CreatePanel Id="create-production-definition" Label="@UiText.T("Create a production definition")" Description="@UiText.T("Output item, model, and the first active revision with its bill of material and routing.")" Icon="Lucide.Layers">
+<CreatePanel Id="create-production-definition" Label="@UiText.T("Create a production definition")" Description="@UiText.T("Output item, model, and the first active revision with its bill of material and routing.")" Icon="Layers">
     <form @onsubmit="CreateAsync" @onsubmit:preventDefault>
         <ProblemAlert Problem="@_problem" />
 
@@ -7,7 +7,7 @@
                 <label class="block mb-1 text-xs font-semibold text-ink" for="definition-item">@UiText.T("Output item")</label>
                 <select id="definition-item" @bind="_itemId" required>
                     <option value="">@UiText.T("Choose an active item")</option>
-                    @foreach (var item in Items.Where(x => x.IsActive).OrderBy(x => x.Code))
+                    @foreach (var item in Items.Where(x => x.IsActive).OrderBy(x => x.Code, StringComparer.Ordinal))
                     {
                         <option value="@item.Id">@item.Code · @item.Name</option>
                     }
@@ -77,7 +77,7 @@
                             <td>
                                 <select @bind="line.ItemId" aria-label="@UiText.T("Component {0}", index + 1)" required>
                                     <option value="">@UiText.T("Choose an item")</option>
-                                    @foreach (var item in Items.Where(x => x.IsActive).OrderBy(x => x.Code))
+                                    @foreach (var item in Items.Where(x => x.IsActive).OrderBy(x => x.Code, StringComparer.Ordinal))
                                     {
                                         <option value="@item.Id">@item.Code · @item.Name</option>
                                     }
@@ -111,7 +111,7 @@
                         @UiText.T("Component")
                         <select @bind="line.ItemId" aria-label="@UiText.T("Component {0}", index + 1)" required>
                             <option value="">@UiText.T("Choose an item")</option>
-                            @foreach (var item in Items.Where(x => x.IsActive).OrderBy(x => x.Code))
+                            @foreach (var item in Items.Where(x => x.IsActive).OrderBy(x => x.Code, StringComparer.Ordinal))
                             {
                                 <option value="@item.Id">@item.Code · @item.Name</option>
                             }
@@ -159,7 +159,7 @@
                             <td>
                                 <select @bind="operation.WorkCenterId" aria-label="@UiText.T("Operation {0} work center", index + 1)" required>
                                     <option value="">@UiText.T("Choose a work center")</option>
-                                    @foreach (var center in WorkCenters.OrderBy(x => x.Code))
+                                    @foreach (var center in WorkCenters.OrderBy(x => x.Code, StringComparer.Ordinal))
                                     {
                                         <option value="@center.Id">@center.Code · @center.Name</option>
                                     }
@@ -188,7 +188,7 @@
                         @UiText.T("Work center")
                         <select @bind="operation.WorkCenterId" aria-label="@UiText.T("Operation {0} work center", index + 1)" required>
                             <option value="">@UiText.T("Choose a work center")</option>
-                            @foreach (var center in WorkCenters.OrderBy(x => x.Code))
+                            @foreach (var center in WorkCenters.OrderBy(x => x.Code, StringComparer.Ordinal))
                             {
                                 <option value="@center.Id">@center.Code · @center.Name</option>
                             }
@@ -213,7 +213,7 @@
 
         <div class="flex flex-wrap items-end gap-2">
             <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
-                <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                <Blazicon Svg="@(Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
                 <span>@(_busy ? UiText.T("Working…") : UiText.T("Create and activate"))</span>
             </button>
         </div>

@@ -52,7 +52,7 @@ else
     @if (_entityId is null)
     {
         <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
-            <EmptyState Icon="Lucide.Building" Title="@UiText.T("No active legal entity")" Description="@UiText.T("Activate a legal entity in Administration before using accounting.")" Href="/structure/entities" LinkLabel="@UiText.T("Open legal entities")" />
+            <EmptyState Icon="Building" Title="@UiText.T("No active legal entity")" Description="@UiText.T("Activate a legal entity in Administration before using accounting.")" Href="/structure/entities" LinkLabel="@UiText.T("Open legal entities")" />
         </section>
     }
     else if (CurrentSection is null)
@@ -75,43 +75,43 @@ else
     {
         <JournalsPanel EntityId="_entityId" Currency="@EntityCurrency" Active="true" EntityLabel="@EntityLabel" PreselectJournal="@JournalPreselect" />
     }
-    else if (_canRead && IsSection("customer-invoices"))
+    else if (CanRead && IsSection("customer-invoices"))
     {
         <CustomerInvoicesPanel EntityId="_entityId" Currency="@EntityCurrency" Active="true" PreselectDocument="@DocumentPreselect" />
     }
-    else if (_canRead && IsSection("payment-instructions"))
+    else if (CanRead && IsSection("payment-instructions"))
     {
         <PaymentInstructionsPanel EntityId="_entityId" Active="true" />
     }
-    else if (_canRead && IsSection("customer-credit-notes"))
+    else if (CanRead && IsSection("customer-credit-notes"))
     {
         <CreditNotesPanel EntityId="_entityId" Currency="@EntityCurrency" Active="true" PreselectDocument="@DocumentPreselect" />
     }
-    else if (_canRead && IsSection("supplier-invoices"))
+    else if (CanRead && IsSection("supplier-invoices"))
     {
         <SupplierInvoicesPanel EntityId="_entityId" Currency="@EntityCurrency" Active="true" PreselectDocument="@DocumentPreselect" />
     }
-    else if (_canRead && IsSection("supplier-notes"))
+    else if (CanRead && IsSection("supplier-notes"))
     {
         <SupplierNotesPanel EntityId="_entityId" Currency="@EntityCurrency" Active="true" PreselectDocument="@DocumentPreselect" />
     }
-    else if (_canRead && IsSection("supplier-payments"))
+    else if (CanRead && IsSection("supplier-payments"))
     {
         <SupplierPaymentsPanel EntityId="_entityId" Currency="@EntityCurrency" Active="true" PreselectDocument="@DocumentPreselect" />
     }
-    else if (_canRead && IsSection("customer-receipts"))
+    else if (CanRead && IsSection("customer-receipts"))
     {
         <CustomerReceiptsPanel EntityId="_entityId" Currency="@EntityCurrency" Active="true" PreselectDocument="@DocumentPreselect" />
     }
-    else if (_canRead && IsSection("bank-statements"))
+    else if (CanRead && IsSection("bank-statements"))
     {
         <BankStatementsPanel EntityId="_entityId" Currency="@EntityCurrency" Active="true" PreselectDocument="@DocumentPreselect" />
     }
-    else if (_canRead && IsSection("fixed-assets"))
+    else if (CanRead && IsSection("fixed-assets"))
     {
         <FixedAssetsPanel EntityId="_entityId" Currency="@EntityCurrency" Active="true" />
     }
-    else if (_canRead && IsSection("tax-invoices"))
+    else if (CanRead && IsSection("tax-invoices"))
     {
         <TaxInvoicesPanel EntityId="_entityId" Currency="@EntityCurrency" Active="true" />
     }

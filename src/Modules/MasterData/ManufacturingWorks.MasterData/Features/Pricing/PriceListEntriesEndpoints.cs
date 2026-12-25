@@ -197,7 +197,7 @@ internal static class PriceListEntriesCreateEndpoint
                     new Dictionary<string, string>
                     {
                         ["effectiveFrom"] = "The date range overlaps an active entry.",
-                        ["effectiveTo"] = "The date range overlaps an active entry.",
+                        ["effectiveTo"] = "The date range overlaps an active entry."
                     });
             }
         }
@@ -213,7 +213,7 @@ internal static class PriceListEntriesCreateEndpoint
             UnitPrice = unitPrice,
             EffectiveFrom = effectiveFrom,
             EffectiveTo = effectiveTo,
-            IsActive = isActive,
+            IsActive = isActive
         };
         var breakRows = breaks
             .Select(priceBreak => new PriceBreak
@@ -225,7 +225,7 @@ internal static class PriceListEntriesCreateEndpoint
                 UnitPrice = priceBreak.UnitPrice,
                 Version = 1,
                 CreatedAt = now,
-                UpdatedAt = now,
+                UpdatedAt = now
             })
             .ToList();
 
@@ -246,7 +246,7 @@ internal static class PriceListEntriesCreateEndpoint
                 new Dictionary<string, string>
                 {
                     ["effectiveFrom"] = "The date range overlaps an active entry.",
-                    ["effectiveTo"] = "The date range overlaps an active entry.",
+                    ["effectiveTo"] = "The date range overlaps an active entry."
                 });
         }
 
@@ -317,7 +317,7 @@ internal static class PriceListEntriesDeactivateEndpoint
         var after = entry with
         {
             IsActive = false,
-            Version = entry.Version + 1,
+            Version = entry.Version + 1
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);

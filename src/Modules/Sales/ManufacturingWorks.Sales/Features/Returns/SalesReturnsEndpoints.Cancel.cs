@@ -2,10 +2,7 @@ using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Sales;
 
@@ -101,7 +98,7 @@ internal static partial class SalesReturnsEndpoints
                 {
                     ReturnedQuantity = Math.Max(
                         0m,
-                        Amounts.RoundQuantity(orderLine.ReturnedQuantity - returnedQuantity)),
+                        Amounts.RoundQuantity(orderLine.ReturnedQuantity - returnedQuantity))
                 };
 
                 database.Entry(orderLine).CurrentValues.SetValues(updatedLine);
@@ -115,7 +112,7 @@ internal static partial class SalesReturnsEndpoints
             Status = SalesReturnStatuses.Cancelled,
             CancelledAt = now,
             CancellationReason = reason.Length == 0 ? null : reason,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(salesReturn).CurrentValues.SetValues(updated);
@@ -150,8 +147,8 @@ internal static partial class SalesReturnsEndpoints
                         x.Quantity,
                         x.Uom,
                         x.LotId,
-                        x.SerialId,
-                    }),
+                        x.SerialId
+                    })
                 },
                 now,
                 SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
@@ -171,7 +168,7 @@ internal static partial class SalesReturnsEndpoints
                     status = updated.Status,
                     updated.Version,
                     reason = updated.CancellationReason,
-                    cancelledAt = now,
+                    cancelledAt = now
                 }),
             cancellationToken);
 

@@ -2,7 +2,6 @@ using ManufacturingWorks.Contracts;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -114,7 +113,7 @@ internal static partial class CustomerReceiptsEndpoints
             Status = SubledgerStatuses.Draft,
             CreatedByUserId = session.UserId,
             CreatedAt = now,
-            Version = 1,
+            Version = 1
         };
 
         var rows = allocations.Select(allocation => new CustomerReceiptAllocation
@@ -123,7 +122,7 @@ internal static partial class CustomerReceiptsEndpoints
             TenantId = tenantId,
             CustomerReceiptId = receiptId,
             CustomerInvoiceId = allocation.InvoiceId,
-            Amount = allocation.Amount,
+            Amount = allocation.Amount
         }).ToList();
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -194,7 +193,7 @@ internal static partial class CustomerReceiptsEndpoints
                     receipt.Amount,
                     receipt.UnappliedAmount,
                     allocationCount = rows.Count,
-                    receipt.Status,
+                    receipt.Status
                 }),
             cancellationToken);
 

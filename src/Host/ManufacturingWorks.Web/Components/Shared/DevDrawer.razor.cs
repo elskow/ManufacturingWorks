@@ -1,8 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using ManufacturingWorks.Web.Services;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Hosting;
 using System.Text.Json;
 using Microsoft.JSInterop;
 
@@ -12,7 +10,7 @@ public enum DevTab
 {
     Accounts,
     Workspace,
-    Health,
+    Health
 }
 
 public sealed record DevAccount(string Name, string Email, string Password, string Action);
@@ -21,19 +19,19 @@ public partial class DevDrawer : IDisposable
 {
     private static readonly DevTab[] TabOrder = [DevTab.Accounts, DevTab.Workspace, DevTab.Health];
 
-    [Inject] private IConfiguration Configuration { get; set; } = default!;
+    [Inject] private IConfiguration Configuration { get; set; } = null!;
 
-    [Inject] private IHostEnvironment Environment { get; set; } = default!;
+    [Inject] private IHostEnvironment Environment { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private NavigationManager Nav { get; set; } = default!;
+    [Inject] private NavigationManager Nav { get; set; } = null!;
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
-    [Inject] private DevProbe Probe { get; set; } = default!;
+    [Inject] private DevProbe Probe { get; set; } = null!;
 
     private IReadOnlyList<DevAccount> _accounts = [];
     private List<LegalEntity> _entities = [];
@@ -53,7 +51,7 @@ public partial class DevDrawer : IDisposable
     [
         (UiText.T("Flow board"), "/flow"),
         (UiText.T("Accounting"), "/accounting"),
-        (UiText.T("Inspections"), "/quality/inspections"),
+        (UiText.T("Inspections"), "/quality/inspections")
     ];
 
     private string Copied { get; set; } = "";
@@ -74,7 +72,7 @@ public partial class DevDrawer : IDisposable
         null => UiText.T("Probing the API"),
         { Live: "ok", Ready: "ready" } => UiText.T("API ready"),
         { Live: "ok" } => UiText.T("API degraded"),
-        _ => UiText.T("API unreachable"),
+        _ => UiText.T("API unreachable")
     };
 
     private string HealthDetail => _health switch
@@ -82,7 +80,7 @@ public partial class DevDrawer : IDisposable
         null => UiText.T("Waiting for the first probe."),
         { Live: "ok", Ready: "ready" } health => UiText.T("Live and ready in {0} ms.", health.Milliseconds),
         { Live: "ok" } health => UiText.T("Live, but the readiness probe answered “{0}”.", health.Ready),
-        _ => UiText.T("The readiness endpoint did not answer. Check the API container."),
+        _ => UiText.T("The readiness endpoint did not answer. Check the API container.")
     };
 
     private string StatusTone => _health switch
@@ -90,7 +88,7 @@ public partial class DevDrawer : IDisposable
         null => _probeFailed ? "down" : "pending",
         { Live: "ok", Ready: "ready" } => "ok",
         { Live: "ok" } => "warn",
-        _ => "down",
+        _ => "down"
     };
 
     private string StatusDot => StatusTone switch
@@ -98,7 +96,7 @@ public partial class DevDrawer : IDisposable
         "ok" => "bg-success ring-2 ring-success/25",
         "warn" => "bg-warn ring-2 ring-warn/25",
         "down" => "bg-danger ring-2 ring-danger/25",
-        _ => "bg-muted",
+        _ => "bg-muted"
     };
 
     protected override void OnInitialized()
@@ -120,7 +118,7 @@ public partial class DevDrawer : IDisposable
 
         var accounts = new List<DevAccount>
         {
-            new(UiText.T("Demo operator"), operatorEmail, operatorPassword, UiText.T("Sign in as demo operator")),
+            new(UiText.T("Demo operator"), operatorEmail, operatorPassword, UiText.T("Sign in as demo operator"))
         };
 
         var approverEmail = Configuration["Demo:ApproverEmail"];
@@ -146,8 +144,8 @@ public partial class DevDrawer : IDisposable
 
         try
         {
-            open = await JS.InvokeAsync<bool>("mwDev.isOpen");
-            var storedTab = await JS.InvokeAsync<string>("mwDev.tab");
+            open = await Js.InvokeAsync<bool>("mwDev.isOpen");
+            var storedTab = await Js.InvokeAsync<string>("mwDev.tab");
             tab = Enum.TryParse<DevTab>(storedTab, true, out var parsed) ? parsed : DevTab.Accounts;
         }
         catch (Exception exception) when (exception is JSDisconnectedException or ObjectDisposedException or InvalidOperationException)
@@ -162,7 +160,7 @@ public partial class DevDrawer : IDisposable
         try
         {
             _self = DotNetObjectReference.Create(this);
-            await JS.InvokeVoidAsync("mwDev.watchToggle", _self);
+            await Js.InvokeVoidAsync("mwDev.watchToggle", _self);
         }
         catch (Exception exception) when (exception is JSDisconnectedException or ObjectDisposedException)
         {
@@ -182,7 +180,7 @@ public partial class DevDrawer : IDisposable
     {
         DevTab.Accounts => UiText.T("Accounts"),
         DevTab.Workspace => UiText.T("Workspace"),
-        _ => UiText.T("Health"),
+        _ => UiText.T("Health")
     };
 
     private static string TabId(DevTab tab) => $"dev-tab-{tab.ToString().ToLowerInvariant()}";
@@ -191,7 +189,7 @@ public partial class DevDrawer : IDisposable
 
     private async Task PersistAsync(string key, object value)
     {
-        await CircuitClosed.IgnoreAsync(() => JS.InvokeVoidAsync(key, value).AsTask());
+        await CircuitClosed.IgnoreAsync(() => Js.InvokeVoidAsync(key, value).AsTask());
     }
 
     private async Task ToggleAsync()
@@ -291,7 +289,7 @@ public partial class DevDrawer : IDisposable
     {
         try
         {
-            if (await JS.InvokeAsync<bool>("mwDev.copy", value))
+            if (await Js.InvokeAsync<bool>("mwDev.copy", value))
             {
                 Copied = label;
                 StateHasChanged();
@@ -363,7 +361,7 @@ public partial class DevDrawer : IDisposable
             "ArrowLeft" => (index - 1 + TabOrder.Length) % TabOrder.Length,
             "Home" => 0,
             "End" => TabOrder.Length - 1,
-            _ => -1,
+            _ => -1
         };
 
         if (next < 0)

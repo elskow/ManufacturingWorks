@@ -1,12 +1,6 @@
 using ManufacturingWorks.Contracts;
-using System.Security.Claims;
 using System.Text.Json;
-using ManufacturingWorks.Contracts.MasterData;
-using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
-using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Procurement;
 
@@ -100,7 +94,7 @@ internal static class PurchaseOrderQueries
                     x.UnitPrice,
                     x.PriceSource,
                     x.PriceReferenceId,
-                    x.PromisedDate,
+                    x.PromisedDate
                 }),
             SnapshotOptions);
 

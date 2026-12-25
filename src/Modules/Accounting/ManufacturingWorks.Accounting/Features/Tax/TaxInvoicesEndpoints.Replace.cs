@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -36,7 +35,7 @@ internal static partial class TaxInvoicesEndpoints
             TaxInvoiceId = taxInvoiceId,
             Reason = body?.Reason,
             TransactionCode = body?.TransactionCode,
-            IssueDate = body?.IssueDate,
+            IssueDate = body?.IssueDate
         });
 
         var idempotent = await Subledger.FindIdempotencyAsync(
@@ -167,7 +166,7 @@ internal static partial class TaxInvoicesEndpoints
             ReplacementReason = reason,
             ReplacedAt = now,
             ReplacedByUserId = session.UserId,
-            Version = original.Version + 1,
+            Version = original.Version + 1
         };
 
         database.Entry(original).CurrentValues.SetValues(updatedOriginal);
@@ -251,7 +250,7 @@ internal static partial class TaxInvoicesEndpoints
                     replacement.ReplacesTaxInvoiceId,
                     replacement.ReplacementReason,
                     originalNumber = updatedOriginal.Number,
-                    originalStatus = updatedOriginal.Status,
+                    originalStatus = updatedOriginal.Status
                 }),
             cancellationToken);
 

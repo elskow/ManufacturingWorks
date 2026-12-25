@@ -4,10 +4,8 @@ using System.Text;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Quality;
 
@@ -39,7 +37,7 @@ internal static partial class InspectionEndpoints
         "nonconformances",
         "dispositions",
         "correctiveActions",
-        "amendments",
+        "amendments"
     ];
 
     internal static async Task<IResult> HistoryList(
@@ -428,7 +426,7 @@ internal static partial class InspectionEndpoints
         string.Join("; ", row.CorrectiveActions.Select(x =>
             $"{x.ActionNumber}:{x.Status}:{x.OwnerId}")),
         string.Join("; ", row.Amendments.Select(x =>
-            $"{x.CharacteristicCode}:S{x.SampleNumber}:{x.PreviousMeasuredValue ?? ""}->{x.NewMeasuredValue ?? ""}:{(x.PreviousPassed ? "passed" : "failed")}->{(x.NewPassed ? "passed" : "failed")}:{x.Reason}")),
+            $"{x.CharacteristicCode}:S{x.SampleNumber}:{x.PreviousMeasuredValue ?? ""}->{x.NewMeasuredValue ?? ""}:{(x.PreviousPassed ? "passed" : "failed")}->{(x.NewPassed ? "passed" : "failed")}:{x.Reason}"))
     ];
 
     private static string SampleState(InspectionSampleView sample) =>

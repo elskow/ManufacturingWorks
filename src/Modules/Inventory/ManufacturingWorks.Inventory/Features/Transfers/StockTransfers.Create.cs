@@ -1,12 +1,11 @@
+using System.Globalization;
 using ManufacturingWorks.Contracts;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Inventory;
 
@@ -51,7 +50,7 @@ internal static partial class StockTransfers
             throw new Rejection(
                 RejectionCodes.INVENTORY_QUANTITY_INVALID,
                 "A transfer requires a positive quantity.",
-                new Dictionary<string, string> { ["quantity"] = quantity.ToString("0.000000") });
+                new Dictionary<string, string> { ["quantity"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture) });
         }
 
         var fingerprint = InventoryPostingKeys.Fingerprint(body);
@@ -156,7 +155,7 @@ internal static partial class StockTransfers
             IdempotencyKey = idempotencyKey,
             RequestFingerprint = fingerprint,
             PostingId = transferId,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         if (!await InventoryPostingKeys.TryReserveAsync(database, postingKey, cancellationToken))
@@ -191,7 +190,7 @@ internal static partial class StockTransfers
         var transitKey = sourceKey with { StockStatus = StockStatuses.InTransit };
         var lockedBalances = new Dictionary<StockKey, StockBalance>();
 
-        foreach (var key in new[] { sourceKey, transitKey }.OrderBy(x => x.Order))
+        foreach (var key in new[] { sourceKey, transitKey }.OrderBy(x => x.Order, StringComparer.Ordinal))
         {
             lockedBalances[key] = await InventoryBalances.LockOneAsync(
                 database,
@@ -212,8 +211,8 @@ internal static partial class StockTransfers
                 "The transfer exceeds the eligible available quantity.",
                 new Dictionary<string, string>
                 {
-                    ["available"] = available.ToString("0.000000"),
-                    ["requested"] = baseQuantity.ToString("0.000000"),
+                    ["available"] = available.ToString("0.000000", CultureInfo.InvariantCulture),
+                    ["requested"] = baseQuantity.ToString("0.000000", CultureInfo.InvariantCulture)
                 });
         }
 
@@ -225,8 +224,8 @@ internal static partial class StockTransfers
                 new Dictionary<string, string>
                 {
                     ["itemId"] = body.ItemId.ToString(),
-                    ["onHand"] = valuation.Quantity.ToString("0.000000"),
-                    ["requested"] = baseQuantity.ToString("0.000000"),
+                    ["onHand"] = valuation.Quantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                    ["requested"] = baseQuantity.ToString("0.000000", CultureInfo.InvariantCulture)
                 });
         }
 
@@ -262,7 +261,7 @@ internal static partial class StockTransfers
                 Value = valueAfter,
                 AverageCost = quantityAfter == 0 ? 0 : ValuationFifo.UnitCost(quantityAfter, valueAfter),
                 Version = valuation.Version + 1,
-                UpdatedAt = now,
+                UpdatedAt = now
             };
         }
         else
@@ -277,7 +276,7 @@ internal static partial class StockTransfers
                 Value = quantityAfter == 0 ? 0 : Math.Max(0, Valuation.RoundValue(valuation.Value - value)),
                 AverageCost = quantityAfter == 0 ? 0 : unitCost,
                 Version = valuation.Version + 1,
-                UpdatedAt = now,
+                UpdatedAt = now
             };
         }
         var beforeValuation = valuation with { };
@@ -290,7 +289,7 @@ internal static partial class StockTransfers
             Quantity = Amounts.RoundQuantity(source.Quantity - baseQuantity),
             Value = Math.Max(0, Valuation.RoundValue(source.Value - value)),
             AverageCost = source.Quantity == baseQuantity ? 0 : displayAverage,
-            Version = source.Version + 1,
+            Version = source.Version + 1
         };
 
         var updatedTransit = transit with
@@ -298,7 +297,7 @@ internal static partial class StockTransfers
             Quantity = Amounts.RoundQuantity(transit.Quantity + baseQuantity),
             Value = Valuation.RoundValue(transit.Value + value),
             AverageCost = displayAverage,
-            Version = transit.Version + 1,
+            Version = transit.Version + 1
         };
 
         InventoryBalances.Set(database, source, updatedSource);
@@ -323,7 +322,7 @@ internal static partial class StockTransfers
             IdempotencyKey = idempotencyKey,
             CreatedAt = now,
             ActorUserId = actorUserId,
-            CorrelationId = correlationId,
+            CorrelationId = correlationId
         };
 
         var line = new StockTransferLine
@@ -342,7 +341,7 @@ internal static partial class StockTransfers
             ToOwnerPartyId = toOwnerPartyId,
             UnitCost = unitCost,
             Value = value,
-            IssuePostingId = issuePostingId,
+            IssuePostingId = issuePostingId
         };
 
         var entries = new[]
@@ -354,7 +353,7 @@ internal static partial class StockTransfers
             Entry(tenantId, body.LegalEntityId, issuePostingId, transferId, reference, body.ItemId,
                 body.FromWarehouseId, fromStorageLocationId, resolved.LotId, resolved.SerialId,
                 StockStatuses.InTransit, baseQuantity, unitCost, value, entity.BaseCurrency,
-                actorUserId, eventId, correlationId, now, fromOwnership, fromOwnerPartyId),
+                actorUserId, eventId, correlationId, now, fromOwnership, fromOwnerPartyId)
         };
 
         var posting = new StockPosting
@@ -372,7 +371,7 @@ internal static partial class StockTransfers
             PostedAt = now,
             ActorUserId = actorUserId,
             CorrelationId = correlationId,
-            IdempotencyKey = idempotencyKey,
+            IdempotencyKey = idempotencyKey
         };
 
         database.StockTransfers.Add(transfer);
@@ -405,7 +404,7 @@ internal static partial class StockTransfers
                     quantity = baseQuantity,
                     unitCost,
                     value,
-                    occurredAt = now,
+                    occurredAt = now
                 },
                 now,
                 correlationId));

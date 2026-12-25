@@ -1,13 +1,11 @@
 using System.Globalization;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace ManufacturingWorks.MasterData;
 
@@ -17,7 +15,7 @@ internal static class MasterDataSupport
 {
     private static readonly JsonSerializerOptions EventSerializerOptions = new()
     {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
     internal static (SessionIdentity Session, Guid TenantId) Authenticate(HttpContext context, string permission)
@@ -931,7 +929,7 @@ internal static class MasterDataSupport
             Type = type,
             Payload = JsonSerializer.Serialize(payload, EventSerializerOptions),
             OccurredAt = occurredAt,
-            CorrelationId = correlationId,
+            CorrelationId = correlationId
         });
     }
 

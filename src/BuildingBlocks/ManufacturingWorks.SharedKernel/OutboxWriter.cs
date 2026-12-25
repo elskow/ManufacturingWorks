@@ -9,7 +9,7 @@ public static class OutboxWriter<TMessage>
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
 
     public static TMessage Create(
@@ -25,7 +25,7 @@ public static class OutboxWriter<TMessage>
         Type = type,
         Payload = JsonSerializer.Serialize(payload, Options),
         OccurredAt = occurredAt,
-        CorrelationId = correlationId,
+        CorrelationId = correlationId
     };
 
     public static void Add<TContext>(TContext database, TMessage message)

@@ -1,10 +1,6 @@
-using ManufacturingWorks.Contracts;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Procurement;
 
@@ -73,7 +69,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
             ApprovalInstanceId = opened?.InstanceId,
             ApprovalInstanceNumber = opened?.InstanceNumber ?? order.ApprovalInstanceNumber,
             RejectionReason = null,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(order).CurrentValues.SetValues(updated);
@@ -89,7 +85,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
             Action = "submitted",
             ActorUserId = session.UserId,
             ApprovalInstanceId = opened?.InstanceId,
-            CreatedAt = now,
+            CreatedAt = now
         });
 
         await database.SaveChangesAsync(cancellationToken);
@@ -107,7 +103,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                     status = updated.Status,
                     version = updated.Version,
                     updated.ApprovalInstanceId,
-                    updated.ApprovalInstanceNumber,
+                    updated.ApprovalInstanceNumber
                 }),
             cancellationToken);
 

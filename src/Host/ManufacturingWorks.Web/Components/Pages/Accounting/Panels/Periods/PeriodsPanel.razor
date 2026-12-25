@@ -1,7 +1,7 @@
 @using System.Globalization
 @inject ApiClient Api
 @inject SessionStore Session
-@inject IJSRuntime JS
+@inject IJSRuntime Js
 
 <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
     <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
@@ -24,11 +24,11 @@
             @if (_periods.Count > 0)
             {
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ExportAsync" disabled="@_exporting">
-                    <Blazicon Svg="@(Lucide.Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <Blazicon Svg="@(Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
                     <span>@(_exporting ? UiText.T("Exporting…") : UiText.T("Export CSV"))</span>
                 </button>
             }
-            @if (_canClosePeriod)
+            @if (CanClosePeriod)
             {
                 <CreatePanelLink PanelId="create-period" Label="@UiText.T("Open period")" />
             }
@@ -83,7 +83,7 @@
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OpenChecklistAsync(period)" disabled="@_loadingChecklist">
                                         @UiText.T("Checklist")
                                     </button>
-                                    @if (_canClosePeriod && period.Status == "open")
+                                    @if (CanClosePeriod && period.Status == "open")
                                     {
                                         <ConfirmAction Label="@UiText.T("Close")" Variant="secondary"
                                                        Prompt="@ClosePrompt(period)"
@@ -91,7 +91,7 @@
                                                        Disabled="@_busy"
                                                        OnConfirm="@(() => ClosePeriodAsync(period))" />
                                     }
-                                    @if (_canReopenPeriod && period.Status == "closed" && period.ClosedAt is not null)
+                                    @if (CanReopenPeriod && period.Status == "closed" && period.ClosedAt is not null)
                                     {
                                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OpenReopenAsync(period)" disabled="@_busy">
                                             @UiText.T("Reopen")
@@ -120,7 +120,7 @@
                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OpenChecklistAsync(period)" disabled="@_loadingChecklist">
                             @UiText.T("Checklist")
                         </button>
-                        @if (_canClosePeriod && period.Status == "open")
+                        @if (CanClosePeriod && period.Status == "open")
                         {
                             <ConfirmAction Label="@UiText.T("Close")" Variant="secondary"
                                            Prompt="@ClosePrompt(period)"
@@ -128,7 +128,7 @@
                                            Disabled="@_busy"
                                            OnConfirm="@(() => ClosePeriodAsync(period))" />
                         }
-                        @if (_canReopenPeriod && period.Status == "closed" && period.ClosedAt is not null)
+                        @if (CanReopenPeriod && period.Status == "closed" && period.ClosedAt is not null)
                         {
                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OpenReopenAsync(period)" disabled="@_busy">
                                 @UiText.T("Reopen")
@@ -150,13 +150,13 @@
                         @_checklist.PeriodMonth
                         <span class="ml-1 align-middle inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(_checklist.Status)">@AccountingInputs.StatusLabel(_checklist.Status)</span>
                     </h3>
-                    <p class="m-0 mt-1 text-xs text-muted">@(_checklist.Status == "closed" ? UiText.T("As of {0} · {1} · Closed period snapshot", _checklist.AsOfDate.ToString("yyyy-MM-dd"), _checklist.Currency) : _checklist.CanClose ? UiText.T("As of {0} · {1} · Ready to close", _checklist.AsOfDate.ToString("yyyy-MM-dd"), _checklist.Currency) : UiText.T("As of {0} · {1} · Blocking items remain", _checklist.AsOfDate.ToString("yyyy-MM-dd"), _checklist.Currency))</p>
+                    <p class="m-0 mt-1 text-xs text-muted">@(_checklist.Status == "closed" ? UiText.T("As of {0} · {1} · Closed period snapshot", _checklist.AsOfDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), _checklist.Currency) : _checklist.CanClose ? UiText.T("As of {0} · {1} · Ready to close", _checklist.AsOfDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), _checklist.Currency) : UiText.T("As of {0} · {1} · Blocking items remain", _checklist.AsOfDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), _checklist.Currency))</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="RefreshChecklistAsync" disabled="@_loadingChecklist">
                         @(_loadingChecklist ? UiText.T("Refreshing…") : UiText.T("Refresh"))
                     </button>
-                    @if (_canClosePeriod && _checklist.Status == "open")
+                    @if (CanClosePeriod && _checklist.Status == "open")
                     {
                         <ConfirmAction Label="@UiText.T("Close period")" Variant="primary"
                                        Prompt="@ChecklistClosePrompt(_checklist)"
@@ -239,7 +239,7 @@
         </section>
     }
 
-    @if (_canClosePeriod)
+    @if (CanClosePeriod)
     {
         <CreatePanel Id="create-period" Label="@UiText.T("Open a fiscal period")" Description="@UiText.T("Open the month that receives postings for this legal entity.")" Icon="Lucide.Calendar" Compact="true">
             <ProblemAlert Problem="@_formProblem" />
@@ -258,9 +258,9 @@
         </CreatePanel>
     }
 
-    @if (_canReopenPeriod)
+    @if (CanReopenPeriod)
     {
-        <CreatePanel Id="reopen-period" Label="@UiText.T("Reopen a fiscal period")" Description="@UiText.T("Reopening is audited and requires a reason.")" Icon="Lucide.RotateCcw" Compact="true">
+        <CreatePanel Id="reopen-period" Label="@UiText.T("Reopen a fiscal period")" Description="@UiText.T("Reopening is audited and requires a reason.")" Icon="RotateCcw" Compact="true">
             <ProblemAlert Problem="@_reopenProblem" />
             <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="ReopenPeriodAsync" @onsubmit:preventDefault novalidate>
                 <div class="min-w-0 col-span-full">

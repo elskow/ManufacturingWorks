@@ -1,15 +1,8 @@
-using System.Globalization;
 using System.Security.Claims;
-using System.Text.Json;
 using ManufacturingWorks.Contracts;
-using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Inventory;
-using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Manufacturing;
 
@@ -91,7 +84,7 @@ internal static partial class ProductionOrderLifecycle
             Version = order.Version + 1,
             Status = ProductionOrderStatuses.Cancelled,
             CancellationReason = reason,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(order).CurrentValues.SetValues(updated);
@@ -114,7 +107,7 @@ internal static partial class ProductionOrderLifecycle
                     legalEntityId = order.LegalEntityId,
                     cancellationReason = reason,
                     releasedReservationIds,
-                    version = updated.Version,
+                    version = updated.Version
                 },
                 now,
                 correlationId));
@@ -142,7 +135,7 @@ internal static partial class ProductionOrderLifecycle
                     status = updated.Status,
                     updated.Version,
                     reason,
-                    releasedReservations = releasedReservationIds.Count,
+                    releasedReservations = releasedReservationIds.Count
                 }),
             cancellationToken);
 

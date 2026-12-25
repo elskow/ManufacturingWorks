@@ -1,8 +1,6 @@
 using System.Globalization;
-using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Manufacturing;
@@ -34,13 +32,13 @@ public sealed class BomImportHandler(
         "workCenterCode",
         "setupMinutes",
         "runTimeMinutesPerUnit",
-        "instructions",
+        "instructions"
     ];
 
     private static readonly string[] ImportRequiredColumns =
     [
         "rowType",
-        "definitionCode",
+        "definitionCode"
     ];
 
     public string Kind => "manufacturing.boms";
@@ -104,7 +102,7 @@ public sealed class BomImportHandler(
                             definition.Code,
                             definition.ItemId,
                             definition.LegalEntityId,
-                            definition.ProductionModel,
+                            definition.ProductionModel
                         },
                         now,
                         context.CorrelationId));
@@ -118,7 +116,7 @@ public sealed class BomImportHandler(
                     {
                         definition.Code,
                         definition.ItemId,
-                        definition.ProductionModel,
+                        definition.ProductionModel
                     }));
             }
             else if (preparedDefinition.DefinitionChanged)
@@ -149,7 +147,7 @@ public sealed class BomImportHandler(
                             revisionId = revision.Id,
                             revision.RevisionCode,
                             lineCount = preparedRevision.Lines.Count,
-                            operationCount = preparedRevision.Operations.Count,
+                            operationCount = preparedRevision.Operations.Count
                         },
                         now,
                         context.CorrelationId));
@@ -164,7 +162,7 @@ public sealed class BomImportHandler(
                         revisionId = revision.Id,
                         revision.RevisionCode,
                         lineCount = preparedRevision.Lines.Count,
-                        operationCount = preparedRevision.Operations.Count,
+                        operationCount = preparedRevision.Operations.Count
                     }));
 
                 if (string.Equals(revision.Status, RevisionStatuses.Active, StringComparison.Ordinal))
@@ -185,7 +183,7 @@ public sealed class BomImportHandler(
                                 revisionId = revision.Id,
                                 revisionCode = revision.RevisionCode,
                                 previousRevisionId = preparedDefinition.PreviousActiveRevisionId,
-                                definitionVersion = definition.Version,
+                                definitionVersion = definition.Version
                             },
                             now,
                             context.CorrelationId));
@@ -297,7 +295,7 @@ public sealed class BomImportHandler(
                     _ => throw new Rejection(
                         RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                         "rowType must be definition, revision, line, or operation.",
-                        new Dictionary<string, string> { ["rowType"] = "definition, revision, line, or operation." }),
+                        new Dictionary<string, string> { ["rowType"] = "definition, revision, line, or operation." })
                 };
                 definitionCode = ImportParsing.RequiredCode(row.Value("definitionCode"), "definitionCode");
 
@@ -519,7 +517,7 @@ public sealed class BomImportHandler(
                     Status = DefinitionStatuses.Active,
                     ActiveRevisionId = null,
                     CreatedAt = now,
-                    UpdatedAt = now,
+                    UpdatedAt = now
                 };
             }
 
@@ -789,7 +787,7 @@ public sealed class BomImportHandler(
                         ActivatedAt = null,
                         LockedAt = null,
                         CreatedAt = now,
-                        UpdatedAt = now,
+                        UpdatedAt = now
                     };
                     var lines = prepared.Lines.Select(line => line with { RevisionId = revisionId }).ToList();
                     var operations = prepared.Operations.Select(operation => operation with { RevisionId = revisionId }).ToList();
@@ -847,14 +845,14 @@ public sealed class BomImportHandler(
                     Status = RevisionStatuses.Active,
                     ActivatedAt = now,
                     Version = only.Revision.Version + 1,
-                    UpdatedAt = now,
+                    UpdatedAt = now
                 };
                 preparedRevisions[0] = only with { Revision = activeRevision };
                 definition = definition with
                 {
                     ActiveRevisionId = activeRevision.Id,
                     Version = definition.Version + 1,
-                    UpdatedAt = now,
+                    UpdatedAt = now
                 };
                 changed = true;
             }
@@ -1074,7 +1072,7 @@ public sealed class BomImportHandler(
             "instructions" => "instructions",
             "effectiveFrom" => "effectiveFrom",
             "effectiveTo" => "effectiveTo",
-            _ => field,
+            _ => field
         };
     }
 
@@ -1083,7 +1081,7 @@ public sealed class BomImportHandler(
         Definition,
         Revision,
         Line,
-        Operation,
+        Operation
     }
 
     private sealed record ParsedRow(

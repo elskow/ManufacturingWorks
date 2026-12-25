@@ -1,5 +1,4 @@
 @inject ApiClient Api
-@using System.Globalization
 @using ManufacturingWorks.Web.Components.Pages.MasterData.Panels.Partners.Detail
 
             @if (_selected is { } selected)
@@ -33,7 +32,7 @@
                                     aria-label="@UiText.T("Close partner details")"
                                     data-modal-dismiss
                                     @onclick="CloseModalAsync">
-                                <Blazicon Svg="@(Lucide.X.WithSize("15px"))" aria-hidden="true" focusable="false" />
+                                <Blazicon Svg="@(X.WithSize("15px"))" aria-hidden="true" focusable="false" />
                             </button>
                         </div>
 

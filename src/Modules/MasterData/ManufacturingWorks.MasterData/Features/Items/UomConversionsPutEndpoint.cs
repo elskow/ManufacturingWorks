@@ -44,7 +44,7 @@ internal static class UomConversionsPutEndpoint
             var after = existing with
             {
                 Factor = resolved.Factor,
-                Version = existing.Version + 1,
+                Version = existing.Version + 1
             };
 
             var eventId = Guid.NewGuid();
@@ -99,7 +99,7 @@ internal static class UomConversionsPutEndpoint
             ItemId = resolved.Item.Id,
             UomCode = resolved.AlternateUom,
             Factor = resolved.Factor,
-            Version = 1,
+            Version = 1
         };
 
         var createdEventId = Guid.NewGuid();

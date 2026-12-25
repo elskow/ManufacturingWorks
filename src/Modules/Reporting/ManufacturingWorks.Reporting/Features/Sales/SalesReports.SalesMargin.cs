@@ -258,7 +258,7 @@ internal static partial class SalesReports
                 new ReportParameter("@tenantId", tenantId),
                 new ReportParameter("@legalEntityId", legalEntityId),
                 new ReportParameter("@fromInstant", fromInstant),
-                new ReportParameter("@toInstant", toInstant),
+                new ReportParameter("@toInstant", toInstant)
             ],
             reader => new MarginRawEntry(
                 reader.Identifier(0),

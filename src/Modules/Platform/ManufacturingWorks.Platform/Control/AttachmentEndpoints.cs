@@ -20,12 +20,12 @@ internal static class AttachmentEndpoints
     [
         "application/pdf",
         "image/png",
-        "image/jpeg",
+        "image/jpeg"
     ];
 
     private static readonly JsonSerializerOptions AuditJson = new()
     {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
     internal sealed record AttachmentView(
@@ -211,7 +211,7 @@ internal static class AttachmentEndpoints
             Checksum = checksum,
             StorageKey = storageKey,
             UploadedByUserId = session.UserId,
-            UploadedAt = now,
+            UploadedAt = now
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -233,7 +233,7 @@ internal static class AttachmentEndpoints
                     new { attachmentId, entityType, entityId, fileName, contentType = storedContentType, sizeBytes = size, checksum },
                     AuditJson),
                 CorrelationId = request.HttpContext.TraceIdentifier,
-                OccurredAt = now,
+                OccurredAt = now
             });
 
             await database.SaveChangesAsync(cancellationToken);
@@ -438,11 +438,11 @@ internal static class AttachmentEndpoints
                         sizeBytes = attachment.SizeBytes,
                         checksum = attachment.Checksum,
                         uploadedByUserId = attachment.UploadedByUserId,
-                        uploadedAt = attachment.UploadedAt,
+                        uploadedAt = attachment.UploadedAt
                     },
                     AuditJson),
                 CorrelationId = request.HttpContext.TraceIdentifier,
-                OccurredAt = now,
+                OccurredAt = now
             });
 
             await database.SaveChangesAsync(cancellationToken);
@@ -514,7 +514,7 @@ internal static class AttachmentEndpoints
         "facility" => ScopeType.Facility,
         "warehouse" => ScopeType.Warehouse,
         "storage_location" => ScopeType.StorageLocation,
-        _ => ScopeType.Tenant,
+        _ => ScopeType.Tenant
     };
 
     private static string AttachmentRoot(IConfiguration configuration, IHostEnvironment environment)

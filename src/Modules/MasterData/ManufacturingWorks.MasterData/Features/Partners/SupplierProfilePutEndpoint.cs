@@ -94,7 +94,7 @@ internal static class SupplierProfilePutEndpoint
                 PurchasingCurrencyCode = purchasingCurrencyCode,
                 TaxRegistrationId = taxRegistration?.Id,
                 IsActive = isActive,
-                Version = 1,
+                Version = 1
             };
 
             database.SupplierProfiles.Add(profile);
@@ -119,7 +119,7 @@ internal static class SupplierProfilePutEndpoint
                 PurchasingCurrencyCode = purchasingCurrencyCode,
                 TaxRegistrationId = taxRegistration?.Id,
                 IsActive = isActive,
-                Version = existing.Version + 1,
+                Version = existing.Version + 1
             };
 
             var updated = await database.SupplierProfiles

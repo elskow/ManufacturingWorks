@@ -1,16 +1,12 @@
 using System.Globalization;
 using System.Security.Claims;
-using System.Text.Json;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Inventory;
-using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Quality;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Manufacturing;
 
@@ -191,7 +187,7 @@ internal static partial class ProductionOrderLifecycle
                             new DocumentReference("Manufacturing", "production_order", order.Id)
                             {
                                 DocumentNumber = order.OrderNumber,
-                                Version = order.Version,
+                                Version = order.Version
                             },
                             varianceValue > 0m
                                 ? "manufacturing.wip_variance_loss"
@@ -216,7 +212,7 @@ internal static partial class ProductionOrderLifecycle
                         {
                             code = rejection.Code,
                             message = rejection.Message,
-                            idempotencyKey = accountingIdempotencyKey,
+                            idempotencyKey = accountingIdempotencyKey
                         }),
                     cancellationToken);
                 throw;
@@ -235,7 +231,7 @@ internal static partial class ProductionOrderLifecycle
             VarianceValue = varianceValue,
             PostingReference = postingReference,
             ClosedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(order).CurrentValues.SetValues(updated);
@@ -247,7 +243,7 @@ internal static partial class ProductionOrderLifecycle
             Operation = "production_close",
             Key = idempotencyKey,
             ResourceId = order.Id,
-            CreatedAt = now,
+            CreatedAt = now
         });
 
         var costEventId = Guid.NewGuid();
@@ -276,7 +272,7 @@ internal static partial class ProductionOrderLifecycle
                     outputValue,
                     varianceValue,
                     currency = order.Currency,
-                    postingReference,
+                    postingReference
                 },
                 now,
                 correlationId));
@@ -301,7 +297,7 @@ internal static partial class ProductionOrderLifecycle
                     varianceValue,
                     currency = order.Currency,
                     postingReference,
-                    version = updated.Version,
+                    version = updated.Version
                 },
                 now,
                 correlationId));
@@ -346,7 +342,7 @@ internal static partial class ProductionOrderLifecycle
                     overheadValue,
                     wipValue,
                     varianceValue,
-                    postingReference,
+                    postingReference
                 }),
             cancellationToken);
 

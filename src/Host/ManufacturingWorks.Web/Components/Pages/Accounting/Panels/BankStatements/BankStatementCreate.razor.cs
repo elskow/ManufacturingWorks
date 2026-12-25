@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.JSInterop;
 using System.Globalization;
-using System.Text;
 
 namespace ManufacturingWorks.Web.Components.Pages.Accounting.Panels.BankStatements;
 
@@ -113,7 +112,7 @@ public partial class BankStatementCreate
             {
                 "in" or "credit" or "cr" => "in",
                 "out" or "debit" or "dr" => "out",
-                var other => other,
+                var other => other
             };
 
             if (direction is not ("in" or "out"))
@@ -127,7 +126,7 @@ public partial class BankStatementCreate
                 ValueDate = cells[0].Trim(),
                 Direction = direction,
                 Amount = cells[2].Trim(),
-                Reference = cells.Length > 3 ? cells[3].Trim() : "",
+                Reference = cells.Length > 3 ? cells[3].Trim() : ""
             });
         }
 
@@ -282,7 +281,7 @@ public partial class BankStatementCreate
                 valueDate,
                 direction = line.Direction,
                 amount = new { amount = amount.ToString("0.0000", CultureInfo.InvariantCulture), currency },
-                reference = AccountingInputs.NullIfEmpty(line.Reference),
+                reference = AccountingInputs.NullIfEmpty(line.Reference)
             });
         }
 
@@ -298,14 +297,14 @@ public partial class BankStatementCreate
                 openingBalance = new
                 {
                     amount = opening.ToString("0.0000", CultureInfo.InvariantCulture),
-                    currency,
+                    currency
                 },
                 closingBalance = new
                 {
                     amount = closing.ToString("0.0000", CultureInfo.InvariantCulture),
-                    currency,
+                    currency
                 },
-                lines = prepared,
+                lines = prepared
             });
 
         _busy = false;
@@ -319,13 +318,13 @@ public partial class BankStatementCreate
         _bankOpening = "";
         _bankClosing = "";
         _bankLines = [new()];
-        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-bank-statement");
+        await Js.InvokeVoidAsync("mwShell.closeCreatePanel", "create-bank-statement");
         await OnCreated.InvokeAsync();
     }
 
     private sealed class BankLineDraft
     {
-        public string ValueDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+        public string ValueDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
         public string Direction { get; set; } = "in";
 

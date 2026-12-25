@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -71,7 +70,7 @@ internal static partial class FiscalPeriodsEndpoints
             Status = "closed",
             ClosedAt = now,
             ClosedByUserId = session.UserId,
-            Version = period.Version + 1,
+            Version = period.Version + 1
         };
 
         database.Entry(period).CurrentValues.SetValues(closed);

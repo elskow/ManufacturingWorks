@@ -1,9 +1,5 @@
+using System.Globalization;
 using ManufacturingWorks.Contracts;
-using System.Security.Claims;
-using ManufacturingWorks.Contracts.MasterData;
-using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
-using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Accounting;
@@ -101,8 +97,8 @@ internal static partial class SupplierPaymentsEndpoints
                 "The allocations exceed the payment amount.",
                 new Dictionary<string, string>
                 {
-                    ["amount"] = paymentAmount.ToString("0.0000"),
-                    ["allocated"] = total.ToString("0.0000"),
+                    ["amount"] = paymentAmount.ToString("0.0000", CultureInfo.InvariantCulture),
+                    ["allocated"] = total.ToString("0.0000", CultureInfo.InvariantCulture)
                 });
         }
 
@@ -186,8 +182,8 @@ internal static partial class SupplierPaymentsEndpoints
                 new Dictionary<string, string>
                 {
                     ["withholdingTaxCode"] = code,
-                    ["amount"] = paymentAmount.ToString("0.0000"),
-                    ["withholdingTaxAmount"] = withholding.ToString("0.0000"),
+                    ["amount"] = paymentAmount.ToString("0.0000", CultureInfo.InvariantCulture),
+                    ["withholdingTaxAmount"] = withholding.ToString("0.0000", CultureInfo.InvariantCulture)
                 });
         }
 
@@ -245,7 +241,7 @@ internal static partial class SupplierPaymentsEndpoints
                     new Dictionary<string, string>
                     {
                         ["supplierInvoiceId"] = invoice.Id.ToString(),
-                        ["openAmount"] = invoice.OpenAmount.ToString("0.0000"),
+                        ["openAmount"] = invoice.OpenAmount.ToString("0.0000", CultureInfo.InvariantCulture)
                     });
             }
         }

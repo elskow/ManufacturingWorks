@@ -2,7 +2,6 @@ using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -121,7 +120,7 @@ internal static partial class SupplierNotesEndpoints
                 {
                     ["correctsInvoiceId"] = invoiceId.ToString(),
                     ["outstandingAmount"] = correctedInvoice.OpenAmount.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture),
-                    ["grossAmount"] = prepared.GrossAmount.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture),
+                    ["grossAmount"] = prepared.GrossAmount.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture)
                 });
         }
 
@@ -151,7 +150,7 @@ internal static partial class SupplierNotesEndpoints
             GrossAmount = prepared.GrossAmount,
             CreatedByUserId = session.UserId,
             CreatedAt = now,
-            Version = 1,
+            Version = 1
         };
 
         var lines = SupplierNotes.Lines(noteId, tenantId, prepared);
@@ -224,7 +223,7 @@ internal static partial class SupplierNotesEndpoints
                     note.NetAmount,
                     note.TaxAmount,
                     note.GrossAmount,
-                    note.Status,
+                    note.Status
                 }),
             cancellationToken);
 

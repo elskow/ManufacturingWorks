@@ -329,7 +329,7 @@ internal sealed record IpRule(IPAddress Address, int PrefixLength)
         {
             AddressFamily.InterNetwork => 32,
             AddressFamily.InterNetworkV6 => 128,
-            _ => -1,
+            _ => -1
         };
 
         if (maximumPrefix < 0)

@@ -1,8 +1,5 @@
-using System.Globalization;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Microsoft.AspNetCore.Components;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Platform;
@@ -160,7 +157,7 @@ public partial class Audit
             JsonValueKind.String => string.Equals(left.GetString(), right.GetString(), StringComparison.Ordinal),
             JsonValueKind.Number => string.Equals(left.GetRawText(), right.GetRawText(), StringComparison.Ordinal),
             JsonValueKind.Object or JsonValueKind.Array => string.Equals(CompactJson(left), CompactJson(right), StringComparison.Ordinal),
-            _ => true,
+            _ => true
         };
     }
 
@@ -185,7 +182,7 @@ public partial class Audit
         JsonValueKind.True => UiText.T("Yes"),
         JsonValueKind.False => UiText.T("No"),
         JsonValueKind.Null or JsonValueKind.Undefined => "—",
-        _ => CompactJson(value),
+        _ => CompactJson(value)
     };
 
     private static string CompactJson(JsonElement value) =>

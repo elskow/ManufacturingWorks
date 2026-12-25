@@ -10,9 +10,9 @@ public partial class MaterialPlanningPanel
 
     [Parameter] public bool Active { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     private bool _loading;
     private bool _busy;
@@ -29,7 +29,7 @@ public partial class MaterialPlanningPanel
     private Guid? _loadedEntityId;
     private MaterialPlanLine? _requisitionLine;
     private Guid? _requisitionDepartmentId;
-    private string _requisitionRequiredDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _requisitionRequiredDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private ApiProblem? _requisitionProblem;
     private bool _requisitionBusy;
 
@@ -43,13 +43,13 @@ public partial class MaterialPlanningPanel
     private Guid? _plannedOrderBusyId;
     private bool _suggestionBusy;
 
-    private bool _canPlanningRun => Session.HasPermission("manufacturing.planning.run");
+    private bool CanPlanningRun => Session.HasPermission("manufacturing.planning.run");
 
-    private bool _canRequisitionManage => Session.HasPermission("procurement.requisition.manage");
-    private bool _canRequisitionRead => Session.HasPermission("procurement.read");
+    private bool CanRequisitionManage => Session.HasPermission("procurement.requisition.manage");
+    private bool CanRequisitionRead => Session.HasPermission("procurement.read");
 
     private IEnumerable<Department> DepartmentsForEntity =>
-        _departments.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code);
+        _departments.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code, StringComparer.Ordinal);
 
     protected override async Task OnParametersSetAsync()
     {
@@ -152,7 +152,7 @@ public partial class MaterialPlanningPanel
             _departments = departments.Value;
         }
 
-        if (!_canRequisitionRead)
+        if (!CanRequisitionRead)
         {
             return;
         }
@@ -286,7 +286,7 @@ public partial class MaterialPlanningPanel
                 itemId,
                 quantity = new { value = quantity, uom = item.BaseUom },
                 needDate = line.NeedDate,
-                sourceReference = NullIfEmpty(line.SourceReference),
+                sourceReference = NullIfEmpty(line.SourceReference)
             });
         }
 
@@ -330,7 +330,7 @@ public partial class MaterialPlanningPanel
                 itemId = supplyItemId,
                 quantity = new { value = supplyQuantity, uom = supplyItem.BaseUom },
                 dueDate = line.DueDate,
-                sourceReference = NullIfEmpty(line.SourceReference),
+                sourceReference = NullIfEmpty(line.SourceReference)
             });
         }
 
@@ -341,7 +341,7 @@ public partial class MaterialPlanningPanel
         {
             ["legalEntityId"] = entityId,
             ["runKey"] = _planningRunKey.Trim(),
-            ["demand"] = demand,
+            ["demand"] = demand
         };
 
         if (supply.Count > 0)
@@ -490,7 +490,7 @@ public partial class MaterialPlanningPanel
     {
         _requisitionLine = line;
         _requisitionDepartmentId = DepartmentsForEntity.FirstOrDefault()?.Id;
-        _requisitionRequiredDate = line.NeedDate.ToString("yyyy-MM-dd");
+        _requisitionRequiredDate = line.NeedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         _requisitionProblem = null;
         _success = null;
     }
@@ -542,12 +542,12 @@ public partial class MaterialPlanningPanel
                         quantity = new
                         {
                             value = line.NetRequirement.Amount.ToString("0.######", CultureInfo.InvariantCulture),
-                            uom = line.NetRequirement.Uom,
+                            uom = line.NetRequirement.Uom
                         },
-                        needDate = line.NeedDate.ToString("yyyy-MM-dd"),
-                        peggedDemandRef = peg,
-                    },
-                },
+                        needDate = line.NeedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                        peggedDemandRef = peg
+                    }
+                }
             },
             idempotencyKey: NewKey("purchase_requisition"));
 
@@ -621,7 +621,7 @@ public partial class MaterialPlanningPanel
 
         public string Quantity { get; set; } = "";
 
-        public string NeedDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)).ToString("yyyy-MM-dd");
+        public string NeedDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
         public string SourceReference { get; set; } = "";
     }
@@ -632,7 +632,7 @@ public partial class MaterialPlanningPanel
 
         public string Quantity { get; set; } = "";
 
-        public string DueDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)).ToString("yyyy-MM-dd");
+        public string DueDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
         public string SourceReference { get; set; } = "";
     }

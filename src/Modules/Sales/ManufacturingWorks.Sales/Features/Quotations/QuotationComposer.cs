@@ -1,7 +1,6 @@
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.Extensions.Configuration;
 
 namespace ManufacturingWorks.Sales;
@@ -161,7 +160,7 @@ internal static class QuotationComposer
                 DiscountOverrideActorId = overrideActorId,
                 DiscountOverrideReason = overrideReason,
                 Currency = currency,
-                LineAmount = SalesFormat.LineAmount(baseQuantity, basePrice, discount),
+                LineAmount = SalesFormat.LineAmount(baseQuantity, basePrice, discount)
             });
         }
 

@@ -122,7 +122,7 @@ internal static partial class InventoryReports
         {
             new("@tenantId", tenantId),
             new("@legalEntityId", legalEntityId),
-            new("@asOfExclusive", asOfExclusive),
+            new("@asOfExclusive", asOfExclusive)
         };
 
         if (itemId is { } item)

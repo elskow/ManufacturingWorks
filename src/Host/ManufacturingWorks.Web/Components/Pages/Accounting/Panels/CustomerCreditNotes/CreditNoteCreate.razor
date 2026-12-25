@@ -1,7 +1,7 @@
 @using System.Globalization
 @inject ApiClient Api
 
-<CreatePanel Id="create-credit-note" Label="@UiText.T("Create a credit note")" Description="@UiText.T("Correct a customer invoice with a posted credit note. Review the amounts before posting.")" Icon="Lucide.FileMinus" Compact="true">
+<CreatePanel Id="create-credit-note" Label="@UiText.T("Create a credit note")" Description="@UiText.T("Correct a customer invoice with a posted credit note. Review the amounts before posting.")" Icon="FileMinus" Compact="true">
     <ProblemAlert Problem="@_problem" />
     @if (_reviewing && _review is { } review)
     {
@@ -10,7 +10,7 @@
             <dl class="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
                 <div><dt class="m-0 text-muted">@UiText.T("Customer")</dt><dd class="m-0 mt-0.5 font-semibold text-ink">@review.CustomerName</dd></div>
                 <div><dt class="m-0 text-muted">@UiText.T("Corrects invoice")</dt><dd class="m-0 mt-0.5 font-mono text-ink">@review.InvoiceNumber</dd></div>
-                <div><dt class="m-0 text-muted">@UiText.T("Credit date")</dt><dd class="m-0 mt-0.5 text-ink">@review.CreditDate.ToString("yyyy-MM-dd")</dd></div>
+                <div><dt class="m-0 text-muted">@UiText.T("Credit date")</dt><dd class="m-0 mt-0.5 text-ink">@review.CreditDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</dd></div>
                 <div><dt class="m-0 text-muted">@UiText.T("Reason")</dt><dd class="m-0 mt-0.5 text-ink">@review.Reason</dd></div>
                 <div class="col-span-2"><dt class="m-0 text-muted">@UiText.T("Line")</dt><dd class="m-0 mt-0.5 text-ink">@review.Description · @Display.Number(review.Quantity)@(string.IsNullOrWhiteSpace(review.Uom) ? "" : $" {review.Uom}") × @Display.Money(review.UnitPrice, Currency) · @UiText.T("tax {0}", review.TaxCode)</dd></div>
             </dl>
@@ -25,7 +25,7 @@
             </div>
             <div class="mt-4 flex flex-wrap items-center gap-2">
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" @onclick="PostCreditNoteAsync" disabled="@_busy">
-                    <Blazicon Svg="@(Lucide.FileMinus.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                    <Blazicon Svg="@(FileMinus.WithSize("14px"))" aria-hidden="true" focusable="false" />
                     <span>@(_busy ? UiText.T("Posting…") : UiText.T("Post credit note"))</span>
                 </button>
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="BackToEdit" disabled="@_busy">@UiText.T("Back to edit")</button>
@@ -112,7 +112,7 @@
             </div>
             <div class="min-w-0 col-span-full flex flex-wrap items-center gap-2">
                 <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
-                    <Blazicon Svg="@(Lucide.FileMinus.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                    <Blazicon Svg="@(FileMinus.WithSize("14px"))" aria-hidden="true" focusable="false" />
                     <span>@UiText.T("Review credit note")</span>
                 </button>
             </div>

@@ -4,14 +4,14 @@
         @if (LinkedPurchaseOrderFor(Requisition) is { } linkedOrder)
         {
             <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-7 px-2.5 text-xs" href="@($"/procurement/orders?entity={Requisition.LegalEntityId}&order={linkedOrder.Id}")">
-                <Blazicon Svg="@(Lucide.FileText.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                <Blazicon Svg="@(FileText.WithSize("13px"))" aria-hidden="true" focusable="false" />
                 <span>@UiText.T("Open order")</span>
             </a>
         }
-        else if (Requisition.Status == "approved" && _canOrderManage)
+        else if (Requisition.Status == "approved" && CanOrderManage)
         {
             <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-7 px-2.5 text-xs" href="@($"/procurement/orders?entity={Requisition.LegalEntityId}&requisition={Requisition.Id}#create-po-requisition")">
-                <Blazicon Svg="@(Lucide.Plus.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                <Blazicon Svg="@(Plus.WithSize("13px"))" aria-hidden="true" focusable="false" />
                 <span>@UiText.T("Create order")</span>
             </a>
         }

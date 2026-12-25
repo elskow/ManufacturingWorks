@@ -21,7 +21,7 @@ internal sealed class PlatformTenantExportContributor(
         "webhook_dispatch_marks",
         "accounting_provisioning_marks",
         "outbox_messages",
-        "integration_inbox_messages",
+        "integration_inbox_messages"
     };
 
     public string Module => "platform";

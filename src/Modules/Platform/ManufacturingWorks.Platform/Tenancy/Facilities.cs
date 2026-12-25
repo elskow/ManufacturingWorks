@@ -63,7 +63,7 @@ internal static class CreateFacility
             PostalCode = address.PostalCode,
             CountryCode = address.CountryCode,
             Status = PlatformStatuses.Active,
-            CreatedAt = DateTimeOffset.UtcNow,
+            CreatedAt = DateTimeOffset.UtcNow
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -247,7 +247,7 @@ internal static class PatchFacility
             CountryCode = address.CountryCode,
             Status = status,
             DeactivatedAt = deactivatedAt,
-            Version = version + 1,
+            Version = version + 1
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -273,7 +273,7 @@ internal static class PatchFacility
         _ => throw new Rejection(
             RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
             "status must be active or inactive.",
-            new Dictionary<string, string> { ["status"] = "active or inactive." }),
+            new Dictionary<string, string> { ["status"] = "active or inactive." })
     };
 
     internal static async Task EnsureUnusedAsync(
@@ -333,7 +333,7 @@ internal static class DeactivateFacility
         {
             Status = PlatformStatuses.Inactive,
             DeactivatedAt = DateTimeOffset.UtcNow,
-            Version = version + 1,
+            Version = version + 1
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);

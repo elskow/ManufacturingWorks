@@ -357,7 +357,7 @@ public interface ILotContextReader
 public enum GenealogyDirection
 {
     Backward,
-    Forward,
+    Forward
 }
 
 public sealed record GenealogyLink(

@@ -1,7 +1,7 @@
+using System.Globalization;
 using ManufacturingWorks.Contracts;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -78,7 +78,7 @@ internal static partial class JournalEntriesEndpoints
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PERIOD_CLOSED,
                 "No open fiscal period covers the entry date.",
-                new Dictionary<string, string> { ["entryDate"] = body.EntryDate.ToString("yyyy-MM-dd") });
+                new Dictionary<string, string> { ["entryDate"] = body.EntryDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
         }
 
         var accounts = await database.Accounts
@@ -178,7 +178,7 @@ internal static partial class JournalEntriesEndpoints
                 Credit = credit,
                 Currency = currency,
                 Description = description.Length > 0 ? description : null,
-                Dimensions = AccountingJson.SerializeDimensions(line.Dimensions),
+                Dimensions = AccountingJson.SerializeDimensions(line.Dimensions)
             });
         }
 
@@ -192,8 +192,8 @@ internal static partial class JournalEntriesEndpoints
                 "Total debits must equal total credits before a journal is stored.",
                 new Dictionary<string, string>
                 {
-                    ["totalDebit"] = totalDebit.ToString("0.0000"),
-                    ["totalCredit"] = totalCredit.ToString("0.0000"),
+                    ["totalDebit"] = totalDebit.ToString("0.0000", CultureInfo.InvariantCulture),
+                    ["totalCredit"] = totalCredit.ToString("0.0000", CultureInfo.InvariantCulture)
                 });
         }
 
@@ -223,7 +223,7 @@ internal static partial class JournalEntriesEndpoints
             CorrelationId = AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext),
             CreatedByUserId = session.UserId,
             CreatedAt = now,
-            Version = 1,
+            Version = 1
         };
 
         database.JournalEntries.Add(entry);

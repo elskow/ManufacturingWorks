@@ -26,7 +26,7 @@ internal static class UomsCreateEndpoint
             Version = 1,
             Code = code,
             Name = name,
-            IsActive = true,
+            IsActive = true
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);

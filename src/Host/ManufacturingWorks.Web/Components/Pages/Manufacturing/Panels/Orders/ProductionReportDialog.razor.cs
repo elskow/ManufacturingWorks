@@ -6,7 +6,7 @@ namespace ManufacturingWorks.Web.Components.Pages.Manufacturing.Panels.Orders;
 
 public partial class ProductionReportDialog
 {
-    [Parameter, EditorRequired] public ProductionOrder Order { get; set; } = default!;
+    [Parameter, EditorRequired] public ProductionOrder Order { get; set; } = null!;
 
     [Parameter] public IReadOnlyList<Item> Items { get; set; } = [];
 
@@ -20,12 +20,12 @@ public partial class ProductionReportDialog
 
     [Parameter] public EventCallback<ApiProblem?> OnProblem { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    private bool _canProgress => Session.HasPermission("manufacturing.progress.record");
-    private bool _canConsumption => Session.HasPermission("manufacturing.consumption.record");
+    private bool CanProgress => Session.HasPermission("manufacturing.progress.record");
+    private bool CanConsumption => Session.HasPermission("manufacturing.consumption.record");
     private string _reportDate = "";
     private string _reportedAtReason = "";
     private string _progressOverrideReason = "";
@@ -111,7 +111,7 @@ public partial class ProductionReportDialog
                 ItemId = requirement.ItemId,
                 OperationSequence = _sequence.ToString(CultureInfo.InvariantCulture),
                 Quantity = "",
-                OverrideReason = "",
+                OverrideReason = ""
             })
             .ToList();
         _lotsByItem.Clear();
@@ -134,7 +134,7 @@ public partial class ProductionReportDialog
                     Uom = line.Uom,
                     PlannedYieldPercentage = line.PlannedYieldPercentage ?? "",
                     OutputType = line.OutputType,
-                    AllocationPercentage = line.AllocationPercentage,
+                    AllocationPercentage = line.AllocationPercentage
                 })
                 .ToList()
             : [
@@ -143,8 +143,8 @@ public partial class ProductionReportDialog
                     ItemId = Order.OutputItemId,
                     Uom = Order.PlannedQuantity.Uom,
                     PlannedYieldPercentage = "100.0000",
-                    AllocationPercentage = "100.000000",
-                },
+                    AllocationPercentage = "100.000000"
+                }
             ];
 
         var defaultWarehouseId = Warehouses.FirstOrDefault()?.Id;
@@ -302,7 +302,7 @@ public partial class ProductionReportDialog
         string? completed = null;
         string? rejected = null;
 
-        if (_canProgress)
+        if (CanProgress)
         {
             if (!TryQuantity(_started, out started)
                 || !TryNonNegative(_completed, out completed)
@@ -342,7 +342,7 @@ public partial class ProductionReportDialog
         }
 
         List<object>? outputs = null;
-        var outputDrafts = _canConsumption
+        var outputDrafts = CanConsumption
             ? _outputs.Where(output => !string.IsNullOrWhiteSpace(output.Quantity)).ToList()
             : [];
 
@@ -412,7 +412,7 @@ public partial class ProductionReportDialog
                     serialId,
                     lotCode = newLotCode,
                     lotExpiresAt,
-                    serialCode = newSerialCode,
+                    serialCode = newSerialCode
                 });
             }
         }
@@ -440,7 +440,7 @@ public partial class ProductionReportDialog
                 itemId = Order.OutputItemId,
                 quantity = new { value = scrapQuantity, uom = Order.PlannedQuantity.Uom },
                 reasonCode = _scrapReasonCode.Trim(),
-                note = string.IsNullOrWhiteSpace(_scrapNote) ? null : _scrapNote.Trim(),
+                note = string.IsNullOrWhiteSpace(_scrapNote) ? null : _scrapNote.Trim()
             };
 
             if (string.Equals(_scrapKind, "loss", StringComparison.Ordinal))
@@ -454,7 +454,7 @@ public partial class ProductionReportDialog
         }
 
         List<object>? consumptions = null;
-        var consumptionDrafts = _canConsumption
+        var consumptionDrafts = CanConsumption
             ? _consumptions.Where(line => !string.IsNullOrWhiteSpace(line.Quantity)).ToList()
             : [];
 
@@ -503,7 +503,7 @@ public partial class ProductionReportDialog
                     storageLocationId = effectiveLocationId,
                     lotId = draft.LotId,
                     serialId = draft.SerialId,
-                    overrideReason = string.IsNullOrWhiteSpace(draft.OverrideReason) ? null : draft.OverrideReason.Trim(),
+                    overrideReason = string.IsNullOrWhiteSpace(draft.OverrideReason) ? null : draft.OverrideReason.Trim()
                 });
             }
         }
@@ -527,10 +527,10 @@ public partial class ProductionReportDialog
             $"production-orders/{Order.Id}/report",
             new
             {
-                operationSequence = _canProgress ? _sequence : (int?)null,
-                startedQuantity = _canProgress ? new { value = started, uom = Order.PlannedQuantity.Uom } : null,
-                completedQuantity = _canProgress ? new { value = completed, uom = Order.PlannedQuantity.Uom } : null,
-                rejectedQuantity = _canProgress ? new { value = rejected, uom = Order.PlannedQuantity.Uom } : null,
+                operationSequence = CanProgress ? _sequence : (int?)null,
+                startedQuantity = CanProgress ? new { value = started, uom = Order.PlannedQuantity.Uom } : null,
+                completedQuantity = CanProgress ? new { value = completed, uom = Order.PlannedQuantity.Uom } : null,
+                rejectedQuantity = CanProgress ? new { value = rejected, uom = Order.PlannedQuantity.Uom } : null,
                 reportedAt,
                 reportedAtReason = string.IsNullOrWhiteSpace(_reportedAtReason) ? null : _reportedAtReason.Trim(),
                 progressOverrideReason = string.IsNullOrWhiteSpace(_progressOverrideReason) ? null : _progressOverrideReason.Trim(),
@@ -539,7 +539,7 @@ public partial class ProductionReportDialog
                 loss,
                 consumptions,
                 laborMinutes = string.IsNullOrWhiteSpace(_laborMinutes) ? null : _laborMinutes.Trim(),
-                machineMinutes = string.IsNullOrWhiteSpace(_machineMinutes) ? null : _machineMinutes.Trim(),
+                machineMinutes = string.IsNullOrWhiteSpace(_machineMinutes) ? null : _machineMinutes.Trim()
             },
             idempotencyKey: NewKey("production_report"),
             ifMatch: Order.Version);
@@ -601,7 +601,7 @@ public partial class ProductionReportDialog
             {
                 ["startedQuantity"] = UiText.T("Must cover completed plus rejected and must not decrease."),
                 ["completedQuantity"] = UiText.T("Must not decrease."),
-                ["rejectedQuantity"] = UiText.T("Must not decrease."),
+                ["rejectedQuantity"] = UiText.T("Must not decrease.")
             });
 
     private sealed class ConsumptionDraft

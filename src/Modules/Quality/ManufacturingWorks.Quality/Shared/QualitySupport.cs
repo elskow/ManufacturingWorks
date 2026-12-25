@@ -7,11 +7,7 @@ using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Quality;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
 
 namespace ManufacturingWorks.Quality;
 
@@ -38,7 +34,7 @@ internal static class QualitySourceTypes
     [
         GoodsReceipt,
         ProductionOutput,
-        SalesReturn,
+        SalesReturn
     ];
 
     internal static string EnsureKnown(string? sourceType, string code)
@@ -61,7 +57,7 @@ internal static class QualitySourceTypes
         InspectionSourceType.GoodsReceipt => GoodsReceipt,
         InspectionSourceType.ProductionOutput => ProductionOutput,
         InspectionSourceType.SalesReturn => SalesReturn,
-        _ => throw new Rejection(RejectionCodes.QUALITY_SOURCE_INVALID, "The source type is not supported."),
+        _ => throw new Rejection(RejectionCodes.QUALITY_SOURCE_INVALID, "The source type is not supported.")
     };
 
     internal static InspectionSourceType ToContract(string sourceType) => sourceType switch
@@ -69,7 +65,7 @@ internal static class QualitySourceTypes
         GoodsReceipt => InspectionSourceType.GoodsReceipt,
         ProductionOutput => InspectionSourceType.ProductionOutput,
         SalesReturn => InspectionSourceType.SalesReturn,
-        _ => throw new Rejection(RejectionCodes.QUALITY_SOURCE_INVALID, "The source type is not supported."),
+        _ => throw new Rejection(RejectionCodes.QUALITY_SOURCE_INVALID, "The source type is not supported.")
     };
 }
 
@@ -127,7 +123,7 @@ internal static class QualityNonconformanceSeverities
     [
         Minor,
         Major,
-        Critical,
+        Critical
     ];
 
     internal static string Ensure(string? value, string field = "severity")
@@ -167,7 +163,7 @@ internal static class QualityNonconformanceSourceTypes
         Final,
         Customer,
         Audit,
-        Other,
+        Other
     ];
 
     internal static string Ensure(string? value, string field = "sourceType")
@@ -206,7 +202,7 @@ internal static class QualityDecisions
         Reject,
         Rework,
         ReturnToSupplier,
-        Scrap,
+        Scrap
     ];
 }
 
@@ -419,7 +415,7 @@ internal static class QualityLots
                 new Dictionary<string, string>
                 {
                     [field] = lotId.ToString(),
-                    ["quantity"] = $"{QualityFormat.Plain(onHand)} {context.Uom}",
+                    ["quantity"] = $"{QualityFormat.Plain(onHand)} {context.Uom}"
                 });
         }
     }
@@ -498,7 +494,7 @@ internal static class InspectionPlanRules
                         new Dictionary<string, string>
                         {
                             [$"{field}.lowerLimit"] = "Omit for visual or attribute characteristics.",
-                            [$"{field}.upperLimit"] = "Omit for visual or attribute characteristics.",
+                            [$"{field}.upperLimit"] = "Omit for visual or attribute characteristics."
                         });
                 }
 
@@ -593,7 +589,7 @@ internal static class QualityStockTransitions
         _ => throw new Rejection(
             RejectionCodes.QUALITY_DISPOSITION_INVALID,
             "A disposition is accept, reject, rework, return_to_supplier, or scrap.",
-            new Dictionary<string, string> { ["decision"] = decision }),
+            new Dictionary<string, string> { ["decision"] = decision })
     };
 
     internal static string EnsureTarget(string? targetStatus)
@@ -619,7 +615,7 @@ internal static class QualityStockTransitions
             (QualityHold, Available) => true,
             (QualityHold, Blocked) => true,
             (QualityHold, Scrap) => true,
-            _ => false,
+            _ => false
         };
 
         if (!allowed)

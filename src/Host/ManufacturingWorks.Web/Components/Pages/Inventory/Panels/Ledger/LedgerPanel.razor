@@ -14,7 +14,7 @@
                 @if (_ledger.Count > 0)
                 {
                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ExportLedgerAsync" disabled="@(_exporting || _ledgerLoading)">
-                        <Blazicon Svg="@(Lucide.Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                        <Blazicon Svg="@(Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
                         <span>@(_exporting ? UiText.T("Exporting…") : UiText.T("Export CSV"))</span>
                     </button>
                 }
@@ -53,7 +53,7 @@
 
         @if (_ledger.Count == 0)
         {
-            <EmptyState Icon="Lucide.Book"
+            <EmptyState Icon="Book"
                         Title="@UiText.T("No ledger entries in this scope")"
                         Description="@UiText.T("No stock movement matches {0} at the selected warehouse and location and ledger filters.", EntityLabel)">
                 <Actions>
@@ -178,7 +178,7 @@
                     @if (_ledgerTruncated)
                     {
                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="LoadMoreLedgerAsync" disabled="@(_ledgerLoading || _ledgerLoadingMore)">
-                            <Blazicon Svg="@(Lucide.ChevronDown.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                            <Blazicon Svg="@(ChevronDown.WithSize("13px"))" aria-hidden="true" focusable="false" />
                             <span>@(_ledgerLoadingMore ? UiText.T("Loading…") : UiText.T("Load more"))</span>
                         </button>
                     }

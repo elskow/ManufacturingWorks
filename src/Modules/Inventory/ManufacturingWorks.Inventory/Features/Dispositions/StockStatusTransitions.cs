@@ -1,11 +1,4 @@
-using System.Security.Claims;
 using ManufacturingWorks.Contracts.Inventory;
-using ManufacturingWorks.Contracts.MasterData;
-using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
-using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Inventory;
 
@@ -17,7 +10,7 @@ internal static class StockStatusTransitions
         StockStatuses.QualityHold,
         StockStatuses.Blocked,
         StockStatuses.InTransit,
-        StockStatuses.Scrap,
+        StockStatuses.Scrap
     ];
 
     internal static string EnsureKnown(string? status)
@@ -47,7 +40,7 @@ internal static class StockStatusTransitions
         (StockStatuses.Blocked, StockStatuses.QualityHold) => true,
         (StockStatuses.Blocked, StockStatuses.Scrap) => true,
         (StockStatuses.InTransit, StockStatuses.Available) => true,
-        _ => false,
+        _ => false
     };
 
     internal static bool RequiresVerifiedReference(string fromStatus, string targetStatus) =>
@@ -59,7 +52,7 @@ internal static class StockStatusTransitions
     {
         StockStatuses.Available => null,
         StockStatuses.QualityHold => StockStatuses.Available,
-        _ => StockStatuses.QualityHold,
+        _ => StockStatuses.QualityHold
     };
 
     internal static void EnsureAllowed(string from, string to)

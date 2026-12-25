@@ -20,7 +20,7 @@ public static class CurrencyCodes
         "SVC", "SYP", "SZL", "THB", "TJS", "TMT", "TND", "TOP", "TRY", "TTD",
         "TWD", "TZS", "UAH", "UGX", "USD", "UYU", "UZS", "VES", "VND", "VUV",
         "WST", "XAF", "XAG", "XAU", "XCD", "XDR", "XOF", "XPD", "XPF", "XPT",
-        "YER", "ZAR", "ZMW", "ZWL",
+        "YER", "ZAR", "ZMW", "ZWL"
     };
 
     public static bool IsIso4217(string? code) =>

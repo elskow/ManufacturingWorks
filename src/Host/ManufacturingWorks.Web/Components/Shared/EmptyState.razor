@@ -10,7 +10,7 @@
     @if (!string.IsNullOrWhiteSpace(Href) && !string.IsNullOrWhiteSpace(LinkLabel))
     {
         <a class="mt-1 inline-flex items-center gap-1 text-xs font-semibold" href="@Href">
-            <Blazicon Svg="@(Lucide.Plus.WithSize("13px"))" aria-hidden="true" focusable="false" />
+            <Blazicon Svg="@(Plus.WithSize("13px"))" aria-hidden="true" focusable="false" />
             <span>@LinkLabel</span>
         </a>
     }

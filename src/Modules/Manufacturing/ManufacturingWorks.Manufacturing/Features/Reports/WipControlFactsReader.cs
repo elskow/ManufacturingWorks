@@ -1,5 +1,4 @@
 using ManufacturingWorks.Contracts.Manufacturing;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Manufacturing;

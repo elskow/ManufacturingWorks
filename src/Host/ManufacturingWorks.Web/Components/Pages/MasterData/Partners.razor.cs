@@ -1,18 +1,4 @@
-using System.Globalization;
-using System.Net.Http;
-using System.Net.Http.Json;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Routing;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.Virtualization;
-using Microsoft.JSInterop;
-using ManufacturingWorks.Web;
-using ManufacturingWorks.Web.Components;
-using ManufacturingWorks.Web.Components.Layout;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.MasterData;
@@ -34,11 +20,11 @@ public partial class Partners
     private int _selectionToken;
     private bool _detailResetTab = true;
 
-    private bool _canManage => Session.HasPermission("masterdata.partner.manage");
+    private bool CanManage => Session.HasPermission("masterdata.partner.manage");
 
-    private bool _canManageTerms => Session.HasPermission("masterdata.payment-term.manage");
+    private bool CanManageTerms => Session.HasPermission("masterdata.payment-term.manage");
 
-    private bool _canReadTerms => Session.HasPermission("masterdata.payment-term.read") || _canManageTerms;
+    private bool CanReadTerms => Session.HasPermission("masterdata.payment-term.read") || CanManageTerms;
 
     private void SetActionProblem(ApiProblem? problem) =>
         _actionProblem = problem;
@@ -153,7 +139,7 @@ public partial class Partners
 
     private async Task LoadTermsAsync()
     {
-        if (!_canReadTerms)
+        if (!CanReadTerms)
         {
             return;
         }

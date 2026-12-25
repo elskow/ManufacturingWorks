@@ -1,4 +1,4 @@
-<CreatePanel @ref="_panel" Id="create-inspection-plan" Label="@UiText.T("New inspection plan")" Description="@UiText.T("Item, source, sampling rule, and characteristics.")" Icon="Lucide.ClipboardCheck" Compact="@Compact">
+<CreatePanel @ref="_panel" Id="create-inspection-plan" Label="@UiText.T("New inspection plan")" Description="@UiText.T("Item, source, sampling rule, and characteristics.")" Icon="ClipboardCheck" Compact="@Compact">
 <ProblemAlert Problem="@_problem" />
 <form @onsubmit="CreatePlanAsync" @onsubmit:preventDefault>
     <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
@@ -81,7 +81,7 @@
                         }
                         <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation>
                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => RemovePlanCharacteristic(characteristic)" disabled="@(_planCharacteristics.Count == 1)">
-                                <Blazicon Svg="@(Lucide.Trash.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                <Blazicon Svg="@(Trash.WithSize("13px"))" aria-hidden="true" focusable="false" />
                                 <span>@UiText.T("Remove")</span>
                             </button>
                         </td>
@@ -93,11 +93,11 @@
 
     <div class="flex flex-wrap items-end gap-2">
         <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="AddPlanCharacteristic">
-            <Blazicon Svg="@(Lucide.Plus.WithSize("13px"))" aria-hidden="true" focusable="false" />
+            <Blazicon Svg="@(Plus.WithSize("13px"))" aria-hidden="true" focusable="false" />
             <span>@UiText.T("Add characteristic")</span>
         </button>
         <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
-            <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
+            <Blazicon Svg="@(Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
             <span>@(_busy ? UiText.T("Working…") : UiText.T("Create inspection plan"))</span>
         </button>
     </div>

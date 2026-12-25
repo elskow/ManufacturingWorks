@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -101,7 +100,7 @@ internal static class ProcurementSettingsEndpoints
                 OverReceiptTolerancePercent = overReceiptTolerancePercent,
                 Version = 1,
                 UpdatedAt = now,
-                UpdatedByUserId = session.UserId,
+                UpdatedByUserId = session.UserId
             };
             database.ProcurementSettings.Add(updated);
         }
@@ -114,7 +113,7 @@ internal static class ProcurementSettingsEndpoints
                 OverReceiptTolerancePercent = overReceiptTolerancePercent,
                 Version = existing.Version + 1,
                 UpdatedAt = now,
-                UpdatedByUserId = session.UserId,
+                UpdatedByUserId = session.UserId
             };
             database.Entry(existing).CurrentValues.SetValues(updated);
         }
@@ -154,14 +153,14 @@ internal static class ProcurementSettingsEndpoints
                         existing.PriceTolerance,
                         existing.QuantityTolerance,
                         existing.OverReceiptTolerancePercent,
-                        existing.Version,
+                        existing.Version
                     },
                 new
                 {
                     updated.PriceTolerance,
                     updated.QuantityTolerance,
                     updated.OverReceiptTolerancePercent,
-                    updated.Version,
+                    updated.Version
                 }),
             cancellationToken);
 

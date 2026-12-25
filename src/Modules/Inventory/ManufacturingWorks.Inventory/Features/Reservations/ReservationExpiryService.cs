@@ -1,17 +1,8 @@
-using System.Globalization;
-using System.Security.Claims;
-using ManufacturingWorks.Contracts.Inventory;
-using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.Contracts.MasterData;
-using ManufacturingWorks.SharedKernel;
-using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using ReservationEntity = ManufacturingWorks.Inventory.Reservation;
-using ReservationContract = ManufacturingWorks.Contracts.Inventory.Reservation;
 
 namespace ManufacturingWorks.Inventory;
 

@@ -1,8 +1,4 @@
-using System.Globalization;
 using System.Text;
-using System.Text.Json;
-using System.Text.Json.Nodes;
-using Microsoft.AspNetCore.Components;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Platform;
@@ -136,7 +132,7 @@ public partial class Audit
         ["void"] = "Voided",
         ["voided"] = "Voided",
         ["waive"] = "Waived",
-        ["waived"] = "Waived",
+        ["waived"] = "Waived"
     };
 
     private static readonly HashSet<string> ModulePrefixes = new(StringComparer.OrdinalIgnoreCase)
@@ -154,7 +150,7 @@ public partial class Audit
         "quality",
         "reporting",
         "sales",
-        "webhooks",
+        "webhooks"
     };
 
     private static readonly IReadOnlyDictionary<string, string> SubjectLabels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -198,7 +194,7 @@ public partial class Audit
         ["supplierprofile"] = "Supplier profile",
         ["taxcode"] = "Tax code",
         ["taxregistration"] = "Tax registration",
-        ["uom"] = "Unit of measure",
+        ["uom"] = "Unit of measure"
     };
 
     private static readonly IReadOnlyDictionary<string, string> Acronyms = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -215,7 +211,7 @@ public partial class Audit
         ["uom"] = "UOM",
         ["url"] = "URL",
         ["utc"] = "UTC",
-        ["vat"] = "VAT",
+        ["vat"] = "VAT"
     };
 
     private static readonly IReadOnlyDictionary<string, string> EntityTypeLabels = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -279,7 +275,7 @@ public partial class Audit
         ["Tenant"] = "Tenant",
         ["uom"] = "Unit of measure",
         ["Warehouse"] = "Warehouse",
-        ["WorkCenter"] = "Work center",
+        ["WorkCenter"] = "Work center"
     };
 
     private static string FriendlyAction(string? raw)

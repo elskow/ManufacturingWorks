@@ -14,13 +14,13 @@ public partial class Manufacturing
     [SupplyParameterFromQuery(Name = "order")]
     public Guid? OrderPreselect { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    [Inject] private WorkspaceScope Scope { get; set; } = default!;
+    [Inject] private WorkspaceScope Scope { get; set; } = null!;
 
-    [Inject] private NavigationManager Nav { get; set; } = default!;
+    [Inject] private NavigationManager Nav { get; set; } = null!;
 
     private sealed record WorkspaceCard(
         string Slug,
@@ -54,12 +54,12 @@ public partial class Manufacturing
             "Material planning",
             "Planning",
             "Review net requirements, component shortages, and planned replenishment orders.",
-            Lucide.ListChecks),
+            Lucide.ListChecks)
     ];
 
     private static readonly string[] KnownSections =
     [
-        "definitions", "work-centers", "orders", "material-planning",
+        "definitions", "work-centers", "orders", "material-planning"
     ];
 
     private bool _loading = true;
@@ -114,7 +114,7 @@ public partial class Manufacturing
 
     private async Task<Guid?> PreferredEntityAsync()
     {
-        foreach (var entity in _entities.Where(x => x.Status == "active").OrderBy(x => x.Code))
+        foreach (var entity in _entities.Where(x => x.Status == "active").OrderBy(x => x.Code, StringComparer.Ordinal))
         {
             var orders = await Api.GetAsync<Page<ProductionOrder>>($"production-orders?legalEntityId={entity.Id}&limit=1");
 

@@ -27,9 +27,9 @@ public partial class NonconformanceCreate
 
     [Parameter] public EventCallback<Nonconformance> OnCreated { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     private CreatePanel? _panel;
     private bool _busy;
@@ -48,7 +48,7 @@ public partial class NonconformanceCreate
     private string _dueDate = "";
     private string _containment = "";
 
-    private IEnumerable<Item> ActiveItems => Items.Where(x => x.IsActive).OrderBy(x => x.Code);
+    private IEnumerable<Item> ActiveItems => Items.Where(x => x.IsActive).OrderBy(x => x.Code, StringComparer.Ordinal);
 
     private IEnumerable<Membership> ActiveMembers =>
         Members.Where(x => x.Status == "active").OrderBy(x => x.Email, StringComparer.OrdinalIgnoreCase);
@@ -76,7 +76,7 @@ public partial class NonconformanceCreate
             ? []
             : Inspections
                 .Where(inspection => inspection.ItemId == itemId)
-                .OrderByDescending(inspection => inspection.InspectionNumber)
+                .OrderByDescending(inspection => inspection.InspectionNumber, StringComparer.Ordinal)
                 .ToArray();
 
     private IReadOnlyList<LotView> MatchingLots =>
@@ -201,7 +201,7 @@ public partial class NonconformanceCreate
                 new Dictionary<string, string>
                 {
                     ["inspectionId"] = UiText.T("Choose an inspection or a lot."),
-                    ["lotId"] = UiText.T("Choose an inspection or a lot."),
+                    ["lotId"] = UiText.T("Choose an inspection or a lot.")
                 });
             return;
         }
@@ -283,7 +283,7 @@ public partial class NonconformanceCreate
             purchaseOrderId = _purchaseOrderId,
             ownerId = _ownerId,
             dueDate,
-            containment = string.IsNullOrWhiteSpace(_containment) ? null : _containment.Trim(),
+            containment = string.IsNullOrWhiteSpace(_containment) ? null : _containment.Trim()
         });
         _busy = false;
 

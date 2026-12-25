@@ -1,12 +1,9 @@
 using ManufacturingWorks.Contracts;
-using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Manufacturing;
 
@@ -129,7 +126,7 @@ internal static partial class ProductionDefinitionsEndpoints
             Status = DefinitionStatuses.Active,
             ActiveRevisionId = null,
             CreatedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -152,7 +149,7 @@ internal static partial class ProductionDefinitionsEndpoints
                     definition.Code,
                     definition.ItemId,
                     definition.LegalEntityId,
-                    definition.ProductionModel,
+                    definition.ProductionModel
                 },
                 now,
                 ManufacturingRequestContext.CorrelationId(context)));
@@ -186,7 +183,7 @@ internal static partial class ProductionDefinitionsEndpoints
             {
                 definition.Code,
                 definition.ItemId,
-                definition.ProductionModel,
+                definition.ProductionModel
             }),
             cancellationToken);
 

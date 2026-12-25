@@ -1,4 +1,3 @@
-using ManufacturingWorks.SharedKernel;
 namespace ManufacturingWorks.Quality;
 
 public sealed record InspectionPlan

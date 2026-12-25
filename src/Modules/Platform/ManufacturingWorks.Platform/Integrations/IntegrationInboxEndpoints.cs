@@ -49,7 +49,7 @@ internal static class IntegrationInboxEndpoints
                     receipt.ExternalId,
                     receipt.IdempotencyKey,
                     receipt.PayloadHash,
-                    receipt.Status,
+                    receipt.Status
                 },
                 cancellationToken);
         }

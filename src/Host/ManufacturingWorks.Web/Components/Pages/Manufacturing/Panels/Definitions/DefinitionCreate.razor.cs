@@ -17,9 +17,9 @@ public partial class DefinitionCreate
 
     [Parameter] public EventCallback<ProductionDefinition> OnCreated { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
     private sealed class LineDraft
     {
@@ -43,7 +43,7 @@ public partial class DefinitionCreate
     private string _model = "discrete";
     private Guid? _facilityId;
     private string _revisionCode = "A";
-    private string _effectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _effectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private List<LineDraft> _lines = [new()];
     private List<OperationDraft> _operations = [new()];
 
@@ -106,7 +106,7 @@ public partial class DefinitionCreate
                 lineType = "input",
                 itemId = componentId,
                 quantity = new { value = quantity, uom = unit },
-                issuePolicy = line.IssuePolicy,
+                issuePolicy = line.IssuePolicy
             });
         }
 
@@ -120,7 +120,7 @@ public partial class DefinitionCreate
                 itemId,
                 quantity = new { value = "1.000000", uom = outputUnit },
                 plannedYieldPercentage = "100.0000",
-                outputType = "main",
+                outputType = "main"
             });
         }
         else if (linePayloads.Count == 0)
@@ -158,7 +158,7 @@ public partial class DefinitionCreate
                 sequence = (index + 1) * 10,
                 workCenterId,
                 setupMinutes = setup,
-                runTimeMinutesPerUnit = runTime,
+                runTimeMinutesPerUnit = runTime
             });
         }
 
@@ -173,7 +173,7 @@ public partial class DefinitionCreate
                 code = _code.Trim().ToUpperInvariant(),
                 name = string.IsNullOrWhiteSpace(_name) ? null : _name.Trim(),
                 productionModel = _model,
-                facilityId = _facilityId,
+                facilityId = _facilityId
             });
 
         if (!definitionResult.Ok || definitionResult.Value is null)
@@ -192,7 +192,7 @@ public partial class DefinitionCreate
                 revisionCode = _revisionCode.Trim().ToUpperInvariant(),
                 effectiveFrom = _effectiveFrom,
                 lines = linePayloads,
-                operations,
+                operations
             });
 
         if (!revisionResult.Ok || revisionResult.Value is null)
@@ -217,7 +217,7 @@ public partial class DefinitionCreate
         }
 
         await OnCreated.InvokeAsync(activation.Value);
-        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-production-definition");
+        await Js.InvokeVoidAsync("mwShell.closeCreatePanel", "create-production-definition");
     }
 
     private static bool TryQuantity(string raw, out string formatted) =>

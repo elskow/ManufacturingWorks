@@ -5,15 +5,15 @@
         {
             <div class="inline-flex items-center gap-1 rounded-control border border-line bg-surface px-1.5 py-0.5 text-xs text-muted tabular-nums">
                 <button type="button" class="p-0.5 text-ink hover:text-accent disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed" disabled="@(!HasPrevious)" @onclick="OnPrevious" aria-label="@UiText.T("Previous order")">
-                    <Blazicon Svg="@(Lucide.ChevronLeft.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                    <Blazicon Svg="@(ChevronLeft.WithSize("14px"))" aria-hidden="true" focusable="false" />
                 </button>
                 <span class="px-1">@Position</span>
                 <button type="button" class="p-0.5 text-ink hover:text-accent disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed" disabled="@(!HasNext)" @onclick="OnNext" aria-label="@UiText.T("Next order")">
-                    <Blazicon Svg="@(Lucide.ChevronRight.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                    <Blazicon Svg="@(ChevronRight.WithSize("14px"))" aria-hidden="true" focusable="false" />
                 </button>
             </div>
         }
-        @if (Order.Status == "draft" && _canOrderManage)
+        @if (Order.Status == "draft" && CanOrderManage)
         {
             <ConfirmAction Label="@UiText.T("Confirm")" Variant="primary"
                            Prompt="@UiText.T("Confirm this sales order and run the credit check?")"
@@ -21,7 +21,7 @@
                            Disabled="@Busy"
                            OnConfirm="@(() => OnConfirm.InvokeAsync(Order))" />
         }
-        @if (Order.Status == "draft" && _canOrderManage && _canCreditOverride && Order.CreatedBy != Session.UserId)
+        @if (Order.Status == "draft" && CanOrderManage && CanCreditOverride && Order.CreatedBy != Session.UserId)
         {
             <div class="inline-flex flex-wrap items-center gap-1.5">
                 <input type="text"
@@ -39,31 +39,31 @@
                 </button>
             </div>
         }
-        @if (_canDelivery
+        @if (CanDelivery
              && (Order.Status is "partially_reserved" or "reserved" or "partially_delivered" or "partially_invoiced")
              && HasUnrequestedReservedQuantity())
         {
             <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover min-h-8 px-3 text-xs" href="@($"/sales/deliveries?entity={Order.LegalEntityId}&order={Order.Id}")">
-                <Blazicon Svg="@(Lucide.Truck.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                <Blazicon Svg="@(Truck.WithSize("13px"))" aria-hidden="true" focusable="false" />
                 <span>@UiText.T("Create delivery")</span>
             </a>
         }
-        @if ((Order.Status is "draft" or "confirmed" or "partially_reserved" or "reserved") && _canOrderManage)
+        @if ((Order.Status is "draft" or "confirmed" or "partially_reserved" or "reserved") && CanOrderManage)
         {
-            <ConfirmAction Label="@UiText.T("Cancel order")" Variant="secondary" Icon="Lucide.X"
+            <ConfirmAction Label="@UiText.T("Cancel order")" Variant="secondary" Icon="X"
                            Prompt="@UiText.T("Cancel {0}?", Order.OrderNumber)"
                            ConfirmLabel="@UiText.T("Cancel order")"
                            Disabled="@Busy"
                            OnConfirm="@(() => OnCancel.InvokeAsync(Order))" />
         }
-        @if (_canOrderManage)
+        @if (CanOrderManage)
         {
             <button type="button"
                     class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-8 px-3 text-xs"
                     disabled="@(Busy || _amendBusy || !CanAmendOrder)"
                     title="@AmendDisabledReason"
                     @onclick="OpenAmend">
-                <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                <Blazicon Svg="@(Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
                 <span>@UiText.T("Amend order")</span>
             </button>
         }
@@ -71,7 +71,7 @@
                 class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-8 px-3 text-xs"
                 disabled="@(_printBusy || Busy)"
                 @onclick="PrintAsync">
-            <Blazicon Svg="@(Lucide.FileText.WithSize("13px"))" aria-hidden="true" focusable="false" />
+            <Blazicon Svg="@(FileText.WithSize("13px"))" aria-hidden="true" focusable="false" />
             <span>@(_printBusy ? UiText.T("Preparing…") : UiText.T("Print / Download"))</span>
         </button>
     </Actions>
@@ -212,7 +212,7 @@
 
         <DocumentFlow Steps="OrderFlow(Order)" AriaLabel="@UiText.T("Sales order document flow")" />
 
-        @if (_canOrderManage && IsReservableStatus(Order.Status) && _reserveStates.Count > 0)
+        @if (CanOrderManage && IsReservableStatus(Order.Status) && _reserveStates.Count > 0)
         {
             <section class="mt-4 rounded-panel border border-line bg-surface p-4" aria-label="@UiText.T("Reserve stock")">
                 <div class="mb-3 flex flex-wrap items-baseline justify-between gap-3">
@@ -309,7 +309,7 @@
                             class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
                             disabled="@(Busy || _reserveStates.Values.Any(state => state.Loading))"
                             @onclick="ReserveSelectionsAsync">
-                        <Blazicon Svg="@(Lucide.Package.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                        <Blazicon Svg="@(Package.WithSize("14px"))" aria-hidden="true" focusable="false" />
                         <span>@(Busy ? UiText.T("Reserving…") : UiText.T("Reserve selected stock"))</span>
                     </button>
                 </div>
@@ -582,7 +582,7 @@
                             <label class="mb-1 block text-[0.6875rem] font-semibold text-muted" for="amend-reason">@UiText.T("Reason")</label>
                             <textarea id="amend-reason" rows="3" @bind="_amendReason" @bind:event="oninput" placeholder="@UiText.T("Why is this order being amended?")" disabled="@_amendBusy"></textarea>
                         </div>
-                        @if (_canCreditOverride && Order.CreatedBy != Session.UserId)
+                        @if (CanCreditOverride && Order.CreatedBy != Session.UserId)
                         {
                             <div>
                                 <label class="mb-1 block text-[0.6875rem] font-semibold text-muted" for="amend-credit-override">@UiText.T("Credit override reason (if credit blocks)")</label>
@@ -601,7 +601,7 @@
                                 class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-8 px-3 text-xs"
                                 @onclick="SubmitAmendAsync"
                                 disabled="@(_amendBusy || string.IsNullOrWhiteSpace(_amendReason))">
-                            <Blazicon Svg="@(Lucide.CircleCheck.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                            <Blazicon Svg="@(CircleCheck.WithSize("13px"))" aria-hidden="true" focusable="false" />
                             <span>@(_amendBusy ? UiText.T("Amending…") : UiText.T("Amend order"))</span>
                         </button>
                     </div>

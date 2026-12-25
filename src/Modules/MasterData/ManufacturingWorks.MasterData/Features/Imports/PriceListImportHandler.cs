@@ -15,14 +15,14 @@ public sealed class PriceListImportHandler(
         "legalEntityId",
         "code",
         "name",
-        "currencyCode",
+        "currencyCode"
     ];
 
     private static readonly string[] ImportRequiredColumns =
     [
         "legalEntityId",
         "code",
-        "name",
+        "name"
     ];
 
     public string Kind => "masterdata.price_lists";
@@ -239,7 +239,7 @@ public sealed class PriceListImportHandler(
                 Code = candidate.Code,
                 Name = candidate.Name,
                 CurrencyCode = entity.BaseCurrency,
-                IsActive = true,
+                IsActive = true
             });
         }
 

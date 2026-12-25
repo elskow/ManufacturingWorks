@@ -1,7 +1,5 @@
 using System.Security.Claims;
-using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -83,7 +81,7 @@ internal static partial class PostingRulesEndpoints
         database.Entry(active).CurrentValues.SetValues(active with
         {
             IsActive = false,
-            SupersededAt = now,
+            SupersededAt = now
         });
 
         var version = new PostingRule
@@ -98,7 +96,7 @@ internal static partial class PostingRulesEndpoints
             CreditAccountId = credit.Id,
             ControlAccountId = control?.Id,
             EffectiveFrom = now,
-            IsActive = true,
+            IsActive = true
         };
 
         database.PostingRules.Add(version);
@@ -127,7 +125,7 @@ internal static partial class PostingRulesEndpoints
                     version = version.Version,
                     debitAccountCode = debit.Code,
                     creditAccountCode = credit.Code,
-                    controlAccountCode = control?.Code,
+                    controlAccountCode = control?.Code
                 }),
             cancellationToken);
 

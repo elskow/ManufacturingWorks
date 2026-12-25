@@ -2,10 +2,8 @@ using ManufacturingWorks.Contracts;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Procurement;
 
@@ -87,7 +85,7 @@ internal static class PurchaseRequisitionsEndpoints
             ApprovalInstanceNumber = approval.InstanceNumber,
             RejectionReason = null,
             CreatedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         var lines = prepared.Lines;
@@ -110,7 +108,7 @@ internal static class PurchaseRequisitionsEndpoints
                     requisition.DocumentNumber,
                     requisition.DepartmentId,
                     lineCount = lines.Count,
-                    requisition.EstimatedTotal,
+                    requisition.EstimatedTotal
                 }),
             cancellationToken);
 
@@ -200,7 +198,7 @@ internal static class PurchaseRequisitionsEndpoints
             ApprovalInstanceId = finalRejected ? null : instance.InstanceId,
             ApprovalInstanceNumber = instance.InstanceNumber,
             RejectionReason = decision == "rejected" ? reason : null,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(requisition).CurrentValues.SetValues(updated);
@@ -217,7 +215,7 @@ internal static class PurchaseRequisitionsEndpoints
             ActorUserId = session.UserId,
             Reason = reason.Length == 0 ? null : reason,
             ApprovalInstanceId = instance.InstanceId,
-            CreatedAt = now,
+            CreatedAt = now
         });
 
         var eventId = Guid.NewGuid();
@@ -250,8 +248,8 @@ internal static class PurchaseRequisitionsEndpoints
                             x.ItemId,
                             quantity = x.Quantity,
                             unitOfMeasure = x.Uom,
-                            needDate = x.NeedDate,
-                        }),
+                            needDate = x.NeedDate
+                        })
                     },
                     now,
                     correlationId));
@@ -270,14 +268,14 @@ internal static class PurchaseRequisitionsEndpoints
                 {
                     status = requisition.Status,
                     requisition.ApprovalInstanceId,
-                    requisition.ApprovalInstanceNumber,
+                    requisition.ApprovalInstanceNumber
                 },
                 new
                 {
                     status = updated.Status,
                     updated.ApprovalInstanceId,
                     updated.ApprovalInstanceNumber,
-                    reason,
+                    reason
                 }),
             cancellationToken);
 
@@ -335,7 +333,7 @@ internal static class PurchaseRequisitionsEndpoints
             RejectionReason = null,
             ApprovalInstanceId = approval.InstanceId,
             ApprovalInstanceNumber = approval.InstanceNumber,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(requisition).CurrentValues.SetValues(updated);
@@ -354,14 +352,14 @@ internal static class PurchaseRequisitionsEndpoints
                     status = requisition.Status,
                     version = requisition.Version,
                     requisition.ApprovalInstanceId,
-                    requisition.ApprovalInstanceNumber,
+                    requisition.ApprovalInstanceNumber
                 },
                 new
                 {
                     status = updated.Status,
                     version = updated.Version,
                     updated.ApprovalInstanceId,
-                    updated.ApprovalInstanceNumber,
+                    updated.ApprovalInstanceNumber
                 }),
             cancellationToken);
 
@@ -458,7 +456,7 @@ internal static class PurchaseRequisitionsEndpoints
             ApprovalInstanceId = null,
             ApprovalInstanceNumber = 0,
             RejectionReason = null,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
         database.Entry(requisition).CurrentValues.SetValues(updated);
 
@@ -481,7 +479,7 @@ internal static class PurchaseRequisitionsEndpoints
                     requisition.RejectionReason,
                     requisition.ApprovalInstanceId,
                     requisition.ApprovalInstanceNumber,
-                    lineCount = existingLines.Count,
+                    lineCount = existingLines.Count
                 },
                 new
                 {
@@ -493,7 +491,7 @@ internal static class PurchaseRequisitionsEndpoints
                     updated.RejectionReason,
                     updated.ApprovalInstanceId,
                     updated.ApprovalInstanceNumber,
-                    lineCount = prepared.Lines.Count,
+                    lineCount = prepared.Lines.Count
                 }),
             cancellationToken);
 
@@ -541,7 +539,7 @@ internal static class PurchaseRequisitionsEndpoints
             ApprovalInstanceId = null,
             ApprovalInstanceNumber = 0,
             RejectionReason = null,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
         database.Entry(requisition).CurrentValues.SetValues(updated);
 
@@ -560,7 +558,7 @@ internal static class PurchaseRequisitionsEndpoints
                     version = requisition.Version,
                     requisition.ApprovalInstanceId,
                     requisition.ApprovalInstanceNumber,
-                    requisition.RejectionReason,
+                    requisition.RejectionReason
                 },
                 new
                 {
@@ -568,7 +566,7 @@ internal static class PurchaseRequisitionsEndpoints
                     updated.Version,
                     updated.ApprovalInstanceId,
                     updated.ApprovalInstanceNumber,
-                    updated.RejectionReason,
+                    updated.RejectionReason
                 }),
             cancellationToken);
 
@@ -672,7 +670,7 @@ internal static class PurchaseRequisitionsEndpoints
                 EstimatedUnitPrice = unitPrice,
                 Currency = currency,
                 NeedDate = line.NeedDate ?? requiredDate,
-                PeggedDemandRef = Format.Text(line.PeggedDemandRef, "lines.peggedDemandRef", 128, false),
+                PeggedDemandRef = Format.Text(line.PeggedDemandRef, "lines.peggedDemandRef", 128, false)
             });
         }
 

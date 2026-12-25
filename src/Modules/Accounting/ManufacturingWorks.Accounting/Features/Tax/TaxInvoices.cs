@@ -1,6 +1,5 @@
 using System.Text;
 using ManufacturingWorks.Contracts;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Accounting;
@@ -15,7 +14,7 @@ internal static class TaxInvoiceStatuses
     {
         Issued,
         Cancelled,
-        Replaced,
+        Replaced
     };
 }
 
@@ -213,7 +212,7 @@ internal static partial class TaxInvoicesEndpoints
                     grossAmount = invoice.GrossAmount,
                     replacesTaxInvoiceId = invoice.ReplacesTaxInvoiceId,
                     issuedAt = invoice.IssuedAt,
-                    occurredAt = now,
+                    occurredAt = now
                 },
                 now,
                 correlationId));
@@ -248,7 +247,7 @@ internal static partial class TaxInvoicesEndpoints
                     status = invoice.Status,
                     cancellationReason = invoice.CancellationReason,
                     cancelledAt = invoice.CancelledAt,
-                    occurredAt = now,
+                    occurredAt = now
                 },
                 now,
                 correlationId));
@@ -299,7 +298,7 @@ internal static partial class TaxInvoicesEndpoints
                 "TaxRate",
                 "LineNetAmount",
                 "LineTaxAmount",
-                "LineGrossAmount",
+                "LineGrossAmount"
             ]);
 
         var prefix = new[]
@@ -330,7 +329,7 @@ internal static partial class TaxInvoicesEndpoints
             invoice.IssuedAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
             Format.MoneyValue(invoice.NetAmount),
             Format.MoneyValue(invoice.TaxAmount),
-            Format.MoneyValue(invoice.GrossAmount),
+            Format.MoneyValue(invoice.GrossAmount)
         };
 
         if (lines.Count == 0)
@@ -357,7 +356,7 @@ internal static partial class TaxInvoicesEndpoints
                     line.TaxRate.ToString("0.########", System.Globalization.CultureInfo.InvariantCulture),
                     Format.MoneyValue(line.NetAmount),
                     Format.MoneyValue(line.TaxAmount),
-                    Format.MoneyValue(line.GrossAmount),
+                    Format.MoneyValue(line.GrossAmount)
                 ]);
         }
 

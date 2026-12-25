@@ -156,7 +156,7 @@ internal sealed class PlatformIntegrationAuthenticationMiddleware(
             new(SessionClaims.UserId, account.Id.ToString()),
             new(SessionClaims.ServiceAccountId, account.Id.ToString()),
             new(SessionClaims.TenantId, account.TenantId.ToString()),
-            new(SessionClaims.Scope, SessionClaims.TenantScope),
+            new(SessionClaims.Scope, SessionClaims.TenantScope)
         };
 
         claims.AddRange(account.Permissions.Select(permission => new Claim(SessionClaims.Permission, permission)));
@@ -199,7 +199,7 @@ internal sealed class PlatformIntegrationAuthenticationMiddleware(
                 Method = Truncate(method, 16),
                 Path = Truncate(path, 2048),
                 StatusCode = statusCode,
-                OccurredAt = now,
+                OccurredAt = now
             });
             await scopedDatabase.SaveChangesAsync(timeout.Token);
         }

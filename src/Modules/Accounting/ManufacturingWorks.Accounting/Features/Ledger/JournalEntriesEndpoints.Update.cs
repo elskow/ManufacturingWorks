@@ -1,7 +1,7 @@
+using System.Globalization;
 using ManufacturingWorks.Contracts;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -45,7 +45,7 @@ internal static partial class JournalEntriesEndpoints
                 new Dictionary<string, string>
                 {
                     ["status"] = entry.Status,
-                    ["number"] = entry.Number,
+                    ["number"] = entry.Number
                 });
         }
 
@@ -98,7 +98,7 @@ internal static partial class JournalEntriesEndpoints
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_PERIOD_CLOSED,
                     "No open fiscal period covers the entry date.",
-                    new Dictionary<string, string> { ["entryDate"] = requestedDate.ToString("yyyy-MM-dd") });
+                    new Dictionary<string, string> { ["entryDate"] = requestedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
             }
 
             entryDate = requestedDate;
@@ -120,7 +120,7 @@ internal static partial class JournalEntriesEndpoints
             Reason = reason,
             EntryDate = entryDate,
             FiscalPeriodId = fiscalPeriodId,
-            Version = entry.Version + 1,
+            Version = entry.Version + 1
         };
 
         database.Entry(entry).CurrentValues.SetValues(updated);

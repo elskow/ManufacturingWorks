@@ -1,17 +1,5 @@
-using System.Net.Http;
-using System.Net.Http.Json;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.AspNetCore.Components.Forms;
-using Microsoft.AspNetCore.Components.Routing;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.Virtualization;
 using Microsoft.JSInterop;
-using ManufacturingWorks.Web;
-using ManufacturingWorks.Web.Components;
-using ManufacturingWorks.Web.Components.Layout;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
 
@@ -39,7 +27,7 @@ public partial class OrganizationsPanel
         var result = await Api.PostAsync<Organization>("organizations", new
         {
             code = _newOrganizationCode.Trim(),
-            name = _newOrganizationName.Trim(),
+            name = _newOrganizationName.Trim()
         });
 
         _busy = false;
@@ -54,7 +42,7 @@ public partial class OrganizationsPanel
         _newOrganizationCode = "";
         _newOrganizationName = "";
         await OnOrganizationCreated.InvokeAsync(result.Value.Id);
-        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-organization");
+        await Js.InvokeVoidAsync("mwShell.closeCreatePanel", "create-organization");
         await OnReload.InvokeAsync("organizations");
     }
 

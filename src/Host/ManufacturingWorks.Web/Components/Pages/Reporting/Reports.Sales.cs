@@ -1,10 +1,6 @@
 using System.Globalization;
-using System.Text.Json;
 using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.JSInterop;
 
 namespace ManufacturingWorks.Web.Components.Pages.Reporting;
 
@@ -26,7 +22,7 @@ public partial class Reports
             new(UiText.T("Ordered"), QuantityAggregateText(ordered), _rows.Count == 1 ? UiText.T("{0} order line", _rows.Count) : UiText.T("{0} order lines", _rows.Count)),
             new(UiText.T("Delivered"), QuantityAggregateText(delivered), ordered.Value > 0 && delivered.Value is not null ? UiText.T("{0} of ordered", FormatPercent((delivered.Value!.Value / ordered.Value.Value) * 100)) : UiText.T("Quantity delivered")),
             new(UiText.T("Invoiced"), QuantityAggregateText(invoiced), UiText.T("Quantity invoiced")),
-            new(UiText.T("Avg lead time"), leadTimes.Count == 0 ? "—" : UiText.T("{0} days", leadTimes.Average().ToString("0.#", CultureInfo.InvariantCulture)), leadTimes.Count == 1 ? UiText.T("{0} line measured", leadTimes.Count) : UiText.T("{0} lines measured", leadTimes.Count)),
+            new(UiText.T("Avg lead time"), leadTimes.Count == 0 ? "—" : UiText.T("{0} days", leadTimes.Average().ToString("0.#", CultureInfo.InvariantCulture)), leadTimes.Count == 1 ? UiText.T("{0} line measured", leadTimes.Count) : UiText.T("{0} lines measured", leadTimes.Count))
         ];
 
         var segments = _rows
@@ -62,7 +58,7 @@ public partial class Reports
                     CustomerName = TextValue(row, "customerName"),
                     Open = open.Amount,
                     Currency = open.Currency,
-                    DaysOverdue = IntValue(row, "daysOverdue"),
+                    DaysOverdue = IntValue(row, "daysOverdue")
                 };
             })
             .ToList();
@@ -78,7 +74,7 @@ public partial class Reports
             [
                 new(UiText.T("Open amount"), UiText.T("Multiple currencies"), rows.Count == 1 ? UiText.T("{0} invoice", rows.Count) : UiText.T("{0} invoices", rows.Count)),
                 new(UiText.T("Overdue"), UiText.T("Multiple currencies"), overdueCount == 1 ? UiText.T("{0} invoice past due", overdueCount) : UiText.T("{0} invoices past due", overdueCount), overdueCount > 0 ? "danger" : null),
-                new(UiText.T("Oldest overdue"), oldest > 0 ? UiText.T("{0} days", oldest) : UiText.T("None"), oldest > 0 ? UiText.T("Past due date") : UiText.T("Nothing past due"), oldest > 0 ? "warn" : null),
+                new(UiText.T("Oldest overdue"), oldest > 0 ? UiText.T("{0} days", oldest) : UiText.T("None"), oldest > 0 ? UiText.T("Past due date") : UiText.T("Nothing past due"), oldest > 0 ? "warn" : null)
             ];
             return;
         }
@@ -92,7 +88,7 @@ public partial class Reports
         [
             new(UiText.T("Open amount"), FormatMoney(openTotal, currency), rows.Count == 1 ? UiText.T("{0} invoice", rows.Count) : UiText.T("{0} invoices", rows.Count)),
             new(UiText.T("Overdue"), FormatMoney(overdueAmount, currency), overdueRows.Count == 1 ? UiText.T("{0} invoice past due", overdueRows.Count) : UiText.T("{0} invoices past due", overdueRows.Count), overdueRows.Count > 0 ? "danger" : null),
-            new(UiText.T("Oldest overdue"), maxOverdue > 0 ? UiText.T("{0} days", maxOverdue) : UiText.T("None"), maxOverdue > 0 ? UiText.T("Past due date") : UiText.T("Nothing past due"), maxOverdue > 0 ? "warn" : null),
+            new(UiText.T("Oldest overdue"), maxOverdue > 0 ? UiText.T("{0} days", maxOverdue) : UiText.T("None"), maxOverdue > 0 ? UiText.T("Past due date") : UiText.T("Nothing past due"), maxOverdue > 0 ? "warn" : null)
         ];
 
         var top = rows
@@ -102,7 +98,7 @@ public partial class Reports
             {
                 Code = group.Key,
                 Name = group.First().CustomerName,
-                Open = group.Sum(row => row.Open),
+                Open = group.Sum(row => row.Open)
             })
             .OrderByDescending(group => group.Open)
             .ToList();
@@ -130,7 +126,7 @@ public partial class Reports
                     ? (Amount: revenueAmount, Currency: revenueCurrency)
                     : (Amount: 0m, Currency: ""),
                 Cost = TryGet(row, "cost", out var costElement) && TryMoney(costElement, out var costAmount, out _) ? costAmount : 0m,
-                Margin = TryGet(row, "margin", out var marginElement) && TryMoney(marginElement, out var marginAmount, out _) ? marginAmount : 0m,
+                Margin = TryGet(row, "margin", out var marginElement) && TryMoney(marginElement, out var marginAmount, out _) ? marginAmount : 0m
             })
             .ToList();
         var currencies = rows
@@ -152,7 +148,7 @@ public partial class Reports
             [
                 new(UiText.T("Lines"), _rows.Count.ToString(CultureInfo.InvariantCulture), UiText.T("Delivered lines")),
                 new(UiText.T("Deliveries"), deliveries.ToString(CultureInfo.InvariantCulture), UiText.T("Confirmed deliveries")),
-                new(UiText.T("Revenue"), UiText.T("Multiple currencies"), UiText.T("Select one legal entity")),
+                new(UiText.T("Revenue"), UiText.T("Multiple currencies"), UiText.T("Select one legal entity"))
             ];
             return;
         }
@@ -167,7 +163,7 @@ public partial class Reports
             new(UiText.T("Revenue"), FormatMoney(revenue, currency), rows.Count == 1 ? UiText.T("{0} delivered line", rows.Count) : UiText.T("{0} delivered lines", rows.Count)),
             new(UiText.T("Cost"), FormatMoney(cost, currency), UiText.T("Goods issued at cost")),
             new(UiText.T("Gross margin"), FormatMoney(margin, currency), marginPercent is null ? UiText.T("No revenue") : FormatPercent(marginPercent.Value), margin > 0 ? "success" : margin < 0 ? "danger" : null),
-            new(UiText.T("Margin %"), marginPercent is null ? "—" : FormatPercent(marginPercent.Value), UiText.T("Gross margin ÷ revenue")),
+            new(UiText.T("Margin %"), marginPercent is null ? "—" : FormatPercent(marginPercent.Value), UiText.T("Gross margin ÷ revenue"))
         ];
 
         var ranked = rows
@@ -177,7 +173,7 @@ public partial class Reports
             {
                 Code = group.Key,
                 Name = group.First().CustomerName,
-                Margin = group.Sum(row => row.Margin),
+                Margin = group.Sum(row => row.Margin)
             })
             .OrderByDescending(item => item.Margin)
             .ToList();

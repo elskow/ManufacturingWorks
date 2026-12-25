@@ -13,16 +13,16 @@
             <form @onsubmit="SaveAsync" @onsubmit:preventDefault>
                 <div class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] items-end gap-3 mb-3">
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="@RevisionCodeId">@UiText.T("Revision code")</label>
-                        <input id="@RevisionCodeId" @bind="_revisionCode" maxlength="32" placeholder="B" required />
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="@_revisionCodeId">@UiText.T("Revision code")</label>
+                        <input id="@_revisionCodeId" @bind="_revisionCode" maxlength="32" placeholder="B" required />
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="@EffectiveFromId">@UiText.T("Effective from")</label>
-                        <input id="@EffectiveFromId" type="date" value="@_effectiveFrom" @onchange="e => _effectiveFrom = e.Value?.ToString() ?? string.Empty" required />
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="@_effectiveFromId">@UiText.T("Effective from")</label>
+                        <input id="@_effectiveFromId" type="date" value="@_effectiveFrom" @onchange="e => _effectiveFrom = e.Value?.ToString() ?? string.Empty" required />
                     </div>
                     <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="@EffectiveToId">@UiText.T("Effective to") <span class="font-normal text-muted">@UiText.T("· optional")</span></label>
-                        <input id="@EffectiveToId" type="date" value="@_effectiveTo" @onchange="e => _effectiveTo = e.Value?.ToString() ?? string.Empty" />
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="@_effectiveToId">@UiText.T("Effective to") <span class="font-normal text-muted">@UiText.T("· optional")</span></label>
+                        <input id="@_effectiveToId" type="date" value="@_effectiveTo" @onchange="e => _effectiveTo = e.Value?.ToString() ?? string.Empty" />
                     </div>
                 </div>
 
@@ -57,7 +57,7 @@
                             <label class="block mb-1 text-xs font-semibold text-ink" for="@($"line-item-{index}")">@UiText.T("Item")</label>
                             <select id="@($"line-item-{index}")" @bind="line.ItemId">
                                 <option value="">@UiText.T("Choose an item")</option>
-                                @foreach (var item in Items.Where(x => x.IsActive).OrderBy(x => x.Code))
+                                @foreach (var item in Items.Where(x => x.IsActive).OrderBy(x => x.Code, StringComparer.Ordinal))
                                 {
                                     <option value="@item.Id">@item.Code · @item.Name</option>
                                 }
@@ -129,7 +129,7 @@
                             <label class="block mb-1 text-xs font-semibold text-ink" for="@($"op-center-{index}")">@UiText.T("Work center")</label>
                             <select id="@($"op-center-{index}")" @bind="operation.WorkCenterId">
                                 <option value="">@UiText.T("Choose a work center")</option>
-                                @foreach (var center in WorkCenters.Where(x => x.Status == "active").OrderBy(x => x.Code))
+                                @foreach (var center in WorkCenters.Where(x => x.Status == "active").OrderBy(x => x.Code, StringComparer.Ordinal))
                                 {
                                     <option value="@center.Id">@center.Code · @center.Name</option>
                                 }

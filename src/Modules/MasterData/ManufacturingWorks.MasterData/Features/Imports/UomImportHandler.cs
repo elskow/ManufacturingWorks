@@ -145,7 +145,7 @@ public sealed class UomImportHandler(
                 Version = 1,
                 Code = candidate.Code,
                 Name = candidate.Name,
-                IsActive = true,
+                IsActive = true
             });
         }
 

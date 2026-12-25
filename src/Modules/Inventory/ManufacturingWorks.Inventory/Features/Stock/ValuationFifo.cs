@@ -1,4 +1,4 @@
-using ManufacturingWorks.SharedKernel;
+using System.Globalization;
 
 namespace ManufacturingWorks.Inventory;
 
@@ -43,7 +43,7 @@ internal static class ValuationFifo
             throw new Rejection(
                 RejectionCodes.INVENTORY_QUANTITY_INVALID,
                 "A FIFO issue requires a positive quantity.",
-                new Dictionary<string, string> { ["quantity"] = required.ToString("0.000000") });
+                new Dictionary<string, string> { ["quantity"] = required.ToString("0.000000", CultureInfo.InvariantCulture) });
         }
 
         var allocations = new List<FifoAllocation>();
@@ -93,8 +93,8 @@ internal static class ValuationFifo
                 "The issue exceeds the remaining FIFO cost layers of the stock key.",
                 new Dictionary<string, string>
                 {
-                    ["onHand"] = Amounts.RoundQuantity(required - remaining).ToString("0.000000"),
-                    ["requested"] = required.ToString("0.000000"),
+                    ["onHand"] = Amounts.RoundQuantity(required - remaining).ToString("0.000000", CultureInfo.InvariantCulture),
+                    ["requested"] = required.ToString("0.000000", CultureInfo.InvariantCulture)
                 });
         }
 

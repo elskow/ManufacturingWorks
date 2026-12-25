@@ -172,7 +172,7 @@ internal static partial class GroupReports
                         $"No {entity.BaseCurrency}->{totalCurrency} group currency exchange rate is effective on or before {entityDate:yyyy-MM-dd}.",
                         new Dictionary<string, string>
                         {
-                            ["currency"] = $"{entity.BaseCurrency}->{totalCurrency}",
+                            ["currency"] = $"{entity.BaseCurrency}->{totalCurrency}"
                         });
                 }
 
@@ -229,7 +229,7 @@ internal static partial class GroupReports
             sql,
             [
                 new ReportParameter("@tenantId", tenantId),
-                new ReportParameter("@legalEntityIds", legalEntityIds.ToArray()),
+                new ReportParameter("@legalEntityIds", legalEntityIds.ToArray())
             ],
             reader => new EntityLabel(
                 reader.Identifier(0),
@@ -264,7 +264,7 @@ internal static partial class GroupReports
             sql,
             [
                 new ReportParameter("@tenantId", tenantId),
-                new ReportParameter("@legalEntityIds", entityMonths.Select(x => x.LegalEntityId).Distinct().ToArray()),
+                new ReportParameter("@legalEntityIds", entityMonths.Select(x => x.LegalEntityId).Distinct().ToArray())
             ],
             reader => (reader.Identifier(0), reader.Integer(1), reader.Integer(2)),
             cancellationToken);
@@ -284,7 +284,7 @@ internal static partial class GroupReports
                     ["legalEntityIds"] = string.Join(", ", missing.Select(x => x.LegalEntityId).Distinct()),
                     ["periodMonths"] = string.Join(", ", missing
                         .Select(x => $"{x.Year:D4}-{x.Month:D2}")
-                        .Distinct(StringComparer.Ordinal)),
+                        .Distinct(StringComparer.Ordinal))
                 });
         }
     }

@@ -5,7 +5,7 @@
             <h2 id="adjustments">@UiText.T("Adjustments")</h2>
             @if (CanAdjust)
             {
-                <CreatePanelLink PanelId="create-inventory-adjustment" Label="@UiText.T("New adjustment")" Icon="Lucide.SlidersHorizontal" />
+                <CreatePanelLink PanelId="create-inventory-adjustment" Label="@UiText.T("New adjustment")" Icon="SlidersHorizontal" />
             }
         </div>
         <p class="text-muted">@UiText.T("An adjustment corrects stock for the selected scope and posts a valued movement. The form reviews the current and resulting quantity before posting.")</p>
@@ -18,7 +18,7 @@
 
         @if (DisplayedAdjustments.Count == 0)
         {
-            <EmptyState Icon="Lucide.SlidersHorizontal"
+            <EmptyState Icon="SlidersHorizontal"
                         Title="@UiText.T("No adjustments in this scope")"
                         Description="@UiText.T("No adjustment has been recorded for {0} at {1} · {2}.", EntityLabel, WarehouseCode(WarehouseId), LocationId is { } adjustmentLocation ? LocationCode(adjustmentLocation) : "—")" />
         }
@@ -129,7 +129,7 @@
 
         @if (CanAdjust)
         {
-            <CreatePanel @ref="_adjustPanel" Compact Id="create-inventory-adjustment" Label="@UiText.T("Post an adjustment")" Description="@UiText.T("Choose the stock key, enter the quantity delta, and review before posting.")" Icon="Lucide.SlidersHorizontal">
+            <CreatePanel @ref="_adjustPanel" Compact Id="create-inventory-adjustment" Label="@UiText.T("Post an adjustment")" Description="@UiText.T("Choose the stock key, enter the quantity delta, and review before posting.")" Icon="SlidersHorizontal">
                 @if (_actionProblem is not null)
                 {
                     <ProblemAlert Problem="@_actionProblem" />

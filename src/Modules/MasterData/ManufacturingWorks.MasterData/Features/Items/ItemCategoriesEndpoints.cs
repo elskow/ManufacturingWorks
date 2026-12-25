@@ -114,7 +114,7 @@ internal static class ItemCategoriesCreateEndpoint
             ParentId = request.ParentCategoryId,
             DefaultTrackingPolicy = defaultTrackingPolicy,
             DefaultReceiptStockStatus = defaultReceiptStockStatus,
-            IsActive = true,
+            IsActive = true
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -212,7 +212,7 @@ internal static class ItemCategoriesUpdateEndpoint
             ParentId = parentId,
             DefaultTrackingPolicy = defaultTrackingPolicy,
             DefaultReceiptStockStatus = defaultReceiptStockStatus,
-            Version = category.Version + 1,
+            Version = category.Version + 1
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -279,7 +279,7 @@ internal static class ItemCategoriesDeactivateEndpoint
         var after = category with
         {
             IsActive = false,
-            Version = category.Version + 1,
+            Version = category.Version + 1
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);

@@ -1,3 +1,4 @@
+@using System.Globalization
     @if (Order.MaterialRequirements.Count > 0)
     {
         <h4>@UiText.T("Material requirements")</h4>
@@ -33,7 +34,7 @@
                                     <span class="ml-1 inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-danger-line bg-danger-bg text-danger-text">@UiText.T("over {0}", Display.Quantity(requirement.OverConsumedQuantity))</span>
                                 }
                             </td>
-                            <td>@(requirement.RequiredDate is { } dueDate ? dueDate.ToString("yyyy-MM-dd") : "—")</td>
+                            <td>@(requirement.RequiredDate is { } dueDate ? dueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "—")</td>
                             <td class="font-mono text-[0.82em]">@(requirement.ReservationId is { } reservationId ? reservationId.ToString()[..8] : "—")</td>
                         </tr>
                     }
@@ -55,7 +56,7 @@
                         <span>@Display.Label(requirement.IssuePolicy)</span>
                         @if (requirement.RequiredDate is { } dueDate)
                         {
-                            <span>@UiText.T("Due {0}", dueDate.ToString("yyyy-MM-dd"))</span>
+                            <span>@UiText.T("Due {0}", dueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))</span>
                         }
                         <span class="font-mono">@UiText.T("Reservation {0}", requirement.ReservationId is { } reservationId ? reservationId.ToString()[..8] : "—")</span>
                     </div>

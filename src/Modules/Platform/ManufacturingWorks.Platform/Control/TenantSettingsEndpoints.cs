@@ -154,7 +154,7 @@ internal static class TenantSettingsEndpoints
             RefreshTokenHours = refreshTokenHours,
             IdleTimeoutMinutes = idleTimeoutMinutes,
             AttachmentMimeAllowlist = allowlist,
-            AuditRetentionYears = auditRetentionYears,
+            AuditRetentionYears = auditRetentionYears
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -226,7 +226,7 @@ internal static class TenantSettingsEndpoints
                     previousValue = change.Before,
                     newValue = change.After,
                     actorId = session.UserId,
-                    occurredAt,
+                    occurredAt
                 },
                 occurredAt,
                 http.TraceIdentifier));
@@ -248,7 +248,7 @@ internal static class TenantSettingsEndpoints
         _ => throw new Rejection(
             RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
             "The MFA policy is optional or required.",
-            new Dictionary<string, string> { ["mfaPolicy"] = "optional or required." }),
+            new Dictionary<string, string> { ["mfaPolicy"] = "optional or required." })
     };
 
     private static int Range(int value, int minimum, int maximum, string field)

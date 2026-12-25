@@ -11,7 +11,7 @@ public partial class Access
         "organization",
         "legal_entity",
         "facility",
-        "warehouse",
+        "warehouse"
     ];
 
     private bool _loading = true;
@@ -38,9 +38,9 @@ public partial class Access
     private Guid? _sessionMembershipId;
     private TotpStatus? _totpStatus;
 
-    private bool _canManage => Session.HasPermission("platform.user.manage");
+    private bool CanManage => Session.HasPermission("platform.user.manage");
 
-    private bool _canAssignRoles => Session.HasPermission("platform.role.assign");
+    private bool CanAssignRoles => Session.HasPermission("platform.role.assign");
 
     private Membership? SelectedMembership =>
         _selectedMembershipId is { } membershipId
@@ -64,7 +64,7 @@ public partial class Access
 
     protected override async Task OnInitializedAsync()
     {
-        if (!Session.IsAuthenticated || !_canManage)
+        if (!Session.IsAuthenticated || !CanManage)
         {
             _loading = false;
             return;
@@ -79,7 +79,7 @@ public partial class Access
         if (_focusCreated)
         {
             _focusCreated = false;
-            await JS.InvokeVoidAsync("mwShell.focusPanel", _createdPanel);
+            await Js.InvokeVoidAsync("mwShell.focusPanel", _createdPanel);
         }
     }
 
@@ -124,7 +124,7 @@ public partial class Access
         _invitations = invitations.Value.OrderByDescending(x => x.IssuedAt).ToList();
         _roles = roles.Value.Items.ToList();
 
-        if (_canAssignRoles)
+        if (CanAssignRoles)
         {
             await LoadAssignmentReferencesAsync();
         }
@@ -244,7 +244,7 @@ public partial class Access
             return;
         }
 
-        if (!await JS.InvokeAsync<bool>("mwShell.copyText", InvitationLink(_created)))
+        if (!await Js.InvokeAsync<bool>("mwShell.copyText", InvitationLink(_created)))
         {
             return;
         }

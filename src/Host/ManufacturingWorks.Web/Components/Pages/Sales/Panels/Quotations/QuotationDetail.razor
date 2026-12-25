@@ -1,7 +1,7 @@
 @using System.Globalization
 <DetailPanel Eyebrow="@UiText.T("Quotation")" Title="@Quotation.QuotationNumber" Status="@Quotation.Status" OnClose="OnClose">
     <Actions>
-        @if (Quotation.Status == "draft" && _canOrderManage)
+        @if (Quotation.Status == "draft" && CanOrderManage)
         {
             <ConfirmAction Label="@UiText.T("Issue")" Variant="primary"
                            Prompt="@UiText.T("Issue {0}? It becomes confirmed and can then be accepted.", Quotation.QuotationNumber)"
@@ -16,7 +16,7 @@
                 @UiText.T("Accept")
             </button>
         }
-        else if (Quotation.Status == "confirmed" && _canOrderManage)
+        else if (Quotation.Status == "confirmed" && CanOrderManage)
         {
             <ConfirmAction Label="@UiText.T("Accept")" Variant="primary"
                            Prompt="@UiText.T("Accept {0}?", Quotation.QuotationNumber)"
@@ -29,7 +29,7 @@
                            Disabled="@Busy"
                            OnConfirm="@(() => OnReject.InvokeAsync(Quotation))" />
         }
-        @if (_canOrderManage)
+        @if (CanOrderManage)
         {
             <ConfirmAction Label="@UiText.T("Create revision")" Variant="secondary"
                            Prompt="@UiText.T("Create a new draft revision from revision {0} of {1}?", Quotation.RevisionNumber, Quotation.QuotationNumber)"
@@ -41,16 +41,16 @@
         {
             <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-8 px-3 text-xs"
                href="@SalesPanelHelpers.OrderHref(linkedOrder)">
-                <Blazicon Svg="@(Lucide.ShoppingCart.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                <Blazicon Svg="@(ShoppingCart.WithSize("13px"))" aria-hidden="true" focusable="false" />
                 <span>@UiText.T("Open order")</span>
             </a>
         }
-        else if (Quotation.Status == "accepted" && _canOrderManage)
+        else if (Quotation.Status == "accepted" && CanOrderManage)
         {
             <button type="button"
                     class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-8 px-3 text-xs"
                     @onclick="PrepareOrderFromQuotation">
-                <Blazicon Svg="@(Lucide.Plus.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                <Blazicon Svg="@(Plus.WithSize("13px"))" aria-hidden="true" focusable="false" />
                 <span>@UiText.T("Create order")</span>
             </button>
         }
@@ -58,7 +58,7 @@
                 class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-8 px-3 text-xs"
                 disabled="@(_printBusy || Busy)"
                 @onclick="PrintAsync">
-            <Blazicon Svg="@(Lucide.FileText.WithSize("13px"))" aria-hidden="true" focusable="false" />
+            <Blazicon Svg="@(FileText.WithSize("13px"))" aria-hidden="true" focusable="false" />
             <span>@(_printBusy ? UiText.T("Preparing…") : UiText.T("Print / Download"))</span>
         </button>
     </Actions>
@@ -133,7 +133,7 @@
                             <span class="inline-flex h-5 w-5 items-center justify-center rounded-full border text-[0.6875rem] font-semibold transition-colors @(isDone ? "border-accent bg-accent text-accent-ink" : isCurrent ? "border-accent bg-accent-soft text-accent" : "border-line-strong bg-surface text-muted")">
                                 @if (isDone)
                                 {
-                                    <Blazicon Svg="@(Lucide.Check.WithSize("11px"))" aria-hidden="true" focusable="false" />
+                                    <Blazicon Svg="@(Check.WithSize("11px"))" aria-hidden="true" focusable="false" />
                                 }
                                 else
                                 {
@@ -158,7 +158,7 @@
         <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div class="rounded-control border border-line bg-surface p-3">
                 <div class="flex items-center gap-1.5 text-[0.6875rem] font-semibold uppercase tracking-wider text-muted">
-                    <Blazicon Svg="@(Lucide.Building.WithSize("12px"))" aria-hidden="true" focusable="false" />
+                    <Blazicon Svg="@(Building.WithSize("12px"))" aria-hidden="true" focusable="false" />
                     <span>@UiText.T("Customer")</span>
                 </div>
                 @if (customer is not null)
@@ -201,7 +201,7 @@
 
                 <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5 text-xs text-muted">
                     <span class="inline-flex items-center gap-1.5">
-                        <Blazicon Svg="@(Lucide.Clock.WithSize("12px"))" aria-hidden="true" focusable="false" />
+                        <Blazicon Svg="@(Clock.WithSize("12px"))" aria-hidden="true" focusable="false" />
                         <span>@UiText.T("Accepted {0}", Display.Timestamp(Quotation.AcceptedAt))</span>
                     </span>
                 </div>
@@ -216,7 +216,7 @@
                 <div class="flex flex-col justify-between rounded-control border border-accent bg-accent-soft/40 p-2.5">
                     <div class="flex items-center justify-between gap-2">
                         <span class="inline-flex h-6 w-6 items-center justify-center rounded-control bg-accent text-accent-ink">
-                            <Blazicon Svg="@(Lucide.FileText.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                            <Blazicon Svg="@(FileText.WithSize("13px"))" aria-hidden="true" focusable="false" />
                         </span>
                         <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-[0.6875rem] font-semibold whitespace-nowrap @Display.BadgeClass(Quotation.Status)">
                             @Display.Label(Quotation.Status)
@@ -235,7 +235,7 @@
                        class="group flex flex-col justify-between rounded-control border border-line bg-surface p-2.5 no-underline transition-colors hover:border-line-strong hover:bg-surface-2">
                         <div class="flex items-center justify-between gap-2">
                             <span class="inline-flex h-6 w-6 items-center justify-center rounded-control border border-line bg-surface-2 text-ink group-hover:text-accent">
-                                <Blazicon Svg="@(Lucide.ShoppingCart.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                <Blazicon Svg="@(ShoppingCart.WithSize("13px"))" aria-hidden="true" focusable="false" />
                             </span>
                             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-[0.6875rem] font-semibold whitespace-nowrap @Display.BadgeClass(linkedOrder.Status)">
                                 @Display.Label(linkedOrder.Status)
@@ -244,7 +244,7 @@
                         <div class="mt-2">
                             <div class="flex items-center justify-between text-[0.6875rem] font-medium text-muted">
                                 <span>@UiText.T("Sales order")</span>
-                                <Blazicon Svg="@(Lucide.ArrowRight.WithSize("11px"))" aria-hidden="true" focusable="false" />
+                                <Blazicon Svg="@(ArrowRight.WithSize("11px"))" aria-hidden="true" focusable="false" />
                             </div>
                             <div class="mt-0.5 truncate font-mono text-xs font-semibold text-accent-hover group-hover:underline">@linkedOrder.OrderNumber</div>
                         </div>
@@ -255,7 +255,7 @@
                     <div class="flex flex-col justify-between rounded-control border border-dashed border-line bg-surface-2/40 p-2.5 opacity-75">
                         <div class="flex items-center justify-between">
                             <span class="inline-flex h-6 w-6 items-center justify-center rounded-control border border-line bg-surface text-muted">
-                                <Blazicon Svg="@(Lucide.ShoppingCart.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                <Blazicon Svg="@(ShoppingCart.WithSize("13px"))" aria-hidden="true" focusable="false" />
                             </span>
                         </div>
                         <div class="mt-2">
@@ -272,7 +272,7 @@
                        class="group flex flex-col justify-between rounded-control border border-line bg-surface p-2.5 no-underline transition-colors hover:border-line-strong hover:bg-surface-2">
                         <div class="flex items-center justify-between gap-2">
                             <span class="inline-flex h-6 w-6 items-center justify-center rounded-control border border-line bg-surface-2 text-ink group-hover:text-accent">
-                                <Blazicon Svg="@(Lucide.Truck.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                <Blazicon Svg="@(Truck.WithSize("13px"))" aria-hidden="true" focusable="false" />
                             </span>
                             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-[0.6875rem] font-semibold whitespace-nowrap @Display.BadgeClass(latestDelivery.Status)">
                                 @Display.Label(latestDelivery.Status)
@@ -281,7 +281,7 @@
                         <div class="mt-2">
                             <div class="flex items-center justify-between text-[0.6875rem] font-medium text-muted">
                                 <span>@UiText.T("Delivery")</span>
-                                <Blazicon Svg="@(Lucide.ArrowRight.WithSize("11px"))" aria-hidden="true" focusable="false" />
+                                <Blazicon Svg="@(ArrowRight.WithSize("11px"))" aria-hidden="true" focusable="false" />
                             </div>
                             <div class="mt-0.5 truncate font-mono text-xs font-semibold text-accent-hover group-hover:underline">@latestDelivery.DeliveryRequestNumber</div>
                         </div>
@@ -292,7 +292,7 @@
                     <div class="flex flex-col justify-between rounded-control border border-dashed border-line bg-surface-2/40 p-2.5 opacity-75">
                         <div class="flex items-center justify-between">
                             <span class="inline-flex h-6 w-6 items-center justify-center rounded-control border border-line bg-surface text-muted">
-                                <Blazicon Svg="@(Lucide.Truck.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                <Blazicon Svg="@(Truck.WithSize("13px"))" aria-hidden="true" focusable="false" />
                             </span>
                         </div>
                         <div class="mt-2">
@@ -309,7 +309,7 @@
                        class="group flex flex-col justify-between rounded-control border border-line bg-surface p-2.5 no-underline transition-colors hover:border-line-strong hover:bg-surface-2">
                         <div class="flex items-center justify-between gap-2">
                             <span class="inline-flex h-6 w-6 items-center justify-center rounded-control border border-line bg-surface-2 text-ink group-hover:text-accent">
-                                <Blazicon Svg="@(Lucide.Receipt.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                <Blazicon Svg="@(Receipt.WithSize("13px"))" aria-hidden="true" focusable="false" />
                             </span>
                             @if (invoiceRequest is not null)
                             {
@@ -321,7 +321,7 @@
                         <div class="mt-2">
                             <div class="flex items-center justify-between text-[0.6875rem] font-medium text-muted">
                                 <span>@UiText.T("Invoice")</span>
-                                <Blazicon Svg="@(Lucide.ArrowRight.WithSize("11px"))" aria-hidden="true" focusable="false" />
+                                <Blazicon Svg="@(ArrowRight.WithSize("11px"))" aria-hidden="true" focusable="false" />
                             </div>
                             <div class="mt-0.5 truncate font-mono text-xs font-semibold text-accent-hover group-hover:underline">@(string.IsNullOrWhiteSpace(latestDelivery.InvoiceNumber) ? (invoiceRequest?.FailureCode ?? Display.Label(invoiceRequest?.Status ?? "failed")) : latestDelivery.InvoiceNumber)</div>
                         </div>
@@ -332,7 +332,7 @@
                     <div class="flex flex-col justify-between rounded-control border border-dashed border-line bg-surface-2/40 p-2.5 opacity-75">
                         <div class="flex items-center justify-between">
                             <span class="inline-flex h-6 w-6 items-center justify-center rounded-control border border-line bg-surface text-muted">
-                                <Blazicon Svg="@(Lucide.Receipt.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                <Blazicon Svg="@(Receipt.WithSize("13px"))" aria-hidden="true" focusable="false" />
                             </span>
                         </div>
                         <div class="mt-2">

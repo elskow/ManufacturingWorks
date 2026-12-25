@@ -63,7 +63,7 @@ internal static partial class QualityReports
                     {
                         DispositionCount = existing.DispositionCount + row.DispositionCount,
                         NonconformanceCount = existing.NonconformanceCount + row.NonconformanceCount,
-                        Quantity = Amounts.RoundQuantity(existing.Quantity + row.Quantity),
+                        Quantity = Amounts.RoundQuantity(existing.Quantity + row.Quantity)
                     };
                 }
                 else
@@ -175,7 +175,7 @@ internal static partial class QualityReports
                 new ReportParameter("@tenantId", tenantId),
                 new ReportParameter("@legalEntityId", legalEntityId),
                 new ReportParameter("@fromInstant", fromInstant),
-                new ReportParameter("@toInstant", toInstant),
+                new ReportParameter("@toInstant", toInstant)
             ],
             reader => new OutcomeEntry(
                 reader.Text(0),

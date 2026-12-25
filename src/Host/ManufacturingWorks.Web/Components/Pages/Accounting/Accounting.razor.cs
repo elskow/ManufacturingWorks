@@ -16,16 +16,16 @@ public partial class Accounting
     [SupplyParameterFromQuery(Name = "document")]
     public Guid? DocumentPreselect { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
-    [Inject] private SessionStore Session { get; set; } = default!;
-    [Inject] private WorkspaceScope Scope { get; set; } = default!;
-    [Inject] private NavigationManager Nav { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
+    [Inject] private SessionStore Session { get; set; } = null!;
+    [Inject] private WorkspaceScope Scope { get; set; } = null!;
+    [Inject] private NavigationManager Nav { get; set; } = null!;
 
     private static readonly string[] KnownSections =
     [
         "accounts", "posting-rules", "periods", "journals",
         "customer-invoices", "customer-credit-notes", "supplier-invoices", "supplier-notes", "supplier-payments",
-        "customer-receipts", "payment-instructions", "bank-statements", "fixed-assets", "tax-invoices",
+        "customer-receipts", "payment-instructions", "bank-statements", "fixed-assets", "tax-invoices"
     ];
 
     private string? CurrentSection => Section is null
@@ -39,7 +39,7 @@ public partial class Accounting
     private List<LegalEntity> _entities = [];
     private Guid? _entityId;
 
-    private bool _canRead => Session.HasPermission("accounting.read");
+    private bool CanRead => Session.HasPermission("accounting.read");
 
     private string EntityCurrency =>
         _entities.FirstOrDefault(x => x.Id == _entityId)?.BaseCurrency ?? "";

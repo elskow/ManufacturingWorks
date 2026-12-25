@@ -42,7 +42,7 @@ else
 
                     <a class="inline-flex min-h-7 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold leading-[1.2] text-accent-hover no-underline transition-colors hover:bg-surface-2 hover:no-underline pointer-coarse:min-h-11"
                        href="/units/conversions">
-                        <Blazicon Svg="@(Lucide.ArrowLeftRight.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                        <Blazicon Svg="@(ArrowLeftRight.WithSize("13px"))" aria-hidden="true" focusable="false" />
                         <span>@UiText.T("Conversions")</span>
                     </a>
                 </div>
@@ -69,7 +69,7 @@ else
                                             style="top: 0; bottom: 0; right: 0.25rem;"
                                             aria-label="@UiText.T("Clear search")"
                                             @onclick='() => _uomSearch = ""'>
-                                        <Blazicon Svg="@(Lucide.X.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                        <Blazicon Svg="@(X.WithSize("13px"))" aria-hidden="true" focusable="false" />
                                     </button>
                                 }
                             </div>
@@ -95,7 +95,7 @@ else
                             <button type="button"
                                     class="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink"
                                     @onclick="ResetUomFilters">
-                                <Blazicon Svg="@(Lucide.X.WithSize("12px"))" aria-hidden="true" focusable="false" />
+                                <Blazicon Svg="@(X.WithSize("12px"))" aria-hidden="true" focusable="false" />
                                 <span>@UiText.T("Reset")</span>
                             </button>
                         }
@@ -170,7 +170,7 @@ else
                                             </span>
                                         </td>
                                         <td class="text-right">
-                                            @if (_canManageUoms)
+                                            @if (CanManageUoms)
                                             {
                                                 <div class="flex flex-wrap items-center justify-end gap-1.5">
                                                     @if (_editingUomCode == uom.Code)
@@ -232,7 +232,7 @@ else
                             <button class="inline-flex w-full min-h-control cursor-pointer items-center justify-center gap-1.5 rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] text-accent-ink no-underline transition-colors hover:bg-accent-hover active:bg-accent-active disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:min-h-11"
                                     type="submit"
                                     disabled="@_busy">
-                                <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                                <Blazicon Svg="@(Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
                                 <span>@(_busy ? UiText.T("Creating…") : UiText.T("Create unit"))</span>
                             </button>
                         </div>
@@ -270,7 +270,7 @@ else
 
                     <a class="inline-flex min-h-7 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold leading-[1.2] text-accent-hover no-underline transition-colors hover:bg-surface-2 hover:no-underline pointer-coarse:min-h-11"
                        href="/units">
-                        <Blazicon Svg="@(Lucide.ArrowLeft.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                        <Blazicon Svg="@(ArrowLeft.WithSize("13px"))" aria-hidden="true" focusable="false" />
                         <span>@UiText.T("Units")</span>
                     </a>
                 </div>
@@ -470,7 +470,7 @@ else
                         <button class="inline-flex w-full min-h-control cursor-pointer items-center justify-center gap-1.5 rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] text-accent-ink no-underline transition-colors hover:bg-accent-hover active:bg-accent-active disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:min-h-11"
                                 type="submit"
                                 disabled="@(_busy || string.IsNullOrEmpty(_selectedBaseUom) || _selectedItemId is null || string.IsNullOrEmpty(_newAlternateUom) || string.IsNullOrWhiteSpace(_newFactor))">
-                            <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                            <Blazicon Svg="@(Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
                             <span>@(_busy ? UiText.T("Creating…") : UiText.T("Create conversion"))</span>
                         </button>
                     </div>

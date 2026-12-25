@@ -1,17 +1,13 @@
 using ManufacturingWorks.Contracts;
 using System.Globalization;
-using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
 
 namespace ManufacturingWorks.Manufacturing;
 
@@ -198,7 +194,7 @@ internal static class ProductionCosts
                 new DocumentReference("Manufacturing", "production_report", report.Id)
                 {
                     DocumentNumber = report.ReportNumber ?? order.OrderNumber,
-                    Version = 1,
+                    Version = 1
                 },
                 "manufacturing.wip_absorption",
                 effectiveDate,
@@ -270,7 +266,7 @@ internal static class ManufacturingIdempotency
 {
     private static readonly JsonSerializerOptions FingerprintJson = new()
     {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
     internal static string Fingerprint(object payload) =>

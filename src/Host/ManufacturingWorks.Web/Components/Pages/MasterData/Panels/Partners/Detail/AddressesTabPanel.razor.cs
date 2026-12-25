@@ -1,17 +1,4 @@
-using System.Net.Http;
-using System.Net.Http.Json;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.AspNetCore.Components.Forms;
-using Microsoft.AspNetCore.Components.Routing;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.Virtualization;
-using Microsoft.JSInterop;
-using ManufacturingWorks.Web;
-using ManufacturingWorks.Web.Components;
-using ManufacturingWorks.Web.Components.Layout;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.MasterData.Panels.Partners.Detail;
@@ -112,7 +99,7 @@ public partial class AddressesTabPanel
                 countryCode = _addressCountry.Trim().ToUpperInvariant(),
                 isDefault = isDefaultBilling || isDefaultShipping,
                 isDefaultBilling,
-                isDefaultShipping,
+                isDefaultShipping
             },
             idempotencyKey: NewKey("partner_address"));
 
@@ -242,7 +229,7 @@ public partial class AddressesTabPanel
                 isDefault = isDefaultBilling || isDefaultShipping,
                 isDefaultBilling,
                 isDefaultShipping,
-                isActive = _editAddressActive,
+                isActive = _editAddressActive
             },
             existing.Version);
 

@@ -1,11 +1,8 @@
 using System.Security.Claims;
-using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Manufacturing;
 
@@ -209,14 +206,14 @@ internal static class PlannedOrdersEndpoints
             ClosedAt = null,
             CreatedBy = session.UserId,
             CreatedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
         var updated = planned with
         {
             Status = PlannedOrderStatuses.Confirmed,
             ProductionOrderId = order.Id,
             Version = planned.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.ProductionOrders.Add(order);
@@ -259,7 +256,7 @@ internal static class PlannedOrdersEndpoints
                     revisionCode = revision.RevisionCode,
                     definitionRevisionIds = PlannedOrderQueries.ProductionOrderDefinitionRevisionIds(order),
                     materialPlanId = plan.Id,
-                    plannedOrderId = planned.Id,
+                    plannedOrderId = planned.Id
                 },
                 now,
                 ManufacturingRequestContext.CorrelationId(context)));
@@ -279,7 +276,7 @@ internal static class PlannedOrdersEndpoints
                     status = updated.Status,
                     updated.Version,
                     productionOrderId = order.Id,
-                    order.OrderNumber,
+                    order.OrderNumber
                 }),
             cancellationToken);
         await auditTrail.Append(
@@ -296,7 +293,7 @@ internal static class PlannedOrdersEndpoints
                     order.PlannedQuantity,
                     order.Uom,
                     order.ProductionModel,
-                    order.DefinitionRevisionId,
+                    order.DefinitionRevisionId
                 }),
             cancellationToken);
 
@@ -359,7 +356,7 @@ internal static class PlannedOrdersEndpoints
         {
             Status = PlannedOrderStatuses.Ignored,
             Version = planned.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(planned).CurrentValues.SetValues(updated);

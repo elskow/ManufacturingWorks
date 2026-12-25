@@ -1,7 +1,6 @@
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Quality;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -118,6 +117,6 @@ public sealed class QualitySourceEventReader(
         _ => throw new Rejection(
             RejectionCodes.QUALITY_SOURCE_INVALID,
             "The source type is not supported.",
-            new Dictionary<string, string> { ["sourceType"] = sourceType.ToString() }),
+            new Dictionary<string, string> { ["sourceType"] = sourceType.ToString() })
     };
 }

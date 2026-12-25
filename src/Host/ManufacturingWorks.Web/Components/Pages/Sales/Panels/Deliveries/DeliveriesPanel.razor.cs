@@ -6,9 +6,9 @@ namespace ManufacturingWorks.Web.Components.Pages.Sales.Panels.Deliveries;
 
 public partial class DeliveriesPanel
 {
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     [Parameter] public Guid? EntityId { get; set; }
 
@@ -40,10 +40,10 @@ public partial class DeliveriesPanel
     private Guid? _appliedDeliveryPreselect;
     private bool _loaded;
 
-    private bool _canDelivery => Session.HasPermission("sales.delivery.manage");
+    private bool CanDelivery => Session.HasPermission("sales.delivery.manage");
 
     private IEnumerable<Warehouse> WarehousesForEntity =>
-        _warehouses.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code);
+        _warehouses.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code, StringComparer.Ordinal);
 
     private IReadOnlyList<StorageLocation> Locations => _locations.Values.SelectMany(x => x).ToList();
 

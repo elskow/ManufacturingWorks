@@ -1,13 +1,12 @@
+using System.Globalization;
 using ManufacturingWorks.Web.Services;
 using Microsoft.AspNetCore.Components;
-using Microsoft.JSInterop;
-using System.Globalization;
 
 namespace ManufacturingWorks.Web.Components.Pages.Flow;
 
 public partial class ShipSheet
 {
-    [Parameter, EditorRequired] public SalesOrder Order { get; set; } = default!;
+    [Parameter, EditorRequired] public SalesOrder Order { get; set; } = null!;
 
     [Parameter] public IReadOnlyList<Item> Items { get; set; } = [];
 
@@ -32,7 +31,7 @@ public partial class ShipSheet
 
     protected override async Task OnInitializedAsync()
     {
-        _shipDate = (Today == default ? DateOnly.FromDateTime(DateTime.UtcNow) : Today).ToString("yyyy-MM-dd");
+        _shipDate = (Today == default ? DateOnly.FromDateTime(DateTime.UtcNow) : Today).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
         var warehouses = await Api.GetAllAsync<Warehouse>($"warehouses?legalEntityId={Order.LegalEntityId}");
 
@@ -191,7 +190,7 @@ public partial class ShipSheet
                 {
                     salesOrderId = Order.Id,
                     warehouseId,
-                    shipDate = shipDate.ToString("yyyy-MM-dd"),
+                    shipDate = shipDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                     lines
                 },
                 idempotencyKey: _deliveryKey);
@@ -258,7 +257,7 @@ public partial class ShipSheet
     }
 
     private static bool TryNonNegative(string? raw, out decimal value) =>
-        decimal.TryParse(raw?.Trim(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out value) && value >= 0;
+        decimal.TryParse(raw?.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out value) && value >= 0;
 
     private static ApiProblem Problem(string code, string detail, string field) =>
         new(code, detail, 422, new Dictionary<string, string> { [field] = detail });

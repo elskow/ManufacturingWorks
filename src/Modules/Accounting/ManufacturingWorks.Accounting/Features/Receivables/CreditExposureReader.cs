@@ -1,7 +1,6 @@
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Sales;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using ContractCreditExposure = ManufacturingWorks.Contracts.Accounting.CreditExposure;
 using ContractICreditExposureReader = ManufacturingWorks.Contracts.Accounting.ICreditExposureReader;
@@ -70,7 +69,7 @@ public sealed class CreditExposureReader(
                         new Dictionary<string, string>
                         {
                             ["journalEntryId"] = invoice.JournalEntryId?.ToString() ?? "",
-                            ["currency"] = baseCurrency,
+                            ["currency"] = baseCurrency
                         });
                 }
 

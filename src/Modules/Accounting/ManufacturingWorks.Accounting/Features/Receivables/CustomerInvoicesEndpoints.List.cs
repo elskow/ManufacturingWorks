@@ -1,16 +1,7 @@
-using System.Globalization;
 using System.Security.Claims;
-using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using ContractCreditExposure = ManufacturingWorks.Contracts.Accounting.CreditExposure;
-using ContractCustomerInvoiceRequest = ManufacturingWorks.Contracts.Accounting.CustomerInvoiceRequest;
-using ContractCustomerInvoiceResult = ManufacturingWorks.Contracts.Accounting.CustomerInvoiceResult;
-using ContractICreditExposureReader = ManufacturingWorks.Contracts.Accounting.ICreditExposureReader;
-using ContractICustomerInvoicing = ManufacturingWorks.Contracts.Accounting.ICustomerInvoicing;
 
 namespace ManufacturingWorks.Accounting;
 

@@ -130,7 +130,7 @@ public sealed class AuditRetentionWorker(
                         BeforeJson = null,
                         AfterJson = JsonSerializer.Serialize(new { purgedCount = group.Count(), cutoff }),
                         CorrelationId = Guid.NewGuid().ToString("N"),
-                        OccurredAt = now,
+                        OccurredAt = now
                     });
                 }
 

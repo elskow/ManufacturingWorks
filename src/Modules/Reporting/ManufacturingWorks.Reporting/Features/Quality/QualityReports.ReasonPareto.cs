@@ -66,7 +66,7 @@ internal static partial class QualityReports
                         NonconformanceCount = existing.NonconformanceCount + row.NonconformanceCount,
                         OpenNonconformanceCount = existing.OpenNonconformanceCount + row.OpenNonconformanceCount,
                         AffectedQuantity = Amounts.RoundQuantity(existing.AffectedQuantity + row.AffectedQuantity),
-                        RemainingQuantity = Amounts.RoundQuantity(existing.RemainingQuantity + row.RemainingQuantity),
+                        RemainingQuantity = Amounts.RoundQuantity(existing.RemainingQuantity + row.RemainingQuantity)
                     };
                 }
                 else
@@ -210,7 +210,7 @@ internal static partial class QualityReports
                 new ReportParameter("@tenantId", tenantId),
                 new ReportParameter("@legalEntityId", legalEntityId),
                 new ReportParameter("@fromInstant", fromInstant),
-                new ReportParameter("@toInstant", toInstant),
+                new ReportParameter("@toInstant", toInstant)
             ],
             reader => new ReasonParetoEntry(
                 reader.Identifier(0),

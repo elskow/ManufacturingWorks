@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 

@@ -1,9 +1,5 @@
+using System.Globalization;
 using ManufacturingWorks.Contracts;
-using System.Security.Claims;
-using ManufacturingWorks.Contracts.MasterData;
-using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
-using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Accounting;
@@ -92,8 +88,8 @@ internal static partial class CustomerReceiptsEndpoints
                 "The allocations exceed the receipt amount.",
                 new Dictionary<string, string>
                 {
-                    ["amount"] = receiptAmount.ToString("0.0000"),
-                    ["allocated"] = total.ToString("0.0000"),
+                    ["amount"] = receiptAmount.ToString("0.0000", CultureInfo.InvariantCulture),
+                    ["allocated"] = total.ToString("0.0000", CultureInfo.InvariantCulture)
                 });
         }
 
@@ -156,7 +152,7 @@ internal static partial class CustomerReceiptsEndpoints
                     new Dictionary<string, string>
                     {
                         ["customerInvoiceId"] = invoice.Id.ToString(),
-                        ["openAmount"] = invoice.OpenAmount.ToString("0.0000"),
+                        ["openAmount"] = invoice.OpenAmount.ToString("0.0000", CultureInfo.InvariantCulture)
                     });
             }
         }

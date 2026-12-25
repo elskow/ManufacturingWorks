@@ -1,9 +1,9 @@
+using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -46,7 +46,7 @@ internal static class PickTaskEndpoints
         await scopeAuthorizer.DemandWarehouse(InventoryPermissions.StockRead, warehouseId, cancellationToken);
 
         var quantityText = request.Query["quantity"].ToString();
-        var quantity = decimal.TryParse(quantityText, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var parsed)
+        var quantity = decimal.TryParse(quantityText, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var parsed)
             ? Amounts.RoundQuantity(parsed)
             : 0m;
 
@@ -147,8 +147,8 @@ internal static class PickTaskEndpoints
                 "Available stock at the warehouse does not cover the pick quantity.",
                 new Dictionary<string, string>
                 {
-                    ["available"] = allocatedTotal.ToString("0.000000"),
-                    ["requested"] = quantity.ToString("0.000000"),
+                    ["available"] = allocatedTotal.ToString("0.000000", CultureInfo.InvariantCulture),
+                    ["requested"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture)
                 });
         }
 
@@ -169,7 +169,7 @@ internal static class PickTaskEndpoints
             Quantity = quantity,
             Status = PickTaskStatuses.Open,
             CreatedByUserId = session.UserId,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -188,7 +188,7 @@ internal static class PickTaskEndpoints
                 StorageLocationId = allocation.StorageLocationId,
                 LotId = allocation.LotId,
                 SerialId = allocation.SerialId,
-                Quantity = allocation.Quantity,
+                Quantity = allocation.Quantity
             });
         }
 
@@ -337,7 +337,7 @@ internal static class PickTaskEndpoints
             Status = PickTaskStatuses.Completed,
             StockPostingId = movement.PostingId,
             CompletedAt = now,
-            Version = task.Version + 1,
+            Version = task.Version + 1
         };
         database.Entry(task).CurrentValues.SetValues(updated);
         await database.SaveChangesAsync(cancellationToken);
@@ -394,7 +394,7 @@ internal static class PickTaskEndpoints
         {
             Status = PickTaskStatuses.Cancelled,
             CancelReason = reason,
-            Version = task.Version + 1,
+            Version = task.Version + 1
         };
         database.Entry(task).CurrentValues.SetValues(updated);
         await database.SaveChangesAsync(cancellationToken);

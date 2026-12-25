@@ -2,13 +2,12 @@ using Blazicons;
 using Microsoft.AspNetCore.Components;
 using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
-using static Blazicons.Lucide;
 
 namespace ManufacturingWorks.Web.Components.Pages.Manufacturing.Panels.Orders;
 
 public partial class ProductionOrderDetail
 {
-    [Parameter, EditorRequired] public ProductionOrder Order { get; set; } = default!;
+    [Parameter, EditorRequired] public ProductionOrder Order { get; set; } = null!;
 
     [Parameter] public IReadOnlyList<ProductionOrder> Orders { get; set; } = [];
 
@@ -42,9 +41,9 @@ public partial class ProductionOrderDetail
 
     [Parameter] public EventCallback<ApiProblem?> OnProblem { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     private string[] OrderProgressSteps => [UiText.T("Draft"), UiText.T("OrderStatus.Planned"), UiText.T("Released"), UiText.T("In Progress"), UiText.T("Completed"), UiText.T("Closed")];
 
@@ -65,16 +64,16 @@ public partial class ProductionOrderDetail
     private int _returnRequest;
     private int _reverseRequest;
 
-    private bool _canOrderManage => Session.HasPermission("manufacturing.order.manage");
-    private bool _canConsumptionOverride => Session.HasPermission("manufacturing.consumption.override");
-    private bool _canOrderPlan => Session.HasPermission("manufacturing.order.manage");
-    private bool _canOrderRelease => Session.HasPermission("manufacturing.order.release");
-    private bool _canOrderComplete => Session.HasPermission("manufacturing.order.complete");
-    private bool _canOrderClose => Session.HasPermission("manufacturing.order.close");
-    private bool _canOrderCancel => Session.HasPermission("manufacturing.order.cancel");
-    private bool _canOrderCreate => Session.HasPermission("manufacturing.order.create");
-    private bool _canMaterialRequest => Session.HasPermission("manufacturing.material.request");
-    private bool _canReport => _canOrderManage
+    private bool CanOrderManage => Session.HasPermission("manufacturing.order.manage");
+    private bool CanConsumptionOverride => Session.HasPermission("manufacturing.consumption.override");
+    private bool CanOrderPlan => Session.HasPermission("manufacturing.order.manage");
+    private bool CanOrderRelease => Session.HasPermission("manufacturing.order.release");
+    private bool CanOrderComplete => Session.HasPermission("manufacturing.order.complete");
+    private bool CanOrderClose => Session.HasPermission("manufacturing.order.close");
+    private bool CanOrderCancel => Session.HasPermission("manufacturing.order.cancel");
+    private bool CanOrderCreate => Session.HasPermission("manufacturing.order.create");
+    private bool CanMaterialRequest => Session.HasPermission("manufacturing.material.request");
+    private bool CanReport => CanOrderManage
         && (Session.HasPermission("manufacturing.progress.record")
             || Session.HasPermission("manufacturing.consumption.record"));
 

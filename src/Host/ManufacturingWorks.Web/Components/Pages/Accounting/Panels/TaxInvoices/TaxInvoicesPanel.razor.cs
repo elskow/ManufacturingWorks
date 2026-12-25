@@ -30,7 +30,7 @@ public partial class TaxInvoicesPanel
     private int _loadVersion;
     private bool _wasActive;
 
-    private bool _canManage => Session.HasPermission("accounting.subledger.manage");
+    private bool CanManage => Session.HasPermission("accounting.subledger.manage");
 
     private IReadOnlyList<TaxInvoice> FilteredInvoices
     {
@@ -229,7 +229,7 @@ public partial class TaxInvoicesPanel
                 {
                     reason,
                     transactionCode = AccountingInputs.NullIfEmpty(_transactionCode),
-                    issueDate,
+                    issueDate
                 },
                 idempotencyKey: AccountingInputs.NewKey("tax_invoice_replace"),
                 ifMatch: invoice.Version);
@@ -278,7 +278,7 @@ public partial class TaxInvoicesPanel
         }
 
         var mime = format == "csv" ? "text/csv;charset=utf-8" : "application/json;charset=utf-8";
-        await JS.InvokeVoidAsync(
+        await Js.InvokeVoidAsync(
             "mwShell.downloadText",
             $"tax-invoice-{invoice.DocumentNumber}.{format}",
             Encoding.UTF8.GetString(result.Value),
@@ -300,7 +300,7 @@ public partial class TaxInvoicesPanel
         }
 
         var mime = format == "csv" ? "text/csv;charset=utf-8" : "application/json;charset=utf-8";
-        await JS.InvokeVoidAsync(
+        await Js.InvokeVoidAsync(
             "mwShell.downloadText",
             $"efaktur-{invoice.DocumentNumber}.{format}",
             Encoding.UTF8.GetString(result.Value),
@@ -320,7 +320,7 @@ public partial class TaxInvoicesPanel
 
         try
         {
-            _actionProblem = await DocumentPrinter.PrintAsync(Api, JS, $"tax-invoices/{invoice.Id}/document");
+            _actionProblem = await DocumentPrinter.PrintAsync(Api, Js, $"tax-invoices/{invoice.Id}/document");
 
             if (_actionProblem is null)
             {

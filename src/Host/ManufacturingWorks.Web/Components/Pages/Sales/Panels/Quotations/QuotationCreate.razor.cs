@@ -5,9 +5,9 @@ namespace ManufacturingWorks.Web.Components.Pages.Sales.Panels.Quotations;
 
 public partial class QuotationCreate
 {
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     [Parameter] public Guid? EntityId { get; set; }
 
@@ -30,10 +30,10 @@ public partial class QuotationCreate
     private bool CanDiscountOverride => Session.HasPermission("sales.discount.override");
 
     private IEnumerable<BusinessPartner> Customers =>
-        Partners.Where(x => x.IsActive && x.IsCustomer).OrderBy(x => x.Code);
+        Partners.Where(x => x.IsActive && x.IsCustomer).OrderBy(x => x.Code, StringComparer.Ordinal);
 
     private IEnumerable<Item> SellableItems =>
-        Items.Where(x => x.IsActive).OrderBy(x => x.Code);
+        Items.Where(x => x.IsActive).OrderBy(x => x.Code, StringComparer.Ordinal);
 
     private decimal QuoteDraftTotal =>
         _lines.Sum(line =>
@@ -184,7 +184,7 @@ public partial class QuotationCreate
             {
                 ["itemId"] = item.Id,
                 ["quantity"] = new { value = line.Quantity, uom },
-                ["uom"] = uom,
+                ["uom"] = uom
             };
             var priceText = line.UnitPrice.Trim();
 
@@ -228,7 +228,7 @@ public partial class QuotationCreate
             customerId = _customerId,
             quotationDate,
             requestedDeliveryDate = deliveryDate,
-            lines,
+            lines
         });
         _busy = false;
 

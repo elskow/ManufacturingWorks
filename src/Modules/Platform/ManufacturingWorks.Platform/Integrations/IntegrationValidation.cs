@@ -219,7 +219,7 @@ internal static class IntegrationValidation
             new Dictionary<string, string>
             {
                 ["externalId"] = "Provide externalId or idempotencyKey.",
-                ["idempotencyKey"] = "Provide externalId or idempotencyKey.",
+                ["idempotencyKey"] = "Provide externalId or idempotencyKey."
             });
     }
 

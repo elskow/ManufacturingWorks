@@ -1,5 +1,5 @@
 @using System.Globalization
-<CreatePanel Id="create-goods-receipt" Label="@UiText.T("Record a goods receipt")" Description="@UiText.T("Record one or more purchase-order lines into a warehouse. Inventory receives only the accepted quantity; if posting fails the receipt stays open for retry.")" Icon="Lucide.Inbox">
+<CreatePanel Id="create-goods-receipt" Label="@UiText.T("Record a goods receipt")" Description="@UiText.T("Record one or more purchase-order lines into a warehouse. Inventory receives only the accepted quantity; if posting fails the receipt stays open for retry.")" Icon="Inbox">
     <ProblemAlert Problem="@_actionProblem" />
     <form @onsubmit="PostReceiptAsync" @onsubmit:preventDefault>
         <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
@@ -147,7 +147,7 @@
                 <button class="inline-flex items-center justify-center gap-1.5 rounded-control border px-3 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-line-strong bg-surface text-ink hover:bg-surface-2 min-h-control" type="button" @onclick="AddDraftLineAsync" disabled="@_busy">@UiText.T("Add line")</button>
             }
             <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
-                <Blazicon Svg="@(Lucide.Inbox.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                <Blazicon Svg="@(Inbox.WithSize("14px"))" aria-hidden="true" focusable="false" />
                 <span>@(_busy ? UiText.T("Working…") : UiText.T("Record receipt"))</span>
             </button>
         </div>

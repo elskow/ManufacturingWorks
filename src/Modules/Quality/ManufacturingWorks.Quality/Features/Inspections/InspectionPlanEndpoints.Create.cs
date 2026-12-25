@@ -2,10 +2,8 @@ using ManufacturingWorks.Contracts;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Quality;
 
@@ -83,7 +81,7 @@ internal static partial class InspectionPlanEndpoints
             CurrentRevisionId = Guid.NewGuid(),
             Version = 1,
             CreatedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         var revision = new InspectionPlanRevision
@@ -96,7 +94,7 @@ internal static partial class InspectionPlanEndpoints
             SampleSize = prepared.SampleSize,
             Version = 1,
             ActivatedAt = now,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         var characteristics = Characteristics(tenantId, revision.Id, prepared.Characteristics);
@@ -127,7 +125,7 @@ internal static partial class InspectionPlanEndpoints
                     revision.RevisionNumber,
                     samplingRule = revision.SamplingRule,
                     sampleSize = revision.SampleSize,
-                    characteristicCount = characteristics.Count,
+                    characteristicCount = characteristics.Count
                 },
                 now,
                 QualityRequestContext.CorrelationId(context)));
@@ -160,7 +158,7 @@ internal static partial class InspectionPlanEndpoints
                     revisionId = revision.Id,
                     samplingRule = revision.SamplingRule,
                     sampleSize = revision.SampleSize,
-                    characteristicCount = characteristics.Count,
+                    characteristicCount = characteristics.Count
                 }),
             cancellationToken);
 

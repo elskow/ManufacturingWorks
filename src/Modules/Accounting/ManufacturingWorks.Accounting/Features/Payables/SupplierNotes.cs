@@ -1,5 +1,4 @@
 using ManufacturingWorks.Contracts;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Accounting;
@@ -242,7 +241,7 @@ internal static class SupplierNotes
             AccountRole = line.AccountRole,
             NetAmount = line.NetAmount,
             TaxAmount = line.TaxAmount,
-            GrossAmount = line.GrossAmount,
+            GrossAmount = line.GrossAmount
         }).ToList();
 
     internal static async Task<Dictionary<Guid, List<SupplierNoteLine>>> LinesAsync(

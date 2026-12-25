@@ -6,11 +6,11 @@ namespace ManufacturingWorks.Web.Components.Pages.MasterData;
 
 public partial class SupplierPrices
 {
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    [Inject] private WorkspaceScope Scope { get; set; } = default!;
+    [Inject] private WorkspaceScope Scope { get; set; } = null!;
 
     private bool _loading = true;
     private bool _busy;
@@ -35,7 +35,7 @@ public partial class SupplierPrices
     private string _newEffectiveTo = "";
     private Guid? _editingPriceId;
 
-    private bool _canManage => Session.HasPermission("masterdata.item.manage");
+    private bool CanManage => Session.HasPermission("masterdata.item.manage");
 
     private LegalEntity? SelectedEntity => _entities.FirstOrDefault(x => x.Id == _entityId);
 
@@ -303,7 +303,7 @@ public partial class SupplierPrices
                     currencyCode = _newCurrencyCode,
                     effectiveFrom = effectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                     effectiveTo = effectiveToValue,
-                    isActive = existing.IsActive,
+                    isActive = existing.IsActive
                 },
                 existing.Version);
         }
@@ -321,7 +321,7 @@ public partial class SupplierPrices
                     currencyCode = _newCurrencyCode,
                     effectiveFrom = effectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                     effectiveTo = effectiveToValue,
-                    isActive = true,
+                    isActive = true
                 });
         }
 

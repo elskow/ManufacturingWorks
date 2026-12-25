@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text.Json.Serialization;
 
 namespace ManufacturingWorks.Web.Services;
 public sealed record InspectionCharacteristic(

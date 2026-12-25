@@ -1,6 +1,6 @@
+using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -126,7 +126,7 @@ internal static partial class JournalEntriesEndpoints
                 new Dictionary<string, string>
                 {
                     ["sourceModule"] = original.SourceModule,
-                    ["sourceType"] = original.SourceType,
+                    ["sourceType"] = original.SourceType
                 });
         }
 
@@ -144,7 +144,7 @@ internal static partial class JournalEntriesEndpoints
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PERIOD_CLOSED,
                 "No open fiscal period covers the reversal date.",
-                new Dictionary<string, string> { ["reversalDate"] = body.ReversalDate.ToString("yyyy-MM-dd") });
+                new Dictionary<string, string> { ["reversalDate"] = body.ReversalDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
         }
 
         var entity = await legalEntities.Get(original.LegalEntityId, cancellationToken);
@@ -192,7 +192,7 @@ internal static partial class JournalEntriesEndpoints
             PostedByUserId = session.UserId,
             CreatedByUserId = session.UserId,
             CreatedAt = now,
-            Version = 1,
+            Version = 1
         };
 
         var reversalLines = originalLines.Select(line => new JournalLine
@@ -206,7 +206,7 @@ internal static partial class JournalEntriesEndpoints
             Credit = line.Debit,
             Currency = line.Currency,
             Description = line.Description,
-            Dimensions = line.Dimensions,
+            Dimensions = line.Dimensions
         }).ToList();
 
         database.JournalEntries.Add(reversal);
@@ -233,7 +233,7 @@ internal static partial class JournalEntriesEndpoints
                     sourceDeliveryId = reversal.SourceDeliveryId,
                     reason,
                     reversalDate = body.ReversalDate,
-                    occurredAt = now,
+                    occurredAt = now
                 },
                 now,
                 AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext)));

@@ -59,9 +59,9 @@ public partial class AvailabilityPanel
 
     [Parameter] public EventCallback<string> OnOpenPanelRequested { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
 
     private const string TableClass =
@@ -141,7 +141,7 @@ public partial class AvailabilityPanel
                 _ => query.OrderBy(row => ItemCode(row.ItemId), StringComparer.OrdinalIgnoreCase)
                     .ThenBy(row => LocationCode(row.StorageLocationId), StringComparer.OrdinalIgnoreCase)
                     .ThenBy(row => row.LotCode ?? "", StringComparer.OrdinalIgnoreCase)
-                    .ThenBy(row => row.SerialCode ?? "", StringComparer.OrdinalIgnoreCase),
+                    .ThenBy(row => row.SerialCode ?? "", StringComparer.OrdinalIgnoreCase)
             };
 
             return (_availabilitySortDescending ? sorted.Reverse() : sorted).ToList();

@@ -1,17 +1,4 @@
-using System.Net.Http;
-using System.Net.Http.Json;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.AspNetCore.Components.Forms;
-using Microsoft.AspNetCore.Components.Routing;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.Virtualization;
-using Microsoft.JSInterop;
-using ManufacturingWorks.Web;
-using ManufacturingWorks.Web.Components;
-using ManufacturingWorks.Web.Components.Layout;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.MasterData.Panels.Partners.Detail;
@@ -87,7 +74,7 @@ public partial class TaxTabPanel
             {
                 countryCode = _taxCountry.Trim().ToUpperInvariant(),
                 taxType = _taxType,
-                number = _taxNumber.Trim().ToUpperInvariant(),
+                number = _taxNumber.Trim().ToUpperInvariant()
             },
             idempotencyKey: NewKey("partner_tax"));
 
@@ -160,7 +147,7 @@ public partial class TaxTabPanel
                 countryCode = _editTaxCountry.Trim().ToUpperInvariant(),
                 taxType = _editTaxType,
                 number = _editTaxNumber.Trim().ToUpperInvariant(),
-                isActive = _editTaxActive,
+                isActive = _editTaxActive
             },
             existing.Version);
 

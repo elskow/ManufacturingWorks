@@ -15,7 +15,7 @@
                 <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@UiText.T("{0} rows", DisplayedTransfers.Count)</span>
                 @if (CanTransfer)
                 {
-                    <CreatePanelLink PanelId="create-transfer" Label="@UiText.T("New transfer")" Icon="Lucide.ArrowRightLeft" />
+                    <CreatePanelLink PanelId="create-transfer" Label="@UiText.T("New transfer")" Icon="ArrowRightLeft" />
                 }
             </div>
         </div>
@@ -23,7 +23,7 @@
 
         @if (DisplayedTransfers.Count == 0)
         {
-            <EmptyState Icon="Lucide.ArrowRightLeft"
+            <EmptyState Icon="ArrowRightLeft"
                         Title="@UiText.T("No transfers in this scope")"
                         Description="@UiText.T("No transfer touches {0} at {1} · {2}.", EntityLabel, WarehouseCode(WarehouseId), LocationId is { } transferLocation ? LocationCode(transferLocation) : "—")">
                 <Actions>
@@ -129,7 +129,7 @@
 
         @if (CanTransfer)
         {
-            <CreatePanel @ref="_transferPanel" Compact Id="create-transfer" Label="@UiText.T("Create a transfer")" Description="@UiText.T("Move stock from the selected source scope to another location in the same legal entity.")" Icon="Lucide.ArrowRightLeft">
+            <CreatePanel @ref="_transferPanel" Compact Id="create-transfer" Label="@UiText.T("Create a transfer")" Description="@UiText.T("Move stock from the selected source scope to another location in the same legal entity.")" Icon="ArrowRightLeft">
                 @if (_actionProblem is not null)
                 {
                     <ProblemAlert Problem="@_actionProblem" />

@@ -1,6 +1,4 @@
-using System.Globalization;
 using Microsoft.AspNetCore.Components;
-using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Shared;
 
@@ -24,6 +22,6 @@ public partial class ReportSegmentBar
         "danger" => "bg-danger",
         "muted" => "bg-muted",
         "ink" => "bg-ink",
-        _ => "bg-accent",
+        _ => "bg-accent"
     };
 }

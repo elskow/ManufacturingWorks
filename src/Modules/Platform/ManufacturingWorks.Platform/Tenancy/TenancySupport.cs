@@ -2,11 +2,9 @@ using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Platform.Control;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace ManufacturingWorks.Platform.Tenancy;
 
@@ -50,7 +48,7 @@ internal static class TenancySupport
                 new Dictionary<string, string> { ["capacityQuantity"] = "Non-negative, at most six decimal places." });
         }
 
-        return ManufacturingWorks.SharedKernel.Amounts.RoundQuantity(quantity);
+        return Amounts.RoundQuantity(quantity);
     }
 
     internal static int Priority(int value, string field)
@@ -271,7 +269,7 @@ internal static class TenancySupport
             BeforeJson = AuditJson.Serialize(before),
             AfterJson = AuditJson.Serialize(after),
             CorrelationId = http.TraceIdentifier,
-            OccurredAt = DateTimeOffset.UtcNow,
+            OccurredAt = DateTimeOffset.UtcNow
         };
 
     internal static async Task AuditAsync(
@@ -331,7 +329,7 @@ internal static class TenancySupport
                 parentId,
                 changeType,
                 legalEntityId,
-                effectiveFrom,
+                effectiveFrom
             },
             effectiveFrom,
             http.TraceIdentifier));
@@ -358,7 +356,7 @@ internal static class TenancySupport
                 docType = series.DocumentType,
                 prefix = series.Prefix,
                 isFinancial = series.Financial,
-                seriesYear = series.Year,
+                seriesYear = series.Year
             },
             occurredAt,
             http.TraceIdentifier));

@@ -50,7 +50,7 @@ else
 
         @if (_entityId is null)
         {
-            <EmptyState Icon="Lucide.Receipt" Title="@UiText.T("No active legal entity")" Description="@UiText.T("Create an active legal entity before maintaining supplier item prices.")" Href="/structure/entities" LinkLabel="@UiText.T("Open legal entities")" />
+            <EmptyState Icon="Receipt" Title="@UiText.T("No active legal entity")" Description="@UiText.T("Create an active legal entity before maintaining supplier item prices.")" Href="/structure/entities" LinkLabel="@UiText.T("Open legal entities")" />
         }
         else
         {
@@ -63,7 +63,7 @@ else
                     <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_prices.Count</span>
                 </div>
 
-                @if (_canManage)
+                @if (CanManage)
                 {
                     <form class="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] items-end gap-3.5 mb-4 rounded-control border border-line bg-page p-3.5" @onsubmit="CreatePriceAsync" @onsubmit:preventDefault>
                         <div class="min-w-0">
@@ -137,12 +137,12 @@ else
                 }
                 else
                 {
-                    <p class="mt-0 mb-4 text-xs text-muted">@((Microsoft.AspNetCore.Components.MarkupString)UiText.T("Supplier prices are maintained with {0}.", "<code>masterdata.item.manage</code>"))</p>
+                    <p class="mt-0 mb-4 text-xs text-muted">@((MarkupString)UiText.T("Supplier prices are maintained with {0}.", "<code>masterdata.item.manage</code>"))</p>
                 }
 
                 @if (_prices.Count == 0)
                 {
-                    <EmptyState Icon="Lucide.Receipt" Title="@UiText.T("No supplier item prices yet")" Description="@UiText.T("Add a supplier price with an effective date to resolve purchase prices for this legal entity.")" />
+                    <EmptyState Icon="Receipt" Title="@UiText.T("No supplier item prices yet")" Description="@UiText.T("Add a supplier price with an effective date to resolve purchase prices for this legal entity.")" />
                 }
                 else
                 {
@@ -169,20 +169,20 @@ else
                                         <td>@ItemLabel(price.ItemId)</td>
                                         <td>@price.UomCode</td>
                                         <td class="text-right font-mono font-semibold text-ink">@price.UnitPrice.ToString("0.####", CultureInfo.InvariantCulture) @price.CurrencyCode</td>
-                                        <td>@price.EffectiveFrom.ToString("yyyy-MM-dd")</td>
-                                        <td>@(price.EffectiveTo is { } to ? to.ToString("yyyy-MM-dd") : UiText.T("Open"))</td>
+                                        <td>@price.EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
+                                        <td>@(price.EffectiveTo is { } to ? to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : UiText.T("Open"))</td>
                                         <td><span class="@StatusClass(price.IsActive)">@StatusLabel(price.IsActive)</span></td>
                                         <td>
                                             <div class="flex flex-wrap items-center justify-end gap-1.5">
-                                                @if (_canManage)
+                                                @if (CanManage)
                                                 {
                                                     <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => StartEditPrice(price)" disabled="@_busy">@UiText.T("Edit")</button>
                                                 }
-                                                @if (_canManage && price.IsActive)
+                                                @if (CanManage && price.IsActive)
                                                 {
-                                                    <ConfirmAction Label="@UiText.T("Deactivate")" Prompt="@(UiText.T("Deactivate supplier price for {0} effective {1}?", ItemLabel(price.ItemId), price.EffectiveFrom.ToString("yyyy-MM-dd")))" ConfirmLabel="@UiText.T("Deactivate")" Disabled="@_busy" OnConfirm="() => DeactivatePriceAsync(price)" />
+                                                    <ConfirmAction Label="@UiText.T("Deactivate")" Prompt="@(UiText.T("Deactivate supplier price for {0} effective {1}?", ItemLabel(price.ItemId), price.EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))" ConfirmLabel="@UiText.T("Deactivate")" Disabled="@_busy" OnConfirm="() => DeactivatePriceAsync(price)" />
                                                 }
-                                                else if (_canManage)
+                                                else if (CanManage)
                                                 {
                                                     <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => ReactivatePriceAsync(price)" disabled="@_busy">@UiText.T("Reactivate")</button>
                                                 }

@@ -101,7 +101,7 @@ internal static class QualitySupport
                     characteristicType = draft.CharacteristicType,
                     lowerLimit = (string?)null,
                     upperLimit = (string?)null,
-                    precision = 0,
+                    precision = 0
                 });
                 continue;
             }
@@ -138,7 +138,7 @@ internal static class QualitySupport
                 characteristicType = "numeric",
                 lowerLimit = draft.LowerLimit.Trim(),
                 upperLimit = draft.UpperLimit.Trim(),
-                precision = draft.Precision,
+                precision = draft.Precision
             });
         }
 

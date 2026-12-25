@@ -5,7 +5,7 @@ namespace ManufacturingWorks.Web.Components.Pages.Manufacturing.Panels.Orders.Pr
 
 public partial class ProductionReportsPanel
 {
-    [Parameter, EditorRequired] public ProductionOrder Order { get; set; } = default!;
+    [Parameter, EditorRequired] public ProductionOrder Order { get; set; } = null!;
 
     [Parameter] public IReadOnlyList<Item> Items { get; set; } = [];
 
@@ -19,7 +19,7 @@ public partial class ProductionReportsPanel
 
     [Parameter] public EventCallback<int> ReportCountChanged { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
     private ProductionOrder? _preparedOrder;
     private List<ProductionReport> _reports = [];

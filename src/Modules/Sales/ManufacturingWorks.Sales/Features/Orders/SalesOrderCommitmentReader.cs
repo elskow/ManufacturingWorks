@@ -1,5 +1,4 @@
 using ManufacturingWorks.Contracts.Sales;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Sales;
@@ -13,7 +12,7 @@ public sealed class SalesOrderCommitmentReader(SalesDbContext database) : ISales
         SalesOrderStatuses.Reserved,
         SalesOrderStatuses.PartiallyDelivered,
         SalesOrderStatuses.Delivered,
-        SalesOrderStatuses.PartiallyInvoiced,
+        SalesOrderStatuses.PartiallyInvoiced
     ];
 
     public async Task<decimal> GetConfirmedCommitment(

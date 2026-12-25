@@ -1,7 +1,6 @@
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Quality;
@@ -140,7 +139,7 @@ internal static class InspectionOpener
             CompletedAt = null,
             Version = 1,
             ActorUserId = actorUserId,
-            CorrelationId = correlationId,
+            CorrelationId = correlationId
         };
 
         database.Inspections.Add(inspection);
@@ -171,7 +170,7 @@ internal static class InspectionOpener
                     inspection.Status,
                     inspection.Quantity,
                     inspection.Uom,
-                    inspection.SampleCount,
+                    inspection.SampleCount
                 },
                 now,
                 correlationId));
@@ -220,7 +219,7 @@ internal static class InspectionOpener
                     inspection.SourceEventId,
                     inspection.InspectionPlanId,
                     inspection.PlanRevisionId,
-                    inspection.SampleCount,
+                    inspection.SampleCount
                 }),
             cancellationToken);
 

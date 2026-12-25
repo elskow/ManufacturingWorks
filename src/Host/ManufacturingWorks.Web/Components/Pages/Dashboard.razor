@@ -2,7 +2,7 @@
 @inject ApiClient Api
 @inject SessionStore Session
 @inject WorkspaceScope Scope
-@inject IJSRuntime JS
+@inject IJSRuntime Js
 
 <PageTitle>@UiText.T("Home") · ManufacturingWorks</PageTitle>
 
@@ -59,7 +59,7 @@ else
 
                 @if (pipelineTotal == 0)
                 {
-                    <EmptyState Icon="Lucide.FileText"
+                    <EmptyState Icon="FileText"
                                 Title="@UiText.T("No live documents")"
                                 Description="@UiText.T("No open sales, purchase, or production orders for {0}.", ScopeLabel)" />
                 }
@@ -164,7 +164,7 @@ else
                                     aria-pressed="@(favorite ? "true" : "false")"
                                     draggable="false"
                                     @onclick="() => ToggleFavoriteAsync(app.Key)">
-                                <Blazicon Svg="@(Lucide.Star.WithSize("14px"))"
+                                <Blazicon Svg="@(Star.WithSize("14px"))"
                                           fill="@(favorite ? "currentColor" : "none")" aria-hidden="true" focusable="false" />
                             </button>
 
@@ -177,7 +177,7 @@ else
                                             disabled="@(!CanMove(app.Key, -1))"
                                             draggable="false"
                                             @onclick="() => MoveAppAsync(app.Key, -1)">
-                                        <Blazicon Svg="@(Lucide.ChevronUp.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                        <Blazicon Svg="@(ChevronUp.WithSize("13px"))" aria-hidden="true" focusable="false" />
                                         <span>@UiText.T("Move earlier")</span>
                                     </button>
                                     <button type="button"
@@ -186,7 +186,7 @@ else
                                             disabled="@(!CanMove(app.Key, 1))"
                                             draggable="false"
                                             @onclick="() => MoveAppAsync(app.Key, 1)">
-                                        <Blazicon Svg="@(Lucide.ChevronDown.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                        <Blazicon Svg="@(ChevronDown.WithSize("13px"))" aria-hidden="true" focusable="false" />
                                         <span>@UiText.T("Move later")</span>
                                     </button>
                                 </div>

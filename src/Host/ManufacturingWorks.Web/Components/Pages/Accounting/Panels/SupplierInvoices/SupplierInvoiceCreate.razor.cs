@@ -1,7 +1,6 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
-using ManufacturingWorks.Web.Components.Pages.Accounting.Panels;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Accounting.Panels.SupplierInvoices;
@@ -26,14 +25,14 @@ public partial class SupplierInvoiceCreate
 
     [Parameter] public EventCallback<SupplierInvoice> OnCreated { get; set; }
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
     private bool CanLinkProcurement => Session.HasPermission("procurement.read");
 
     private Guid? _supplierInvoiceSupplierId;
     private string _supplierInvoiceNumber = "";
-    private string _supplierInvoiceDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
-    private string _supplierInvoiceDueDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30).ToString("yyyy-MM-dd");
+    private string _supplierInvoiceDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string _supplierInvoiceDueDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private Guid? _purchaseOrderId;
     private Guid? _goodsReceiptId;
     private List<PurchaseOrder> _purchaseOrders = [];
@@ -139,7 +138,7 @@ public partial class SupplierInvoiceCreate
     {
         if (DateOnly.TryParse(_supplierInvoiceDate, CultureInfo.InvariantCulture, out var invoiceDate))
         {
-            _supplierInvoiceDueDate = invoiceDate.AddDays(30).ToString("yyyy-MM-dd");
+            _supplierInvoiceDueDate = invoiceDate.AddDays(30).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         }
     }
 
@@ -332,7 +331,7 @@ public partial class SupplierInvoiceCreate
                 unitPrice = new { amount = unitPrice.ToString("0.0000", CultureInfo.InvariantCulture), currency },
                 taxCode,
                 accountRole = draft.AccountRole == "gr_ir" ? "gr_ir" : "expense",
-                description = AccountingInputs.NullIfEmpty(draft.Description),
+                description = AccountingInputs.NullIfEmpty(draft.Description)
             });
         }
 
@@ -357,7 +356,7 @@ public partial class SupplierInvoiceCreate
                 invoiceDate,
                 dueDate,
                 currency,
-                lines,
+                lines
             },
             idempotencyKey: _supplierInvoiceKey);
 
@@ -374,7 +373,7 @@ public partial class SupplierInvoiceCreate
         _purchaseOrderId = null;
         _goodsReceiptId = null;
         _supplierInvoiceLines = [new SupplierInvoiceLineDraft { TaxCode = DefaultInputTaxCode }];
-        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-supplier-invoice");
+        await Js.InvokeVoidAsync("mwShell.closeCreatePanel", "create-supplier-invoice");
         await OnCreated.InvokeAsync(result.Value);
     }
 

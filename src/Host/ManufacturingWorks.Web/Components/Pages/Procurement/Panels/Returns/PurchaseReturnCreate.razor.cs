@@ -1,6 +1,5 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Procurement.Panels.Returns;
@@ -19,7 +18,7 @@ public partial class PurchaseReturnCreate
 
     [Parameter] public EventCallback<PurchaseReturn> OnCreated { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
     private ApiProblem? _actionProblem;
     private bool _busy;
@@ -192,7 +191,7 @@ public partial class PurchaseReturnCreate
                 warehouseId,
                 storageLocationId = locationId,
                 lotId = tracking == "lot" ? _returnLotId : null,
-                serialIds = tracking == "serial" ? _returnSerialIds.ToArray() : null,
+                serialIds = tracking == "serial" ? _returnSerialIds.ToArray() : null
             },
             idempotencyKey: _returnKey);
 

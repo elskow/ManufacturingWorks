@@ -100,7 +100,7 @@ internal static class PostingEventCatalog
             "Manufacturing",
             "Production variance loss",
             "Records an unfavourable work-in-progress variance at production order close.",
-            "Production order close"),
+            "Production order close")
     ];
 
     internal static bool Contains(string eventType) =>

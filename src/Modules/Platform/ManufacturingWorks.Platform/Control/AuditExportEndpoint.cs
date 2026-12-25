@@ -42,7 +42,7 @@ public static class AuditExportEndpoint
                 new Dictionary<string, string>
                 {
                     ["rowCount"] = count.ToString(CultureInfo.InvariantCulture),
-                    ["maxRows"] = maxRows.ToString(CultureInfo.InvariantCulture),
+                    ["maxRows"] = maxRows.ToString(CultureInfo.InvariantCulture)
                 });
         }
 
@@ -101,7 +101,7 @@ public static class AuditExportEndpoint
                 Cell(record.TenantId?.ToString() ?? ""),
                 Cell(record.CorrelationId),
                 Cell(record.BeforeJson ?? ""),
-                Cell(record.AfterJson ?? ""),
+                Cell(record.AfterJson ?? "")
             }) + "\n";
 
     private static string Cell(string value)

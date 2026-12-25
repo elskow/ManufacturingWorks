@@ -130,7 +130,7 @@ internal static partial class ManufacturingReports
                 new ReportParameter("@tenantId", tenantId),
                 new ReportParameter("@legalEntityId", legalEntityId),
                 new ReportParameter("@fromInstant", fromInstant),
-                new ReportParameter("@toInstant", toInstant),
+                new ReportParameter("@toInstant", toInstant)
             ],
             reader => new ScrapEntry(
                 reader.Identifier(0),

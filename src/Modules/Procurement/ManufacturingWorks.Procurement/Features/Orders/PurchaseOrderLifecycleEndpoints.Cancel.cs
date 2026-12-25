@@ -1,9 +1,7 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Procurement;
 
@@ -62,7 +60,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
             var updatedLine = line with
             {
                 CancelledQuantity = Amounts.RoundQuantity(line.CancelledQuantity + remaining),
-                CancelledAt = now,
+                CancelledAt = now
             };
 
             database.Entry(line).CurrentValues.SetValues(updatedLine);
@@ -72,7 +70,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
         {
             Version = order.Version + 1,
             Status = PurchaseOrderStatuses.Cancelled,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(order).CurrentValues.SetValues(updated);
@@ -93,7 +91,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                     purchaseOrderId = order.Id,
                     order.DocumentNumber,
                     cancelledAt = now,
-                    version = updated.Version,
+                    version = updated.Version
                 },
                 now,
                 correlationId));

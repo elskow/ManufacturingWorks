@@ -2,7 +2,6 @@ using System.Globalization;
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Accounting;
@@ -31,7 +30,7 @@ internal sealed class CustomerReturnCrediting(
             request.Lines,
             request.Currency,
             request.CreditDate,
-            request.Reason,
+            request.Reason
         });
 
         var existing = await Subledger.FindIdempotencyAsync(
@@ -170,7 +169,7 @@ internal sealed class CustomerReturnCrediting(
                     {
                         ["itemId"] = line.ItemId.ToString(),
                         ["requestedQuantity"] = requested.ToString("0.000000", CultureInfo.InvariantCulture),
-                        ["remainingQuantity"] = availableQuantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["remainingQuantity"] = availableQuantity.ToString("0.000000", CultureInfo.InvariantCulture)
                     });
             }
         }

@@ -79,7 +79,7 @@ public static class AuthorizationCheckEndpoint
         "facility" => ScopeType.Facility,
         "warehouse" => ScopeType.Warehouse,
         "storage_location" or "storagelocation" => ScopeType.StorageLocation,
-        _ => throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "The scope type is not recognized."),
+        _ => throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "The scope type is not recognized.")
     };
 
     private static string ToWireName(ScopeType scopeType) => scopeType switch
@@ -90,6 +90,6 @@ public static class AuthorizationCheckEndpoint
         ScopeType.Facility => "facility",
         ScopeType.Warehouse => "warehouse",
         ScopeType.StorageLocation => "storage_location",
-        _ => throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "The scope type is not recognized."),
+        _ => throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "The scope type is not recognized.")
     };
 }

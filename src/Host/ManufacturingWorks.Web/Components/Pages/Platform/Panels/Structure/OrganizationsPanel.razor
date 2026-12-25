@@ -1,7 +1,7 @@
 @inject ApiClient Api
-@inject IJSRuntime JS
+@inject IJSRuntime Js
 
-    <CreatePanel Id="create-organization" Label="@UiText.T("Create an organization")" Description="@UiText.T("Each tenant owns one organization; legal entities and their tax profiles belong to it.")" Icon="Lucide.Building" Compact="true">
+    <CreatePanel Id="create-organization" Label="@UiText.T("Create an organization")" Description="@UiText.T("Each tenant owns one organization; legal entities and their tax profiles belong to it.")" Icon="Building" Compact="true">
         <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="CreateOrganizationAsync" @onsubmit:preventDefault novalidate>
             @if (_organizationFormProblem is not null)
             {

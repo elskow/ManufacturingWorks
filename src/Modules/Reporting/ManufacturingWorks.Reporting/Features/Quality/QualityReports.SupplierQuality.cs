@@ -79,7 +79,7 @@ internal static partial class QualityReports
                         MajorCount = existing.MajorCount + row.MajorCount,
                         MinorCount = existing.MinorCount + row.MinorCount,
                         AffectedQuantity = Amounts.RoundQuantity(existing.AffectedQuantity + row.AffectedQuantity),
-                        RemainingQuantity = Amounts.RoundQuantity(existing.RemainingQuantity + row.RemainingQuantity),
+                        RemainingQuantity = Amounts.RoundQuantity(existing.RemainingQuantity + row.RemainingQuantity)
                     };
                 }
                 else
@@ -164,7 +164,7 @@ internal static partial class QualityReports
             new("@tenantId", tenantId),
             new("@legalEntityId", legalEntityId),
             new("@fromInstant", fromInstant),
-            new("@toInstant", toInstant),
+            new("@toInstant", toInstant)
         };
 
         if (supplierId is { } supplier)

@@ -19,7 +19,7 @@
 
                     @if (!CanReadTerms)
                     {
-                        <p class="m-0 text-xs text-muted">@((Microsoft.AspNetCore.Components.MarkupString)UiText.T("Payment terms are visible with {0}.", "<code>masterdata.payment-term.read</code>"))</p>
+                        <p class="m-0 text-xs text-muted">@((MarkupString)UiText.T("Payment terms are visible with {0}.", "<code>masterdata.payment-term.read</code>"))</p>
                     }
                     else if (TermsProblem is not null)
                     {
@@ -189,7 +189,7 @@
                                 <button class="inline-flex w-full min-h-control cursor-pointer items-center justify-center gap-1.5 rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] text-accent-ink no-underline transition-colors hover:bg-accent-hover active:bg-accent-active disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:min-h-11"
                                         type="submit"
                                         disabled="@_busy">
-                                    <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                                    <Blazicon Svg="@(Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
                                     <span>@(_busy ? UiText.T("Creating…") : UiText.T("Create terms"))</span>
                                 </button>
                             </div>

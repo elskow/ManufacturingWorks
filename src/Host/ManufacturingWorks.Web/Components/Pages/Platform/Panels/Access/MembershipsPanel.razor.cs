@@ -262,7 +262,7 @@ public partial class MembershipsPanel
 
         _newMemberEmail = "";
         await SuccessChanged.InvokeAsync(UiText.T("Membership created for {0}.", result.Value.Email));
-        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "add-member");
+        await Js.InvokeVoidAsync("mwShell.closeCreatePanel", "add-member");
         await ReloadRequested.InvokeAsync();
     }
 }

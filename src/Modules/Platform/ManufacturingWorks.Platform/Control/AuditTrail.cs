@@ -47,7 +47,7 @@ public sealed class AuditTrail(PlatformDbContext database, IHttpContextAccessor 
                 BeforeJson = AuditJson.Serialize(entry.Before),
                 AfterJson = AuditJson.Serialize(entry.After),
                 CorrelationId = correlationId,
-                OccurredAt = now,
+                OccurredAt = now
             });
         }
 

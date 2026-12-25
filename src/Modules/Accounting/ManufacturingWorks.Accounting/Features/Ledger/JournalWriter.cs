@@ -1,6 +1,6 @@
+using System.Globalization;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Accounting;
@@ -68,7 +68,7 @@ internal static class JournalWriter
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PERIOD_CLOSED,
                 "No open fiscal period covers the entry date.",
-                new Dictionary<string, string> { ["entryDate"] = entryDate.ToString("yyyy-MM-dd") });
+                new Dictionary<string, string> { ["entryDate"] = entryDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
         }
 
         if (fx is { ConvertLines: true })
@@ -129,7 +129,7 @@ internal static class JournalWriter
             PostedByUserId = userId,
             CreatedByUserId = userId,
             CreatedAt = now,
-            Version = 1,
+            Version = 1
         };
 
         var journalLines = prepared.Lines.Select((line, index) => new JournalLine
@@ -143,7 +143,7 @@ internal static class JournalWriter
             Credit = line.Credit,
             Currency = entryCurrency,
             Description = line.Description,
-            Dimensions = AccountingJson.SerializeDimensions(line.Dimensions),
+            Dimensions = AccountingJson.SerializeDimensions(line.Dimensions)
         }).ToList();
 
         database.JournalEntries.Add(entry);
@@ -169,7 +169,7 @@ internal static class JournalWriter
                         module = source.Module,
                         documentType = source.DocumentType,
                         documentId = source.DocumentId,
-                        deliveryId = source.SourceDeliveryId,
+                        deliveryId = source.SourceDeliveryId
                     },
                     entry.EventType,
                     entry.EntryDate,
@@ -180,7 +180,7 @@ internal static class JournalWriter
                     totalDebit = prepared.TotalDebit,
                     totalCredit = prepared.TotalCredit,
                     postingRuleVersion = entry.PostingRuleVersion,
-                    occurredAt = now,
+                    occurredAt = now
                 },
                 now,
                 correlationId));
@@ -233,7 +233,7 @@ internal static class JournalWriter
             .Select(line => line with
             {
                 Debit = Amounts.ConvertCurrency(line.Debit, rate),
-                Credit = Amounts.ConvertCurrency(line.Credit, rate),
+                Credit = Amounts.ConvertCurrency(line.Credit, rate)
             })
             .ToList();
         var difference = Amounts.RoundMoney(converted.Sum(x => x.Debit) - converted.Sum(x => x.Credit));
@@ -306,7 +306,7 @@ internal static class JournalWriter
             {
                 Debit = debit,
                 Credit = credit,
-                Description = description,
+                Description = description
             });
 
             totalDebit += debit;
@@ -323,8 +323,8 @@ internal static class JournalWriter
                 "Total debits must equal total credits before a journal is stored.",
                 new Dictionary<string, string>
                 {
-                    ["totalDebit"] = totalDebit.ToString("0.0000"),
-                    ["totalCredit"] = totalCredit.ToString("0.0000"),
+                    ["totalDebit"] = totalDebit.ToString("0.0000", CultureInfo.InvariantCulture),
+                    ["totalCredit"] = totalCredit.ToString("0.0000", CultureInfo.InvariantCulture)
                 });
         }
 

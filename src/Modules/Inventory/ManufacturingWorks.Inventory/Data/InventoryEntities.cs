@@ -1,4 +1,3 @@
-using ManufacturingWorks.SharedKernel;
 namespace ManufacturingWorks.Inventory;
 
 public sealed record StockLedgerEntry

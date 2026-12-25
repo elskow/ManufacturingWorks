@@ -1,3 +1,4 @@
+@using System.Globalization
         <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
             <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
                 <h2 id="work-centers">@UiText.T("Work centers")</h2>
@@ -10,7 +11,7 @@
                     {
                         <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_workCenters.Count</span>
                     }
-                    @if (_canRoutingManage && !IsLoadTab)
+                    @if (CanRoutingManage && !IsLoadTab)
                     {
                         <CreatePanelLink PanelId="create-work-center" Label="@UiText.T("New work center")" />
                     }
@@ -148,7 +149,7 @@
                             @foreach (var exception in _calExceptions)
                             {
                                 <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-t border-line pt-1 first:border-t-0 first:pt-0">
-                                    <dt class="text-muted">@exception.Date.ToString("yyyy-MM-dd") · @exception.CapacityMinutes.ToString("0.####")</dt>
+                                    <dt class="text-muted">@exception.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) · @exception.CapacityMinutes.ToString("0.####", CultureInfo.InvariantCulture)</dt>
                                     <dd class="m-0 flex items-center gap-2">
                                         <span>@exception.Note</span>
                                         <button type="button" class="text-danger-text underline" @onclick="() => RemoveCalendarException(exception.Date)">@UiText.T("Remove")</button>
@@ -174,7 +175,7 @@
             {
             @if (_workCenters.Count == 0)
             {
-                <EmptyState Icon="Lucide.Wrench"
+                <EmptyState Icon="Wrench"
                             Title="@UiText.T("No work centers")"
                             Description="@UiText.T("Create a work center to represent a production resource and its capacity.")" />
             }
@@ -190,7 +191,7 @@
                                 <th scope="col">@UiText.T("Facility")</th>
                                 <th scope="col">@UiText.T("Status")</th>
                                 <th scope="col">@UiText.T("Rates")</th>
-                                @if (_canRoutingManage)
+                                @if (CanRoutingManage)
                                 {
                                     <th scope="col">@UiText.T("Actions")</th>
                                 }
@@ -205,7 +206,7 @@
                                     <td class="font-mono text-[0.82em]">@FacilityCode(center.FacilityId)</td>
                                     <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(center.Status == "active" ? "border-success-line bg-success-bg text-success before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1" : "border-line-strong bg-surface-2 text-muted before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1")">@UiText.T(center.Status)</span></td>
                                     <td>@center.Rates.Count</td>
-                                    @if (_canRoutingManage)
+                                    @if (CanRoutingManage)
                                     {
                                         <td>
                                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => BeginEdit(center)" disabled="@(_centerBusy || _editBusy)">@UiText.T("Edit")</button>
@@ -240,7 +241,7 @@
                                 <th scope="col">@UiText.T("Labor / hour")</th>
                                 <th scope="col">@UiText.T("Machine / hour")</th>
                                 <th scope="col">@UiText.T("Overhead")</th>
-                                @if (_canRoutingManage)
+                                @if (CanRoutingManage)
                                 {
                                     <th scope="col">@UiText.T("Actions")</th>
                                 }
@@ -253,12 +254,12 @@
                                 {
                                     <tr @key="rate.Id">
                                         <td class="font-mono text-[0.82em]">@center.Code</td>
-                                        <td>@rate.EffectiveFrom.ToString("yyyy-MM-dd")</td>
-                                        <td>@(rate.EffectiveTo is { } to ? to.ToString("yyyy-MM-dd") : UiText.T("WorkCenter.RateOpen"))</td>
+                                        <td>@rate.EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
+                                        <td>@(rate.EffectiveTo is { } to ? to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : UiText.T("WorkCenter.RateOpen"))</td>
                                         <td class="text-right tabular-nums">@Display.Money(rate.LaborRatePerHour)</td>
                                         <td class="text-right tabular-nums">@Display.Money(rate.MachineRatePerHour)</td>
                                         <td>@rate.OverheadPercentage%</td>
-                                        @if (_canRoutingManage)
+                                        @if (CanRoutingManage)
                                         {
                                             <td>
                                                 <button type="button" class="inline-flex items-center justify-center rounded-control border font-semibold leading-[1.2] border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2 text-xs cursor-pointer disabled:opacity-50" @onclick="() => BeginEditRate(center, rate)" disabled="@_centerBusy">@UiText.T("Edit")</button>
@@ -294,13 +295,13 @@
                                     @foreach (var rate in center.Rates.OrderByDescending(x => x.EffectiveFrom))
                                     {
                                         <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-t border-line pt-1 first:border-t-0 first:pt-0">
-                                            <dt class="text-muted">@rate.EffectiveFrom.ToString("yyyy-MM-dd") → @(rate.EffectiveTo is { } to ? to.ToString("yyyy-MM-dd") : UiText.T("open"))</dt>
+                                            <dt class="text-muted">@rate.EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) → @(rate.EffectiveTo is { } to ? to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : UiText.T("open"))</dt>
                                             <dd class="m-0 tabular-nums">@UiText.T("labor {0}/h · machine {1}/h · {2} overhead", Display.Money(rate.LaborRatePerHour), Display.Money(rate.MachineRatePerHour), OverheadText(rate.OverheadPercentage))</dd>
                                         </div>
                                     }
                                 </dl>
                             }
-                            @if (_canRoutingManage)
+                            @if (CanRoutingManage)
                             {
                                 <div class="flex flex-wrap gap-1.5">
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => BeginEdit(center)" disabled="@(_centerBusy || _editBusy)">@UiText.T("Edit")</button>
@@ -364,12 +365,12 @@
                                     {
                                         <tr @key="@($"{row.WorkCenterId}-{row.Date}")">
                                             <td class="font-mono text-[0.82em]">@row.WorkCenterCode</td>
-                                            <td>@row.Date.ToString("yyyy-MM-dd")</td>
-                                            <td class="text-right">@row.AvailableMinutes.ToString("0.####")</td>
-                                            <td class="text-right">@row.PlannedMinutes.ToString("0.####")</td>
-                                            <td class="text-right">@row.LaborMinutes.ToString("0.####")</td>
-                                            <td class="text-right">@row.MachineMinutes.ToString("0.####")</td>
-                                            <td class="text-right">@row.UtilizationPercent.ToString("0.##")%</td>
+                                            <td>@row.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
+                                            <td class="text-right">@row.AvailableMinutes.ToString("0.####", CultureInfo.InvariantCulture)</td>
+                                            <td class="text-right">@row.PlannedMinutes.ToString("0.####", CultureInfo.InvariantCulture)</td>
+                                            <td class="text-right">@row.LaborMinutes.ToString("0.####", CultureInfo.InvariantCulture)</td>
+                                            <td class="text-right">@row.MachineMinutes.ToString("0.####", CultureInfo.InvariantCulture)</td>
+                                            <td class="text-right">@row.UtilizationPercent.ToString("0.##", CultureInfo.InvariantCulture)%</td>
                                             <td>@(row.Overloaded ? UiText.T("Overloaded") : UiText.T("Within capacity"))</td>
                                         </tr>
                                     }
@@ -380,7 +381,7 @@
                 }
             </div>
 
-            @if (_canRoutingManage)
+            @if (CanRoutingManage)
             {
                 <WorkCenterCreate EntityId="EntityId ?? Guid.Empty"
                                   Currency="@Currency"
@@ -397,7 +398,7 @@
                             <label class="block mb-1 text-xs font-semibold text-ink" for="load-work-center">@UiText.T("Work center")</label>
                             <select id="load-work-center" value="@(_loadWorkCenterId?.ToString() ?? "")" @onchange="SelectLoadCenter">
                                 <option value="">@UiText.T("Choose a work center")</option>
-                                @foreach (var center in _workCenters.OrderBy(x => x.Code))
+                                @foreach (var center in _workCenters.OrderBy(x => x.Code, StringComparer.Ordinal))
                                 {
                                     <option value="@center.Id">@center.Code · @center.Name (@UiText.T(center.Status))</option>
                                 }
@@ -428,7 +429,7 @@
                                         {
                                             <div class="flex items-baseline justify-between gap-2 rounded border border-line bg-surface px-2 py-1">
                                                 <dt class="text-muted">@(WeekdayLabel(day.DayOfWeek - 1)[..3])</dt>
-                                                <dd class="m-0 tabular-nums">@UiText.T("{0} min", day.CapacityMinutes.ToString("0.####"))</dd>
+                                                <dd class="m-0 tabular-nums">@UiText.T("{0} min", day.CapacityMinutes.ToString("0.####", CultureInfo.InvariantCulture))</dd>
                                             </div>
                                         }
                                     </dl>
@@ -441,7 +442,7 @@
                                 {
                                     <p class="m-0 mt-2 text-xs text-muted">
                                         @UiText.T("Exceptions:")
-                                        @string.Join(" · ", exceptions.OrderBy(x => x.Date).Select(x => $"{x.Date:yyyy-MM-dd} {UiText.T("{0} min", x.CapacityMinutes.ToString("0.####"))}{(string.IsNullOrWhiteSpace(x.Note) ? "" : $" ({x.Note})")}"))
+                                        @string.Join(" · ", exceptions.OrderBy(x => x.Date).Select(x => $"{x.Date:yyyy-MM-dd} {UiText.T("{0} min", x.CapacityMinutes.ToString("0.####", CultureInfo.InvariantCulture))}{(string.IsNullOrWhiteSpace(x.Note) ? "" : $" ({x.Note})")}"))
                                     </p>
                                 }
                             </div>
@@ -457,7 +458,7 @@
                                         @foreach (var rate in loadCenter.Rates.OrderByDescending(x => x.EffectiveFrom))
                                         {
                                             <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-t border-line pt-1 first:border-t-0 first:pt-0">
-                                                <dt class="text-muted">@rate.EffectiveFrom.ToString("yyyy-MM-dd") → @(rate.EffectiveTo is { } to ? to.ToString("yyyy-MM-dd") : UiText.T("open"))</dt>
+                                                <dt class="text-muted">@rate.EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) → @(rate.EffectiveTo is { } to ? to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : UiText.T("open"))</dt>
                                                 <dd class="m-0 tabular-nums">@UiText.T("labor {0}/h · machine {1}/h · {2} overhead", Display.Money(rate.LaborRatePerHour), Display.Money(rate.MachineRatePerHour), OverheadText(rate.OverheadPercentage))</dd>
                                             </div>
                                         }
@@ -470,7 +471,7 @@
                     @if (_loadCapacity is { } capacity)
                     {
                         <div class="flex flex-wrap items-center gap-2 text-xs">
-                            <span class="text-muted">@UiText.T("Range {0} → {1}", capacity.From.ToString("yyyy-MM-dd"), capacity.To.ToString("yyyy-MM-dd"))</span>
+                            <span class="text-muted">@UiText.T("Range {0} → {1}", capacity.From.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), capacity.To.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))</span>
                             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(capacity.Overloaded ? "border-danger-line bg-danger-bg text-danger-text" : "border-success-line bg-success-bg text-success")">@(capacity.Overloaded ? UiText.T("Overload in range") : UiText.T("Within capacity"))</span>
                         </div>
                         <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
@@ -491,10 +492,10 @@
                                     {
                                         var load = LoadFor(day.Date);
                                         <tr @key="day.Date">
-                                            <td>@day.Date.ToString("yyyy-MM-dd")</td>
-                                            <td class="text-right">@day.CapacityMinutes.ToString("0.####")</td>
+                                            <td>@day.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
+                                            <td class="text-right">@day.CapacityMinutes.ToString("0.####", CultureInfo.InvariantCulture)</td>
                                             <td>@SourceLabel(day.Source)</td>
-                                            <td class="text-right">@(load?.LoadMinutes.ToString("0.####") ?? "0")</td>
+                                            <td class="text-right">@(load?.LoadMinutes.ToString("0.####", CultureInfo.InvariantCulture) ?? "0")</td>
                                             <td class="text-right">@(load?.OrderCount ?? 0)</td>
                                             <td>
                                                 @if (load?.Overloaded == true)
@@ -517,11 +518,11 @@
                                 var load = LoadFor(day.Date);
                                 <li @key="day.Date" class="grid gap-1 rounded-panel border border-line bg-surface p-3 text-xs">
                                     <div class="flex items-center justify-between gap-2">
-                                        <span class="font-semibold">@day.Date.ToString("yyyy-MM-dd")</span>
+                                        <span class="font-semibold">@day.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
                                         <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(load?.Overloaded == true ? "border-danger-line bg-danger-bg text-danger-text" : "border-line-strong bg-surface-2 text-muted")">@(load?.Overloaded == true ? UiText.T("Overloaded") : UiText.T("Within capacity"))</span>
                                     </div>
-                                    <span class="text-muted">@UiText.T("Capacity {0} min · {1}", day.CapacityMinutes.ToString("0.####"), SourceLabel(day.Source))</span>
-                                    <span class="text-muted">@UiText.T("Load {0} min · {1} order(s)", load?.LoadMinutes.ToString("0.####") ?? "0", load?.OrderCount ?? 0)</span>
+                                    <span class="text-muted">@UiText.T("Capacity {0} min · {1}", day.CapacityMinutes.ToString("0.####", CultureInfo.InvariantCulture), SourceLabel(day.Source))</span>
+                                    <span class="text-muted">@UiText.T("Load {0} min · {1} order(s)", load?.LoadMinutes.ToString("0.####", CultureInfo.InvariantCulture) ?? "0", load?.OrderCount ?? 0)</span>
                                 </li>
                             }
                         </ul>

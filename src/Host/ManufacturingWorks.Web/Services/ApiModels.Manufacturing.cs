@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text.Json.Serialization;
 
 namespace ManufacturingWorks.Web.Services;
 
@@ -80,7 +78,7 @@ public sealed record ProductionRequirement(Guid Id, int LineNumber, Guid ItemId,
 
 public sealed record ProductionOperation(Guid Id, int Sequence, Guid WorkCenterId, int SetupMinutes, string RunTimeMinutesPerUnit, QuantityValue PlannedQuantity, QuantityValue StartedQuantity, QuantityValue CompletedQuantity, QuantityValue RejectedQuantity, string Status, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, Guid? OperatorUserId);
 
-public sealed record ProductionCostFacts(MoneyValue MaterialValue, MoneyValue LaborValue, MoneyValue MachineValue, MoneyValue OverheadValue, MoneyValue WipValue, Guid ProductionOrderId = default, int OrderVersion = default, IReadOnlyList<ProductionOutputCost>? Outputs = null);
+public sealed record ProductionCostFacts(MoneyValue MaterialValue, MoneyValue LaborValue, MoneyValue MachineValue, MoneyValue OverheadValue, MoneyValue WipValue, Guid ProductionOrderId = default, int OrderVersion = 0, IReadOnlyList<ProductionOutputCost>? Outputs = null);
 
 public sealed record ProductionOutputCost(Guid ItemId, QuantityValue Quantity, MoneyValue AllocatedValue);
 

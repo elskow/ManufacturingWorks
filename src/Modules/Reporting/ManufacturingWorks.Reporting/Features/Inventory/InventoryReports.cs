@@ -1,8 +1,5 @@
-using System.Security.Claims;
 using System.Text;
-using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
-using Microsoft.AspNetCore.Http;
 
 namespace ManufacturingWorks.Reporting;
 
@@ -79,7 +76,7 @@ internal static partial class InventoryReports
         {
             new("@tenantId", tenantId),
             new("@legalEntityId", legalEntityId),
-            new("@asOfExclusive", asOfExclusive),
+            new("@asOfExclusive", asOfExclusive)
         };
 
         if (warehouseId is { } warehouse)
@@ -342,7 +339,7 @@ internal static partial class InventoryReports
             new("@tenantId", tenantId),
             new("@legalEntityId", legalEntityId),
             new("@toInstant", toInstant),
-            new("@fromInstant", fromInstant),
+            new("@fromInstant", fromInstant)
         };
 
         if (itemId is { } item)
@@ -461,7 +458,7 @@ internal static partial class InventoryReports
         {
             new("@tenantId", tenantId),
             new("@legalEntityId", legalEntityId),
-            new("@asOfExclusive", asOfExclusive),
+            new("@asOfExclusive", asOfExclusive)
         };
 
         if (warehouseId is { } warehouse)
@@ -678,7 +675,7 @@ internal static partial class InventoryReports
                 new ReportParameter("@tenantId", tenantId),
                 new ReportParameter("@legalEntityId", legalEntityId),
                 new ReportParameter("@lotId", lotId),
-                new ReportParameter("@toInstant", toInstant),
+                new ReportParameter("@toInstant", toInstant)
             ],
             reader => new LotEntry(
                 reader.Identifier(0),
@@ -779,7 +776,7 @@ internal static partial class InventoryReports
                 new ReportParameter("@tenantId", tenantId),
                 new ReportParameter("@legalEntityId", legalEntityId),
                 new ReportParameter("@lotId", lotId),
-                new ReportParameter("@toInstant", toInstant),
+                new ReportParameter("@toInstant", toInstant)
             ],
             reader => new GenealogyEntry(
                 reader.Identifier(0),
@@ -823,7 +820,7 @@ internal static partial class InventoryReports
         <= 60 => "31_60",
         <= 90 => "61_90",
         <= 180 => "91_180",
-        _ => "over_180",
+        _ => "over_180"
     };
 
     private sealed record BalanceEntry(

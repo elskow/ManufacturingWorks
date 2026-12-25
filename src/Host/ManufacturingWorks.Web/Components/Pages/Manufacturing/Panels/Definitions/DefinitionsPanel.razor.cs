@@ -9,9 +9,9 @@ public partial class DefinitionsPanel
 
     [Parameter] public bool Active { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     private bool _loading;
     private ApiProblem? _pageProblem;
@@ -22,10 +22,10 @@ public partial class DefinitionsPanel
     private ProductionDefinition? _selectedDefinition;
     private Guid? _loadedEntityId;
 
-    private bool _canDefinitionManage => Session.HasPermission("manufacturing.bom.manage") || Session.HasPermission("manufacturing.formula.manage");
+    private bool CanDefinitionManage => Session.HasPermission("manufacturing.bom.manage") || Session.HasPermission("manufacturing.formula.manage");
 
     private IReadOnlyList<Facility> FacilitiesForEntity =>
-        _facilities.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code).ToList();
+        _facilities.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code, StringComparer.Ordinal).ToList();
 
     protected override async Task OnParametersSetAsync()
     {

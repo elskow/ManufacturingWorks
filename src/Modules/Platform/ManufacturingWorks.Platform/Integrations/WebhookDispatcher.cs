@@ -273,7 +273,7 @@ public sealed class WebhookDispatcher(
                 EventType = item.Type,
                 Outcome = outcome,
                 FailureReason = validPayload ? null : "The event payload is not valid JSON.",
-                EvaluatedAt = now,
+                EvaluatedAt = now
             };
 
             if (createdDeliveries.Count > 0)
@@ -309,7 +309,7 @@ public sealed class WebhookDispatcher(
                     EventType = item.Type,
                     Outcome = WebhookDispatchOutcome.Failed,
                     FailureReason = WebhookValidation.Truncate(exception.Message, 1000),
-                    EvaluatedAt = DateTimeOffset.UtcNow,
+                    EvaluatedAt = DateTimeOffset.UtcNow
                 };
 
                 database.WebhookDispatchMarks.Add(failure);
@@ -375,7 +375,7 @@ public sealed class WebhookDispatcher(
         Status = WebhookDeliveryStatus.Pending,
         Attempts = 0,
         NextAttemptAt = now,
-        CreatedAt = now,
+        CreatedAt = now
     };
 
     private static bool IsValidPayload(string payload)

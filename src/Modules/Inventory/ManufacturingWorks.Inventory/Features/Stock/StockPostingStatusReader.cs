@@ -70,7 +70,7 @@ public sealed class StockPostingStatusReader(InventoryDbContext database) : ISto
         "pending" => 1,
         "posted" => 2,
         "not_required" => 3,
-        _ => 4,
+        _ => 4
     };
 
     internal static StockPostingAccountingStatus View(StockPosting posting) => new(

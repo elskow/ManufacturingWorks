@@ -1,11 +1,7 @@
 using System.Security.Claims;
-using System.Text.Json;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.Platform.Tenancy;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Hosting;
 
 namespace ManufacturingWorks.Platform.Integrations;
 

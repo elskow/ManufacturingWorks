@@ -1,9 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 
 namespace ManufacturingWorks.Web.Components.Pages.Reporting;
@@ -233,7 +230,7 @@ public partial class Reports
         {
             JsonValueKind.True => UiText.T("Yes"),
             JsonValueKind.False => UiText.T("No"),
-            _ => Raw(value),
+            _ => Raw(value)
         };
     }
 
@@ -297,7 +294,7 @@ public partial class Reports
         "61_90" => UiText.T("61–90 days"),
         "91_180" => UiText.T("91–180 days"),
         "over_180" => UiText.T("Over 180 days"),
-        _ => Display.Label(bucket),
+        _ => Display.Label(bucket)
     };
 
     private static string SectionLabel(string section) => section.ToLowerInvariant() switch
@@ -311,7 +308,7 @@ public partial class Reports
         "net_change_cash" => UiText.T("Net change in cash"),
         "opening_cash" => UiText.T("Opening cash"),
         "closing_cash" => UiText.T("Closing cash"),
-        _ => Display.Label(section),
+        _ => Display.Label(section)
     };
 
     private static string StatementLabel(string statement) => statement switch
@@ -319,7 +316,7 @@ public partial class Reports
         "income-statement" => UiText.T("Income statement"),
         "balance-sheet" => UiText.T("Balance sheet"),
         "cash-flow" => UiText.T("Cash flow"),
-        _ => UiText.T("Trial balance"),
+        _ => UiText.T("Trial balance")
     };
 
     private static string StatusTone(string status) => status switch
@@ -328,7 +325,7 @@ public partial class Reports
         "partially_reserved" or "reserved" or "partially_delivered" => "warn",
         "delivered" or "partially_invoiced" or "invoiced" or "closed" => "success",
         "draft" => "muted",
-        _ => "accent",
+        _ => "accent"
     };
 
     private static string Raw(JsonElement value) => value.ValueKind switch
@@ -340,7 +337,7 @@ public partial class Reports
         JsonValueKind.Null => "",
         JsonValueKind.Object => Nested(value),
         JsonValueKind.Array => string.Join(", ", value.EnumerateArray().Select(Raw)),
-        _ => value.GetRawText(),
+        _ => value.GetRawText()
     };
 
     private static string Nested(JsonElement value)
@@ -387,7 +384,7 @@ public partial class Reports
             JsonValueKind.String => decimal.TryParse(value.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out number),
             JsonValueKind.Object when value.TryGetProperty("amount", out var amount) => TryNumber(amount, out number),
             JsonValueKind.Object when value.TryGetProperty("value", out var quantity) => TryNumber(quantity, out number),
-            _ => false,
+            _ => false
         };
     }
 
@@ -509,7 +506,7 @@ public partial class Reports
             new[] { UiText.T("Scope"), _runScope },
             new[] { UiText.T("Source"), Display.Label(_envelope.Source) },
             new[] { UiText.T("Freshness"), Display.Label(_envelope.Freshness) },
-            new[] { UiText.T("Generated"), Display.Timestamp(_runAt ?? now) },
+            new[] { UiText.T("Generated"), Display.Timestamp(_runAt ?? now) }
         };
 
         foreach (var metric in _metrics)
@@ -536,7 +533,7 @@ public partial class Reports
             content += Environment.NewLine + CsvExport.Build(headers, rows).TrimStart('\uFEFF');
         }
 
-        await JS.InvokeVoidAsync("mwShell.downloadText", fileName, content, "text/csv;charset=utf-8");
+        await Js.InvokeVoidAsync("mwShell.downloadText", fileName, content, "text/csv;charset=utf-8");
     }
 
     private static string Slug(string value) =>
@@ -564,7 +561,7 @@ public partial class Reports
         {
             ReportFilter.Period => UiText.T("No rows for {0} between {1} and {2}.", entity, _from.Trim(), _to.Trim()),
             ReportFilter.AsOf => UiText.T("No rows for {0} as of {1}.", entity, _asOf.Trim()),
-            _ => UiText.T("The report returned no row for this scope."),
+            _ => UiText.T("The report returned no row for this scope.")
         };
     }
 
@@ -608,7 +605,7 @@ public partial class Reports
     {
         ReportFilter.Period => _from.Trim() != YearStart() || _to.Trim() != Today(),
         ReportFilter.AsOf => _asOf.Trim() != Today(),
-        _ => false,
+        _ => false
     };
 
     private IEnumerable<LegalEntity> OtherActiveEntities =>

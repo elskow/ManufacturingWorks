@@ -30,14 +30,14 @@ else
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_currencies.Count</span>
         </div>
 
-        <p class="mt-0 mb-3 text-xs text-muted">@((Microsoft.AspNetCore.Components.MarkupString)UiText.T("Minor units define the decimal scale used by formatted amounts. Deactivating a currency blocks new assignments while existing records keep the stored code; PATCH with {0} reactivates it.", "<code>isActive</code>"))</p>
+        <p class="mt-0 mb-3 text-xs text-muted">@((MarkupString)UiText.T("Minor units define the decimal scale used by formatted amounts. Deactivating a currency blocks new assignments while existing records keep the stored code; PATCH with {0} reactivates it.", "<code>isActive</code>"))</p>
 
-        @if (!_canManage)
+        @if (!CanManage)
         {
-            <p class="mt-0 mb-3 text-xs text-muted">@((Microsoft.AspNetCore.Components.MarkupString)UiText.T("Currencies are updated with {0}.", "<code>masterdata.item.manage</code>"))</p>
+            <p class="mt-0 mb-3 text-xs text-muted">@((MarkupString)UiText.T("Currencies are updated with {0}.", "<code>masterdata.item.manage</code>"))</p>
         }
 
-        @if (_canManage)
+        @if (CanManage)
         {
             <form class="grid gap-3 border border-line rounded-control bg-surface-2 px-4 py-3 mb-3" @onsubmit="CreateAsync" @onsubmit:preventDefault>
                 <div class="grid grid-cols-[minmax(0,8rem)_minmax(0,8rem)_auto] items-end gap-3 max-sm:grid-cols-1">
@@ -62,7 +62,7 @@ else
 
         @if (_currencies.Count == 0)
         {
-            <EmptyState Icon="Lucide.Banknote" Title="@UiText.T("No currencies in the catalog")" Description="@UiText.T("The tenant currency catalog is normally seeded with standard ISO 4217 currencies on first read.")" />
+            <EmptyState Icon="Banknote" Title="@UiText.T("No currencies in the catalog")" Description="@UiText.T("The tenant currency catalog is normally seeded with standard ISO 4217 currencies on first read.")" />
         }
         else
         {
@@ -110,7 +110,7 @@ else
                                     <td><span class="@StatusClass(currency.IsActive)">@(currency.IsActive ? UiText.T("Active") : UiText.T("Inactive"))</span></td>
                                     <td>
                                         <div class="flex flex-wrap items-center justify-end gap-1.5">
-                                            @if (_canManage)
+                                            @if (CanManage)
                                             {
                                                 <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="() => StartEdit(currency)">@UiText.T("Edit")</button>
                                                 @if (currency.IsActive)
@@ -144,7 +144,7 @@ else
 
         <p class="mt-0 mb-3 text-xs text-muted">@UiText.T("A rate converts amounts from one currency to another from its effective date until a later rate for the pair takes over. Postings in a transaction currency other than the legal entity base currency convert at the rate effective on the posting date; without a rate they are rejected.")</p>
 
-        @if (_canManage)
+        @if (CanManage)
         {
             <form class="grid gap-3 border border-line rounded-control bg-surface-2 px-4 py-3 mb-3" @onsubmit="CreateRateAsync" @onsubmit:preventDefault>
                 <div class="grid grid-cols-[minmax(0,8rem)_minmax(0,8rem)_minmax(0,10rem)_minmax(0,10rem)] items-end gap-3 max-sm:grid-cols-1">
@@ -183,7 +183,7 @@ else
 
         @if (_rates.Count == 0)
         {
-            <EmptyState Icon="Lucide.Banknote" Title="@UiText.T("No exchange rates recorded")" Description="@UiText.T("Record a rate before posting in a currency other than a legal entity base currency.")" />
+            <EmptyState Icon="Banknote" Title="@UiText.T("No exchange rates recorded")" Description="@UiText.T("Record a rate before posting in a currency other than a legal entity base currency.")" />
         }
         else
         {

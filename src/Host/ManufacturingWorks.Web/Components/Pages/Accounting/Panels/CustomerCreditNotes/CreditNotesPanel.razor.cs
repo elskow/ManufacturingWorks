@@ -33,7 +33,7 @@ public partial class CreditNotesPanel
     private int _loadVersion;
     private bool _wasActive;
 
-    private bool _canSubledgerManage => Session.HasPermission("accounting.subledger.manage");
+    private bool CanSubledgerManage => Session.HasPermission("accounting.subledger.manage");
 
     private IReadOnlyList<(string Status, int Count)> NoteStatusGroups =>
         _creditNotes
@@ -149,7 +149,7 @@ public partial class CreditNotesPanel
                 .ToList();
         }
 
-        if (_canSubledgerManage)
+        if (CanSubledgerManage)
         {
             if (_items.Count == 0)
             {
@@ -227,7 +227,7 @@ public partial class CreditNotesPanel
 
         try
         {
-            _actionProblem = await DocumentPrinter.PrintAsync(Api, JS, $"customer-credit-notes/{note.Id}/document");
+            _actionProblem = await DocumentPrinter.PrintAsync(Api, Js, $"customer-credit-notes/{note.Id}/document");
 
             if (_actionProblem is null)
             {
@@ -262,10 +262,10 @@ public partial class CreditNotesPanel
                     Display.Money(note.NetAmount),
                     Display.Money(note.TaxAmount),
                     Display.Money(note.GrossAmount),
-                    Display.Label(note.Status),
+                    Display.Label(note.Status)
                 })
                 .ToList();
-            await CsvExport.DownloadAsync(JS, "customer-credit-notes", headers, rows);
+            await CsvExport.DownloadAsync(Js, "customer-credit-notes", headers, rows);
         }
         finally
         {

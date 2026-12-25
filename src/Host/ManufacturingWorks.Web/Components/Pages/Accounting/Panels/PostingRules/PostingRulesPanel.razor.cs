@@ -39,7 +39,7 @@ public partial class PostingRulesPanel
     private Guid? _loadedEntityId;
     private int _loadVersion;
 
-    private bool _canAccountManage => Session.HasPermission("accounting.account.manage");
+    private bool CanAccountManage => Session.HasPermission("accounting.account.manage");
 
     private IEnumerable<Account> ActiveAccounts =>
         _accounts.Where(x => x.Active).OrderBy(x => x.Code, StringComparer.Ordinal);
@@ -164,14 +164,14 @@ public partial class PostingRulesPanel
         _ruleCreditCode = rule.CreditAccountCode;
         _ruleControlCode = rule.ControlAccountCode ?? "";
         _ruleProblem = null;
-        await JS.InvokeVoidAsync("mwShell.openCreatePanel", "create-posting-rule-version");
+        await Js.InvokeVoidAsync("mwShell.openCreatePanel", "create-posting-rule-version");
     }
 
     private async Task CloseRuleVersionAsync()
     {
         _selectedRule = null;
         _ruleProblem = null;
-        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-posting-rule-version");
+        await Js.InvokeVoidAsync("mwShell.closeCreatePanel", "create-posting-rule-version");
     }
 
     private async Task OpenHistoryAsync(PostingRule rule)
@@ -180,7 +180,7 @@ public partial class PostingRulesPanel
         _historyVersions = [];
         _historyProblem = null;
         _historyLoading = true;
-        await JS.InvokeVoidAsync("mwShell.openCreatePanel", "posting-rule-history");
+        await Js.InvokeVoidAsync("mwShell.openCreatePanel", "posting-rule-history");
 
         var result = await Api.GetAsync<List<PostingRuleHistoryVersion>>($"posting-rules/{rule.Id}/versions");
 
@@ -202,7 +202,7 @@ public partial class PostingRulesPanel
         _historyRule = null;
         _historyVersions = [];
         _historyProblem = null;
-        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "posting-rule-history");
+        await Js.InvokeVoidAsync("mwShell.closeCreatePanel", "posting-rule-history");
     }
 
     private async Task CreatePostingRuleAsync()
@@ -226,7 +226,7 @@ public partial class PostingRulesPanel
                 sourceEventType = _newPostingEvent.Trim(),
                 debitAccountCode = _newPostingDebit.Trim(),
                 creditAccountCode = _newPostingCredit.Trim(),
-                controlAccountCode = AccountingInputs.NullIfEmpty(_newPostingControl),
+                controlAccountCode = AccountingInputs.NullIfEmpty(_newPostingControl)
             },
             idempotencyKey: AccountingInputs.NewKey("posting_rule"));
 
@@ -243,7 +243,7 @@ public partial class PostingRulesPanel
         _newPostingDebit = "";
         _newPostingCredit = "";
         _newPostingControl = "";
-        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-posting-rule");
+        await Js.InvokeVoidAsync("mwShell.closeCreatePanel", "create-posting-rule");
         await LoadAsync(entityId);
     }
 
@@ -265,7 +265,7 @@ public partial class PostingRulesPanel
                 UiText.T("Credit account"),
                 UiText.T("Control account"),
                 UiText.T("Version"),
-                UiText.T("Effective from"),
+                UiText.T("Effective from")
             };
             var rows = FilteredRules
                 .Select(rule => (IReadOnlyList<string>)new[]
@@ -276,10 +276,10 @@ public partial class PostingRulesPanel
                     AccountLabel(rule.CreditAccountCode),
                     AccountLabel(rule.ControlAccountCode),
                     rule.ActiveVersion.ToString(),
-                    rule.EffectiveFrom.ToString("O"),
+                    rule.EffectiveFrom.ToString("O")
                 })
                 .ToList();
-            await CsvExport.DownloadAsync(JS, "posting-rules", headers, rows);
+            await CsvExport.DownloadAsync(Js, "posting-rules", headers, rows);
         }
         finally
         {
@@ -312,7 +312,7 @@ public partial class PostingRulesPanel
             {
                 debitAccountCode = _ruleDebitCode.Trim(),
                 creditAccountCode = _ruleCreditCode.Trim(),
-                controlAccountCode = AccountingInputs.NullIfEmpty(_ruleControlCode),
+                controlAccountCode = AccountingInputs.NullIfEmpty(_ruleControlCode)
             },
             idempotencyKey: AccountingInputs.NewKey("posting_rule_version"),
             ifMatch: rule.Version);
@@ -327,7 +327,7 @@ public partial class PostingRulesPanel
 
         _success = UiText.T("Posting rule {0} version {1} activated.", EventLabel(result.Value.SourceEventType), result.Value.Version);
         _selectedRule = null;
-        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-posting-rule-version");
+        await Js.InvokeVoidAsync("mwShell.closeCreatePanel", "create-posting-rule-version");
         await LoadAsync(rule.LegalEntityId);
     }
 }

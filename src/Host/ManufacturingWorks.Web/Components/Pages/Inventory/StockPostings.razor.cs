@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using ManufacturingWorks.Web.Services;
 
@@ -6,9 +5,9 @@ namespace ManufacturingWorks.Web.Components.Pages.Inventory;
 
 public partial class StockPostings
 {
-    [Inject] private ApiClient Api { get; set; } = default!;
-    [Inject] private SessionStore Session { get; set; } = default!;
-    [Inject] private WorkspaceScope Scope { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
+    [Inject] private SessionStore Session { get; set; } = null!;
+    [Inject] private WorkspaceScope Scope { get; set; } = null!;
     [SupplyParameterFromQuery(Name = "entity")] public Guid? EntityPreselect { get; set; }
     [SupplyParameterFromQuery(Name = "document")] public string? DocumentPreselect { get; set; }
 
@@ -110,6 +109,6 @@ public partial class StockPostings
         "pending" => "border-warn-line bg-warn-bg text-warn-text",
         "failed" => "border-error-line bg-error-bg text-error-text",
         "posted" => "border-success-line bg-success-bg text-success",
-        _ => "border-line bg-surface-2 text-muted",
+        _ => "border-line bg-surface-2 text-muted"
     };
 }

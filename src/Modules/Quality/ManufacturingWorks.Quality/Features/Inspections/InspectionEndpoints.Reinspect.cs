@@ -1,10 +1,8 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Quality;
 
@@ -171,7 +169,7 @@ internal static partial class InspectionEndpoints
             CompletedAt = null,
             Version = 1,
             ActorUserId = actorUserId,
-            CorrelationId = correlationId,
+            CorrelationId = correlationId
         };
 
         database.Inspections.Add(inspection);
@@ -204,7 +202,7 @@ internal static partial class InspectionEndpoints
                     inspection.Status,
                     inspection.Quantity,
                     inspection.Uom,
-                    inspection.SampleCount,
+                    inspection.SampleCount
                 },
                 now,
                 correlationId));
@@ -226,7 +224,7 @@ internal static partial class InspectionEndpoints
                     reinspectionOfInspectionNumber = original.InspectionNumber,
                     inspection.InspectionPlanId,
                     inspection.PlanRevisionId,
-                    inspection.SampleCount,
+                    inspection.SampleCount
                 }),
             cancellationToken);
 

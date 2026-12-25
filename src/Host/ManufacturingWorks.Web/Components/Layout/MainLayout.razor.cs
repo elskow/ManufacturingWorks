@@ -1,12 +1,10 @@
 using Blazicons;
-using static Blazicons.Lucide;
 using ManufacturingWorks.Web.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
-using System.Globalization;
 
 namespace ManufacturingWorks.Web.Components.Layout;
 
@@ -35,7 +33,7 @@ Lucide.Factory, "manufacturing.order.manage"),
         new("New business partner", "Create a customer or supplier", "/partners/new", Lucide.Users,
 "masterdata.partner.manage"),
         new("New journal entry", "Post a balanced manual entry", "/accounting/journals#create-manual-journal", Lucide.Book,
-"accounting.journal.manage"),
+"accounting.journal.manage")
     ];
     private string _theme = "light";
     private string _density = "comfortable";
@@ -162,7 +160,7 @@ Lucide.Factory, "manufacturing.order.manage"),
 
         _recent.RemoveAll(item => string.Equals(item.Link.Href, link.Href, StringComparison.OrdinalIgnoreCase));
         _recent.Insert(0, new WorkspaceHit(app.Name, section, link));
-        _ = JS.InvokeVoidAsync("mwShell.rememberVisit", link.Href);
+        _ = Js.InvokeVoidAsync("mwShell.rememberVisit", link.Href);
 
         if (_recent.Count > 5)
         {
@@ -250,12 +248,12 @@ Lucide.Factory, "manufacturing.order.manage"),
         {
             try
             {
-                _theme = await JS.InvokeAsync<string>("mwTheme.get");
-                _density = await JS.InvokeAsync<string>("mwDensity.get");
+                _theme = await Js.InvokeAsync<string>("mwTheme.get");
+                _density = await Js.InvokeAsync<string>("mwDensity.get");
                 _self = DotNetObjectReference.Create(this);
-                await JS.InvokeVoidAsync("mwShell.watchHash", _self);
-                await JS.InvokeVoidAsync("mwShell.watchShortcut", _self);
-                var recentHrefs = await JS.InvokeAsync<string[]>("mwShell.recentVisits");
+                await Js.InvokeVoidAsync("mwShell.watchHash", _self);
+                await Js.InvokeVoidAsync("mwShell.watchShortcut", _self);
+                var recentHrefs = await Js.InvokeAsync<string[]>("mwShell.recentVisits");
                 HydrateRecent(recentHrefs);
                 RememberCurrentLink();
                 StateHasChanged();
@@ -275,7 +273,7 @@ Lucide.Factory, "manufacturing.order.manage"),
         if (_focusSearchTrigger)
         {
             _focusSearchTrigger = false;
-            await CircuitClosed.IgnoreAsync(() => JS.InvokeVoidAsync("mwShell.focusSearchTrigger").AsTask());
+            await CircuitClosed.IgnoreAsync(() => Js.InvokeVoidAsync("mwShell.focusSearchTrigger").AsTask());
         }
     }
 
@@ -372,13 +370,13 @@ Lucide.Factory, "manufacturing.order.manage"),
     private async Task ToggleTheme()
     {
         _theme = _theme == "dark" ? "light" : "dark";
-        await JS.InvokeVoidAsync("mwTheme.set", _theme);
+        await Js.InvokeVoidAsync("mwTheme.set", _theme);
     }
 
     private async Task ToggleDensity()
     {
         _density = _density == "compact" ? "comfortable" : "compact";
-        await JS.InvokeVoidAsync("mwDensity.set", _density);
+        await Js.InvokeVoidAsync("mwDensity.set", _density);
     }
 
     private string CurrentCulture =>
@@ -398,7 +396,7 @@ Lucide.Factory, "manufacturing.order.manage"),
 
     private async Task SubmitSignOutAsync()
     {
-        await JS.InvokeVoidAsync("mwShell.submitSignOut");
+        await Js.InvokeVoidAsync("mwShell.submitSignOut");
     }
 
     private void RecoverFromError() => _errorBoundary?.Recover();

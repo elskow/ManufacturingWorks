@@ -6,11 +6,11 @@ namespace ManufacturingWorks.Web.Components.Pages.MasterData;
 
 public partial class PriceLists
 {
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    [Inject] private WorkspaceScope Scope { get; set; } = default!;
+    [Inject] private WorkspaceScope Scope { get; set; } = null!;
 
     private bool _loading = true;
     private bool _busy;
@@ -35,7 +35,7 @@ public partial class PriceLists
     private List<PriceBreakDraft> _entryBreaks = [];
     private Guid? _editingEntryId;
 
-    private bool _canManage => Session.HasPermission("masterdata.item.manage");
+    private bool CanManage => Session.HasPermission("masterdata.item.manage");
 
     private LegalEntity? SelectedEntity => _entities.FirstOrDefault(x => x.Id == _entityId);
 
@@ -167,7 +167,7 @@ public partial class PriceLists
                 legalEntityId = entityId,
                 code,
                 name,
-                currencyCode = entity.BaseCurrency,
+                currencyCode = entity.BaseCurrency
             });
 
         _busy = false;
@@ -236,7 +236,7 @@ public partial class PriceLists
             .Select(x => new PriceBreakDraft
             {
                 MinimumQuantity = x.MinimumQuantity.ToString("0.######", CultureInfo.InvariantCulture),
-                UnitPrice = x.UnitPrice.ToString("0.####", CultureInfo.InvariantCulture),
+                UnitPrice = x.UnitPrice.ToString("0.####", CultureInfo.InvariantCulture)
             })
             .ToList();
     }
@@ -398,7 +398,7 @@ public partial class PriceLists
                     effectiveFrom = effectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                     effectiveTo = effectiveToValue,
                     isActive = existing.IsActive,
-                    breaks,
+                    breaks
                 },
                 existing.Version);
         }
@@ -413,7 +413,7 @@ public partial class PriceLists
                     effectiveFrom = effectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                     effectiveTo = effectiveToValue,
                     isActive = true,
-                    breaks,
+                    breaks
                 });
         }
 

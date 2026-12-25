@@ -1,6 +1,4 @@
-using System.Globalization;
 using Microsoft.AspNetCore.Components;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Inventory.Panels.PickTasks;
@@ -57,9 +55,9 @@ public partial class PickTasksPanel
 
     [Parameter] public EventCallback OnRefreshBalancesLedgerRequested { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
 
 
@@ -89,7 +87,7 @@ public partial class PickTasksPanel
 
     private bool CanPick => Session.HasPermission("inventory.stock.post");
 
-    private IEnumerable<Item> ActiveItems => Items.Where(x => x.IsActive).OrderBy(x => x.Code);
+    private IEnumerable<Item> ActiveItems => Items.Where(x => x.IsActive).OrderBy(x => x.Code, StringComparer.Ordinal);
 
     private async Task LoadPickTasksAsync()
     {
@@ -144,7 +142,7 @@ public partial class PickTasksPanel
                 legalEntityId = entityId,
                 warehouseId,
                 itemId,
-                quantity,
+                quantity
             },
             idempotencyKey: $"pick-task-{Guid.NewGuid():N}");
 
@@ -174,8 +172,8 @@ public partial class PickTasksPanel
                 lines = task.Lines.Select(line => new
                 {
                     lineId = line.Id,
-                    pickedQuantity = line.Quantity.Value,
-                }).ToList(),
+                    pickedQuantity = line.Quantity.Value
+                }).ToList()
             },
             idempotencyKey: $"pick-complete-{Guid.NewGuid():N}");
 

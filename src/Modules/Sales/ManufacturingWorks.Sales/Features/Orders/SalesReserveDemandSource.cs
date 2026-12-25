@@ -11,7 +11,7 @@ internal sealed class SalesReserveDemandSource(SalesDbContext database) : IReser
         SalesOrderStatuses.PartiallyReserved,
         SalesOrderStatuses.Reserved,
         SalesOrderStatuses.PartiallyDelivered,
-        SalesOrderStatuses.PartiallyInvoiced,
+        SalesOrderStatuses.PartiallyInvoiced
     };
 
     public string Module => "Sales";

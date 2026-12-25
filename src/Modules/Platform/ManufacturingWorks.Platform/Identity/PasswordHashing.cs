@@ -89,7 +89,7 @@ public sealed class PasswordHashing
             Salt = salt,
             MemorySize = memoryKilobytes,
             Iterations = iterations,
-            DegreeOfParallelism = parallelism,
+            DegreeOfParallelism = parallelism
         };
 
         return argon2.GetBytes(length);

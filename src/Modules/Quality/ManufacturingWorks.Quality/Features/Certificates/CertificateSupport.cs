@@ -3,7 +3,6 @@ using System.Text.Json;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Quality;
@@ -18,7 +17,7 @@ internal static class CertificateStatuses
     [
         Draft,
         Issued,
-        Voided,
+        Voided
     ];
 
     internal static string EnsureFilter(string? status)
@@ -155,7 +154,7 @@ internal static class CertificateSupport
                 new Dictionary<string, string>
                 {
                     ["expectedResults"] = expectedPairs.ToString(CultureInfo.InvariantCulture),
-                    ["recordedResults"] = results.Count.ToString(CultureInfo.InvariantCulture),
+                    ["recordedResults"] = results.Count.ToString(CultureInfo.InvariantCulture)
                 });
         }
 

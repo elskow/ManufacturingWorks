@@ -71,7 +71,7 @@ internal static class AccountingInputs
             "expense" => UiText.T("Expense"),
             "gr_ir" => UiText.T("Goods received / invoice received"),
             "bank" => UiText.T("Bank"),
-            var other => Display.Label(other),
+            var other => Display.Label(other)
         };
 
     internal static string NormalBalanceFor(string accountType) =>
@@ -85,7 +85,7 @@ internal static class AccountingInputs
             "equity" => UiText.T("Equity"),
             "revenue" => UiText.T("Revenue"),
             "expense" => UiText.T("Expense"),
-            var other => Display.Label(other ?? ""),
+            var other => Display.Label(other ?? "")
         };
 
     internal static string NormalBalanceLabel(string? balance) =>
@@ -93,7 +93,7 @@ internal static class AccountingInputs
         {
             "debit" => UiText.T("Debit"),
             "credit" => UiText.T("Credit"),
-            var other => Display.Label(other ?? ""),
+            var other => Display.Label(other ?? "")
         };
 
     internal static string StatusLabel(string? status) =>
@@ -109,7 +109,7 @@ internal static class AccountingInputs
             "open" => UiText.T("Open"),
             "closed" => UiText.T("Closed"),
             "reversed" => UiText.T("Reversed"),
-            var other => Display.Label(other ?? ""),
+            var other => Display.Label(other ?? "")
         };
 
     internal static string ChecklistStatusLabel(string? status) =>
@@ -121,7 +121,7 @@ internal static class AccountingInputs
             "attention" => UiText.T("Attention"),
             "mismatch" => UiText.T("Mismatch"),
             "control_account_missing" => UiText.T("Account missing"),
-            var other => Display.Label(other ?? ""),
+            var other => Display.Label(other ?? "")
         };
 
     internal static string ControlKindLabel(string? kind) =>
@@ -132,7 +132,7 @@ internal static class AccountingInputs
             "inventory" => UiText.T("Inventory"),
             "wip" => "WIP",
             "gr_ir" => "GR/IR",
-            var other => other?.ToUpperInvariant() ?? "",
+            var other => other?.ToUpperInvariant() ?? ""
         };
 
     internal static string PostingEventLabel(string eventType, string? apiLabel = null)
@@ -165,7 +165,7 @@ internal static class AccountingInputs
             "production_order" => UiText.T("Production order"),
             "payment_instruction" => UiText.T("Payment instruction"),
             "tax_invoice" => UiText.T("Tax invoice"),
-            var other => Display.Label(other ?? ""),
+            var other => Display.Label(other ?? "")
         };
 
     internal static string ModuleLabel(string? module) =>
@@ -180,7 +180,7 @@ internal static class AccountingInputs
             "reporting" => UiText.T("Reporting"),
             "platform" => UiText.T("Platform"),
             "other" => UiText.T("Other"),
-            var other => Display.Label(other ?? ""),
+            var other => Display.Label(other ?? "")
         };
 
     internal static string EnvironmentLabel(string? environment) =>
@@ -188,7 +188,7 @@ internal static class AccountingInputs
         {
             "sandbox" => UiText.T("Sandbox"),
             "production" => UiText.T("Production"),
-            var other => Display.Label(other ?? ""),
+            var other => Display.Label(other ?? "")
         };
 
     internal static string? Invalid(ApiProblem? problem, string field) =>

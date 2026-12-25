@@ -6,11 +6,11 @@ namespace ManufacturingWorks.Web.Components.Pages.Platform;
 
 public partial class ApprovalConfigurations
 {
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    [Inject] private WorkspaceScope Scope { get; set; } = default!;
+    [Inject] private WorkspaceScope Scope { get; set; } = null!;
 
     private static readonly string[] KnownDocumentTypes =
     [
@@ -18,7 +18,7 @@ public partial class ApprovalConfigurations
         "purchase_requisition",
         "sales_order",
         "stock_adjustment",
-        "cycle_count",
+        "cycle_count"
     ];
 
     private static readonly (string Code, string Label)[] ApproverRoles =
@@ -34,7 +34,7 @@ public partial class ApprovalConfigurations
         ("sales-manager", "Sales manager"),
         ("accountant", "Accountant"),
         ("controller", "Controller"),
-        ("viewer", "Viewer"),
+        ("viewer", "Viewer")
     ];
 
     private bool _loading = true;
@@ -68,7 +68,7 @@ public partial class ApprovalConfigurations
     private bool _previewRequiresApproval;
     private bool _previewHasDecision;
 
-    private bool _canConfigure => Session.HasPermission("platform.approval.configure");
+    private bool CanConfigure => Session.HasPermission("platform.approval.configure");
 
     private LegalEntity? SelectedEntity => _entities.FirstOrDefault(x => x.Id == _entityId);
 
@@ -93,7 +93,7 @@ public partial class ApprovalConfigurations
 
     protected override async Task OnInitializedAsync()
     {
-        if (!Session.IsAuthenticated || !_canConfigure)
+        if (!Session.IsAuthenticated || !CanConfigure)
         {
             _loading = false;
             return;
@@ -208,7 +208,7 @@ public partial class ApprovalConfigurations
                 documentType = _bandDocumentType.Trim(),
                 minAmount,
                 effectiveFrom = effectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                steps,
+                steps
             });
         _busy = false;
 
@@ -293,7 +293,7 @@ public partial class ApprovalConfigurations
                 threshold,
                 approverRoleCode = approverRole,
                 effectiveFrom = effectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                segregationRequired = _segregationRequired,
+                segregationRequired = _segregationRequired
             });
 
         _busy = false;

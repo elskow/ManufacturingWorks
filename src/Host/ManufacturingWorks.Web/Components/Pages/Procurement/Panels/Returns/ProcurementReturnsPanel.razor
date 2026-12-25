@@ -11,14 +11,14 @@
                 <h2 id="returns">@UiText.T("Return list")</h2>
                 <div class="flex items-center gap-2">
                     <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_returns.Count</span>
-                    @if (_canReturnManage && ReturnableOrders.Any())
+                    @if (CanReturnManage && ReturnableOrders.Any())
                     {
                         <CreatePanelLink PanelId="create-purchase-return" Label="@UiText.T("New return")" />
                     }
                 </div>
             </div>
 
-            @if (_canReturnManage)
+            @if (CanReturnManage)
             {
                 <PurchaseReturnCreate Orders="ReturnableOrders"
                                       Warehouses="WarehousesForEntity"
@@ -30,7 +30,7 @@
 
             @if (_returns.Count == 0)
             {
-                <EmptyState Icon="Lucide.Undo2"
+                <EmptyState Icon="Undo2"
                             Title="@UiText.T("No purchase returns")"
                             Description="@UiText.T("Return received goods to a supplier when stock must leave inventory.")" />
             }

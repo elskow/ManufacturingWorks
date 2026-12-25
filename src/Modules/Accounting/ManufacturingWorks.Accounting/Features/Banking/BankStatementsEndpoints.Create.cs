@@ -1,9 +1,7 @@
 using ManufacturingWorks.Contracts;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Accounting;
 
@@ -129,7 +127,7 @@ internal static partial class BankStatementsEndpoints
                 Direction = direction,
                 Amount = amount,
                 Reference = reference,
-                Reconciled = false,
+                Reconciled = false
             });
         }
 
@@ -147,7 +145,7 @@ internal static partial class BankStatementsEndpoints
             Difference = Amounts.RoundMoney(closingBalance),
             CreatedByUserId = session.UserId,
             CreatedAt = now,
-            Version = 1,
+            Version = 1
         };
 
         database.BankStatements.Add(statement);
@@ -169,7 +167,7 @@ internal static partial class BankStatementsEndpoints
                     statement.OpeningBalance,
                     statement.ClosingBalance,
                     statement.Difference,
-                    lineCount = lines.Count,
+                    lineCount = lines.Count
                 }),
             cancellationToken);
 

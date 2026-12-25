@@ -1,13 +1,12 @@
+using System.Globalization;
 using ManufacturingWorks.Contracts;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Procurement;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Quality;
 
@@ -140,7 +139,7 @@ internal static partial class NonconformanceEndpoints
                 new Dictionary<string, string>
                 {
                     ["inspectionId"] = "An inspection or lot reference is required.",
-                    ["lotId"] = "An inspection or lot reference is required.",
+                    ["lotId"] = "An inspection or lot reference is required."
                 });
         }
 
@@ -170,7 +169,7 @@ internal static partial class NonconformanceEndpoints
                     new Dictionary<string, string>
                     {
                         ["lotId"] = providedLot.ToString(),
-                        ["inspectionLotId"] = inspectionLot.ToString(),
+                        ["inspectionLotId"] = inspectionLot.ToString()
                     });
             }
 
@@ -215,7 +214,7 @@ internal static partial class NonconformanceEndpoints
                     new Dictionary<string, string>
                     {
                         ["characteristicId"] = suppliedCharacteristic.ToString(),
-                        ["inspectionId"] = linkedInspection.Id.ToString(),
+                        ["inspectionId"] = linkedInspection.Id.ToString()
                     });
             }
 
@@ -294,7 +293,7 @@ internal static partial class NonconformanceEndpoints
             VoidedAt = null,
             Version = 1,
             ActorUserId = actorUserId,
-            CorrelationId = correlationId,
+            CorrelationId = correlationId
         };
 
         database.Nonconformances.Add(nonconformance);
@@ -334,7 +333,7 @@ internal static partial class NonconformanceEndpoints
                     nonconformance.DueDate,
                     nonconformance.Containment,
                     nonconformance.DetectedAt,
-                    nonconformance.Status,
+                    nonconformance.Status
                 },
                 now,
                 correlationId));
@@ -366,7 +365,7 @@ internal static partial class NonconformanceEndpoints
                     nonconformance.PurchaseOrderId,
                     nonconformance.PurchaseOrderNumber,
                     nonconformance.OwnerId,
-                    nonconformance.DueDate,
+                    nonconformance.DueDate
                 }),
             cancellationToken);
 
@@ -414,8 +413,8 @@ internal static partial class NonconformanceEndpoints
                 "The from-date cannot follow the to-date.",
                 new Dictionary<string, string>
                 {
-                    ["fromDate"] = start.ToString("yyyy-MM-dd"),
-                    ["toDate"] = end.ToString("yyyy-MM-dd"),
+                    ["fromDate"] = start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    ["toDate"] = end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
                 });
         }
 

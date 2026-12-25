@@ -5,7 +5,6 @@ using System.Text.Json.Nodes;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Inventory;
@@ -332,7 +331,7 @@ internal static class InventoryAccounting
             VarianceAccountingStatus = varianceStatus,
             VarianceJournalEntryId = varianceJournalEntryId,
             VarianceJournalEntryNumber = varianceJournalEntryNumber,
-            VarianceAccountingCode = varianceAccountingCode,
+            VarianceAccountingCode = varianceAccountingCode
         };
 
         database.Entry(posting).CurrentValues.SetValues(updated);
@@ -372,7 +371,7 @@ internal static class InventoryAccounting
         {
             Guid id => JsonValue.Create(id),
             string text => JsonValue.Create(text),
-            _ => JsonSerializer.SerializeToNode(value),
+            _ => JsonSerializer.SerializeToNode(value)
         };
     }
 

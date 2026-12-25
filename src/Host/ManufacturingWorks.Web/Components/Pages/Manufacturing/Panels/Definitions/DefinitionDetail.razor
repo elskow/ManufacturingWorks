@@ -1,3 +1,4 @@
+@using System.Globalization
 <DetailPanel Eyebrow="@UiText.T("Production definition")" Title="@Shown.Code" Status="@Shown.Status" OnClose="OnClose"
              Problem="@_problem" Notice="@_notice">
     <Actions>
@@ -9,7 +10,7 @@
                            Disabled="@_busy"
                            OnConfirm="ActivateAsync" />
         }
-        @if (_canDefinitionManage)
+        @if (CanDefinitionManage)
         {
             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="BeginEditMetadata" disabled="@(_busy || _metadataBusy || _lifecycleBusy)">@UiText.T("Edit metadata")</button>
             @if (Shown.Status == "active")
@@ -111,13 +112,13 @@
                     <select id="revision-picker" @bind="_revisionId">
                         @foreach (var revision in Revisions.OrderByDescending(x => x.EffectiveFrom))
                         {
-                            <option value="@revision.Id">@revision.RevisionCode · @Display.Label(revision.Status) · @revision.EffectiveFrom.ToString("yyyy-MM-dd")</option>
+                            <option value="@revision.Id">@revision.RevisionCode · @Display.Label(revision.Status) · @revision.EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</option>
                         }
                     </select>
                 </div>
                 @if (SelectedRevision is { } chosen)
                 {
-                    <span class="text-xs text-muted">@(chosen.EffectiveTo is { } to ? UiText.T("Effective {0} to {1}", chosen.EffectiveFrom.ToString("yyyy-MM-dd"), to.ToString("yyyy-MM-dd")) : UiText.T("Effective {0}", chosen.EffectiveFrom.ToString("yyyy-MM-dd")))</span>
+                    <span class="text-xs text-muted">@(chosen.EffectiveTo is { } to ? UiText.T("Effective {0} to {1}", chosen.EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) : UiText.T("Effective {0}", chosen.EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))</span>
                 }
             </div>
 

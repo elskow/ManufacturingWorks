@@ -3,10 +3,8 @@ using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Procurement;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Quality;
 
@@ -121,7 +119,7 @@ internal static partial class InspectionEndpoints
                 new Dictionary<string, string>
                 {
                     ["characteristicCode"] = characteristicCode,
-                    ["sampleNumber"] = sampleNumber.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    ["sampleNumber"] = sampleNumber.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 });
         }
 
@@ -173,7 +171,7 @@ internal static partial class InspectionEndpoints
             Passed = !failed,
             RecordedAt = now,
             RecordedByUserId = actorUserId,
-            EquipmentId = equipment?.Id,
+            EquipmentId = equipment?.Id
         };
 
         var priorStatus = inspection.Status;
@@ -194,7 +192,7 @@ internal static partial class InspectionEndpoints
             Status = status,
             InspectorId = actorUserId,
             CompletedAt = completed ? now : inspection.CompletedAt,
-            Version = inspection.Version + 1,
+            Version = inspection.Version + 1
         };
 
         database.Entry(inspection).CurrentValues.SetValues(updated);
@@ -273,7 +271,7 @@ internal static partial class InspectionEndpoints
                     nonconformanceCharacteristicId = failureNonconformance?.CharacteristicId,
                     nonconformanceSampleNumber = failureNonconformance?.SampleNumber,
                     equipmentId = equipment?.Id,
-                    equipmentCode = equipment?.Code,
+                    equipmentCode = equipment?.Code
                 },
                 now,
                 correlationId));
@@ -307,7 +305,7 @@ internal static partial class InspectionEndpoints
                         failureNonconformance.CharacteristicId,
                         failureNonconformance.SampleNumber,
                         failureNonconformance.QuantityAffected,
-                        failureNonconformance.ReasonCode,
+                        failureNonconformance.ReasonCode
                     }),
                 cancellationToken);
         }

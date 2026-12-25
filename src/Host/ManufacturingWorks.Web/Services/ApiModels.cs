@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -33,7 +32,7 @@ public sealed record PageMeta(string? NextCursor, bool HasMore);
 
 public sealed record Page<T>(
     IReadOnlyList<T> Items,
-    [property: System.Text.Json.Serialization.JsonPropertyName("page")] PageMeta Meta);
+    [property: JsonPropertyName("page")] PageMeta Meta);
 
 public sealed record RowBatch<T>(IReadOnlyList<T> Rows, bool Truncated);
 
@@ -56,9 +55,9 @@ public sealed record SessionResponse(
 
 public static class ApiJson
 {
-    public static readonly System.Text.Json.JsonSerializerOptions Options = new(System.Text.Json.JsonSerializerDefaults.Web)
+    public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
 }
 

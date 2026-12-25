@@ -244,7 +244,7 @@ internal static class PartnerAddressesUpdateEndpoint
         {
             AddressRoles.Billing => request.IsDefaultBilling,
             AddressRoles.Shipping => request.IsDefaultShipping,
-            _ => null,
+            _ => null
         };
         var isDefault = role != AddressRoles.Registered && (request.IsDefault ?? flaggedDefault ?? existing.IsDefault);
 
@@ -296,7 +296,7 @@ internal static class PartnerAddressesUpdateEndpoint
             CountryCode = countryCode,
             IsDefault = isDefault,
             IsActive = isActive,
-            Version = existing.Version + 1,
+            Version = existing.Version + 1
         };
         var now = DateTimeOffset.UtcNow;
 
@@ -397,7 +397,7 @@ internal static class PartnerAddressesDeactivateEndpoint
         {
             IsActive = false,
             IsDefault = false,
-            Version = existing.Version + 1,
+            Version = existing.Version + 1
         };
         var now = DateTimeOffset.UtcNow;
 
@@ -468,7 +468,7 @@ internal static class PartnerAddressWrite
         {
             AddressRoles.Billing => request.IsDefaultBilling,
             AddressRoles.Shipping => request.IsDefaultShipping,
-            _ => null,
+            _ => null
         };
 
         var isDefault = role != AddressRoles.Registered && (request.IsDefault ?? flaggedDefault ?? false);
@@ -487,7 +487,7 @@ internal static class PartnerAddressWrite
             PostalCode = MasterDataSupport.OptionalText(request.PostalCode, 20, "postalCode"),
             CountryCode = MasterDataSupport.CountryCode(request.CountryCode),
             IsDefault = isDefault,
-            IsActive = true,
+            IsActive = true
         };
     }
 

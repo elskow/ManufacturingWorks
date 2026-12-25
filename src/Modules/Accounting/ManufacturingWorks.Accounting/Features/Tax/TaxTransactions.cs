@@ -1,4 +1,3 @@
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Accounting;
@@ -80,7 +79,7 @@ internal static class TaxTransactions
         {
             "output" => ControlRoles.TaxOutput,
             "input" => ControlRoles.TaxInput,
-            _ => null,
+            _ => null
         };
         Account? fallback = null;
 
@@ -175,7 +174,7 @@ internal static class TaxTransactions
                 SourceDocumentId = draft.SourceDocumentId,
                 SourceReference = draft.SourceReference,
                 EntryDate = entryDate,
-                CreatedAt = now,
+                CreatedAt = now
             });
         }
     }

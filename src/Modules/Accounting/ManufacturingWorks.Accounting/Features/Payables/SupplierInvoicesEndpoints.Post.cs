@@ -2,10 +2,8 @@ using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Procurement;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Accounting;
 
@@ -225,7 +223,7 @@ internal static partial class SupplierInvoicesEndpoints
             JournalEntryId = journal.Entry.Id,
             PostedAt = now,
             PostedByUserId = session.UserId,
-            Version = invoice.Version + 1,
+            Version = invoice.Version + 1
         };
 
         database.Entry(invoice).CurrentValues.SetValues(postedInvoice);
@@ -278,7 +276,7 @@ internal static partial class SupplierInvoicesEndpoints
                     outstandingAmount = invoice.GrossAmount,
                     currencyCode = invoice.Currency,
                     dueDate = invoice.DueDate,
-                    occurredAt = now,
+                    occurredAt = now
                 },
                 now,
                 correlationId));
@@ -329,7 +327,7 @@ internal static partial class SupplierInvoicesEndpoints
                     invoice.Number,
                     status = postedInvoice.Status,
                     postedInvoice.OpenAmount,
-                    journalEntryId = journal.Entry.Id,
+                    journalEntryId = journal.Entry.Id
                 }),
             cancellationToken);
 
@@ -380,7 +378,7 @@ internal static partial class SupplierInvoicesEndpoints
             {
                 ["matchResultId"] = matchResult.Id.ToString(),
                 ["supplierInvoiceId"] = matchResult.SupplierInvoiceId.ToString(),
-                ["exceptionLines"] = string.Join(",", exceptionLines),
+                ["exceptionLines"] = string.Join(",", exceptionLines)
             });
     }
 }

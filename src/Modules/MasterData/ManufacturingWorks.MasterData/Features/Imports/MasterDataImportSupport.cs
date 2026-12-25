@@ -45,7 +45,7 @@ internal static class MasterDataImportSupport
             _ => throw new Rejection(
                 RejectionCodes.MASTERDATA_VALUE_INVALID,
                 $"{field} must be true or false.",
-                new Dictionary<string, string> { [field] = "true or false." }),
+                new Dictionary<string, string> { [field] = "true or false." })
         };
     }
 

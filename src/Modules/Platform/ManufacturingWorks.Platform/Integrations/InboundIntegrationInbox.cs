@@ -89,7 +89,7 @@ internal sealed class InboundIntegrationInbox(PlatformDbContext database) : IInb
             Payload = payload,
             Status = IntegrationInboxStatuses.Received,
             ReceivedAt = DateTimeOffset.UtcNow,
-            Version = 1,
+            Version = 1
         };
 
         database.IntegrationInboxMessages.Add(message);
@@ -126,7 +126,7 @@ internal sealed class InboundIntegrationInbox(PlatformDbContext database) : IInb
             ResponseJson = response,
             Error = null,
             ProcessedAt = DateTimeOffset.UtcNow,
-            Version = message.Version + 1,
+            Version = message.Version + 1
         };
 
         database.Entry(message).CurrentValues.SetValues(updated);
@@ -162,7 +162,7 @@ internal sealed class InboundIntegrationInbox(PlatformDbContext database) : IInb
             Status = IntegrationInboxStatuses.Failed,
             Error = failure,
             ProcessedAt = DateTimeOffset.UtcNow,
-            Version = message.Version + 1,
+            Version = message.Version + 1
         };
 
         database.Entry(message).CurrentValues.SetValues(updated);

@@ -96,7 +96,7 @@ internal static class Users
                 Email = email ?? user.Email,
                 FailedAttempts = request.Unlock == true ? 0 : user.FailedAttempts,
                 LockedUntil = request.Unlock == true ? null : user.LockedUntil,
-                LastFailedAttemptAt = request.Unlock == true ? null : user.LastFailedAttemptAt,
+                LastFailedAttemptAt = request.Unlock == true ? null : user.LastFailedAttemptAt
             };
 
             await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -182,7 +182,7 @@ internal static class Users
                         userId = user.Id,
                         deactivatedAt = now,
                         revokedSessionIds,
-                        actorId = session.UserId,
+                        actorId = session.UserId
                     },
                     now,
                     http.TraceIdentifier));
@@ -234,7 +234,7 @@ internal static class Users
             {
                 FailedAttempts = 0,
                 LockedUntil = null,
-                LastFailedAttemptAt = null,
+                LastFailedAttemptAt = null
             };
 
             if (updated != user)
@@ -369,7 +369,7 @@ internal static class Users
             {
                 TotpSecret = secret,
                 TotpConfirmed = false,
-                LastTotpStep = null,
+                LastTotpStep = null
             };
 
             await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -439,7 +439,7 @@ internal static class Users
             var updated = user with
             {
                 TotpConfirmed = true,
-                LastTotpStep = step,
+                LastTotpStep = step
             };
 
             await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -497,7 +497,7 @@ internal static class Users
             {
                 TotpSecret = null,
                 TotpConfirmed = false,
-                LastTotpStep = null,
+                LastTotpStep = null
             };
 
             await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);

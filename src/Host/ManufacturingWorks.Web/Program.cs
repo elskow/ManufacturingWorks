@@ -1,4 +1,3 @@
-using AntDesign;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Localization;
 using ManufacturingWorks.Web.Components;

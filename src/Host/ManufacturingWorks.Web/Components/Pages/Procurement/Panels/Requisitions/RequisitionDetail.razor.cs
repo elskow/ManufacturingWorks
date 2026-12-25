@@ -6,7 +6,7 @@ namespace ManufacturingWorks.Web.Components.Pages.Procurement.Panels.Requisition
 
 public partial class RequisitionDetail
 {
-    [Parameter, EditorRequired] public PurchaseRequisition Requisition { get; set; } = default!;
+    [Parameter, EditorRequired] public PurchaseRequisition Requisition { get; set; } = null!;
 
     [Parameter, EditorRequired] public IReadOnlyList<PurchaseOrder> Orders { get; set; } = [];
 
@@ -26,20 +26,20 @@ public partial class RequisitionDetail
 
     [Parameter] public EventCallback<PurchaseRequisition> OnCancel { get; set; }
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    private bool _canOrderManage => Session.HasPermission("procurement.order.manage");
+    private bool CanOrderManage => Session.HasPermission("procurement.order.manage");
 
-    private bool _canRequisitionManage => Session.HasPermission("procurement.requisition.manage");
+    private bool CanRequisitionManage => Session.HasPermission("procurement.requisition.manage");
 
     private bool CanResubmit(PurchaseRequisition requisition) =>
-        _canRequisitionManage && requisition.Status == "draft";
+        CanRequisitionManage && requisition.Status == "draft";
 
     private bool CanRevise(PurchaseRequisition requisition) =>
-        _canRequisitionManage && requisition.Status is "draft" or "rejected";
+        CanRequisitionManage && requisition.Status is "draft" or "rejected";
 
     private bool CanCancel(PurchaseRequisition requisition) =>
-        _canRequisitionManage && requisition.Status is "draft" or "rejected";
+        CanRequisitionManage && requisition.Status is "draft" or "rejected";
 
     private PurchaseOrder? LinkedPurchaseOrderFor(PurchaseRequisition requisition) =>
         Orders.FirstOrDefault(x => x.Source.DocumentId == requisition.Id && x.Status != "cancelled");

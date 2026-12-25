@@ -16,13 +16,13 @@ internal static class SmtpMail
         {
             From = new MailAddress(options.FromAddress, options.FromName),
             Subject = subject,
-            Body = body,
+            Body = body
         };
         message.To.Add(email);
 
         using var client = new SmtpClient(options.SmtpHost, options.SmtpPort)
         {
-            EnableSsl = options.SmtpPort == 587,
+            EnableSsl = options.SmtpPort == 587
         };
 
         if (!string.IsNullOrWhiteSpace(options.SmtpUsername))

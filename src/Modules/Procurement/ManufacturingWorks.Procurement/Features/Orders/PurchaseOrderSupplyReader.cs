@@ -8,7 +8,7 @@ public sealed class PurchaseOrderSupplyReader(ProcurementDbContext database) : I
     private static readonly string[] OpenOrderStatuses =
     [
         PurchaseOrderStatuses.Issued,
-        PurchaseOrderStatuses.PartiallyReceived,
+        PurchaseOrderStatuses.PartiallyReceived
     ];
 
     public async Task<IReadOnlyList<ProcurementSupplyLine>> ReadSupply(
@@ -38,7 +38,7 @@ public sealed class PurchaseOrderSupplyReader(ProcurementDbContext database) : I
                               line.OrderedQuantity,
                               line.ReceivedQuantity,
                               line.CancelledQuantity,
-                              line.WaivedQuantity,
+                              line.WaivedQuantity
                           }).ToListAsync(cancellationToken);
 
         return rows

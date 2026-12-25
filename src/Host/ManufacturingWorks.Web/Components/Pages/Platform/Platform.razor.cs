@@ -1,16 +1,4 @@
-using System.Net.Http;
-using System.Net.Http.Json;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Forms;
-using Microsoft.AspNetCore.Components.Routing;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.Virtualization;
-using Microsoft.JSInterop;
-using ManufacturingWorks.Web;
-using ManufacturingWorks.Web.Components;
-using ManufacturingWorks.Web.Components.Layout;
 using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
@@ -94,7 +82,7 @@ public partial class Platform
                 legalName = _legalName.Trim(),
                 countryCode = _countryCode.Trim(),
                 timeZone = _timeZone.Trim(),
-                baseCurrency = _baseCurrency.Trim(),
+                baseCurrency = _baseCurrency.Trim()
             },
             idempotencyKey: _requestKey.Trim());
 
@@ -161,7 +149,7 @@ public partial class Platform
                 {
                     ["tenantId"] = _result.TenantId.ToString(),
                     ["entityType"] = "tenant",
-                    ["entityId"] = _result.TenantId.ToString(),
+                    ["entityId"] = _result.TenantId.ToString()
                 });
 
             if (result.Ok && result.Value is not null)
@@ -200,7 +188,7 @@ public partial class Platform
             ".pdf" => "application/pdf",
             ".png" => "image/png",
             ".jpg" or ".jpeg" => "image/jpeg",
-            _ => "application/octet-stream",
+            _ => "application/octet-stream"
         };
     }
 }

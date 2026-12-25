@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using ManufacturingWorks.Web.Services;
 
@@ -20,13 +19,13 @@ public partial class TenantSettings
     private int _auditRetentionYears = 10;
     private string _allowlist = "";
 
-    private bool _canManage => Session.TenantId is not null && Session.HasPermission("platform.settings.manage");
+    private bool CanManage => Session.TenantId is not null && Session.HasPermission("platform.settings.manage");
 
-    private bool _canExport => Session.TenantId is not null && Session.HasPermission("platform.tenant.export");
+    private bool CanExport => Session.TenantId is not null && Session.HasPermission("platform.tenant.export");
 
     protected override async Task OnInitializedAsync()
     {
-        if (!_canManage)
+        if (!CanManage)
         {
             _loading = false;
             return;
@@ -67,7 +66,7 @@ public partial class TenantSettings
                 refreshTokenHours = _refreshTokenHours,
                 idleTimeoutMinutes = _idleTimeoutMinutes,
                 auditRetentionYears = _auditRetentionYears,
-                attachmentMimeAllowlist = ParseAllowlist(_allowlist),
+                attachmentMimeAllowlist = ParseAllowlist(_allowlist)
             },
             version);
 
@@ -95,7 +94,7 @@ public partial class TenantSettings
         if (result.Ok && result.Value is not null)
         {
             var fileName = $"tenant-export-{DateTime.UtcNow:yyyyMMdd-HHmmss}.zip";
-            await JS.InvokeVoidAsync("mwShell.downloadBase64", fileName, Convert.ToBase64String(result.Value), "application/zip");
+            await Js.InvokeVoidAsync("mwShell.downloadBase64", fileName, Convert.ToBase64String(result.Value), "application/zip");
             _success = UiText.T("Tenant archive downloaded.");
         }
         else

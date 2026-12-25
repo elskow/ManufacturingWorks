@@ -4,7 +4,7 @@ public enum InspectionSourceType
 {
     GoodsReceipt,
     ProductionOutput,
-    SalesReturn,
+    SalesReturn
 }
 
 public sealed record InspectionRequirement(

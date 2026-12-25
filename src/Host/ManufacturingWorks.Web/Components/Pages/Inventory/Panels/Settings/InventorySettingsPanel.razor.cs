@@ -1,7 +1,6 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Inventory.Panels.Settings;
@@ -60,11 +59,11 @@ public partial class InventorySettingsPanel
 
     [Parameter] public EventCallback<InventorySettings?> OnInventorySettingsChanged { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
 
 
@@ -116,7 +115,7 @@ public partial class InventorySettingsPanel
         _fieldErrors[fieldId] = message;
 
         await CircuitClosed.IgnoreInteropAsync(
-            () => JS.InvokeVoidAsync("mwShell.focusById", fieldId).AsTask());
+            () => Js.InvokeVoidAsync("mwShell.focusById", fieldId).AsTask());
     }
 
     private void ClearFieldErrors() => _fieldErrors.Clear();
@@ -194,7 +193,7 @@ public partial class InventorySettingsPanel
             legalEntityId = entityId,
             transitTimeoutDays = transit,
             reservationExpiryDays = reservationExpiry,
-            valuationMethod,
+            valuationMethod
         });
         _savingSettings = false;
 

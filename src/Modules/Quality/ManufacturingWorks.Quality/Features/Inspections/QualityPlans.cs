@@ -1,6 +1,3 @@
-using ManufacturingWorks.Contracts.Quality;
-using ManufacturingWorks.SharedKernel;
-using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Quality;

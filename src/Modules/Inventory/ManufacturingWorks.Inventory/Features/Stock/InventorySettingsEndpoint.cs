@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -98,7 +97,7 @@ internal static class InventorySettingsEndpoint
                 ValuationMethod = valuationMethod,
                 Version = 1,
                 CreatedAt = now,
-                UpdatedAt = now,
+                UpdatedAt = now
             };
             database.InventorySettings.Add(updated);
         }
@@ -110,7 +109,7 @@ internal static class InventorySettingsEndpoint
                 ReservationExpiryDays = reservationExpiryDays,
                 ValuationMethod = valuationMethod,
                 Version = existing.Version + 1,
-                UpdatedAt = now,
+                UpdatedAt = now
             };
             database.Entry(existing).CurrentValues.SetValues(updated);
         }
@@ -150,14 +149,14 @@ internal static class InventorySettingsEndpoint
                         existing.TransitTimeoutDays,
                         existing.ReservationExpiryDays,
                         existing.ValuationMethod,
-                        existing.Version,
+                        existing.Version
                     },
                 new
                 {
                     updated.TransitTimeoutDays,
                     updated.ReservationExpiryDays,
                     updated.ValuationMethod,
-                    updated.Version,
+                    updated.Version
                 }),
             cancellationToken);
 
@@ -231,7 +230,7 @@ internal static class InventorySettingsEndpoint
                 $"{field} must be between {InventorySettingDefaults.MinimumDays} and {InventorySettingDefaults.MaximumDays} days.",
                 new Dictionary<string, string>
                 {
-                    [field] = $"Between {InventorySettingDefaults.MinimumDays} and {InventorySettingDefaults.MaximumDays} days.",
+                    [field] = $"Between {InventorySettingDefaults.MinimumDays} and {InventorySettingDefaults.MaximumDays} days."
                 });
         }
 

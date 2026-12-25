@@ -1,10 +1,9 @@
+using System.Globalization;
 using ManufacturingWorks.Contracts;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Manufacturing;
 
@@ -33,7 +32,7 @@ internal static class WorkCentersEndpoints
                 new Dictionary<string, string>
                 {
                     ["legalEntityId"] = "Required.",
-                    ["facilityId"] = "Required.",
+                    ["facilityId"] = "Required."
                 });
         }
 
@@ -80,7 +79,7 @@ internal static class WorkCentersEndpoints
             Name = name,
             Status = DefinitionStatuses.Active,
             CreatedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -103,7 +102,7 @@ internal static class WorkCentersEndpoints
                     workCenter.LegalEntityId,
                     workCenter.FacilityId,
                     workCenter.Status,
-                    workCenter.Version,
+                    workCenter.Version
                 },
                 now,
                 ManufacturingRequestContext.CorrelationId(context)));
@@ -114,7 +113,7 @@ internal static class WorkCentersEndpoints
             new AuditEntry("created", "WorkCenter", workCenter.Id, workCenter.LegalEntityId, null, new
             {
                 workCenter.Code,
-                workCenter.FacilityId,
+                workCenter.FacilityId
             }),
             cancellationToken);
 
@@ -300,7 +299,7 @@ internal static class WorkCentersEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_RATE_PERIOD_CONFLICT,
                 "An effective rate already covers part of the requested period.",
-                new Dictionary<string, string> { ["effectiveFrom"] = effectiveFrom.ToString("yyyy-MM-dd") });
+                new Dictionary<string, string> { ["effectiveFrom"] = effectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
         }
 
         var created = new WorkCenterRate
@@ -314,7 +313,7 @@ internal static class WorkCentersEndpoints
             Currency = entity.BaseCurrency,
             EffectiveFrom = effectiveFrom,
             EffectiveTo = effectiveTo,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         database.WorkCenterRates.Add(created);
@@ -322,7 +321,7 @@ internal static class WorkCentersEndpoints
         var updated = workCenter with
         {
             Version = workCenter.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(workCenter).CurrentValues.SetValues(updated);
@@ -347,7 +346,7 @@ internal static class WorkCentersEndpoints
                     created.Currency,
                     created.EffectiveFrom,
                     created.EffectiveTo,
-                    workCenterVersion = updated.Version,
+                    workCenterVersion = updated.Version
                 },
                 now,
                 ManufacturingRequestContext.CorrelationId(context)));
@@ -452,7 +451,7 @@ internal static class WorkCentersEndpoints
             Name = name,
             FacilityId = facilityId,
             Version = workCenter.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(workCenter).CurrentValues.SetValues(updated);
@@ -477,7 +476,7 @@ internal static class WorkCentersEndpoints
                     previousCode = workCenter.Code,
                     previousName = workCenter.Name,
                     previousFacilityId = workCenter.FacilityId,
-                    version = updated.Version,
+                    version = updated.Version
                 },
                 now,
                 ManufacturingRequestContext.CorrelationId(context)));
@@ -577,7 +576,7 @@ internal static class WorkCentersEndpoints
                     workCenter.Code,
                     workCenter.LegalEntityId,
                     workCenter.FacilityId,
-                    previousVersion = workCenter.Version,
+                    previousVersion = workCenter.Version
                 },
                 now,
                 ManufacturingRequestContext.CorrelationId(context)));
@@ -653,7 +652,7 @@ internal static class WorkCentersEndpoints
         {
             Status = DefinitionStatuses.Inactive,
             Version = workCenter.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(workCenter).CurrentValues.SetValues(updated);
@@ -676,7 +675,7 @@ internal static class WorkCentersEndpoints
                     workCenter.FacilityId,
                     previousStatus = workCenter.Status,
                     status = updated.Status,
-                    version = updated.Version,
+                    version = updated.Version
                 },
                 now,
                 ManufacturingRequestContext.CorrelationId(context)));
@@ -733,7 +732,7 @@ internal static class WorkCentersEndpoints
         {
             Status = DefinitionStatuses.Active,
             Version = workCenter.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(workCenter).CurrentValues.SetValues(updated);
@@ -756,7 +755,7 @@ internal static class WorkCentersEndpoints
                     workCenter.FacilityId,
                     previousStatus = workCenter.Status,
                     status = updated.Status,
-                    version = updated.Version,
+                    version = updated.Version
                 },
                 now,
                 ManufacturingRequestContext.CorrelationId(context)));
@@ -849,7 +848,7 @@ internal static class WorkCentersEndpoints
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_RATE_PERIOD_CONFLICT,
                 "An effective rate already covers part of the requested period.",
-                new Dictionary<string, string> { ["effectiveFrom"] = effectiveFrom.ToString("yyyy-MM-dd") });
+                new Dictionary<string, string> { ["effectiveFrom"] = effectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
         }
 
         var previous = rate;
@@ -860,7 +859,7 @@ internal static class WorkCentersEndpoints
             OverheadPercentage = overhead,
             Currency = entity.BaseCurrency,
             EffectiveFrom = effectiveFrom,
-            EffectiveTo = effectiveTo,
+            EffectiveTo = effectiveTo
         };
 
         database.Entry(rate).CurrentValues.SetValues(updatedRate);
@@ -868,7 +867,7 @@ internal static class WorkCentersEndpoints
         var updatedCenter = workCenter with
         {
             Version = workCenter.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(workCenter).CurrentValues.SetValues(updatedCenter);
@@ -895,7 +894,7 @@ internal static class WorkCentersEndpoints
                     updatedRate.EffectiveTo,
                     previousEffectiveFrom = previous.EffectiveFrom,
                     previousEffectiveTo = previous.EffectiveTo,
-                    workCenterVersion = updatedCenter.Version,
+                    workCenterVersion = updatedCenter.Version
                 },
                 now,
                 ManufacturingRequestContext.CorrelationId(context)));
@@ -952,7 +951,7 @@ internal static class WorkCentersEndpoints
         var updatedCenter = workCenter with
         {
             Version = workCenter.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(workCenter).CurrentValues.SetValues(updatedCenter);
@@ -976,7 +975,7 @@ internal static class WorkCentersEndpoints
                     rate.OverheadPercentage,
                     rate.EffectiveFrom,
                     rate.EffectiveTo,
-                    workCenterVersion = updatedCenter.Version,
+                    workCenterVersion = updatedCenter.Version
                 },
                 now,
                 ManufacturingRequestContext.CorrelationId(context)));

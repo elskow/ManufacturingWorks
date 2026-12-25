@@ -92,7 +92,7 @@ internal static class ItemBarcodesEndpoints
             Type = type,
             Value = value,
             IsPrimary = isPrimary,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -245,7 +245,7 @@ internal static class ItemBarcodesEndpoints
             "gtin-13" or "gtin13" or "gtin_13" or "ean" or "ean13" or "ean-13" => "gtin-13",
             "gtin-14" or "gtin14" or "gtin_14" or "itf14" or "itf-14" => "gtin-14",
             "barcode" or "code" or "sku" => "barcode",
-            _ => "",
+            _ => ""
         };
 
         if (normalized.Length == 0)
@@ -282,7 +282,7 @@ internal static class ItemBarcodesEndpoints
                 "gtin-8" => 8,
                 "gtin-12" => 12,
                 "gtin-13" => 13,
-                _ => 14,
+                _ => 14
             };
 
             if (digits.Length != requiredLength

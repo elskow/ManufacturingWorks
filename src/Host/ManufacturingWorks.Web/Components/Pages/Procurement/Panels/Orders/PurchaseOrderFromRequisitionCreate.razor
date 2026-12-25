@@ -1,4 +1,5 @@
-                <CreatePanel Id="create-po-requisition" Label="@UiText.T("Create from an approved requisition")" Description="@UiText.T("Convert a requisition into a purchase order.")" Icon="Lucide.Clipboard">
+@using System.Globalization
+                <CreatePanel Id="create-po-requisition" Label="@UiText.T("Create from an approved requisition")" Description="@UiText.T("Convert a requisition into a purchase order.")" Icon="Clipboard">
                 <ProblemAlert Problem="@_actionProblem" />
                 <form @onsubmit="CreateOrderAsync" @onsubmit:preventDefault>
                     <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
@@ -8,7 +9,7 @@
                                 <option value="">@UiText.T("Choose a requisition")</option>
                                 @foreach (var requisition in Requisitions)
                                 {
-                                    <option value="@requisition.Id">@requisition.DocumentNumber · @requisition.RequiredDate.ToString("yyyy-MM-dd")</option>
+                                    <option value="@requisition.Id">@requisition.DocumentNumber · @requisition.RequiredDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</option>
                                 }
                             </select>
                         </div>
@@ -74,7 +75,7 @@
                                                     <option value="">@UiText.T("Choose a tax code")</option>
                                                     @foreach (var code in TaxCodes.Where(code => code.Active))
                                                     {
-                                                        <option value="@(code.Code)">@($"{code.Code} · {code.Rate.ToString("P0")} {code.Kind}")</option>
+                                                        <option value="@(code.Code)">@($"{code.Code} · {code.Rate.ToString("P0", CultureInfo.InvariantCulture)} {code.Kind}")</option>
                                                     }
                                                 </select>
                                             </td>
@@ -87,7 +88,7 @@
 
                     <div class="flex flex-wrap items-end gap-2">
                         <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@(_busy || _orderDraftLines.Count == 0)">
-                            <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                            <Blazicon Svg="@(Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
                             <span>@(_busy ? UiText.T("Working…") : UiText.T("Create purchase order"))</span>
                         </button>
                     </div>

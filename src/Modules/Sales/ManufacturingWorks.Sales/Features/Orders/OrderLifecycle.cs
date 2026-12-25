@@ -1,13 +1,3 @@
-using System.Security.Claims;
-using ManufacturingWorks.Contracts;
-using ManufacturingWorks.Contracts.Inventory;
-using ManufacturingWorks.Contracts.MasterData;
-using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
-using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Sales;
 
@@ -22,42 +12,42 @@ internal static class OrderLifecycle
                 SalesOrderStatuses.PartiallyReserved,
                 SalesOrderStatuses.Reserved,
                 SalesOrderStatuses.Rejected,
-                SalesOrderStatuses.Cancelled,
+                SalesOrderStatuses.Cancelled
             ],
             [SalesOrderStatuses.PartiallyReserved] =
             [
                 SalesOrderStatuses.Reserved,
                 SalesOrderStatuses.PartiallyDelivered,
-                SalesOrderStatuses.Cancelled,
+                SalesOrderStatuses.Cancelled
             ],
             [SalesOrderStatuses.Reserved] =
             [
                 SalesOrderStatuses.PartiallyDelivered,
                 SalesOrderStatuses.Delivered,
-                SalesOrderStatuses.Cancelled,
+                SalesOrderStatuses.Cancelled
             ],
             [SalesOrderStatuses.PartiallyDelivered] =
             [
                 SalesOrderStatuses.Delivered,
                 SalesOrderStatuses.PartiallyInvoiced,
                 SalesOrderStatuses.Invoiced,
-                SalesOrderStatuses.Completed,
+                SalesOrderStatuses.Completed
             ],
             [SalesOrderStatuses.Delivered] =
             [
                 SalesOrderStatuses.PartiallyInvoiced,
                 SalesOrderStatuses.Invoiced,
-                SalesOrderStatuses.Completed,
+                SalesOrderStatuses.Completed
             ],
             [SalesOrderStatuses.PartiallyInvoiced] =
             [
                 SalesOrderStatuses.Invoiced,
-                SalesOrderStatuses.Completed,
+                SalesOrderStatuses.Completed
             ],
             [SalesOrderStatuses.Invoiced] = [SalesOrderStatuses.Completed],
             [SalesOrderStatuses.Completed] = [],
             [SalesOrderStatuses.Rejected] = [],
-            [SalesOrderStatuses.Cancelled] = [],
+            [SalesOrderStatuses.Cancelled] = []
         };
 
     internal static void EnsureTransition(string from, string to)

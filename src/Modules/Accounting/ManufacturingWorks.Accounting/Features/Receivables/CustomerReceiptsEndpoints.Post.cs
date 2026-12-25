@@ -1,7 +1,7 @@
+using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -114,8 +114,8 @@ internal static partial class CustomerReceiptsEndpoints
                 "The allocations exceed the receipt amount.",
                 new Dictionary<string, string>
                 {
-                    ["amount"] = receipt.Amount.ToString("0.0000"),
-                    ["allocated"] = allocated.ToString("0.0000"),
+                    ["amount"] = receipt.Amount.ToString("0.0000", CultureInfo.InvariantCulture),
+                    ["allocated"] = allocated.ToString("0.0000", CultureInfo.InvariantCulture)
                 });
         }
 
@@ -164,7 +164,7 @@ internal static partial class CustomerReceiptsEndpoints
                     new Dictionary<string, string>
                     {
                         ["customerInvoiceId"] = invoice.Id.ToString(),
-                        ["openAmount"] = invoice.OpenAmount.ToString("0.0000"),
+                        ["openAmount"] = invoice.OpenAmount.ToString("0.0000", CultureInfo.InvariantCulture)
                     });
             }
 
@@ -172,7 +172,7 @@ internal static partial class CustomerReceiptsEndpoints
             {
                 OpenAmount = open,
                 Status = Subledger.InvoiceStatus(invoice.GrossAmount, open),
-                Version = invoice.Version + 1,
+                Version = invoice.Version + 1
             };
 
             database.Entry(invoice).CurrentValues.SetValues(updated);
@@ -267,7 +267,7 @@ internal static partial class CustomerReceiptsEndpoints
             JournalEntryId = journal.Entry.Id,
             PostedAt = now,
             PostedByUserId = session.UserId,
-            Version = receipt.Version + 1,
+            Version = receipt.Version + 1
         };
 
         database.Entry(receipt).CurrentValues.SetValues(posted);
@@ -292,7 +292,7 @@ internal static partial class CustomerReceiptsEndpoints
                     unappliedAmount = unapplied,
                     currencyCode = receipt.Currency,
                     allocationCount = allocations.Count,
-                    occurredAt = now,
+                    occurredAt = now
                 },
                 now,
                 correlationId));
@@ -341,7 +341,7 @@ internal static partial class CustomerReceiptsEndpoints
                     status = posted.Status,
                     posted.UnappliedAmount,
                     posted.JournalEntryId,
-                    allocationCount = allocations.Count,
+                    allocationCount = allocations.Count
                 }),
             cancellationToken);
 

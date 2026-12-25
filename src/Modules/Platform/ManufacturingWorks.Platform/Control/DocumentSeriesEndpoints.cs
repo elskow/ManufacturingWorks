@@ -207,7 +207,7 @@ public static class DocumentSeriesCreateEndpoint
             Prefix = prefix,
             Year = year,
             NextNumber = 1,
-            Financial = body.Financial ?? false,
+            Financial = body.Financial ?? false
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -328,7 +328,7 @@ public static class DocumentSeriesPatchEndpoint
         {
             Prefix = prefix,
             NextNumber = number,
-            Version = expectedVersion + 1,
+            Version = expectedVersion + 1
         };
 
         TenancySupport.AddDocumentSeriesConfiguredEvent(database, httpContext, result);

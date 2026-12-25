@@ -1,5 +1,4 @@
 using ManufacturingWorks.Contracts;
-using ManufacturingWorks.SharedKernel;
 
 namespace ManufacturingWorks.Quality;
 
@@ -15,7 +14,7 @@ internal static class EquipmentStatuses
         Active,
         InCalibration,
         OutOfService,
-        Retired,
+        Retired
     ];
 
     internal static string Ensure(string? value, string field)
@@ -46,7 +45,7 @@ internal static class CalibrationResults
     [
         Passed,
         Failed,
-        Adjusted,
+        Adjusted
     ];
 
     internal static string Ensure(string? value)
@@ -128,7 +127,7 @@ internal static class EquipmentRules
             new Dictionary<string, string>
             {
                 ["equipmentId"] = equipment.Id.ToString(),
-                ["status"] = equipment.Status,
+                ["status"] = equipment.Status
             });
 }
 

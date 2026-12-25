@@ -1,7 +1,7 @@
+using System.Globalization;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Procurement;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Procurement;
@@ -82,7 +82,7 @@ public sealed class PurchaseOrderInvoicing(
                     new Dictionary<string, string>
                     {
                         ["goodsReceiptId"] = receipt.Id.ToString(),
-                        ["purchaseOrderId"] = explicitOrderId.ToString(),
+                        ["purchaseOrderId"] = explicitOrderId.ToString()
                     });
             }
 
@@ -94,7 +94,7 @@ public sealed class PurchaseOrderInvoicing(
                     new Dictionary<string, string>
                     {
                         ["goodsReceiptId"] = receipt.Id.ToString(),
-                        ["status"] = receipt.Status,
+                        ["status"] = receipt.Status
                     });
             }
         }
@@ -134,7 +134,7 @@ public sealed class PurchaseOrderInvoicing(
                 new Dictionary<string, string>
                 {
                     ["purchaseOrderId"] = order.Id.ToString(),
-                    ["supplierId"] = order.SupplierId.ToString(),
+                    ["supplierId"] = order.SupplierId.ToString()
                 });
         }
 
@@ -159,7 +159,7 @@ public sealed class PurchaseOrderInvoicing(
                     new Dictionary<string, string>
                     {
                         ["goodsReceiptId"] = receipt.Id.ToString(),
-                        ["purchaseOrderId"] = receipt.PurchaseOrderId.ToString(),
+                        ["purchaseOrderId"] = receipt.PurchaseOrderId.ToString()
                     });
             }
         }
@@ -220,7 +220,7 @@ public sealed class PurchaseOrderInvoicing(
                     throw new Rejection(
                         RejectionCodes.PROCUREMENT_QUANTITY_INVALID,
                         "A supplier invoice match line requires a positive quantity.",
-                        new Dictionary<string, string> { ["quantity"] = invoiceLine.Quantity.ToString() });
+                        new Dictionary<string, string> { ["quantity"] = invoiceLine.Quantity.ToString(CultureInfo.InvariantCulture) });
                 }
 
                 var remaining = await ProcurementItems.BaseQuantityAsync(
@@ -236,7 +236,7 @@ public sealed class PurchaseOrderInvoicing(
                     throw new Rejection(
                         RejectionCodes.PROCUREMENT_QUANTITY_INVALID,
                         "A supplier invoice match line converts to a positive base quantity.",
-                        new Dictionary<string, string> { ["quantity"] = remaining.ToString() });
+                        new Dictionary<string, string> { ["quantity"] = remaining.ToString(CultureInfo.InvariantCulture) });
                 }
 
                 decimal? baseUnitPrice = null;
@@ -247,7 +247,7 @@ public sealed class PurchaseOrderInvoicing(
                         throw new Rejection(
                             RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                             "A supplier invoice unit price must not be negative.",
-                            new Dictionary<string, string> { ["unitPrice"] = suppliedPrice.ToString() });
+                            new Dictionary<string, string> { ["unitPrice"] = suppliedPrice.ToString(CultureInfo.InvariantCulture) });
                     }
 
                     baseUnitPrice = Amounts.RoundMoney(suppliedPrice * quantity / remaining);
@@ -336,7 +336,7 @@ public sealed class PurchaseOrderInvoicing(
                         {
                             ["purchaseOrderId"] = order.Id.ToString(),
                             ["itemId"] = itemGroup.Key.ToString(),
-                            ["remaining"] = remaining.ToString("0.000000"),
+                            ["remaining"] = remaining.ToString("0.000000", CultureInfo.InvariantCulture)
                         });
                 }
             }
@@ -353,7 +353,7 @@ public sealed class PurchaseOrderInvoicing(
             database.Entry(line).CurrentValues.SetValues(line with
             {
                 InvoicedQuantity = next.Quantity,
-                InvoicedUnitPrice = Amounts.RoundMoney(next.UnitPrice),
+                InvoicedUnitPrice = Amounts.RoundMoney(next.UnitPrice)
             });
         }
 
@@ -373,7 +373,7 @@ public sealed class PurchaseOrderInvoicing(
                 Uom = line.Uom,
                 UnitPrice = applied.UnitPrice,
                 EffectiveDate = effectiveDate,
-                CreatedAt = now,
+                CreatedAt = now
             });
         }
 
@@ -384,7 +384,7 @@ public sealed class PurchaseOrderInvoicing(
             Operation = Operation,
             Key = key,
             ResourceId = order.Id,
-            CreatedAt = now,
+            CreatedAt = now
         });
 
         await database.SaveChangesAsync(cancellationToken);

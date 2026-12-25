@@ -1,10 +1,7 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Quality;
 
@@ -69,7 +66,7 @@ internal static partial class NonconformanceEndpoints
             ClosedAt = now,
             VoidReason = reason,
             VoidedAt = now,
-            Version = nonconformance.Version + 1,
+            Version = nonconformance.Version + 1
         };
 
         database.Entry(nonconformance).CurrentValues.SetValues(updated);
@@ -95,7 +92,7 @@ internal static partial class NonconformanceEndpoints
                     updated.Status,
                     voidReason = reason,
                     voidedAt = now,
-                    voidedBy = actorUserId,
+                    voidedBy = actorUserId
                 },
                 now,
                 correlationId));
@@ -115,7 +112,7 @@ internal static partial class NonconformanceEndpoints
                     status = updated.Status,
                     voidReason = reason,
                     voidedAt = now,
-                    version = updated.Version,
+                    version = updated.Version
                 }),
             cancellationToken);
 

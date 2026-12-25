@@ -6,7 +6,7 @@ namespace ManufacturingWorks.Web.Components.Pages.Manufacturing.Panels.Orders.Pr
 
 public partial class LifecycleDialogsPanel
 {
-    [Parameter, EditorRequired] public ProductionOrder Order { get; set; } = default!;
+    [Parameter, EditorRequired] public ProductionOrder Order { get; set; } = null!;
 
     [Parameter] public IReadOnlyList<Item> Items { get; set; } = [];
 
@@ -44,7 +44,7 @@ public partial class LifecycleDialogsPanel
 
     [Parameter] public EventCallback ReworkClosed { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
     private string _cancelReason = "";
     private string _holdReason = "";
@@ -177,7 +177,7 @@ public partial class LifecycleDialogsPanel
             new
             {
                 plannedStart = plannedStart.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                plannedFinish = plannedFinish.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                plannedFinish = plannedFinish.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
             },
             ifMatch: Order.Version);
 
@@ -190,7 +190,7 @@ public partial class LifecycleDialogsPanel
         }
 
         await ScheduleClosed.InvokeAsync();
-        await OnChanged.InvokeAsync(UiText.T("Production order {0} rescheduled to {1} – {2}.", result.Value.OrderNumber, result.Value.PlannedStart.ToString("yyyy-MM-dd"), result.Value.PlannedFinish.ToString("yyyy-MM-dd")));
+        await OnChanged.InvokeAsync(UiText.T("Production order {0} rescheduled to {1} – {2}.", result.Value.OrderNumber, result.Value.PlannedStart.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), result.Value.PlannedFinish.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
     }
 
     private void ToggleReworkOperation(int sequence, bool selected)
@@ -215,7 +215,7 @@ public partial class LifecycleDialogsPanel
             return;
         }
 
-        if (!decimal.TryParse(_reworkQuantity.Trim().Replace(',', '.'), System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var quantity)
+        if (!decimal.TryParse(_reworkQuantity.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var quantity)
             || quantity <= 0)
         {
             await OnProblem.InvokeAsync(new ApiProblem("WEB_FIELD_REQUIRED", UiText.T("Enter the quantity to rework."), 400, new Dictionary<string, string> { ["reworkQuantity"] = UiText.T("A positive quantity.") }));
@@ -236,12 +236,12 @@ public partial class LifecycleDialogsPanel
             new
             {
                 parentLotId = lotId,
-                reworkQuantity = new { value = quantity.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture), uom = Order.OutputQuantity.Uom },
+                reworkQuantity = new { value = quantity.ToString("0.######", CultureInfo.InvariantCulture), uom = Order.OutputQuantity.Uom },
                 definitionRevisionId = (Guid?)null,
                 outputLotId = (Guid?)null,
                 operationSequences = Order.Operations.Count > 0
                     ? _reworkOperationSequences.OrderBy(sequence => sequence).ToArray()
-                    : null,
+                    : null
             },
             idempotencyKey: NewKey("production_rework"),
             ifMatch: Order.Version);

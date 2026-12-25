@@ -1,6 +1,5 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Procurement.Panels.Requisitions;
@@ -17,12 +16,12 @@ public partial class RequisitionCreate
 
     [Parameter] public EventCallback<PurchaseRequisition> OnCreated { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
     private ApiProblem? _actionProblem;
     private bool _busy;
     private Guid? _requisitionDepartmentId;
-    private string _requisitionRequiredDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)).ToString("yyyy-MM-dd");
+    private string _requisitionRequiredDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private string _peggedDemandRef = "";
     private List<RequisitionLineDraft> _requisitionDraftLines = [new()];
 
@@ -99,7 +98,7 @@ public partial class RequisitionCreate
                 estimatedPrice = new
                 {
                     amount = price.ToString("0.0000", CultureInfo.InvariantCulture),
-                    currency = Currency,
+                    currency = Currency
                 };
             }
 
@@ -107,7 +106,7 @@ public partial class RequisitionCreate
             {
                 ["itemId"] = itemId,
                 ["quantity"] = new { value = quantity, uom = item.BaseUom },
-                ["needDate"] = draft.NeedDate,
+                ["needDate"] = draft.NeedDate
             };
 
             if (estimatedPrice is not null)
@@ -128,7 +127,7 @@ public partial class RequisitionCreate
                 departmentId,
                 requiredDate = _requisitionRequiredDate,
                 peggedDemandRef = string.IsNullOrWhiteSpace(_peggedDemandRef) ? null : _peggedDemandRef.Trim(),
-                lines,
+                lines
             },
             idempotencyKey: NewKey("purchase_requisition"));
 
@@ -169,7 +168,7 @@ public partial class RequisitionCreate
 
         public string Quantity { get; set; } = "";
 
-        public string NeedDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)).ToString("yyyy-MM-dd");
+        public string NeedDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
         public string EstimatedUnitPrice { get; set; } = "";
     }

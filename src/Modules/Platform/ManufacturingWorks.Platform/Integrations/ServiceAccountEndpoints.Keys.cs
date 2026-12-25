@@ -80,7 +80,7 @@ internal static partial class ServiceAccountEndpoints
             KeyHash = generated.Hash,
             ExpiresAt = expiresAt,
             CreatedAt = now,
-            Version = 1,
+            Version = 1
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -166,7 +166,7 @@ internal static partial class ServiceAccountEndpoints
         var updated = key with
         {
             RevokedAt = DateTimeOffset.UtcNow,
-            Version = version + 1,
+            Version = version + 1
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -240,12 +240,12 @@ internal static partial class ServiceAccountEndpoints
             KeyHash = generated.Hash,
             ExpiresAt = oldKey.ExpiresAt,
             CreatedAt = now,
-            Version = 1,
+            Version = 1
         };
         var updatedOldKey = oldKey with
         {
             RevokedAt = now,
-            Version = version + 1,
+            Version = version + 1
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -291,7 +291,7 @@ internal static partial class ServiceAccountEndpoints
                 updatedOldKey.KeyPrefix,
                 updatedOldKey.Version,
                 updatedOldKey.RevokedAt,
-                rotatedTo = newKey.Id,
+                rotatedTo = newKey.Id
             },
             cancellationToken);
         await TenancySupport.AuditAsync(

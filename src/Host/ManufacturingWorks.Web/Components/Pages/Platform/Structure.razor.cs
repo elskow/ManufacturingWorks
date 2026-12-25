@@ -1,16 +1,4 @@
-using System.Net.Http;
-using System.Net.Http.Json;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.AspNetCore.Components.Forms;
-using Microsoft.AspNetCore.Components.Routing;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.Virtualization;
-using Microsoft.JSInterop;
-using ManufacturingWorks.Web;
-using ManufacturingWorks.Web.Components;
-using ManufacturingWorks.Web.Components.Layout;
 using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
@@ -24,7 +12,7 @@ public partial class Structure
 
     private static readonly string[] KnownSections =
     [
-        "entities", "facilities", "warehouses", "locations", "departments",
+        "entities", "facilities", "warehouses", "locations", "departments"
     ];
 
     private string? CurrentSection => Section is null
@@ -40,7 +28,7 @@ public partial class Structure
         "warehouses" => UiText.T("Stocking points, their facilities, and default location policies."),
         "locations" => UiText.T("Bins, staging, and receiving areas across every warehouse."),
         "departments" => UiText.T("Departments and cost centers that scope requisitions, production, and reporting."),
-        _ => UiText.T("Set up the legal entities, facilities, warehouses, storage locations, and departments that scope every operational document."),
+        _ => UiText.T("Set up the legal entities, facilities, warehouses, storage locations, and departments that scope every operational document.")
     };
 
     private bool _loading = true;
@@ -88,7 +76,7 @@ public partial class Structure
                 new(UiText.T("Facilities"), "/structure/facilities", _facilities.Count, _facilities.Count(x => x.Status == "active"), _facilities.Count(x => x.Status != "active"), UiText.T("Plants and operational sites")),
                 new(UiText.T("Warehouses"), "/structure/warehouses", _warehouses.Count, _warehouses.Count(x => x.Status == "active"), _warehouses.Count(x => x.Status != "active"), UiText.T("Stocking points and their policies")),
                 new(UiText.T("Storage locations"), "/structure/locations", _locationTotal, activeLocations, _locationTotal - activeLocations, UiText.T("Bins, staging, and receiving areas")),
-                new(UiText.T("Departments"), "/structure/departments", _departments.Count, _departments.Count(x => x.Status == "active"), _departments.Count(x => x.Status != "active"), UiText.T("Departments, cost centers, and ownership")),
+                new(UiText.T("Departments"), "/structure/departments", _departments.Count, _departments.Count(x => x.Status == "active"), _departments.Count(x => x.Status != "active"), UiText.T("Departments, cost centers, and ownership"))
             ];
         }
     }

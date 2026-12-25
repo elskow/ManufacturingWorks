@@ -114,7 +114,7 @@ internal static class CustomerProfilePutEndpoint
                 PriceListId = priceList?.Id,
                 CreditLimitReference = creditLimitReference,
                 IsActive = isActive,
-                Version = 1,
+                Version = 1
             };
 
             database.CustomerProfiles.Add(profile);
@@ -142,7 +142,7 @@ internal static class CustomerProfilePutEndpoint
                 PriceListId = priceList?.Id,
                 CreditLimitReference = creditLimitReference,
                 IsActive = isActive,
-                Version = existing.Version + 1,
+                Version = existing.Version + 1
             };
 
             var updated = await database.CustomerProfiles

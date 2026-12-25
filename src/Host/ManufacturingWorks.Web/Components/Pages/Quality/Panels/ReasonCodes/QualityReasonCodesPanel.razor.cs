@@ -6,9 +6,9 @@ namespace ManufacturingWorks.Web.Components.Pages.Quality.Panels.ReasonCodes;
 
 public partial class QualityReasonCodesPanel
 {
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     private bool _loading = true;
     private bool _busy;
@@ -21,7 +21,7 @@ public partial class QualityReasonCodesPanel
     private string _code = "";
     private string _description = "";
 
-    private bool _canManage => Session.HasPermission("quality.plan.manage");
+    private bool CanManage => Session.HasPermission("quality.plan.manage");
 
     protected override async Task OnInitializedAsync()
     {
@@ -91,7 +91,7 @@ public partial class QualityReasonCodesPanel
         var result = await Api.PostAsync<QualityReasonCode>("quality-reason-codes", new
         {
             code,
-            description = description.Length == 0 ? null : description,
+            description = description.Length == 0 ? null : description
         });
         _busy = false;
 

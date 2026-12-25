@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Components;
-using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Procurement.Panels.Returns;
@@ -10,9 +9,9 @@ public partial class ProcurementReturnsPanel
 
     [Parameter] public Guid? OrderPreselect { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     private ApiProblem? _pageProblem;
     private string? _success;
@@ -22,13 +21,13 @@ public partial class ProcurementReturnsPanel
     private List<PurchaseOrder> _orders = [];
     private List<PurchaseReturn> _returns = [];
 
-    private bool _canReturnManage => Session.HasPermission("procurement.return.manage");
+    private bool CanReturnManage => Session.HasPermission("procurement.return.manage");
 
     private List<Warehouse> WarehousesForEntity =>
-        _warehouses.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code).ToList();
+        _warehouses.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code, StringComparer.Ordinal).ToList();
 
     private List<PurchaseOrder> ReturnableOrders =>
-        _orders.Where(x => x.Status is "issued" or "partially_received" or "fully_received").OrderBy(x => x.DocumentNumber).ToList();
+        _orders.Where(x => x.Status is "issued" or "partially_received" or "fully_received").OrderBy(x => x.DocumentNumber, StringComparer.Ordinal).ToList();
 
     private IReadOnlyDictionary<Guid, decimal> ReturnedByLine =>
         _returns

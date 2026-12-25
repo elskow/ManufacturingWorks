@@ -448,7 +448,7 @@ internal static partial class ManufacturingReports
                 new ReportParameter("@tenantId", tenantId),
                 new ReportParameter("@legalEntityId", legalEntityId),
                 new ReportParameter("@fromInstant", fromInstant),
-                new ReportParameter("@toInstant", toInstant),
+                new ReportParameter("@toInstant", toInstant)
             ],
             reader => new OutputOrderEntry(
                 reader.Identifier(0),
@@ -510,7 +510,7 @@ internal static partial class ManufacturingReports
                 new ReportParameter("@tenantId", tenantId),
                 new ReportParameter("@legalEntityId", legalEntityId),
                 new ReportParameter("@fromInstant", fromInstant),
-                new ReportParameter("@toInstant", toInstant),
+                new ReportParameter("@toInstant", toInstant)
             ],
             reader => new OutputRowEntry(
                 reader.Identifier(0),
@@ -560,7 +560,7 @@ internal static partial class ManufacturingReports
                 new ReportParameter("@tenantId", tenantId),
                 new ReportParameter("@legalEntityId", legalEntityId),
                 new ReportParameter("@fromInstant", fromInstant),
-                new ReportParameter("@toInstant", toInstant),
+                new ReportParameter("@toInstant", toInstant)
             ],
             reader => new OutputInputEntry(
                 reader.Identifier(0),
@@ -601,7 +601,7 @@ internal static partial class ManufacturingReports
                 new ReportParameter("@tenantId", tenantId),
                 new ReportParameter("@legalEntityId", legalEntityId),
                 new ReportParameter("@fromInstant", fromInstant),
-                new ReportParameter("@toInstant", toInstant),
+                new ReportParameter("@toInstant", toInstant)
             ],
             reader => new OutputScrapEntry(
                 reader.Identifier(0),
@@ -653,7 +653,7 @@ internal static partial class ManufacturingReports
                 new ReportParameter("@tenantId", tenantId),
                 new ReportParameter("@legalEntityId", legalEntityId),
                 new ReportParameter("@fromInstant", fromInstant),
-                new ReportParameter("@toInstant", toInstant),
+                new ReportParameter("@toInstant", toInstant)
             ],
             reader => new VarianceOrderEntry(
                 reader.Identifier(0),
@@ -705,7 +705,7 @@ internal static partial class ManufacturingReports
             sql,
             [
                 new ReportParameter("@tenantId", tenantId),
-                new ReportParameter("@orderIds", orderIds.ToArray()),
+                new ReportParameter("@orderIds", orderIds.ToArray())
             ],
             reader => new VarianceMaterialEntry(
                 reader.Identifier(0),
@@ -744,7 +744,7 @@ internal static partial class ManufacturingReports
             sql,
             [
                 new ReportParameter("@tenantId", tenantId),
-                new ReportParameter("@orderIds", orderIds.ToArray()),
+                new ReportParameter("@orderIds", orderIds.ToArray())
             ],
             reader => new ProductionReportEntry(
                 reader.Identifier(0),

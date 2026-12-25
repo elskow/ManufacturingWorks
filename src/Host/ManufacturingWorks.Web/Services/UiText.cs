@@ -99,7 +99,7 @@ public static class UiText
             422 => T(localizer, "ProblemUnprocessable"),
             429 => T(localizer, "ProblemRateLimited"),
             >= 500 => T(localizer, "ProblemServer"),
-            _ => T(localizer, "ProblemGeneric"),
+            _ => T(localizer, "ProblemGeneric")
         };
     }
 }

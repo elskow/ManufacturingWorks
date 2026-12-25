@@ -83,7 +83,7 @@ internal static class TaxRegistrationsCreateEndpoint
                 new Dictionary<string, string>
                 {
                     ["countryCode"] = registration.CountryCode,
-                    ["taxType"] = registration.TaxType,
+                    ["taxType"] = registration.TaxType
                 });
         }
 
@@ -160,7 +160,7 @@ internal static class TaxRegistrationsUpdateEndpoint
             TaxType = taxType,
             RegistrationNumber = number,
             IsActive = isActive,
-            Version = existing.Version + 1,
+            Version = existing.Version + 1
         };
         var now = DateTimeOffset.UtcNow;
 
@@ -195,7 +195,7 @@ internal static class TaxRegistrationsUpdateEndpoint
                 new Dictionary<string, string>
                 {
                     ["countryCode"] = countryCode,
-                    ["taxType"] = taxType,
+                    ["taxType"] = taxType
                 });
         }
 
@@ -250,7 +250,7 @@ internal static class TaxRegistrationsDeactivateEndpoint
         var after = existing with
         {
             IsActive = false,
-            Version = existing.Version + 1,
+            Version = existing.Version + 1
         };
         var now = DateTimeOffset.UtcNow;
 
@@ -310,7 +310,7 @@ internal static class TaxRegistrationWrite
             CountryCode = countryCode,
             TaxType = taxType,
             RegistrationNumber = number,
-            IsActive = true,
+            IsActive = true
         };
     }
 
@@ -391,6 +391,6 @@ internal static class TaxRegistrationWrite
             new Dictionary<string, string>
             {
                 ["number"] = "Check the country-specific registration number format.",
-                ["taxType"] = taxType,
+                ["taxType"] = taxType
             });
 }

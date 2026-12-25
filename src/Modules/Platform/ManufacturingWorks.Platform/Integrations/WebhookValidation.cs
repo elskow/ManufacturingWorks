@@ -127,7 +127,7 @@ internal static class WebhookValidation
                 new Dictionary<string, string>
                 {
                     ["eventTypes"] = string.Join(", ", unknown),
-                    ["allowedEventTypes"] = allowedValues,
+                    ["allowedEventTypes"] = allowedValues
                 });
         }
 
@@ -211,7 +211,7 @@ internal static class WebhookUrlPolicy
                 172 when (bytes[1] & 0xF0) == 16 => false,
                 192 when bytes[1] == 168 => false,
                 >= 224 => false,
-                _ => true,
+                _ => true
             };
         }
 

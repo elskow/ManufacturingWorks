@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -141,7 +140,7 @@ internal static partial class SupplierNotesEndpoints
                 {
                     ["correctsInvoiceId"] = invoice.Id.ToString(),
                     ["outstandingAmount"] = invoice.OpenAmount.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture),
-                    ["grossAmount"] = note.GrossAmount.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture),
+                    ["grossAmount"] = note.GrossAmount.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture)
                 });
         }
         var taxRoutes = await TaxTransactions.ResolveRoutesAsync(
@@ -167,7 +166,7 @@ internal static partial class SupplierNotesEndpoints
         var journalLines = new List<JournalLineInput>();
         var partnerDimensions = new Dictionary<string, string>
         {
-            [JournalDimensions.PartnerId] = note.SupplierId.ToString(),
+            [JournalDimensions.PartnerId] = note.SupplierId.ToString()
         };
 
         if (isCredit)
@@ -278,7 +277,7 @@ internal static partial class SupplierNotesEndpoints
         {
             OpenAmount = nextOpen,
             Status = nextStatus,
-            Version = invoice.Version + 1,
+            Version = invoice.Version + 1
         };
         database.Entry(invoice).CurrentValues.SetValues(updatedInvoice);
 
@@ -288,7 +287,7 @@ internal static partial class SupplierNotesEndpoints
             JournalEntryId = journal.Entry.Id,
             PostedAt = now,
             PostedByUserId = session.UserId,
-            Version = note.Version + 1,
+            Version = note.Version + 1
         };
         database.Entry(note).CurrentValues.SetValues(posted);
 
@@ -317,7 +316,7 @@ internal static partial class SupplierNotesEndpoints
                     journalEntryId = journal.Entry.Id,
                     invoiceOpenAmount = nextOpen,
                     invoiceStatus = nextStatus,
-                    occurredAt = now,
+                    occurredAt = now
                 },
                 now,
                 correlationId));
@@ -371,7 +370,7 @@ internal static partial class SupplierNotesEndpoints
                     status = posted.Status,
                     journalEntryId = journal.Entry.Id,
                     invoiceOpenAmount = nextOpen,
-                    invoiceStatus = nextStatus,
+                    invoiceStatus = nextStatus
                 }),
             cancellationToken);
 

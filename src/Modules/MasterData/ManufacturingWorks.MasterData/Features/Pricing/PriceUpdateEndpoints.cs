@@ -3,7 +3,6 @@ using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace ManufacturingWorks.MasterData;
 
@@ -172,7 +171,7 @@ internal static class PriceListEntriesUpdateEndpoint
                     new Dictionary<string, string>
                     {
                         ["effectiveFrom"] = "The date range overlaps an active entry.",
-                        ["effectiveTo"] = "The date range overlaps an active entry.",
+                        ["effectiveTo"] = "The date range overlaps an active entry."
                     });
             }
         }
@@ -216,7 +215,7 @@ internal static class PriceListEntriesUpdateEndpoint
             EffectiveFrom = effectiveFrom,
             EffectiveTo = effectiveTo,
             IsActive = isActive,
-            Version = entry.Version + 1,
+            Version = entry.Version + 1
         };
         var now = DateTimeOffset.UtcNow;
         var afterBreakRows = breaksChanged
@@ -230,7 +229,7 @@ internal static class PriceListEntriesUpdateEndpoint
                     UnitPrice = value.UnitPrice,
                     Version = 1,
                     CreatedAt = now,
-                    UpdatedAt = now,
+                    UpdatedAt = now
                 })
                 .ToList()
             : existingBreaks;
@@ -262,7 +261,7 @@ internal static class PriceListEntriesUpdateEndpoint
                 new Dictionary<string, string>
                 {
                     ["effectiveFrom"] = "The date range overlaps an active entry.",
-                    ["effectiveTo"] = "The date range overlaps an active entry.",
+                    ["effectiveTo"] = "The date range overlaps an active entry."
                 });
         }
 
@@ -468,7 +467,7 @@ internal static class SupplierItemPricesUpdateEndpoint
                     new Dictionary<string, string>
                     {
                         ["effectiveFrom"] = "The date range overlaps an active price.",
-                        ["effectiveTo"] = "The date range overlaps an active price.",
+                        ["effectiveTo"] = "The date range overlaps an active price."
                     });
             }
         }
@@ -496,7 +495,7 @@ internal static class SupplierItemPricesUpdateEndpoint
             EffectiveFrom = effectiveFrom,
             EffectiveTo = effectiveTo,
             IsActive = isActive,
-            Version = price.Version + 1,
+            Version = price.Version + 1
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -528,7 +527,7 @@ internal static class SupplierItemPricesUpdateEndpoint
                 new Dictionary<string, string>
                 {
                     ["effectiveFrom"] = "The date range overlaps an active price.",
-                    ["effectiveTo"] = "The date range overlaps an active price.",
+                    ["effectiveTo"] = "The date range overlaps an active price."
                 });
         }
 

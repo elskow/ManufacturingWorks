@@ -6,11 +6,11 @@ namespace ManufacturingWorks.Web.Components.Pages.Platform;
 
 public partial class DocumentSeriesPage
 {
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
-    [Inject] private WorkspaceScope Scope { get; set; } = default!;
+    [Inject] private WorkspaceScope Scope { get; set; } = null!;
 
     private static readonly string[] Modules =
     [
@@ -22,7 +22,7 @@ public partial class DocumentSeriesPage
         "Quality",
         "Platform",
         "MasterData",
-        "Reporting",
+        "Reporting"
     ];
 
     private static readonly string[] DocumentTypeSuggestions =
@@ -40,7 +40,7 @@ public partial class DocumentSeriesPage
         "payment",
         "receipt",
         "supplier_note",
-        "customer_credit_note",
+        "customer_credit_note"
     ];
 
     private bool _loading = true;
@@ -66,7 +66,7 @@ public partial class DocumentSeriesPage
     private string _editPrefix = "";
     private string _editNextNumber = "";
 
-    private bool _canManage => Session.HasPermission("platform.series.manage");
+    private bool CanManage => Session.HasPermission("platform.series.manage");
 
     private LegalEntity? SelectedEntity => _entities.FirstOrDefault(x => x.Id == _entityId);
 
@@ -123,7 +123,7 @@ public partial class DocumentSeriesPage
 
     protected override async Task OnInitializedAsync()
     {
-        if (!Session.IsAuthenticated || !_canManage)
+        if (!Session.IsAuthenticated || !CanManage)
         {
             _loading = false;
             return;
@@ -235,7 +235,7 @@ public partial class DocumentSeriesPage
                 documentType,
                 year,
                 prefix,
-                financial = _financial,
+                financial = _financial
             });
 
         _busy = false;

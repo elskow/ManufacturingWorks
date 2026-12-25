@@ -32,8 +32,8 @@ public partial class CustomerReceiptsPanel
     private int _loadVersion;
     private bool _wasActive;
 
-    private bool _canSubledgerManage => Session.HasPermission("accounting.subledger.manage");
-    private bool _canLedgerPost => Session.HasPermission("accounting.ledger.post");
+    private bool CanSubledgerManage => Session.HasPermission("accounting.subledger.manage");
+    private bool CanLedgerPost => Session.HasPermission("accounting.ledger.post");
 
     private IReadOnlyList<(string Status, int Count)> ReceiptStatusGroups =>
         _customerReceipts
@@ -151,7 +151,7 @@ public partial class CustomerReceiptsPanel
             .ThenByDescending(x => x.DocumentNumber, StringComparer.Ordinal)
             .ToList();
 
-        if (_canSubledgerManage)
+        if (CanSubledgerManage)
         {
             var accounts = await Api.GetAllAsync<Account>($"accounts?legalEntityId={entityId}");
 
@@ -204,10 +204,10 @@ public partial class CustomerReceiptsPanel
                     receipt.Currency,
                     Display.Label(receipt.Status),
                     Display.Money(receipt.ReceivedAmount),
-                    Display.Money(receipt.UnappliedAmount),
+                    Display.Money(receipt.UnappliedAmount)
                 })
                 .ToList();
-            await CsvExport.DownloadAsync(JS, "customer-receipts", headers, rows);
+            await CsvExport.DownloadAsync(Js, "customer-receipts", headers, rows);
         }
         finally
         {

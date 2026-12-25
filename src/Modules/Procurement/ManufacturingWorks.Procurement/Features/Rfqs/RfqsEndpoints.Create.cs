@@ -1,10 +1,8 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Procurement;
 internal static partial class RfqsEndpoints
@@ -137,7 +135,7 @@ internal static partial class RfqsEndpoints
                 ItemId = line.ItemId,
                 Quantity = baseQuantity.Value,
                 Uom = baseQuantity.Uom,
-                PurchaseRequisitionLineId = requisitionLine.Id,
+                PurchaseRequisitionLineId = requisitionLine.Id
             });
         }
 
@@ -156,7 +154,7 @@ internal static partial class RfqsEndpoints
             ResponseDeadline = deadline,
             InvitedSupplierIds = invited,
             CreatedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         var lines = prepared
@@ -181,7 +179,7 @@ internal static partial class RfqsEndpoints
                     rfq.DocumentNumber,
                     rfq.ResponseDeadline,
                     invitedSupplierIds = invited,
-                    lineCount = lines.Count,
+                    lineCount = lines.Count
                 }),
             cancellationToken);
 

@@ -16,7 +16,7 @@ internal static class CurrencyCatalog
         ("SGD", 2),
         ("JPY", 0),
         ("AUD", 2),
-        ("CNY", 2),
+        ("CNY", 2)
     ];
 
     internal static bool IsDefault(string code) =>
@@ -132,7 +132,7 @@ internal static class CurrenciesCreateEndpoint
             Code = code,
             MinorUnits = minorUnits,
             IsActive = request.IsActive ?? true,
-            Version = 1,
+            Version = 1
         };
         database.Currencies.Add(currency);
 

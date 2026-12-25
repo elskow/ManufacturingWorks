@@ -1,13 +1,12 @@
+using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Sales;
 
@@ -325,9 +324,9 @@ internal static partial class SalesReturnsEndpoints
                     "The return quantity exceeds the delivered quantity minus the quantity already returned or reserved by draft returns.",
                     new Dictionary<string, string>
                     {
-                        [$"{field}.quantity.value"] = returnable.ToString("0.000000"),
+                        [$"{field}.quantity.value"] = returnable.ToString("0.000000", CultureInfo.InvariantCulture),
                         ["deliveryRequestLineId"] = deliveryLine.Id.ToString(),
-                        ["salesOrderLineId"] = orderLine.Id.ToString(),
+                        ["salesOrderLineId"] = orderLine.Id.ToString()
                     });
             }
 
@@ -362,7 +361,7 @@ internal static partial class SalesReturnsEndpoints
                 UnitPrice = orderLine.UnitPrice,
                 DiscountPercent = orderLine.DiscountPercent,
                 Currency = orderLine.Currency,
-                LineAmount = SalesFormat.LineAmount(quantity.Value, orderLine.UnitPrice, orderLine.DiscountPercent),
+                LineAmount = SalesFormat.LineAmount(quantity.Value, orderLine.UnitPrice, orderLine.DiscountPercent)
             });
         }
 
@@ -384,7 +383,7 @@ internal static partial class SalesReturnsEndpoints
             Reason = reason,
             CreatedBy = session.UserId,
             CreatedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.SalesReturns.Add(salesReturn);
@@ -418,8 +417,8 @@ internal static partial class SalesReturnsEndpoints
                         x.Quantity,
                         x.Uom,
                         x.LotId,
-                        x.SerialId,
-                    }),
+                        x.SerialId
+                    })
                 },
                 now,
                 SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
@@ -574,8 +573,8 @@ internal static partial class SalesReturnsEndpoints
                     {
                         ["deliveryRequestLineId"] = deliveryLineId.ToString(),
                         ["salesOrderLineId"] = deliveryLine.SalesOrderLineId.ToString(),
-                        ["returnable"] = returnable.ToString("0.000000"),
-                        ["requested"] = requested.ToString("0.000000"),
+                        ["returnable"] = returnable.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["requested"] = requested.ToString("0.000000", CultureInfo.InvariantCulture)
                     });
             }
         }
@@ -587,7 +586,7 @@ internal static partial class SalesReturnsEndpoints
                 new DocumentReference("Sales", "sales_return", salesReturn.Id)
                 {
                     DocumentNumber = salesReturn.DocumentNumber,
-                    Version = salesReturn.Version,
+                    Version = salesReturn.Version
                 },
                 lines
                     .Select(line =>
@@ -620,7 +619,7 @@ internal static partial class SalesReturnsEndpoints
                 new Dictionary<string, string>
                 {
                     ["expectedLines"] = lines.Count.ToString(),
-                    ["returnedLines"] = movement.Lines.Count.ToString(),
+                    ["returnedLines"] = movement.Lines.Count.ToString()
                 });
         }
 
@@ -640,7 +639,7 @@ internal static partial class SalesReturnsEndpoints
             var updatedLine = line with
             {
                 StockStatus = movementLine.StockStatus,
-                DispositionReference = movementLine.DispositionReference,
+                DispositionReference = movementLine.DispositionReference
             };
 
             database.Entry(line).CurrentValues.SetValues(updatedLine);
@@ -669,7 +668,7 @@ internal static partial class SalesReturnsEndpoints
             var line = orderLineById[orderLineId];
             var updatedLine = line with
             {
-                ReturnedQuantity = Amounts.RoundQuantity(line.ReturnedQuantity + requested),
+                ReturnedQuantity = Amounts.RoundQuantity(line.ReturnedQuantity + requested)
             };
 
             database.Entry(line).CurrentValues.SetValues(updatedLine);
@@ -686,7 +685,7 @@ internal static partial class SalesReturnsEndpoints
             1 => stockStatuses[0],
             _ => stockStatuses.Contains(StockStatuses.QualityHold)
                 ? StockStatuses.QualityHold
-                : stockStatuses[0],
+                : stockStatuses[0]
         };
         var dispositionReferences = lines
             .Select(x => x.DispositionReference)
@@ -700,7 +699,7 @@ internal static partial class SalesReturnsEndpoints
             _ => lines
                 .FirstOrDefault(x => x.StockStatus == StockStatuses.QualityHold
                     && !string.IsNullOrWhiteSpace(x.DispositionReference))
-                ?.DispositionReference ?? dispositionReferences[0],
+                ?.DispositionReference ?? dispositionReferences[0]
         };
 
         var updated = salesReturn with
@@ -714,7 +713,7 @@ internal static partial class SalesReturnsEndpoints
             DispositionReference = dispositionReference,
             CreditNoteId = credit.CreditNoteId,
             AccountingReference = credit.DocumentNumber,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(salesReturn).CurrentValues.SetValues(updated);
@@ -755,8 +754,8 @@ internal static partial class SalesReturnsEndpoints
                         x.LotId,
                         x.SerialId,
                         x.StockStatus,
-                        x.DispositionReference,
-                    }),
+                        x.DispositionReference
+                    })
                 },
                 now,
                 SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
@@ -780,7 +779,7 @@ internal static partial class SalesReturnsEndpoints
                     dispositionReference = updated.DispositionReference,
                     creditNoteId = credit.CreditNoteId,
                     accountingReference = credit.DocumentNumber,
-                    authorizedAt = now,
+                    authorizedAt = now
                 }),
             cancellationToken);
 

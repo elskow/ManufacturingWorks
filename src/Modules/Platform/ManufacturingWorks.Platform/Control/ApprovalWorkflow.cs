@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Platform.Identity;
 using ManufacturingWorks.SharedKernel;
@@ -181,7 +180,7 @@ public sealed class ApprovalWorkflow(
             TotalSteps = chain?.StepRoles.Count ?? 1,
             RequestedByUserId = session.UserId,
             CreatedAt = now,
-            Version = 1,
+            Version = 1
         };
 
         database.ApprovalInstances.Add(instance);
@@ -200,7 +199,7 @@ public sealed class ApprovalWorkflow(
                     ApproverRoleCode = roleCode,
                     Status = ApprovalStatuses.Pending,
                     CreatedAt = now,
-                    Version = 1,
+                    Version = 1
                 });
             }
         }
@@ -588,7 +587,7 @@ public sealed class ApprovalWorkflow(
                 $"The approval instance is at version {instance.Version}.",
                 new Dictionary<string, string>
                 {
-                    ["version"] = instance.Version.ToString(CultureInfo.InvariantCulture),
+                    ["version"] = instance.Version.ToString(CultureInfo.InvariantCulture)
                 });
         }
 
@@ -640,7 +639,7 @@ public sealed class ApprovalWorkflow(
             var fallbackPermission = instance.DocumentType switch
             {
                 "purchase_requisition" => "procurement.requisition.approve",
-                _ => "inventory.adjust.approve",
+                _ => "inventory.adjust.approve"
             };
             var fallback = await evaluator.Evaluate(
                 new PermissionRequest(fallbackPermission, ScopeType.LegalEntity, instance.LegalEntityId),
@@ -679,7 +678,7 @@ public sealed class ApprovalWorkflow(
                 "tenant" => true,
                 "organization" => entity is not null && assignment.ScopeId == entity.OrganizationId,
                 "legal_entity" => assignment.ScopeId == instance.LegalEntityId,
-                _ => false,
+                _ => false
             });
 
             if (!coversScope)
@@ -696,7 +695,7 @@ public sealed class ApprovalWorkflow(
             DecidedByUserId = session.UserId,
             Reason = normalizedReason,
             DecidedAt = now,
-            Version = instance.Version + 1,
+            Version = instance.Version + 1
         };
 
         database.Entry(instance).CurrentValues.SetValues(updated);
@@ -771,7 +770,7 @@ public sealed class ApprovalWorkflow(
             DecidedByUserId = session.UserId,
             Reason = normalizedReason,
             DecidedAt = now,
-            Version = current.Version + 1,
+            Version = current.Version + 1
         };
         database.Entry(current).CurrentValues.SetValues(updatedStep);
 
@@ -784,12 +783,12 @@ public sealed class ApprovalWorkflow(
                 DecidedByUserId = session.UserId,
                 Reason = normalizedReason,
                 DecidedAt = now,
-                Version = instance.Version + 1,
+                Version = instance.Version + 1
             }
             : instance with
             {
                 CurrentStepOrder = current.StepOrder + 1,
-                Version = instance.Version + 1,
+                Version = instance.Version + 1
             };
 
         database.Entry(instance).CurrentValues.SetValues(updated);
@@ -811,7 +810,7 @@ public sealed class ApprovalWorkflow(
                     stepOrder = current.StepOrder,
                     approverRoleCode = current.ApproverRoleCode,
                     currentStepOrder = updated.CurrentStepOrder,
-                    totalSteps = updated.TotalSteps,
+                    totalSteps = updated.TotalSteps
                 }),
             cancellationToken);
 
@@ -851,7 +850,7 @@ public sealed class ApprovalWorkflow(
             "tenant" => true,
             "organization" => entity is not null && assignment.ScopeId == entity.OrganizationId,
             "legal_entity" => assignment.ScopeId == legalEntityId,
-            _ => false,
+            _ => false
         });
 
         if (!coversScope)

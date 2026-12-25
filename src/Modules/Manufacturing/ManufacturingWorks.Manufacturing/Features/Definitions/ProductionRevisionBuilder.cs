@@ -1,12 +1,7 @@
 using ManufacturingWorks.Contracts;
 using System.Globalization;
-using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
-using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
-using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Manufacturing;
 
@@ -132,7 +127,7 @@ internal static class ProductionRevisionBuilder
                     IssuePolicy = IssuePolicies.Manual,
                     PlannedYieldPercentage = yieldPercentage,
                     OutputType = outputType,
-                    AllocationPercentage = ParseAllocationPercentage(line.AllocationPercentage, currentLineNumber),
+                    AllocationPercentage = ParseAllocationPercentage(line.AllocationPercentage, currentLineNumber)
                 });
 
                 continue;
@@ -145,7 +140,7 @@ internal static class ProductionRevisionBuilder
                     "Only output lines may carry a cost allocation percentage.",
                     new Dictionary<string, string>
                     {
-                        [$"lines.{currentLineNumber - 1}.allocationPercentage"] = "Remove the allocation from an input line.",
+                        [$"lines.{currentLineNumber - 1}.allocationPercentage"] = "Remove the allocation from an input line."
                     });
             }
 
@@ -185,7 +180,7 @@ internal static class ProductionRevisionBuilder
                 IssuePolicy = NormalizeIssuePolicy(line.IssuePolicy, currentLineNumber),
                 PlannedYieldPercentage = null,
                 OutputType = null,
-                AllocationPercentage = null,
+                AllocationPercentage = null
             });
         }
 
@@ -204,7 +199,7 @@ internal static class ProductionRevisionBuilder
                     "A single output line carries the full cost allocation of 100.000000.",
                     new Dictionary<string, string>
                     {
-                        [$"lines.{only.LineNumber - 1}.allocationPercentage"] = "Use 100.000000 or omit it.",
+                        [$"lines.{only.LineNumber - 1}.allocationPercentage"] = "Use 100.000000 or omit it."
                     });
             }
 
@@ -242,7 +237,7 @@ internal static class ProductionRevisionBuilder
                     "The cost allocation percentages of output lines must total 100.000000.",
                     new Dictionary<string, string>
                     {
-                        ["lines.allocationPercentage"] = totalAllocation.ToString("0.000000", CultureInfo.InvariantCulture),
+                        ["lines.allocationPercentage"] = totalAllocation.ToString("0.000000", CultureInfo.InvariantCulture)
                     });
             }
         }
@@ -264,7 +259,7 @@ internal static class ProductionRevisionBuilder
                     "The planned yield percentages of a process definition must total 100.0000.",
                     new Dictionary<string, string>
                     {
-                        ["lines.total"] = Amounts.RoundPercent(totalYield).ToString("0.0000", CultureInfo.InvariantCulture),
+                        ["lines.total"] = Amounts.RoundPercent(totalYield).ToString("0.0000", CultureInfo.InvariantCulture)
                     });
             }
         }
@@ -353,7 +348,7 @@ internal static class ProductionRevisionBuilder
                 Instructions = Format.Text(operation.Instructions, $"operations.{index}.instructions", 2000, false)
                     is { Length: > 0 } instructions
                     ? instructions
-                    : null,
+                    : null
             });
         }
 
@@ -379,7 +374,7 @@ internal static class ProductionRevisionBuilder
             _ => throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The line type must be input or output.",
-                new Dictionary<string, string> { ["lineType"] = "input or output." }),
+                new Dictionary<string, string> { ["lineType"] = "input or output." })
         };
     }
 
@@ -399,7 +394,7 @@ internal static class ProductionRevisionBuilder
                 "A cost allocation percentage must be greater than zero and at most 100.",
                 new Dictionary<string, string>
                 {
-                    [$"lines.{lineNumber - 1}.allocationPercentage"] = "Greater than 0 and at most 100.",
+                    [$"lines.{lineNumber - 1}.allocationPercentage"] = "Greater than 0 and at most 100."
                 });
         }
 
@@ -422,7 +417,7 @@ internal static class ProductionRevisionBuilder
             _ => throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The issue policy must be manual or backflush.",
-                new Dictionary<string, string> { [$"lines.{lineNumber - 1}.issuePolicy"] = "manual or backflush." }),
+                new Dictionary<string, string> { [$"lines.{lineNumber - 1}.issuePolicy"] = "manual or backflush." })
         };
     }
 
@@ -445,8 +440,8 @@ internal static class ProductionRevisionBuilder
                 "The output type must be main, co_product, or by_product.",
                 new Dictionary<string, string>
                 {
-                    [$"lines.{lineNumber - 1}.outputType"] = "main, co_product, or by_product.",
-                }),
+                    [$"lines.{lineNumber - 1}.outputType"] = "main, co_product, or by_product."
+                })
         };
     }
 }

@@ -106,7 +106,7 @@ internal static partial class GroupReports
             sql,
             [
                 new ReportParameter("@tenantId", tenantId),
-                new ReportParameter("@legalEntityId", legalEntityId),
+                new ReportParameter("@legalEntityId", legalEntityId)
             ],
             reader => new SummaryEntry(
                 reader.Identifier(0),

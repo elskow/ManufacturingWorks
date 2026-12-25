@@ -87,7 +87,7 @@ public static class PasswordResetConfirmEndpoint
         {
             userId = user.Id,
             passwordChanged = true,
-            revokedSessionCount,
+            revokedSessionCount
         });
 
         if (tenantIds.Count == 0)
@@ -104,7 +104,7 @@ public static class PasswordResetConfirmEndpoint
                 EntityId = user.Id,
                 AfterJson = afterJson,
                 CorrelationId = http.TraceIdentifier,
-                OccurredAt = now,
+                OccurredAt = now
             });
             return;
         }
@@ -123,7 +123,7 @@ public static class PasswordResetConfirmEndpoint
                 EntityId = user.Id,
                 AfterJson = afterJson,
                 CorrelationId = http.TraceIdentifier,
-                OccurredAt = now,
+                OccurredAt = now
             });
         }
     }

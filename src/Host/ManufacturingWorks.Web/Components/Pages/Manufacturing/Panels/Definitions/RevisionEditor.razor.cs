@@ -6,7 +6,7 @@ namespace ManufacturingWorks.Web.Components.Pages.Manufacturing.Panels.Definitio
 
 public partial class RevisionEditor
 {
-    [Parameter, EditorRequired] public ProductionDefinition Definition { get; set; } = default!;
+    [Parameter, EditorRequired] public ProductionDefinition Definition { get; set; } = null!;
 
     [Parameter] public ProductionDefinitionRevision? Source { get; set; }
 
@@ -20,7 +20,7 @@ public partial class RevisionEditor
 
     [Parameter] public EventCallback<Guid> OnSaved { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
     private sealed class LineDraft
     {
@@ -43,15 +43,15 @@ public partial class RevisionEditor
         public string Instructions { get; set; } = "";
     }
 
-    private readonly string RevisionCodeId = $"revision-code-{Guid.NewGuid():N}";
-    private readonly string EffectiveFromId = $"revision-from-{Guid.NewGuid():N}";
-    private readonly string EffectiveToId = $"revision-to-{Guid.NewGuid():N}";
+    private readonly string _revisionCodeId = $"revision-code-{Guid.NewGuid():N}";
+    private readonly string _effectiveFromId = $"revision-from-{Guid.NewGuid():N}";
+    private readonly string _effectiveToId = $"revision-to-{Guid.NewGuid():N}";
 
     private ApiProblem? _problem;
     private bool _busy;
     private bool _prepared;
     private string _revisionCode = "";
-    private string _effectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _effectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private string _effectiveTo = "";
     private List<LineDraft> _lines = [];
     private List<OperationDraft> _operations = [];
@@ -69,7 +69,7 @@ public partial class RevisionEditor
         _revisionCode = Editing ? Source?.RevisionCode ?? "" : SuggestCode(Source?.RevisionCode);
         _effectiveFrom = Editing && Source is not null
             ? Source.EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-            : DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+            : DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         _effectiveTo = Editing && Source?.EffectiveTo is { } effectiveTo
             ? effectiveTo.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
             : "";
@@ -90,7 +90,7 @@ public partial class RevisionEditor
                     ItemId = Definition.ItemId,
                     YieldPercentage = "100.0000",
                     OutputType = "main",
-                    AllocationPercentage = "100.000000",
+                    AllocationPercentage = "100.000000"
                 });
             }
         }
@@ -103,7 +103,7 @@ public partial class RevisionEditor
                 WorkCenterId = operation.WorkCenterId,
                 SetupMinutes = operation.SetupMinutes.ToString(CultureInfo.InvariantCulture),
                 RunMinutes = operation.RunTimeMinutesPerUnit,
-                Instructions = operation.Instructions ?? "",
+                Instructions = operation.Instructions ?? ""
             }).ToList();
         }
         else
@@ -121,7 +121,7 @@ public partial class RevisionEditor
         IssuePolicy = string.IsNullOrWhiteSpace(line.IssuePolicy) ? "manual" : line.IssuePolicy,
         YieldPercentage = string.IsNullOrWhiteSpace(line.PlannedYieldPercentage) ? "100.0000" : line.PlannedYieldPercentage,
         OutputType = string.IsNullOrWhiteSpace(line.OutputType) ? "main" : line.OutputType,
-        AllocationPercentage = line.AllocationPercentage ?? "",
+        AllocationPercentage = line.AllocationPercentage ?? ""
     };
 
     private static string SuggestCode(string? current)
@@ -163,7 +163,7 @@ public partial class RevisionEditor
         LineType = "output",
         ItemId = Definition.ItemId,
         YieldPercentage = "100.0000",
-        OutputType = "main",
+        OutputType = "main"
     });
 
     private void RemoveLine(LineDraft line)
@@ -282,7 +282,7 @@ public partial class RevisionEditor
                     outputType = line.OutputType,
                     allocationPercentage = string.IsNullOrWhiteSpace(line.AllocationPercentage)
                         ? null
-                        : line.AllocationPercentage.Trim(),
+                        : line.AllocationPercentage.Trim()
                 });
 
                 continue;
@@ -313,7 +313,7 @@ public partial class RevisionEditor
                 itemId,
                 quantity = new { value = quantity.ToString("0.000000", CultureInfo.InvariantCulture), uom = item.BaseUom },
                 scrapFactor = scrapFactor.ToString("0.0000", CultureInfo.InvariantCulture),
-                issuePolicy = line.IssuePolicy,
+                issuePolicy = line.IssuePolicy
             });
         }
 
@@ -367,7 +367,7 @@ public partial class RevisionEditor
                 workCenterId,
                 setupMinutes = setup,
                 runTimeMinutesPerUnit = runMinutes.ToString("0.0000", CultureInfo.InvariantCulture),
-                instructions = string.IsNullOrWhiteSpace(operation.Instructions) ? null : operation.Instructions.Trim(),
+                instructions = string.IsNullOrWhiteSpace(operation.Instructions) ? null : operation.Instructions.Trim()
             });
         }
 
@@ -377,7 +377,7 @@ public partial class RevisionEditor
             effectiveFrom = _effectiveFrom,
             effectiveTo = effectiveTo?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             lines = linePayloads,
-            operations = operationPayloads,
+            operations = operationPayloads
         };
 
         _busy = true;

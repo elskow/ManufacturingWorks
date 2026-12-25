@@ -2,7 +2,6 @@ using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 
 namespace ManufacturingWorks.Manufacturing;
 
@@ -25,7 +24,7 @@ internal static class ProductionStockResolution
         new("Manufacturing", "production_order", order.Id)
         {
             DocumentNumber = order.OrderNumber,
-            Version = order.Version,
+            Version = order.Version
         };
 
     internal static ProductionOrderMaterial ResolveMaterialLine(
@@ -224,7 +223,7 @@ internal static class ProductionStockResolution
                     "Consumption cannot exceed the quantity issued to the production order.",
                     new Dictionary<string, string>
                     {
-                        [$"{field}.quantity"] = $"At most {Format.QuantityValue(Math.Max(0m, remainingIssued))} {material.Uom}.",
+                        [$"{field}.quantity"] = $"At most {Format.QuantityValue(Math.Max(0m, remainingIssued))} {material.Uom}."
                     });
             }
         }
@@ -241,7 +240,7 @@ internal static class ProductionStockResolution
                     "Consuming above the planned quantity requires manufacturing.consumption.override.",
                     new Dictionary<string, string>
                     {
-                        [$"{field}.quantity"] = $"At most {Format.QuantityValue(material.RequiredQuantity)} {material.Uom}.",
+                        [$"{field}.quantity"] = $"At most {Format.QuantityValue(material.RequiredQuantity)} {material.Uom}."
                     });
             }
 

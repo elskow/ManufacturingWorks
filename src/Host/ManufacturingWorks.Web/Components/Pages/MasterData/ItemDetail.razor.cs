@@ -1,17 +1,5 @@
 using System.Globalization;
-using System.Net.Http;
-using System.Net.Http.Json;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.AspNetCore.Components.Forms;
-using Microsoft.AspNetCore.Components.Routing;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.Virtualization;
-using Microsoft.JSInterop;
-using ManufacturingWorks.Web;
-using ManufacturingWorks.Web.Components;
-using ManufacturingWorks.Web.Components.Layout;
 using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
@@ -22,12 +10,12 @@ public partial class ItemDetail
     private static readonly string[] ItemTypes =
     [
         "raw_material", "packaging", "component", "semi_finished",
-        "finished_good", "consumable", "service", "non_stock",
+        "finished_good", "consumable", "service", "non_stock"
     ];
 
     private sealed record SettingsRow(LegalEntity Entity, ItemCompanySettings? Settings);
 
-    private bool _canManage => Session.HasPermission("masterdata.item.manage");
+    private bool CanManage => Session.HasPermission("masterdata.item.manage");
 
     private bool _loading = true;
     private bool _busy;
@@ -252,7 +240,7 @@ public partial class ItemDetail
                 itemType = _editItemType,
                 baseUom = _editBaseUom.Trim(),
                 categoryId = ApiNull.Guid(_editCategoryId),
-                shelfLifeDays = _editShelfLifeDays,
+                shelfLifeDays = _editShelfLifeDays
             },
             _item.Version);
 
@@ -305,7 +293,7 @@ public partial class ItemDetail
             new
             {
                 trackingPolicy = _editTrackingPolicy,
-                expiryRequired = _editTrackingPolicy == "lot" && _editTrackingExpiry,
+                expiryRequired = _editTrackingPolicy == "lot" && _editTrackingExpiry
             },
             ifMatch: _item.Version);
 
@@ -340,7 +328,7 @@ public partial class ItemDetail
             {
                 type = _barcodeType,
                 value = _barcodeValue.Trim(),
-                isPrimary = _barcodePrimary,
+                isPrimary = _barcodePrimary
             });
 
         _barcodeBusy = false;

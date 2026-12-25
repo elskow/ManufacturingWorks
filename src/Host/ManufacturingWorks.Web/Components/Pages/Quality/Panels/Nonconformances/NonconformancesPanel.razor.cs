@@ -14,9 +14,9 @@ public partial class NonconformancesPanel
 
     [Parameter] public string Timezone { get; set; } = "";
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     private bool _busy;
     private ApiProblem? _pageProblem;
@@ -67,9 +67,9 @@ public partial class NonconformancesPanel
     private Nonconformance? _voidingNonconformance;
     private string _voidReason = "";
 
-    private bool _canRecord => Session.HasPermission("quality.nonconformance.record");
+    private bool CanRecord => Session.HasPermission("quality.nonconformance.record");
 
-    private bool _canDecide => Session.HasPermission("quality.disposition.decide");
+    private bool CanDecide => Session.HasPermission("quality.disposition.decide");
 
     private IReadOnlyList<QualityReasonCode> ActiveReasonCodes =>
         _reasonCodes
@@ -458,7 +458,7 @@ public partial class NonconformancesPanel
         _editSupplierId = nonconformance.SupplierId;
         _editPurchaseOrderId = nonconformance.PurchaseOrderId;
         _editOwnerId = nonconformance.OwnerId;
-        _editDueDate = nonconformance.DueDate?.ToString("yyyy-MM-dd") ?? "";
+        _editDueDate = nonconformance.DueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
         _editContainment = nonconformance.Containment ?? "";
     }
 
@@ -540,7 +540,7 @@ public partial class NonconformancesPanel
                 purchaseOrderId = _editPurchaseOrderId ?? Guid.Empty,
                 ownerId = _editOwnerId,
                 dueDate,
-                containment,
+                containment
             },
             ifMatch: nonconformance.Version);
         _busy = false;
@@ -667,7 +667,7 @@ public partial class NonconformancesPanel
             new
             {
                 reasonCode = _correctionReasonCode.Trim(),
-                successorNonconformanceId = _correctionSuccessorId,
+                successorNonconformanceId = _correctionSuccessorId
             },
             ifMatch: nonconformance.Version);
         _busy = false;
@@ -729,14 +729,14 @@ public partial class NonconformancesPanel
                     plannedFinish = reworkFinish.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                     facilityId = _reworkFacilityId,
                     outputItemId = nonconformance.ItemId,
-                    quantity = new { value = _dispositionQuantity, uom = nonconformance.RemainingQuantity.Uom },
-                },
+                    quantity = new { value = _dispositionQuantity, uom = nonconformance.RemainingQuantity.Uom }
+                }
             }
             : new
             {
                 decision = _dispositionDecision,
                 quantity = new { value = _dispositionQuantity, uom = nonconformance.RemainingQuantity.Uom },
-                appliesToStockStatus = TargetStatus(_dispositionDecision),
+                appliesToStockStatus = TargetStatus(_dispositionDecision)
             };
 
         _busy = true;
@@ -807,7 +807,7 @@ public partial class NonconformancesPanel
         || SupplierLabel(nonconformance).Contains(query, StringComparison.OrdinalIgnoreCase)
         || PurchaseOrderLabel(nonconformance).Contains(query, StringComparison.OrdinalIgnoreCase)
         || OwnerLabel(nonconformance.OwnerId).Contains(query, StringComparison.OrdinalIgnoreCase)
-        || (nonconformance.DueDate?.ToString("yyyy-MM-dd").Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
+        || (nonconformance.DueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture).Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
         || (nonconformance.Containment?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
         || (nonconformance.VoidReason?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
         || Display.Label(nonconformance.Status).Contains(query, StringComparison.OrdinalIgnoreCase);
@@ -816,6 +816,6 @@ public partial class NonconformancesPanel
     {
         "accept" => "available",
         "scrap" => "scrap",
-        _ => "blocked",
+        _ => "blocked"
     };
 }

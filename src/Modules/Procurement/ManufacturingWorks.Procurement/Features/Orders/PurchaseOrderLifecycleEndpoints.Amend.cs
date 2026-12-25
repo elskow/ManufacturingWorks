@@ -1,11 +1,10 @@
+using System.Globalization;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.MasterData;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Procurement;
 
@@ -130,9 +129,9 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                         new Dictionary<string, string>
                         {
                             ["purchaseOrderLineId"] = line.Id.ToString(),
-                            ["minimum"] = minimum.ToString("0.000000"),
-                            ["received"] = line.ReceivedQuantity.ToString("0.000000"),
-                            ["returned"] = returned.ToString("0.000000"),
+                            ["minimum"] = minimum.ToString("0.000000", CultureInfo.InvariantCulture),
+                            ["received"] = line.ReceivedQuantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                            ["returned"] = returned.ToString("0.000000", CultureInfo.InvariantCulture)
                         });
                 }
 
@@ -148,7 +147,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                 {
                     UnitPrice = price.Amount,
                     PriceSource = ProcurementPriceSources.Manual,
-                    PriceReferenceId = null,
+                    PriceReferenceId = null
                 };
                 requiresApproval |= PurchaseOrderLifecycle.RequiresReapproval(previousPrice, price.Amount);
             }
@@ -170,7 +169,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                 newUnitPrice = updatedLine.UnitPrice,
                 priceSource = updatedLine.PriceSource,
                 priceReferenceId = updatedLine.PriceReferenceId,
-                promisedDate = updatedLine.PromisedDate,
+                promisedDate = updatedLine.PromisedDate
             });
         }
 
@@ -233,7 +232,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
             ApprovalInstanceId = approvalInstanceId,
             ApprovalInstanceNumber = approvalInstanceNumber,
             OrderedTotal = orderedTotal,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(order).CurrentValues.SetValues(updated);
@@ -250,7 +249,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
             ActorUserId = session.UserId,
             Reason = reason,
             ApprovalInstanceId = approvalInstanceId,
-            CreatedAt = now,
+            CreatedAt = now
         });
 
         database.PurchaseOrderVersions.Add(new PurchaseOrderVersion
@@ -263,7 +262,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
             Reason = reason,
             LinesJson = PurchaseOrderQueries.Snapshot(finalLines),
             ActorUserId = session.UserId,
-            CreatedAt = now,
+            CreatedAt = now
         });
 
         var eventId = Guid.NewGuid();
@@ -288,7 +287,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                     status,
                     approvalInstanceId,
                     approvalInstanceNumber,
-                    changedLines = changed,
+                    changedLines = changed
                 },
                 now,
                 correlationId));
@@ -308,7 +307,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                     status = order.Status,
                     order.OrderedTotal,
                     order.ApprovalInstanceId,
-                    order.ApprovalInstanceNumber,
+                    order.ApprovalInstanceNumber
                 },
                 new
                 {
@@ -317,7 +316,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                     orderedTotal,
                     approvalInstanceId,
                     approvalInstanceNumber,
-                    reason,
+                    reason
                 }),
             cancellationToken);
 

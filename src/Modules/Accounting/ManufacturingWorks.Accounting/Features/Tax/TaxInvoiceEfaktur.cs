@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -149,7 +148,7 @@ internal static partial class TaxInvoicesEndpoints
             "TaxRate",
             "NetAmount",
             "TaxAmount",
-            "GrossAmount",
+            "GrossAmount"
         };
         var rows = view.Lines
             .Select(line => (IReadOnlyList<string?>)new[]
@@ -180,7 +179,7 @@ internal static partial class TaxInvoicesEndpoints
                 line.TaxRate.ToString("0.########", CultureInfo.InvariantCulture),
                 line.NetAmount.ToString("0.####", CultureInfo.InvariantCulture),
                 line.TaxAmount.ToString("0.####", CultureInfo.InvariantCulture),
-                line.GrossAmount.ToString("0.####", CultureInfo.InvariantCulture),
+                line.GrossAmount.ToString("0.####", CultureInfo.InvariantCulture)
             })
             .ToList();
         var content = rows.Count == 0

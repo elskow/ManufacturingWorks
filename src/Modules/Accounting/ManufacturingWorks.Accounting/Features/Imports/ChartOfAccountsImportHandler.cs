@@ -1,5 +1,4 @@
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Accounting;
@@ -17,7 +16,7 @@ public sealed class ChartOfAccountsImportHandler(
         "name",
         "type",
         "normalBalance",
-        "controlRole",
+        "controlRole"
     ];
 
     private static readonly string[] ImportRequiredColumns =
@@ -26,7 +25,7 @@ public sealed class ChartOfAccountsImportHandler(
         "code",
         "name",
         "type",
-        "normalBalance",
+        "normalBalance"
     ];
 
     public string Kind => "accounting.chart_of_accounts";
@@ -90,7 +89,7 @@ public sealed class ChartOfAccountsImportHandler(
                         account.Name,
                         account.AccountType,
                         account.NormalBalance,
-                        account.ControlKind,
+                        account.ControlKind
                     }))
                 .ToList(),
             cancellationToken);
@@ -209,7 +208,7 @@ public sealed class ChartOfAccountsImportHandler(
                 IsControl = candidate.ControlRole is not null,
                 ControlKind = candidate.ControlRole,
                 IsActive = true,
-                CreatedAt = now,
+                CreatedAt = now
             });
         }
 
@@ -263,7 +262,7 @@ public sealed class ChartOfAccountsImportHandler(
                 "The control role is not a configured control kind.",
                 new Dictionary<string, string>
                 {
-                    ["controlRole"] = "inventory, wip, production_variance, ap, ar, tax, tax_output, tax_input, revenue, expense, gr_ir, bank, or fx_gain_loss.",
+                    ["controlRole"] = "inventory, wip, production_variance, ap, ar, tax, tax_output, tax_input, revenue, expense, gr_ir, bank, or fx_gain_loss."
                 });
         }
 

@@ -24,7 +24,7 @@ public partial class SupplierPaymentCreate
     private Guid? _supplierPaymentSupplierId;
     private Guid? _supplierPaymentInvoiceId;
     private string _supplierPaymentAmount = "";
-    private string _supplierPaymentDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _supplierPaymentDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private string _supplierPaymentBankAccount = "";
     private string _withholdingTaxCode = "";
     private string? _supplierPaymentKey;
@@ -208,10 +208,10 @@ public partial class SupplierPaymentCreate
                     new
                     {
                         supplierInvoiceId = invoiceId,
-                        amount = new { amount = formatted, currency },
-                    },
+                        amount = new { amount = formatted, currency }
+                    }
                 },
-                withholdingTaxCode = withholdingTaxCode.Length == 0 ? null : withholdingTaxCode,
+                withholdingTaxCode = withholdingTaxCode.Length == 0 ? null : withholdingTaxCode
             },
             idempotencyKey: _supplierPaymentKey);
 
@@ -231,7 +231,7 @@ public partial class SupplierPaymentCreate
         _supplierPaymentInvoiceId = null;
         _supplierPaymentAmount = "";
         _withholdingTaxCode = "";
-        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-supplier-payment");
+        await Js.InvokeVoidAsync("mwShell.closeCreatePanel", "create-supplier-payment");
         await OnCreated.InvokeAsync(result.Value);
     }
 }

@@ -1,3 +1,4 @@
+@using System.Globalization
 <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
     <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
         <ProblemAlert Problem="@_pageProblem" />
@@ -11,14 +12,14 @@
         <h2 id="inspections">@UiText.T("Inspections")</h2>
         <div class="flex items-center gap-2">
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_inspections.Count</span>
-            @if (_canRecord)
+            @if (CanRecord)
             {
                 <CreatePanelLink PanelId="create-inspection" Label="@UiText.T("Open inspection")" />
             }
         </div>
     </div>
 
-    @if (_canHistory && EntityId is not null)
+    @if (CanHistory && EntityId is not null)
     {
         <section class="mb-4 rounded-control border border-line bg-surface p-3">
             <div class="mb-2 flex flex-wrap items-start justify-between gap-2">
@@ -36,7 +37,7 @@
                     <label class="block mb-1 text-xs font-semibold text-ink" for="history-item">@UiText.T("Item")</label>
                     <select id="history-item" @bind="_historyItemId">
                         <option value="">@UiText.T("All items")</option>
-                        @foreach (var item in _items.OrderBy(x => x.Code))
+                        @foreach (var item in _items.OrderBy(x => x.Code, StringComparer.Ordinal))
                         {
                             <option value="@item.Id">@item.Code · @item.Name</option>
                         }
@@ -46,7 +47,7 @@
                     <label class="block mb-1 text-xs font-semibold text-ink" for="history-lot">@UiText.T("Lot")</label>
                     <select id="history-lot" @bind="_historyLotId">
                         <option value="">@UiText.T("All lots")</option>
-                        @foreach (var lot in _lots.OrderBy(x => x.Code))
+                        @foreach (var lot in _lots.OrderBy(x => x.Code, StringComparer.Ordinal))
                         {
                             <option value="@lot.Id">@lot.Code</option>
                         }
@@ -204,7 +205,7 @@
                                         <ul class="m-0 grid list-none gap-1 p-0 text-xs">
                                             @foreach (var action in historyDetail.CorrectiveActions)
                                             {
-                                                <li><span class="font-mono">@action.ActionNumber</span> · @Display.Label(action.Status) · @UiText.T("due {0}", action.DueDate.ToString("yyyy-MM-dd"))</li>
+                                                <li><span class="font-mono">@action.ActionNumber</span> · @Display.Label(action.Status) · @UiText.T("due {0}", action.DueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))</li>
                                             }
                                         </ul>
                                     }
@@ -246,7 +247,7 @@
 
     @if (_inspections.Count == 0)
     {
-        <EmptyState Icon="Lucide.SquareCheck"
+        <EmptyState Icon="SquareCheck"
                     Title="@UiText.T("No inspections")"
                     Description="@UiText.T("Inspections appear when a receipt, production output, or delivery requires quality review.")" />
     }
@@ -316,11 +317,11 @@
                             <td>@QualitySupport.Timestamp(inspection.CompletedAt, Timezone)</td>
                             <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation>
                                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectInspection(inspection)" disabled="@_busy">@UiText.T("View results")</button>
-                                @if ((inspection.Status is "pending" or "in_progress") && _canRecord)
+                                @if ((inspection.Status is "pending" or "in_progress") && CanRecord)
                                 {
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => StartResultsAsync(inspection)" disabled="@_busy">@UiText.T("Record results")</button>
                                 }
-                                @if ((inspection.Status is "passed" or "failed") && _canRecord)
+                                @if ((inspection.Status is "passed" or "failed") && CanRecord)
                                 {
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => ReinspectAsync(inspection)" disabled="@_busy">@UiText.T("Re-inspect")</button>
                                 }
@@ -369,11 +370,11 @@
                     </div>
                     <div class="flex flex-wrap gap-1.5">
                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectInspection(inspection)" disabled="@_busy">@UiText.T("View results")</button>
-                        @if ((inspection.Status is "pending" or "in_progress") && _canRecord)
+                        @if ((inspection.Status is "pending" or "in_progress") && CanRecord)
                         {
                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-9 px-3 text-xs" @onclick="() => StartResultsAsync(inspection)" disabled="@_busy">@UiText.T("Record results")</button>
                         }
-                        @if ((inspection.Status is "passed" or "failed") && _canRecord)
+                        @if ((inspection.Status is "passed" or "failed") && CanRecord)
                         {
                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => ReinspectAsync(inspection)" disabled="@_busy">@UiText.T("Re-inspect")</button>
                         }
@@ -389,12 +390,12 @@
         <InspectionDetail @key="(inspectionDetail.Id, inspectionDetail.Version)" Inspection="inspectionDetail" Items="_items" Lots="_lots" Plans="_plans" Certificates="_certificates" Nonconformances="_nonconformances" Inspections="_inspections" Timezone="@Timezone" Busy="_busy" OnClose="() => _selectedInspection = null" OnRecordResult="StartResultsAsync" OnRelease="ReleaseInspectionAsync" OnReverseRelease="ReverseReleaseAsync" OnReinspect="ReinspectAsync" OnAmended="InspectionAmendedAsync" />
     }
 
-    @if (_resultsInspection is { } resultInspection && _canRecord)
+    @if (_resultsInspection is { } resultInspection && CanRecord)
     {
         <QualityResultsSheet @key="resultInspection.Id" Inspection="resultInspection" DefaultPassed="_resultsDefaultPassed" OnCompleted="ResultsCompletedAsync" OnCancel="CancelResults" />
     }
 
-    @if (_canRecord)
+    @if (CanRecord)
     {
         <InspectionCreate @ref="_inspectionCreate" EntityId="EntityId" Items="_items" Lots="_lots" Compact="true" OnCreated="InspectionCreatedAsync" />
     }

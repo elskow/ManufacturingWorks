@@ -4,7 +4,6 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.RateLimiting;
-using Microsoft.AspNetCore.RateLimiting;
 using Scalar.AspNetCore;
 using ManufacturingWorks.Accounting;
 using ManufacturingWorks.Api;
@@ -140,7 +139,7 @@ file static class ProgramSetup
                     {
                         PermitLimit = permitLimit,
                         Window = TimeSpan.FromMinutes(1),
-                        QueueLimit = 0,
+                        QueueLimit = 0
                     }));
             options.OnRejected = (context, _) =>
             {
@@ -316,7 +315,7 @@ file static class ProgramSetup
             using (logger.BeginScope(new Dictionary<string, object>
             {
                 ["CorrelationId"] = context.Items.TryGetValue("correlation-id", out var correlation) ? correlation?.ToString() ?? context.TraceIdentifier : context.TraceIdentifier,
-                ["TenantId"] = context.Items.TryGetValue("tenant-id", out var tenant) ? tenant?.ToString() ?? "anonymous" : "anonymous",
+                ["TenantId"] = context.Items.TryGetValue("tenant-id", out var tenant) ? tenant?.ToString() ?? "anonymous" : "anonymous"
             }))
             {
                 logger.LogError(

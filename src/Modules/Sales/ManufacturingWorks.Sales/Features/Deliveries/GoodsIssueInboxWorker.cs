@@ -4,7 +4,6 @@ using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -109,7 +108,7 @@ internal sealed class GoodsIssueInboxWorker(
                 EventId = item.Id,
                 Type = item.Type,
                 OccurredAt = item.OccurredAt,
-                ProcessedAt = DateTimeOffset.UtcNow,
+                ProcessedAt = DateTimeOffset.UtcNow
             });
 
             if (item.Type == "GoodsIssuePosted")
@@ -141,7 +140,7 @@ internal sealed class GoodsIssueInboxWorker(
                 Type = item.Type,
                 OccurredAt = item.OccurredAt,
                 ProcessedAt = DateTimeOffset.UtcNow,
-                FailureCode = rejection.Code.Length <= 128 ? rejection.Code : rejection.Code[..128],
+                FailureCode = rejection.Code.Length <= 128 ? rejection.Code : rejection.Code[..128]
             });
 
             try
@@ -167,7 +166,7 @@ internal sealed class GoodsIssueInboxWorker(
                 Type = item.Type,
                 OccurredAt = item.OccurredAt,
                 ProcessedAt = DateTimeOffset.UtcNow,
-                FailureCode = exception.GetType().Name,
+                FailureCode = exception.GetType().Name
             });
 
             try
@@ -224,7 +223,7 @@ internal sealed class GoodsIssueInboxWorker(
                     version = lockedDelivery.Version + 1,
                     stockPostingId = confirmedEvent.StockPostingId,
                     invoiceId = outcome.Request.InvoiceId,
-                    orderStatus = outcome.OrderStatus,
+                    orderStatus = outcome.OrderStatus
                 }),
             cancellationToken);
         await auditTrail.Append(
@@ -240,7 +239,7 @@ internal sealed class GoodsIssueInboxWorker(
                     outcome.Request.TotalAmount,
                     outcome.Request.Status,
                     outcome.Request.FailureCode,
-                    deliveryRequestId = lockedDelivery.Id,
+                    deliveryRequestId = lockedDelivery.Id
                 }),
             cancellationToken);
     }
@@ -469,7 +468,7 @@ internal sealed class GoodsIssueInboxWorker(
                         line.OrderedQuantity
                         - line.ReservedQuantity
                         - deliveredQuantity
-                        - line.CancelledQuantity)),
+                        - line.CancelledQuantity))
             };
             SalesReservations.UpdateLine(database, updatedLine);
             updatedLines.Add(updatedLine);
@@ -486,7 +485,7 @@ internal sealed class GoodsIssueInboxWorker(
         {
             Version = order.Version + 1,
             Status = nextStatus,
-            UpdatedAt = DateTimeOffset.UtcNow,
+            UpdatedAt = DateTimeOffset.UtcNow
         };
         database.Entry(order).CurrentValues.SetValues(updatedOrder);
     }

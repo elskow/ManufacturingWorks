@@ -4,12 +4,8 @@ using System.Security.Claims;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.MasterData;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using ReservationEntity = ManufacturingWorks.Inventory.Reservation;
-using ReservationContract = ManufacturingWorks.Contracts.Inventory.Reservation;
 
 namespace ManufacturingWorks.Inventory;
 
@@ -87,7 +83,7 @@ internal static class ReservationsEndpoints
                 new Dictionary<string, string>
                 {
                     ["demandRef"] = "Must reference a reservable demand document of the legal entity.",
-                    ["documentId"] = demand.DocumentId.ToString(),
+                    ["documentId"] = demand.DocumentId.ToString()
                 });
         }
 
@@ -102,7 +98,7 @@ internal static class ReservationsEndpoints
                 new Dictionary<string, string>
                 {
                     ["demandRef"] = "Must reference a reservable demand document of the legal entity.",
-                    ["documentId"] = demand.DocumentId.ToString(),
+                    ["documentId"] = demand.DocumentId.ToString()
                 });
         }
 
@@ -110,7 +106,7 @@ internal static class ReservationsEndpoints
         {
             Module = resolvedDemand.Module,
             DocumentType = resolvedDemand.DocumentType,
-            DocumentNumber = resolvedDemand.DocumentNumber,
+            DocumentNumber = resolvedDemand.DocumentNumber
         };
 
         var settings = await inventorySettings.Get(tenantId, body.LegalEntityId, cancellationToken);
@@ -501,7 +497,7 @@ internal static class ReservationsEndpoints
                         null,
                         reservationId,
                         Ownership: reservation.Ownership,
-                        OwnerPartyId: reservation.OwnerPartyId),
+                        OwnerPartyId: reservation.OwnerPartyId)
                 ]),
             cancellationToken);
 

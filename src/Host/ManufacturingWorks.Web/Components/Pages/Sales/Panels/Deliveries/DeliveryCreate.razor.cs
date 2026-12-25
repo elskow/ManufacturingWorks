@@ -7,9 +7,9 @@ namespace ManufacturingWorks.Web.Components.Pages.Sales.Panels.Deliveries;
 
 public partial class DeliveryCreate
 {
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
     [Parameter] public Guid? EntityId { get; set; }
 
@@ -39,10 +39,10 @@ public partial class DeliveryCreate
     private bool _pendingOpen;
 
     private IEnumerable<Warehouse> WarehousesForEntity =>
-        Warehouses.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code);
+        Warehouses.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code, StringComparer.Ordinal);
 
     private IEnumerable<SalesOrder> DeliverableOrders =>
-        Orders.Where(x => x.Status is "partially_reserved" or "reserved" or "partially_delivered" or "partially_invoiced").OrderBy(x => x.OrderNumber);
+        Orders.Where(x => x.Status is "partially_reserved" or "reserved" or "partially_delivered" or "partially_invoiced").OrderBy(x => x.OrderNumber, StringComparer.Ordinal);
 
     private IEnumerable<Warehouse> DeliveryWarehouses
     {
@@ -89,7 +89,7 @@ public partial class DeliveryCreate
         }
 
         _pendingOpen = false;
-        await CircuitClosed.IgnoreAsync(() => JS.InvokeVoidAsync("mwShell.openCreatePanel", "create-delivery").AsTask());
+        await CircuitClosed.IgnoreAsync(() => Js.InvokeVoidAsync("mwShell.openCreatePanel", "create-delivery").AsTask());
     }
 
     private async Task DeliveryOrderChangedAsync()
@@ -165,7 +165,7 @@ public partial class DeliveryCreate
                 LotId = line.LotId,
                 SerialId = line.SerialId,
                 LotTracked = SalesPanelHelpers.IsLotTracked(item),
-                SerialTracked = SalesPanelHelpers.IsSerialTracked(item),
+                SerialTracked = SalesPanelHelpers.IsSerialTracked(item)
             };
 
             if ((draft.LotTracked || draft.SerialTracked) && item is not null)
@@ -302,7 +302,7 @@ public partial class DeliveryCreate
             {
                 ["salesOrderLineId"] = draft.SalesOrderLineId,
                 ["quantity"] = new { value = quantityText, uom = draft.Uom },
-                ["storageLocationId"] = locationId,
+                ["storageLocationId"] = locationId
             };
 
             if (draft.LotId is { } lotId)
@@ -330,7 +330,7 @@ public partial class DeliveryCreate
             salesOrderId = order.Id,
             warehouseId,
             shipDate,
-            lines,
+            lines
         });
         _busy = false;
 

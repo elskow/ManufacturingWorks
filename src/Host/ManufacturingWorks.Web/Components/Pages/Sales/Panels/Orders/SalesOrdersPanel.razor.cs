@@ -1,3 +1,4 @@
+using System.Globalization;
 using ManufacturingWorks.Web.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -6,9 +7,9 @@ namespace ManufacturingWorks.Web.Components.Pages.Sales.Panels.Orders;
 
 public partial class SalesOrdersPanel
 {
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = null!;
 
     [Parameter] public Guid? EntityId { get; set; }
 
@@ -45,14 +46,14 @@ public partial class SalesOrdersPanel
     private Guid? _appliedOrderPreselect;
     private bool _loaded;
 
-    private bool _canOrderManage => Session.HasPermission("sales.order.manage");
+    private bool CanOrderManage => Session.HasPermission("sales.order.manage");
 
     private string CustomerLabel(Guid customerId) => SalesPanelHelpers.CustomerLabel(_partners, customerId);
 
     private void HandleRowKeyDown(KeyboardEventArgs e, Action select) => SalesPanelHelpers.HandleRowKeyDown(e, select);
 
     private IEnumerable<Warehouse> WarehousesForEntity =>
-        _warehouses.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code);
+        _warehouses.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code, StringComparer.Ordinal);
 
     private List<(string Status, int Count)> OrderStatusGroups =>
         _orders.GroupBy(order => order.Status)
@@ -290,7 +291,7 @@ public partial class SalesOrdersPanel
             "status" => order => order.Status,
             "requested" => order => order.RequestedDeliveryDate,
             "total" => order => order.TotalAmount.AmountValue,
-            _ => order => order.OrderDate,
+            _ => order => order.OrderDate
         };
 
         return _orderSortDescending
@@ -302,8 +303,8 @@ public partial class SalesOrdersPanel
         order.OrderNumber.Contains(query, StringComparison.OrdinalIgnoreCase)
         || CustomerLabel(order.CustomerId).Contains(query, StringComparison.OrdinalIgnoreCase)
         || Display.Label(order.Status).Contains(query, StringComparison.OrdinalIgnoreCase)
-        || order.OrderDate.ToString("yyyy-MM-dd").Contains(query, StringComparison.OrdinalIgnoreCase)
-        || order.RequestedDeliveryDate.ToString("yyyy-MM-dd").Contains(query, StringComparison.OrdinalIgnoreCase)
+        || order.OrderDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture).Contains(query, StringComparison.OrdinalIgnoreCase)
+        || order.RequestedDeliveryDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture).Contains(query, StringComparison.OrdinalIgnoreCase)
         || (order.CustomerPurchaseOrderNumber?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
         || Display.Money(order.TotalAmount).Contains(query, StringComparison.OrdinalIgnoreCase);
 
@@ -370,7 +371,7 @@ public partial class SalesOrdersPanel
                 salesOrderLineId = line.Id,
                 storageLocationId = locationId,
                 lotId = line.LotId,
-                serialId = line.SerialId,
+                serialId = line.SerialId
             });
         }
 
@@ -409,7 +410,7 @@ public partial class SalesOrdersPanel
                 salesOrderLineId = selection.SalesOrderLineId,
                 storageLocationId = selection.StorageLocationId,
                 lotId = selection.LotId,
-                serialId = selection.SerialId,
+                serialId = selection.SerialId
             })
             .ToList();
 

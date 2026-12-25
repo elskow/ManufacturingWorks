@@ -1,6 +1,5 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
-using ManufacturingWorks.Web.Components.Shared;
 using Microsoft.JSInterop;
 using ManufacturingWorks.Web.Services;
 
@@ -26,9 +25,9 @@ public partial class PurchaseOrderFromRequisitionCreate
 
     [Parameter] public EventCallback<PurchaseOrder> OnCreated { get; set; }
 
-    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private ApiClient Api { get; set; } = null!;
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
 
     private ApiProblem? _actionProblem;
     private bool _busy;
@@ -37,7 +36,7 @@ public partial class PurchaseOrderFromRequisitionCreate
     private string _orderCurrency = "";
     private string _orderTerms = "";
     private string _orderMirrorSalesOrderId = "";
-    private string _orderPromisedDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(14)).ToString("yyyy-MM-dd");
+    private string _orderPromisedDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(14)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private List<OrderLineDraft> _orderDraftLines = [];
     private Guid? _appliedRequisitionPreselect;
     private bool _openPanel;
@@ -76,7 +75,7 @@ public partial class PurchaseOrderFromRequisitionCreate
         }
 
         _openPanel = false;
-        await CircuitClosed.IgnoreAsync(() => JS.InvokeVoidAsync("mwShell.openCreatePanel", "create-po-requisition").AsTask());
+        await CircuitClosed.IgnoreAsync(() => Js.InvokeVoidAsync("mwShell.openCreatePanel", "create-po-requisition").AsTask());
     }
 
     private void RequisitionForOrderChanged()
@@ -104,7 +103,7 @@ public partial class PurchaseOrderFromRequisitionCreate
                 Uom = x.Quantity.Uom,
                 UnitPrice = "",
                 EstimatedUnitPrice = x.EstimatedUnitPrice.AmountValue.ToString("0.0000", CultureInfo.InvariantCulture),
-                TaxCode = "",
+                TaxCode = ""
             })
             .ToList();
     }
@@ -151,7 +150,7 @@ public partial class PurchaseOrderFromRequisitionCreate
                 ["itemId"] = draft.ItemId,
                 ["quantity"] = new { value = draft.Quantity, uom = draft.Uom },
                 ["taxCode"] = draft.TaxCode.Trim(),
-                ["promisedDate"] = _orderPromisedDate,
+                ["promisedDate"] = _orderPromisedDate
             };
 
             if (!string.IsNullOrWhiteSpace(draft.UnitPrice))
@@ -204,11 +203,11 @@ public partial class PurchaseOrderFromRequisitionCreate
                 {
                     type = "purchase_requisition",
                     documentId = requisition.Id,
-                    documentNumber = requisition.DocumentNumber,
+                    documentNumber = requisition.DocumentNumber
                 },
                 paymentTermsCode = NullIfEmpty(_orderTerms),
                 promisedDate = _orderPromisedDate,
-                lines,
+                lines
             },
             idempotencyKey: NewKey("purchase_order"));
 

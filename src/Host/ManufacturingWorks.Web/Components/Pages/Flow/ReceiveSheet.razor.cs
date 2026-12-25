@@ -1,13 +1,12 @@
+using System.Globalization;
 using ManufacturingWorks.Web.Services;
 using Microsoft.AspNetCore.Components;
-using Microsoft.JSInterop;
-using System.Globalization;
 
 namespace ManufacturingWorks.Web.Components.Pages.Flow;
 
 public partial class ReceiveSheet
 {
-    [Parameter, EditorRequired] public PurchaseOrder Order { get; set; } = default!;
+    [Parameter, EditorRequired] public PurchaseOrder Order { get; set; } = null!;
 
     [Parameter] public IReadOnlyList<Item> Items { get; set; } = [];
 
@@ -31,7 +30,7 @@ public partial class ReceiveSheet
 
     protected override async Task OnInitializedAsync()
     {
-        _receivedDate = (Today == default ? DateOnly.FromDateTime(DateTime.UtcNow) : Today).ToString("yyyy-MM-dd");
+        _receivedDate = (Today == default ? DateOnly.FromDateTime(DateTime.UtcNow) : Today).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         _itemById = Items.ToDictionary(item => item.Id);
         var needsItems = Order.Lines.Any(line => !_itemById.ContainsKey(line.ItemId));
 
@@ -262,7 +261,7 @@ public partial class ReceiveSheet
     }
 
     private static bool TryNonNegative(string? raw, out decimal value) =>
-        decimal.TryParse(raw?.Trim(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out value) && value >= 0;
+        decimal.TryParse(raw?.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out value) && value >= 0;
 
     private static ApiProblem Problem(string code, string detail, string field) =>
         new(code, detail, 422, new Dictionary<string, string> { [field] = detail });

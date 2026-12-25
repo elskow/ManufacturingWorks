@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
-using System.Text.Json;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
@@ -34,7 +33,7 @@ internal static class CreateWarehouse
                 new Dictionary<string, string>
                 {
                     ["facilityId"] = request.FacilityId.ToString(),
-                    ["legalEntityId"] = request.LegalEntityId.ToString(),
+                    ["legalEntityId"] = request.LegalEntityId.ToString()
                 });
         }
 
@@ -88,7 +87,7 @@ internal static class CreateWarehouse
             Code = code,
             Name = name,
             Status = PlatformStatuses.Active,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         var defaultLocation = new StorageLocation
@@ -101,7 +100,7 @@ internal static class CreateWarehouse
             Name = "Default",
             IsDefault = true,
             Status = PlatformStatuses.Active,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -355,7 +354,7 @@ internal static class PatchWarehouse
             FacilityId = facilityId,
             Status = status,
             DeactivatedAt = deactivatedAt,
-            Version = version + 1,
+            Version = version + 1
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -387,7 +386,7 @@ internal static class PatchWarehouse
                     Name = "Default",
                     IsDefault = true,
                     Status = PlatformStatuses.Active,
-                    CreatedAt = now,
+                    CreatedAt = now
                 };
 
                 database.StorageLocations.Add(createdDefault);
@@ -402,7 +401,7 @@ internal static class PatchWarehouse
                 {
                     Status = PlatformStatuses.Active,
                     DeactivatedAt = null,
-                    Version = defaultLocation.Version + 1,
+                    Version = defaultLocation.Version + 1
                 };
 
                 TenancySupport.AddStructureEvent(database, http, tenantId, "storage_location", defaultLocation.Id, defaultLocation.WarehouseId, "reactivated", warehouse.LegalEntityId, now);
@@ -428,7 +427,7 @@ internal static class PatchWarehouse
         _ => throw new Rejection(
             RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
             "status must be active or inactive.",
-            new Dictionary<string, string> { ["status"] = "active or inactive." }),
+            new Dictionary<string, string> { ["status"] = "active or inactive." })
     };
 }
 
@@ -546,7 +545,7 @@ internal static class WarehouseDeactivation
             {
                 Status = PlatformStatuses.Inactive,
                 DeactivatedAt = now,
-                Version = location.Version + 1,
+                Version = location.Version + 1
             };
 
             TenancySupport.AddStructureEvent(database, http, tenantId, "storage_location", location.Id, location.WarehouseId, "deactivated", legalEntityId, now);

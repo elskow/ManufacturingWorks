@@ -2,7 +2,7 @@
 
 @if (Actions.Count > 0)
 {
-    <Dropdown Trigger="@(new Trigger[] { Trigger.Click })"
+    <Dropdown Trigger="@(new[] { Trigger.Click })"
               Placement="Placement.BottomRight"
               OverlayClassName="mw-quick-create">
         <Overlay>
@@ -20,7 +20,7 @@
         </Overlay>
         <ChildContent>
             <button type="button" class="inline-grid size-8 cursor-pointer place-items-center rounded-control border-0 bg-transparent p-0 text-shell-ink hover:bg-surface pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="@UiText.T("Create new")" title="@UiText.T("Create new")">
-                <Blazicon Svg="@(Lucide.Plus.WithSize("17px"))" aria-hidden="true" focusable="false" />
+                <Blazicon Svg="@(Plus.WithSize("17px"))" aria-hidden="true" focusable="false" />
             </button>
         </ChildContent>
     </Dropdown>

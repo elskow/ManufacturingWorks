@@ -4,7 +4,6 @@ using System.Text;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 
 namespace ManufacturingWorks.Sales;
 

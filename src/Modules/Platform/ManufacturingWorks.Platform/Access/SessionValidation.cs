@@ -10,7 +10,7 @@ internal enum SessionValidationStatus
 {
     Active,
     Expired,
-    Revoked,
+    Revoked
 }
 
 internal sealed class SessionValidator(PlatformDbContext database, AuthOptions options)

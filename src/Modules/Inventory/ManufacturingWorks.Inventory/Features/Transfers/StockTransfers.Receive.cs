@@ -1,12 +1,10 @@
+using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Inventory;
 
@@ -123,7 +121,7 @@ internal static partial class StockTransfers
             Kind = ReceiveKind,
             IdempotencyKey = idempotencyKey,
             PostingId = stockTransferId,
-            CreatedAt = now,
+            CreatedAt = now
         };
 
         if (!await InventoryPostingKeys.TryReserveAsync(database, postingKey, cancellationToken))
@@ -145,7 +143,7 @@ internal static partial class StockTransfers
 
         var lockedBalances = new Dictionary<StockKey, StockBalance>();
 
-        foreach (var key in new[] { sourceKey, destinationKey }.OrderBy(x => x.Order))
+        foreach (var key in new[] { sourceKey, destinationKey }.OrderBy(x => x.Order, StringComparer.Ordinal))
         {
             lockedBalances[key] = await InventoryBalances.LockOneAsync(
                 database,
@@ -164,8 +162,8 @@ internal static partial class StockTransfers
                 "The in-transit source quantity no longer covers the transfer.",
                 new Dictionary<string, string>
                 {
-                    ["inTransit"] = transit.Quantity.ToString("0.000000"),
-                    ["requested"] = document.Line.Quantity.ToString("0.000000"),
+                    ["inTransit"] = transit.Quantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                    ["requested"] = document.Line.Quantity.ToString("0.000000", CultureInfo.InvariantCulture)
                 });
         }
 
@@ -183,7 +181,7 @@ internal static partial class StockTransfers
             Value = valuationValueAfter,
             AverageCost = quantityAfter == 0 ? 0 : average,
             Version = valuation.Version + 1,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
         var beforeValuation = valuation with { };
         InventoryValuations.Set(database, valuation, updatedValuation);
@@ -195,7 +193,7 @@ internal static partial class StockTransfers
             Quantity = Amounts.RoundQuantity(transit.Quantity - document.Line.Quantity),
             Value = Math.Max(0, Valuation.RoundValue(transit.Value - value)),
             AverageCost = transit.Quantity == document.Line.Quantity ? 0 : displayAverage,
-            Version = transit.Version + 1,
+            Version = transit.Version + 1
         };
 
         var updatedDestination = destination with
@@ -203,7 +201,7 @@ internal static partial class StockTransfers
             Quantity = Amounts.RoundQuantity(destination.Quantity + document.Line.Quantity),
             Value = Valuation.RoundValue(destination.Value + value),
             AverageCost = displayAverage,
-            Version = destination.Version + 1,
+            Version = destination.Version + 1
         };
 
         InventoryBalances.Set(database, transit, updatedTransit);
@@ -236,14 +234,14 @@ internal static partial class StockTransfers
                 document.Line.ItemId, document.Header.ToWarehouseId, toStorageLocationId,
                 document.Line.LotId, document.Line.SerialId, StockStatuses.Available,
                 document.Line.Quantity, unitCost, value, entity.BaseCurrency, actorUserId, eventId, correlationId, now,
-                document.Line.ToOwnership, document.Line.ToOwnerPartyId, receiptEntryId),
+                document.Line.ToOwnership, document.Line.ToOwnerPartyId, receiptEntryId)
         };
 
         var updatedHeader = document.Header with
         {
             Status = "received",
             ReceivedAt = now,
-            Version = version + 1,
+            Version = version + 1
         };
 
         var updatedLine = document.Line with { ReceiptPostingId = receiptPostingId };
@@ -269,7 +267,7 @@ internal static partial class StockTransfers
             PostedAt = now,
             ActorUserId = actorUserId,
             CorrelationId = correlationId,
-            IdempotencyKey = idempotencyKey,
+            IdempotencyKey = idempotencyKey
         });
 
         Outbox.Add(
@@ -298,7 +296,7 @@ internal static partial class StockTransfers
                     quantity = document.Line.Quantity,
                     unitCost,
                     value,
-                    occurredAt = now,
+                    occurredAt = now
                 },
                 now,
                 correlationId));

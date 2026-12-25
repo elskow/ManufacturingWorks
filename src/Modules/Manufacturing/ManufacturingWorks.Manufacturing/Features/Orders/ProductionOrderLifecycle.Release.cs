@@ -1,15 +1,11 @@
-using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json;
 using ManufacturingWorks.Contracts;
-using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Manufacturing;
 
@@ -261,7 +257,7 @@ internal static partial class ProductionOrderLifecycle
                     ScrapFactor = 0,
                     IssuePolicy = IssuePolicies.Manual,
                     ReservationId = null,
-                    RequiredDate = order.PlannedStart,
+                    RequiredDate = order.PlannedStart
                 };
 
             var requirements = existingMaterials.Count > 0
@@ -407,7 +403,7 @@ internal static partial class ProductionOrderLifecycle
                     ScrapFactor = line.ScrapFactor,
                     IssuePolicy = line.IssuePolicy,
                     ReservationId = null,
-                    RequiredDate = order.PlannedStart,
+                    RequiredDate = order.PlannedStart
                 })
                 .ToList();
 
@@ -551,7 +547,7 @@ internal static partial class ProductionOrderLifecycle
                             "Release validation failed: material warehouse or default storage location is missing.",
                             new Dictionary<string, string>(StringComparer.Ordinal)
                             {
-                                [$"{field}.warehouseId"] = "No warehouse or default storage location is available.",
+                                [$"{field}.warehouseId"] = "No warehouse or default storage location is available."
                             });
                     }
 
@@ -562,7 +558,7 @@ internal static partial class ProductionOrderLifecycle
                             "Release validation failed: material warehouse or default storage location is missing.",
                             new Dictionary<string, string>(StringComparer.Ordinal)
                             {
-                                [$"{field}.storageLocationId"] = "No default storage location is available.",
+                                [$"{field}.storageLocationId"] = "No default storage location is available."
                             });
                     }
 
@@ -644,7 +640,7 @@ internal static partial class ProductionOrderLifecycle
 
             var fields = new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["reservations"] = $"{rejection.Code}: {rejection.Message}",
+                ["reservations"] = $"{rejection.Code}: {rejection.Message}"
             };
             if (rejection.Fields is not null)
             {
@@ -731,7 +727,7 @@ internal static partial class ProductionOrderLifecycle
                 Status = OperationStatuses.Pending,
                 StartedAt = null,
                 CompletedAt = null,
-                OperatorUserId = null,
+                OperatorUserId = null
             })
             .ToList();
 
@@ -748,7 +744,7 @@ internal static partial class ProductionOrderLifecycle
                 {
                     LockedAt = now,
                     Version = revision.Version + 1,
-                    UpdatedAt = now,
+                    UpdatedAt = now
                 });
             }
 
@@ -760,7 +756,7 @@ internal static partial class ProductionOrderLifecycle
                 {
                     LockedAt = now,
                     Version = routingRevision.Version + 1,
-                    UpdatedAt = now,
+                    UpdatedAt = now
                 });
             }
 
@@ -774,7 +770,7 @@ internal static partial class ProductionOrderLifecycle
                 RoutingRevisionId = resolvedRoutingRevisionId,
                 DefinitionSnapshot = JsonSerializer.Serialize(snapshot, SnapshotJson),
                 ReleasedAt = now,
-                UpdatedAt = now,
+                UpdatedAt = now
             };
 
             database.Entry(order).CurrentValues.SetValues(updated);
@@ -820,14 +816,14 @@ internal static partial class ProductionOrderLifecycle
                         x.ItemId,
                         x.RequiredQuantity,
                         x.Uom,
-                        x.ReservationId,
+                        x.ReservationId
                     }),
                     operations = operations.Select(x => new
                     {
                         x.Sequence,
                         x.WorkCenterId,
-                        x.PlannedQuantity,
-                    }),
+                        x.PlannedQuantity
+                    })
                 },
                 now,
                 correlationId));
@@ -861,7 +857,7 @@ internal static partial class ProductionOrderLifecycle
                     materialLines = updatedMaterials.Count,
                     reservationCount = createdReservationIds.Count,
                     operationCount = operations.Count,
-                    materialRequest,
+                    materialRequest
                 }),
             cancellationToken);
 

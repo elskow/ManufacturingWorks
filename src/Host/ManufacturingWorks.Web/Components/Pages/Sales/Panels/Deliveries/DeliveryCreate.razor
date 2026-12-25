@@ -1,5 +1,5 @@
 <div class="mt-4">
-    <CreatePanel Compact Id="create-delivery" Label="@UiText.T("Create a delivery request")" Description="@UiText.T("Choose a sales order, warehouse, ship date, and reserved lines.")" Icon="Lucide.Truck">
+    <CreatePanel Compact Id="create-delivery" Label="@UiText.T("Create a delivery request")" Description="@UiText.T("Choose a sales order, warehouse, ship date, and reserved lines.")" Icon="Truck">
         <form @onsubmit="CreateDeliveryAsync" @onsubmit:preventDefault>
             <ProblemAlert Problem="@_problem" />
             <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
@@ -123,7 +123,7 @@
 
             <div class="mt-3 flex flex-wrap items-end gap-2">
                 <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
-                    <Blazicon Svg="@(Lucide.Truck.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                    <Blazicon Svg="@(Truck.WithSize("14px"))" aria-hidden="true" focusable="false" />
                     <span>@(_busy ? UiText.T("Working…") : UiText.T("Create delivery request"))</span>
                 </button>
             </div>

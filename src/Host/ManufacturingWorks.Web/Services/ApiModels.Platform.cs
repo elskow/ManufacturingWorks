@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text.Json.Serialization;
 
 namespace ManufacturingWorks.Web.Services;
 public sealed record Tenant(Guid Id, int Version, string LegalName, string CountryCode, string TimeZone, string BaseCurrency, string Status, DateTimeOffset ProvisionedAt);

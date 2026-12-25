@@ -1,10 +1,7 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Procurement;
 
@@ -55,7 +52,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
             Status = PurchaseOrderStatuses.Closed,
             ClosedAt = now,
             CloseReason = reason.Length == 0 ? null : reason,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         database.Entry(order).CurrentValues.SetValues(updated);
@@ -83,8 +80,8 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                         ordered = lines.Sum(x => x.OrderedQuantity),
                         received = lines.Sum(x => x.ReceivedQuantity),
                         cancelled = lines.Sum(x => x.CancelledQuantity),
-                        waived = lines.Sum(x => x.WaivedQuantity),
-                    },
+                        waived = lines.Sum(x => x.WaivedQuantity)
+                    }
                 },
                 now,
                 correlationId));
@@ -105,7 +102,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                     version = updated.Version,
                     closedAt = now,
                     closeReason = updated.CloseReason,
-                    shortClose,
+                    shortClose
                 }),
             cancellationToken);
 

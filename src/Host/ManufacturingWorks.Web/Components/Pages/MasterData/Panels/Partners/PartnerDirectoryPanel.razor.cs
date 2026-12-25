@@ -1,17 +1,5 @@
-using System.Globalization;
-using System.Net.Http;
-using System.Net.Http.Json;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.AspNetCore.Components.Forms;
-using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.Web.Virtualization;
-using Microsoft.JSInterop;
-using ManufacturingWorks.Web;
-using ManufacturingWorks.Web.Components;
-using ManufacturingWorks.Web.Components.Layout;
 using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
@@ -49,7 +37,7 @@ public partial class PartnerDirectoryPanel
             {
                 "active" => x.IsActive,
                 "inactive" => !x.IsActive,
-                _ => true,
+                _ => true
             })
             .Where(x => _roleFilter switch
             {
@@ -57,7 +45,7 @@ public partial class PartnerDirectoryPanel
                 "supplier" => x.IsSupplier,
                 "both" => x.IsCustomer && x.IsSupplier,
                 "none" => !x.IsCustomer && !x.IsSupplier,
-                _ => true,
+                _ => true
             })
             .Where(x => string.IsNullOrWhiteSpace(_search)
                 || x.Code.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase)

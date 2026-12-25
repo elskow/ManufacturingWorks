@@ -71,7 +71,7 @@ internal static class ItemsCreateEndpoint
             ShelfLifeDays = shelfLifeDays,
             IsActive = true,
             CreatedAt = now,
-            UpdatedAt = now,
+            UpdatedAt = now
         };
 
         var eventId = Guid.NewGuid();

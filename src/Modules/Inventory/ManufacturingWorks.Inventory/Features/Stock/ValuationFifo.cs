@@ -43,7 +43,8 @@ internal static class ValuationFifo
             throw new Rejection(
                 RejectionCodes.INVENTORY_QUANTITY_INVALID,
                 "A FIFO issue requires a positive quantity.",
-                new Dictionary<string, string> { ["quantity"] = required.ToString("0.000000", CultureInfo.InvariantCulture) });
+                "quantity",
+                required.ToString("0.000000", CultureInfo.InvariantCulture));
         }
 
         var allocations = new List<FifoAllocation>();

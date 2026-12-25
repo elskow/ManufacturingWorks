@@ -35,8 +35,6 @@ internal static class LotsEndpoint
         session.Demand(InventoryPermissions.StockRead);
 
         var tenantId = session.RequiredTenantId;
-        var limit = request.Limit();
-        var cursor = request.Cursor();
         var now = DateTimeOffset.UtcNow;
 
         var query = database.Lots
@@ -73,16 +71,7 @@ internal static class LotsEndpoint
             query = query.Where(x => x.ExpiresAt != null && x.ExpiresAt > threshold);
         }
 
-        if (cursor is { } after)
-        {
-            query = query.Where(x => x.Id > after);
-        }
-
-        var (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id), limit, cancellationToken);
-
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-            hasMore);
+        var (rows, page) = await InventoryQueries.PageByIdAsync(query, request, cancellationToken);
 
         return Results.Ok(new PageView<LotView>(
             rows.Select(row => new LotView(row.Id, row.ItemId, row.Code, row.ExpiresAt, row.CreatedAt)).ToList(),
@@ -101,8 +90,6 @@ internal static class LotsEndpoint
         session.Demand(InventoryPermissions.StockRead);
 
         var tenantId = session.RequiredTenantId;
-        var limit = request.Limit();
-        var cursor = request.Cursor();
 
         var query = database.SerialNumbers
             .AsNoTracking()
@@ -119,16 +106,7 @@ internal static class LotsEndpoint
             query = query.Where(x => x.Code.StartsWith(prefix));
         }
 
-        if (cursor is { } after)
-        {
-            query = query.Where(x => x.Id > after);
-        }
-
-        var (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id), limit, cancellationToken);
-
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-            hasMore);
+        var (rows, page) = await InventoryQueries.PageByIdAsync(query, request, cancellationToken);
 
         return Results.Ok(new PageView<SerialNumberView>(
             rows.Select(row => new SerialNumberView(row.Id, row.ItemId, row.Code, row.LotId, row.CreatedAt)).ToList(),

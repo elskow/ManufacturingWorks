@@ -48,8 +48,7 @@ internal static class StockAdjustmentsEndpoints
         if (existing is not null)
         {
             InventoryPostingKeys.EnsureCompatible(existing, fingerprint, idempotencyKey);
-            await AdjustmentAccounting.RetryAsync(database, legalEntities, accounting, tenantId, existing.PostingId, cancellationToken);
-            return Results.Ok(await ViewAdjustmentAsync(database, legalEntities, tenantId, existing.PostingId, cancellationToken));
+            return await ReplayAsync(database, legalEntities, accounting, tenantId, existing.PostingId, cancellationToken);
         }
 
         Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
@@ -62,7 +61,8 @@ internal static class StockAdjustmentsEndpoints
             throw new Rejection(
                 RejectionCodes.INVENTORY_EVIDENCE_ATTACHMENT_UNKNOWN,
                 "The evidence attachment does not exist in this tenant.",
-                new Dictionary<string, string> { ["evidenceAttachmentId"] = evidenceAttachmentId.ToString() });
+                "evidenceAttachmentId",
+                evidenceAttachmentId.ToString());
         }
 
         var status = StockStatusTransitions.EnsureKnown(body.StockStatus);
@@ -74,7 +74,8 @@ internal static class StockAdjustmentsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A reason code is required and may not exceed 48 characters.",
-                new Dictionary<string, string> { ["reasonCode"] = "Required, at most 48 characters." });
+                "reasonCode",
+                "Required, at most 48 characters.");
         }
 
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
@@ -146,8 +147,7 @@ internal static class StockAdjustmentsEndpoints
             var actual = await InventoryPostingKeys.FindAsync(database, tenantId, Kind, idempotencyKey, cancellationToken)
                 ?? throw new Rejection(RejectionCodes.INVENTORY_POSTING_REPLAY_FAILED, "The adjustment key exists without its adjustment.");
             InventoryPostingKeys.EnsureCompatible(actual, fingerprint, idempotencyKey);
-            await AdjustmentAccounting.RetryAsync(database, legalEntities, accounting, tenantId, actual.PostingId, cancellationToken);
-            return Results.Ok(await ViewAdjustmentAsync(database, legalEntities, tenantId, actual.PostingId, cancellationToken));
+            return await ReplayAsync(database, legalEntities, accounting, tenantId, actual.PostingId, cancellationToken);
         }
 
         var number = (await numbering.Allocate(
@@ -254,14 +254,7 @@ internal static class StockAdjustmentsEndpoints
                 }),
             cancellationToken);
 
-        if (outcome.Header.ValueDelta == 0)
-        {
-            await InventoryAccounting.MarkPostedAsync(database, outcome.Posting, outcome.Outbox, cancellationToken);
-        }
-        else if (string.Equals(outcome.Line.Ownership, StockOwnership.Owned, StringComparison.Ordinal))
-        {
-            await AdjustmentAccounting.PostAsync(accounting, database, entity, outcome, cancellationToken);
-        }
+        await AdjustmentAccounting.SettleAsync(database, accounting, entity, outcome, cancellationToken);
 
         return Results.Created(
             $"/api/v1/stock-adjustments/{outcome.Header.Id}",
@@ -289,7 +282,12 @@ internal static class StockAdjustmentsEndpoints
         var now = DateTimeOffset.UtcNow;
 
         var (header, line) = await LoadAsync(database, tenantId, stockAdjustmentId, cancellationToken);
-        await scopeAuthorizer.Demand(InventoryPermissions.AdjustApprove, header.LegalEntityId, cancellationToken);
+        await InventoryScope.DemandAsync(
+            scopeAuthorizer,
+            session,
+            InventoryPermissions.AdjustApprove,
+            header.LegalEntityId,
+            cancellationToken);
 
         var existingKey = await InventoryPostingKeys.FindAsync(database, tenantId, PostKind, idempotencyKey, cancellationToken);
 
@@ -300,7 +298,8 @@ internal static class StockAdjustmentsEndpoints
                 throw new Rejection(
                     RejectionCodes.INVENTORY_IDEMPOTENCY_KEY_REUSED,
                     "The idempotency key is already bound to another stock adjustment posting.",
-                    new Dictionary<string, string> { ["idempotencyKey"] = idempotencyKey });
+                    "idempotencyKey",
+                    idempotencyKey);
             }
 
             await AdjustmentAccounting.RetryAsync(database, legalEntities, accounting, tenantId, stockAdjustmentId, cancellationToken);
@@ -320,7 +319,8 @@ internal static class StockAdjustmentsEndpoints
             throw new Rejection(
                 RejectionCodes.INVENTORY_ADJUSTMENT_APPROVAL_REQUIRED,
                 $"The stock adjustment is {header.Status} and cannot be posted.",
-                new Dictionary<string, string> { ["status"] = header.Status });
+                "status",
+                header.Status);
         }
 
         var version = http.Request.RequireVersion(header.Version);
@@ -330,7 +330,8 @@ internal static class StockAdjustmentsEndpoints
             throw new Rejection(
                 RejectionCodes.INVENTORY_ADJUSTMENT_APPROVAL_REQUIRED,
                 "The stock adjustment has no approval instance.",
-                new Dictionary<string, string> { ["approvalInstanceId"] = "Required." });
+                "approvalInstanceId",
+                "Required.");
         }
 
         var approval = await approvalWorkflow.Get(approvalInstanceId, cancellationToken);
@@ -352,7 +353,8 @@ internal static class StockAdjustmentsEndpoints
             throw new Rejection(
                 RejectionCodes.INVENTORY_ADJUSTMENT_APPROVAL_REQUIRED,
                 "The stock adjustment approval was rejected.",
-                new Dictionary<string, string> { ["approvalInstanceId"] = approvalInstanceId.ToString() });
+                "approvalInstanceId",
+                approvalInstanceId.ToString());
         }
 
         if (!string.Equals(approval.Status, "approved", StringComparison.Ordinal)
@@ -393,7 +395,8 @@ internal static class StockAdjustmentsEndpoints
             throw new Rejection(
                 RejectionCodes.INVENTORY_ADJUSTMENT_APPROVAL_REQUIRED,
                 $"The stock adjustment is {lockedHeader.Status} and cannot be posted.",
-                new Dictionary<string, string> { ["status"] = lockedHeader.Status });
+                "status",
+                lockedHeader.Status);
         }
 
         if (lockedHeader.Version != version)
@@ -401,7 +404,8 @@ internal static class StockAdjustmentsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 $"The record is at version {lockedHeader.Version}.",
-                new Dictionary<string, string> { ["version"] = lockedHeader.Version.ToString() });
+                "version",
+                lockedHeader.Version.ToString());
         }
 
         var postingKey = new PostingKey
@@ -469,14 +473,7 @@ internal static class StockAdjustmentsEndpoints
                 outcome.Header),
             cancellationToken);
 
-        if (outcome.Header.ValueDelta == 0)
-        {
-            await InventoryAccounting.MarkPostedAsync(database, outcome.Posting, outcome.Outbox, cancellationToken);
-        }
-        else if (string.Equals(outcome.Line.Ownership, StockOwnership.Owned, StringComparison.Ordinal))
-        {
-            await AdjustmentAccounting.PostAsync(accounting, database, entity, outcome, cancellationToken);
-        }
+        await AdjustmentAccounting.SettleAsync(database, accounting, entity, outcome, cancellationToken);
 
         http.SetVersionHeader(outcome.Header.Version);
 
@@ -493,20 +490,14 @@ internal static class StockAdjustmentsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-
-        if (legalEntityId is { } entityId)
-        {
-            await scopeAuthorizer.Demand(InventoryPermissions.StockRead, entityId, cancellationToken);
-        }
-        else
-        {
-            session.Demand(InventoryPermissions.StockRead);
-        }
+        await InventoryScope.DemandAsync(
+            scopeAuthorizer,
+            session,
+            InventoryPermissions.StockRead,
+            legalEntityId,
+            cancellationToken);
 
         var tenantId = session.RequiredTenantId;
-        var limit = request.Limit();
-        var cursor = request.Cursor();
-
         var query = database.StockAdjustments
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId);
@@ -516,18 +507,7 @@ internal static class StockAdjustmentsEndpoints
             query = query.Where(x => x.LegalEntityId == entity);
         }
 
-        if (cursor is { } after)
-        {
-            query = query.Where(x => x.Id > after);
-        }
-
-        var (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id),
-        limit,
-        cancellationToken);
-
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-            hasMore);
+        var (rows, page) = await InventoryQueries.PageByIdAsync(query, request, cancellationToken);
 
         var adjustmentIds = rows.Select(x => x.Id).ToList();
         var lines = await database.StockAdjustmentLines
@@ -574,6 +554,19 @@ internal static class StockAdjustmentsEndpoints
         var entity = await legalEntities.Get(header.LegalEntityId, cancellationToken);
 
         return View(header, line, entity.BaseCurrency);
+    }
+
+    private static async Task<IResult> ReplayAsync(
+        InventoryDbContext database,
+        ILegalEntityDirectory legalEntities,
+        IAccountingPosting accounting,
+        Guid tenantId,
+        Guid adjustmentId,
+        CancellationToken cancellationToken)
+    {
+        await AdjustmentAccounting.RetryAsync(database, legalEntities, accounting, tenantId, adjustmentId, cancellationToken);
+
+        return Results.Ok(await ViewAdjustmentAsync(database, legalEntities, tenantId, adjustmentId, cancellationToken));
     }
 
     private static async Task RejectPendingAsync(

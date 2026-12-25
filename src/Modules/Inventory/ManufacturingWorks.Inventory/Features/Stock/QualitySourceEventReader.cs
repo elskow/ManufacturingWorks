@@ -117,6 +117,7 @@ public sealed class QualitySourceEventReader(
         _ => throw new Rejection(
             RejectionCodes.QUALITY_SOURCE_INVALID,
             "The source type is not supported.",
-            new Dictionary<string, string> { ["sourceType"] = sourceType.ToString() })
+            "sourceType",
+            sourceType.ToString())
     };
 }

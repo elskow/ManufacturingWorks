@@ -380,5 +380,6 @@ internal static class InventoryAccounting
         new(
             RejectionCodes.INVENTORY_ACCOUNTING_PENDING,
             "The stock posting is committed and its journal entry is pending.",
-            new Dictionary<string, string> { ["accountingCode"] = accountingCode });
+            "accountingCode",
+            accountingCode);
 }

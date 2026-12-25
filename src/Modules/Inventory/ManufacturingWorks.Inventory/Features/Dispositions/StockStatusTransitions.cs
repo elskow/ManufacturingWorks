@@ -22,7 +22,8 @@ internal static class StockStatusTransitions
             throw new Rejection(
                 RejectionCodes.INVENTORY_STOCK_STATUS_INVALID,
                 "The stock status is not one of the inventory statuses.",
-                new Dictionary<string, string> { ["stockStatus"] = normalized });
+                "stockStatus",
+                normalized);
         }
 
         return normalized;

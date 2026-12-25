@@ -66,7 +66,8 @@ internal static class ReservationsEndpoints
             throw new Rejection(
                 RejectionCodes.INVENTORY_DEMAND_INVALID,
                 "The demand document does not resolve through a registered demand source.",
-                new Dictionary<string, string> { ["demandRef"] = "Unknown demand module or document." });
+                "demandRef",
+                "Unknown demand module or document.");
         }
 
         var resolvedDocuments = await source.Find(
@@ -168,15 +169,12 @@ internal static class ReservationsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-
-        if (legalEntityId is { } entityId)
-        {
-            await scopeAuthorizer.Demand(InventoryPermissions.ReservationManage, entityId, cancellationToken);
-        }
-        else
-        {
-            session.Demand(InventoryPermissions.ReservationManage);
-        }
+        await InventoryScope.DemandAsync(
+            scopeAuthorizer,
+            session,
+            InventoryPermissions.ReservationManage,
+            legalEntityId,
+            cancellationToken);
 
         var query = database.Reservations
             .AsNoTracking()
@@ -212,21 +210,10 @@ internal static class ReservationsEndpoints
             }
         }
 
-        var limit = request.Limit();
-        var cursor = request.Cursor();
-
-        if (cursor is { } after)
-        {
-            query = query.Where(x => x.Id > after);
-        }
-
-        var (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id),
-        limit,
-        cancellationToken);
-
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-            hasMore);
+        var (rows, page) = await InventoryQueries.PageByIdAsync(
+            query,
+            request,
+            cancellationToken);
 
         var demandNumbers = await ResolveDemandNumbersAsync(
             rows,
@@ -280,10 +267,16 @@ internal static class ReservationsEndpoints
             throw new Rejection(
                 RejectionCodes.INVENTORY_STOCK_KEY_INCOMPLETE,
                 "legalEntityId is required for a demand search.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+                "legalEntityId",
+                "Required.");
         }
 
-        await scopeAuthorizer.Demand(InventoryPermissions.ReservationManage, legalEntityId.Value, cancellationToken);
+        await InventoryScope.DemandAsync(
+            scopeAuthorizer,
+            session,
+            InventoryPermissions.ReservationManage,
+            legalEntityId,
+            cancellationToken);
         var tenantId = session.RequiredTenantId;
         var limit = request.Limit();
         var documents = new List<ReservationDemandDocument>();
@@ -377,7 +370,8 @@ internal static class ReservationsEndpoints
                 throw new Rejection(
                     RejectionCodes.INVENTORY_IDEMPOTENCY_KEY_REUSED,
                     "The idempotency key is already bound to another reservation release.",
-                    new Dictionary<string, string> { ["idempotencyKey"] = idempotencyKey });
+                    "idempotencyKey",
+                    idempotencyKey);
             }
 
             http.SetVersionHeader(reservation.Version);
@@ -435,7 +429,8 @@ internal static class ReservationsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "An issue body is required to consume a reservation.",
-                new Dictionary<string, string> { ["body"] = "Required." });
+                "body",
+                "Required.");
         }
 
         var session = principal.Session();
@@ -452,7 +447,8 @@ internal static class ReservationsEndpoints
             throw new Rejection(
                 RejectionCodes.INVENTORY_QUANTITY_INVALID,
                 "A decimal quantity is required.",
-                new Dictionary<string, string> { ["quantity"] = "A decimal quantity is required." });
+                "quantity",
+                "A decimal quantity is required.");
         }
 
         var quantity = Amounts.RoundQuantity(rawQuantity);
@@ -462,7 +458,8 @@ internal static class ReservationsEndpoints
             throw new Rejection(
                 RejectionCodes.INVENTORY_QUANTITY_INVALID,
                 "A reservation consumption requires a positive quantity.",
-                new Dictionary<string, string> { ["quantity"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture) });
+                "quantity",
+                quantity.ToString("0.000000", CultureInfo.InvariantCulture));
         }
 
         var uom = string.IsNullOrWhiteSpace(body.Uom) ? reservation.Uom : body.Uom.Trim();
@@ -472,7 +469,8 @@ internal static class ReservationsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A unit of measure may not exceed 16 characters.",
-                new Dictionary<string, string> { ["uom"] = "At most 16 characters." });
+                "uom",
+                "At most 16 characters.");
         }
 
         var source = InventoryFormat.ParseDocument(body.Source, "source");

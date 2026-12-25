@@ -59,7 +59,8 @@ internal static class CycleCounts
             throw new Rejection(
                 RejectionCodes.INVENTORY_POSTING_EMPTY,
                 "A cycle count requires at least one line.",
-                new Dictionary<string, string> { ["lines"] = "At least one line is required." });
+                "lines",
+                "At least one line is required.");
         }
 
         var fingerprint = InventoryPostingKeys.Fingerprint(body);
@@ -112,7 +113,8 @@ internal static class CycleCounts
                 throw new Rejection(
                     RejectionCodes.INVENTORY_QUANTITY_INVALID,
                     "A counted quantity cannot be negative.",
-                    new Dictionary<string, string> { ["countedQuantity"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture) });
+                    "countedQuantity",
+                    quantity.ToString("0.000000", CultureInfo.InvariantCulture));
             }
 
             var (ownership, ownerPartyId) = await StockOwnership.ResolveAsync(
@@ -156,7 +158,8 @@ internal static class CycleCounts
                 throw new Rejection(
                     RejectionCodes.INVENTORY_CYCLE_COUNT_DUPLICATE_KEY,
                     "A cycle count may contain one line per stock key.",
-                    new Dictionary<string, string> { ["itemId"] = line.ItemId.ToString() });
+                    "itemId",
+                    line.ItemId.ToString());
             }
 
             resolved.Add(new CycleCountLine
@@ -204,15 +207,7 @@ internal static class CycleCounts
         for (var index = 0; index < resolved.Count; index++)
         {
             var line = resolved[index];
-            var key = new StockKey(
-                line.ItemId,
-                body.WarehouseId,
-                storageLocationId,
-                line.LotId,
-                line.SerialId,
-                line.StockStatus,
-                line.Ownership,
-                line.OwnerPartyId);
+            var key = Key(line, body.WarehouseId, storageLocationId);
             var projected = projectedByKey.GetValueOrDefault(key);
 
             resolved[index] = line with
@@ -246,66 +241,25 @@ internal static class CycleCounts
         }
 
         var drafts = new List<PendingAdjustmentDraft>();
-        var orderedLines = resolved
-            .OrderBy(x => x.ItemId)
-            .ThenBy(x => x.LotId?.ToString("N") ?? "", StringComparer.Ordinal)
-            .ThenBy(x => x.SerialId?.ToString("N") ?? "", StringComparer.Ordinal)
-            .ThenBy(x => x.StockStatus, StringComparer.Ordinal)
-            .ThenBy(x => x.Ownership, StringComparer.Ordinal)
-            .ThenBy(x => x.OwnerPartyId?.ToString("N") ?? "", StringComparer.Ordinal)
-            .ThenBy(x => x.Id)
-            .ToList();
+        var orderedLines = Ordered(resolved);
 
         foreach (var line in orderedLines)
         {
-            var key = new StockKey(
-                line.ItemId,
-                body.WarehouseId,
-                storageLocationId,
-                line.LotId,
-                line.SerialId,
-                line.StockStatus,
-                line.Ownership,
-                line.OwnerPartyId);
-            var current = await EnsureReconciledAsync(database, tenantId, body.LegalEntityId, key, cancellationToken);
-
-            if (current != line.ProjectedQuantity)
-            {
-                throw new Rejection(
-                    RejectionCodes.INVENTORY_LEDGER_PROJECTION_MISMATCH,
-                    "The projected quantity changed since the count was recorded.",
-                    new Dictionary<string, string>
-                    {
-                        ["itemId"] = line.ItemId.ToString(),
-                        ["recorded"] = line.ProjectedQuantity.ToString("0.000000", CultureInfo.InvariantCulture),
-                        ["current"] = current.ToString("0.000000", CultureInfo.InvariantCulture)
-                    });
-            }
+            var key = Key(line, body.WarehouseId, storageLocationId);
+            await EnsureProjectionAsync(
+                database,
+                tenantId,
+                body.LegalEntityId,
+                key,
+                line.ProjectedQuantity,
+                cancellationToken);
 
             if (line.DifferenceQuantity == 0)
             {
                 continue;
             }
 
-            var adjustmentId = Guid.NewGuid();
-            var instruction = new AdjustmentInstruction(
-                adjustmentId,
-                Guid.NewGuid(),
-                body.LegalEntityId,
-                line.ItemId,
-                body.WarehouseId,
-                storageLocationId,
-                line.LotId,
-                line.SerialId,
-                line.StockStatus,
-                line.DifferenceQuantity,
-                line.Uom,
-                "cycle_count",
-                null,
-                null,
-                $"cycle:{countId:N}:{line.Id:N}",
-                line.Ownership,
-                line.OwnerPartyId);
+            var instruction = Instruction(body.LegalEntityId, body.WarehouseId, storageLocationId, countId, line);
             var preview = await AdjustmentPoster.PrepareAsync(database, instruction, tenantId, now, cancellationToken);
             drafts.Add(new PendingAdjustmentDraft(line.Id, instruction, preview));
         }
@@ -413,14 +367,7 @@ internal static class CycleCounts
 
         foreach (var outcome in outcomes)
         {
-            if (outcome.Header.ValueDelta == 0)
-            {
-                await InventoryAccounting.MarkPostedAsync(database, outcome.Posting, outcome.Outbox, cancellationToken);
-            }
-            else if (string.Equals(outcome.Line.Ownership, StockOwnership.Owned, StringComparison.Ordinal))
-            {
-                await AdjustmentAccounting.PostAsync(accounting, database, entity, outcome, cancellationToken);
-            }
+            await AdjustmentAccounting.SettleAsync(database, accounting, entity, outcome, cancellationToken);
         }
 
         await auditTrail.Append(
@@ -456,7 +403,12 @@ internal static class CycleCounts
             .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == cycleCountId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No cycle count matches the identifier.");
 
-        await scopeAuthorizer.Demand(InventoryPermissions.AdjustApprove, initial.LegalEntityId, cancellationToken);
+        await InventoryScope.DemandAsync(
+            scopeAuthorizer,
+            session,
+            InventoryPermissions.AdjustApprove,
+            initial.LegalEntityId,
+            cancellationToken);
 
         var existing = await InventoryPostingKeys.FindAsync(database, tenantId, PostKind, idempotencyKey, cancellationToken);
 
@@ -467,7 +419,8 @@ internal static class CycleCounts
                 throw new Rejection(
                     RejectionCodes.INVENTORY_IDEMPOTENCY_KEY_REUSED,
                     "The idempotency key is already bound to another cycle count posting.",
-                    new Dictionary<string, string> { ["idempotencyKey"] = idempotencyKey });
+                    "idempotencyKey",
+                    idempotencyKey);
             }
 
             await RetryAccountingAsync(database, legalEntities, accounting, tenantId, cycleCountId, cancellationToken);
@@ -487,7 +440,8 @@ internal static class CycleCounts
             throw new Rejection(
                 RejectionCodes.INVENTORY_ADJUSTMENT_APPROVAL_REQUIRED,
                 $"The cycle count is {initial.Status} and cannot be posted.",
-                new Dictionary<string, string> { ["status"] = initial.Status });
+                "status",
+                initial.Status);
         }
 
         var version = http.Request.RequireVersion(initial.Version);
@@ -497,7 +451,8 @@ internal static class CycleCounts
             throw new Rejection(
                 RejectionCodes.INVENTORY_ADJUSTMENT_APPROVAL_REQUIRED,
                 "The cycle count has no approval instance.",
-                new Dictionary<string, string> { ["approvalInstanceId"] = "Required." });
+                "approvalInstanceId",
+                "Required.");
         }
 
         var approval = await approvalWorkflow.Get(approvalInstanceId, cancellationToken);
@@ -519,7 +474,8 @@ internal static class CycleCounts
             throw new Rejection(
                 RejectionCodes.INVENTORY_ADJUSTMENT_APPROVAL_REQUIRED,
                 "The cycle count approval was rejected.",
-                new Dictionary<string, string> { ["approvalInstanceId"] = approvalInstanceId.ToString() });
+                "approvalInstanceId",
+                approvalInstanceId.ToString());
         }
 
         if (!string.Equals(approval.Status, "approved", StringComparison.Ordinal)
@@ -560,7 +516,8 @@ internal static class CycleCounts
             throw new Rejection(
                 RejectionCodes.INVENTORY_ADJUSTMENT_APPROVAL_REQUIRED,
                 $"The cycle count is {count.Status} and cannot be posted.",
-                new Dictionary<string, string> { ["status"] = count.Status });
+                "status",
+                count.Status);
         }
 
         if (count.Version != version)
@@ -568,7 +525,8 @@ internal static class CycleCounts
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 $"The record is at version {count.Version}.",
-                new Dictionary<string, string> { ["version"] = count.Version.ToString() });
+                "version",
+                count.Version.ToString());
         }
 
         var postingKey = new PostingKey
@@ -594,69 +552,33 @@ internal static class CycleCounts
             .OrderBy(x => x.Id)
             .ToListAsync(cancellationToken);
         var outcomes = new List<AdjustmentOutcome>();
-        var orderedLines = lines
-            .OrderBy(x => x.ItemId)
-            .ThenBy(x => x.LotId?.ToString("N") ?? "", StringComparer.Ordinal)
-            .ThenBy(x => x.SerialId?.ToString("N") ?? "", StringComparer.Ordinal)
-            .ThenBy(x => x.StockStatus, StringComparer.Ordinal)
-            .ThenBy(x => x.Ownership, StringComparer.Ordinal)
-            .ThenBy(x => x.OwnerPartyId?.ToString("N") ?? "", StringComparer.Ordinal)
-            .ThenBy(x => x.Id)
-            .ToList();
+        var orderedLines = Ordered(lines);
 
         foreach (var line in orderedLines)
         {
-            var key = new StockKey(
-                line.ItemId,
-                count.WarehouseId,
-                count.StorageLocationId,
-                line.LotId,
-                line.SerialId,
-                line.StockStatus,
-                line.Ownership,
-                line.OwnerPartyId);
-            var current = await EnsureReconciledAsync(database, tenantId, count.LegalEntityId, key, cancellationToken);
-
-            if (current != line.ProjectedQuantity)
-            {
-                throw new Rejection(
-                    RejectionCodes.INVENTORY_LEDGER_PROJECTION_MISMATCH,
-                    "The projected quantity changed since the count was recorded.",
-                    new Dictionary<string, string>
-                    {
-                        ["itemId"] = line.ItemId.ToString(),
-                        ["recorded"] = line.ProjectedQuantity.ToString("0.000000", CultureInfo.InvariantCulture),
-                        ["current"] = current.ToString("0.000000", CultureInfo.InvariantCulture)
-                    });
-            }
+            var key = Key(line, count.WarehouseId, count.StorageLocationId);
+            await EnsureProjectionAsync(
+                database,
+                tenantId,
+                count.LegalEntityId,
+                key,
+                line.ProjectedQuantity,
+                cancellationToken);
 
             if (line.DifferenceQuantity == 0)
             {
                 continue;
             }
 
-            var adjustmentId = Guid.NewGuid();
             var adjustmentNumber = (await numbering.Allocate(
                 new DocumentNumberRequest("Inventory", "stock_adjustment", count.LegalEntityId),
                 cancellationToken)).Value;
-            var instruction = new AdjustmentInstruction(
-                adjustmentId,
-                Guid.NewGuid(),
+            var instruction = Instruction(
                 count.LegalEntityId,
-                line.ItemId,
                 count.WarehouseId,
                 count.StorageLocationId,
-                line.LotId,
-                line.SerialId,
-                line.StockStatus,
-                line.DifferenceQuantity,
-                line.Uom,
-                "cycle_count",
-                null,
-                null,
-                $"cycle:{cycleCountId:N}:{line.Id:N}",
-                line.Ownership,
-                line.OwnerPartyId);
+                cycleCountId,
+                line);
             var outcome = await AdjustmentPoster.PostAsync(
                 database,
                 instruction,
@@ -688,14 +610,7 @@ internal static class CycleCounts
 
         foreach (var outcome in outcomes)
         {
-            if (outcome.Header.ValueDelta == 0)
-            {
-                await InventoryAccounting.MarkPostedAsync(database, outcome.Posting, outcome.Outbox, cancellationToken);
-            }
-            else if (string.Equals(outcome.Line.Ownership, StockOwnership.Owned, StringComparison.Ordinal))
-            {
-                await AdjustmentAccounting.PostAsync(accounting, database, entity, outcome, cancellationToken);
-            }
+            await AdjustmentAccounting.SettleAsync(database, accounting, entity, outcome, cancellationToken);
         }
 
         await auditTrail.Append(
@@ -722,20 +637,14 @@ internal static class CycleCounts
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-
-        if (legalEntityId is { } entityId)
-        {
-            await scopeAuthorizer.Demand(InventoryPermissions.StockRead, entityId, cancellationToken);
-        }
-        else
-        {
-            session.Demand(InventoryPermissions.StockRead);
-        }
+        await InventoryScope.DemandAsync(
+            scopeAuthorizer,
+            session,
+            InventoryPermissions.StockRead,
+            legalEntityId,
+            cancellationToken);
 
         var tenantId = session.RequiredTenantId;
-        var limit = request.Limit();
-        var cursor = request.Cursor();
-
         var query = database.CycleCounts
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId);
@@ -745,18 +654,7 @@ internal static class CycleCounts
             query = query.Where(x => x.LegalEntityId == entity);
         }
 
-        if (cursor is { } after)
-        {
-            query = query.Where(x => x.Id > after);
-        }
-
-        var (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id),
-        limit,
-        cancellationToken);
-
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-            hasMore);
+        var (rows, page) = await InventoryQueries.PageByIdAsync(query, request, cancellationToken);
 
         var countIds = rows.Select(x => x.Id).ToList();
         var allLines = await database.CycleCountLines
@@ -863,6 +761,75 @@ internal static class CycleCounts
         }
 
         return balance.Quantity;
+    }
+
+    private static List<CycleCountLine> Ordered(IEnumerable<CycleCountLine> lines) =>
+        lines
+            .OrderBy(x => x.ItemId)
+            .ThenBy(x => x.LotId?.ToString("N") ?? "", StringComparer.Ordinal)
+            .ThenBy(x => x.SerialId?.ToString("N") ?? "", StringComparer.Ordinal)
+            .ThenBy(x => x.StockStatus, StringComparer.Ordinal)
+            .ThenBy(x => x.Ownership, StringComparer.Ordinal)
+            .ThenBy(x => x.OwnerPartyId?.ToString("N") ?? "", StringComparer.Ordinal)
+            .ThenBy(x => x.Id)
+            .ToList();
+
+    private static StockKey Key(CycleCountLine line, Guid warehouseId, Guid storageLocationId) => new(
+        line.ItemId,
+        warehouseId,
+        storageLocationId,
+        line.LotId,
+        line.SerialId,
+        line.StockStatus,
+        line.Ownership,
+        line.OwnerPartyId);
+
+    private static AdjustmentInstruction Instruction(
+        Guid legalEntityId,
+        Guid warehouseId,
+        Guid storageLocationId,
+        Guid cycleCountId,
+        CycleCountLine line) => new(
+        Guid.NewGuid(),
+        Guid.NewGuid(),
+        legalEntityId,
+        line.ItemId,
+        warehouseId,
+        storageLocationId,
+        line.LotId,
+        line.SerialId,
+        line.StockStatus,
+        line.DifferenceQuantity,
+        line.Uom,
+        "cycle_count",
+        null,
+        null,
+        $"cycle:{cycleCountId:N}:{line.Id:N}",
+        line.Ownership,
+        line.OwnerPartyId);
+
+    private static async Task EnsureProjectionAsync(
+        InventoryDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        StockKey key,
+        decimal projectedQuantity,
+        CancellationToken cancellationToken)
+    {
+        var current = await EnsureReconciledAsync(database, tenantId, legalEntityId, key, cancellationToken);
+
+        if (current != projectedQuantity)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_LEDGER_PROJECTION_MISMATCH,
+                "The projected quantity changed since the count was recorded.",
+                new Dictionary<string, string>
+                {
+                    ["itemId"] = key.ItemId.ToString(),
+                    ["recorded"] = projectedQuantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                    ["current"] = current.ToString("0.000000", CultureInfo.InvariantCulture)
+                });
+        }
     }
 
     private static Rejection Mismatch(StockKey key, decimal ledgerQuantity, decimal projectedQuantity) => new(

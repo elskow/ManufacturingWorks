@@ -282,14 +282,16 @@ public sealed class OpeningStockImportHandler(
                     ?? throw new Rejection(
                         RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                         $"Warehouse {key.Code} does not exist for this legal entity.",
-                        new Dictionary<string, string> { ["warehouseCode"] = key.Code });
+                        "warehouseCode",
+                        key.Code);
 
                 if (!warehouse.IsActive)
                 {
                     throw new Rejection(
                         RejectionCodes.INVENTORY_LOCATION_INVALID,
                         "The warehouse is not active.",
-                        new Dictionary<string, string> { ["warehouseCode"] = key.Code });
+                        "warehouseCode",
+                        key.Code);
                 }
 
                 await scopeAuthorizer.DemandWarehouse(
@@ -329,14 +331,16 @@ public sealed class OpeningStockImportHandler(
                         ?? throw new Rejection(
                             RejectionCodes.INVENTORY_LOCATION_INVALID,
                             $"Storage location {locationCode} does not exist for the warehouse.",
-                            new Dictionary<string, string> { ["storageLocationCode"] = locationCode });
+                            "storageLocationCode",
+                            locationCode);
 
                     if (!location.IsActive || location.WarehouseId != key.WarehouseId)
                     {
                         throw new Rejection(
                             RejectionCodes.INVENTORY_LOCATION_INVALID,
                             "The storage location is inactive or belongs to another warehouse.",
-                            new Dictionary<string, string> { ["storageLocationCode"] = locationCode });
+                            "storageLocationCode",
+                            locationCode);
                     }
 
                     locationId = location.StorageLocationId;
@@ -348,7 +352,8 @@ public sealed class OpeningStockImportHandler(
                         ?? throw new Rejection(
                             RejectionCodes.INVENTORY_LOCATION_INVALID,
                             "The warehouse has no active default storage location.",
-                            new Dictionary<string, string> { ["warehouseCode"] = "No default location." });
+                            "warehouseCode",
+                            "No default location.");
                 }
 
                 locationsByKey[key] = locationId;
@@ -533,7 +538,8 @@ public sealed class OpeningStockImportHandler(
                     throw new Rejection(
                         RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                         "The converted quantity must be greater than zero.",
-                        new Dictionary<string, string> { ["quantity"] = "Greater than zero." });
+                        "quantity",
+                        "Greater than zero.");
                 }
             }
             catch (Rejection rejection)
@@ -584,7 +590,8 @@ public sealed class OpeningStockImportHandler(
             throw new Rejection(
                 RejectionCodes.INVENTORY_LOT_NOT_APPLICABLE,
                 $"Item {item.Code} is not lot-tracked.",
-                new Dictionary<string, string> { ["lotCode"] = "The item is not lot-tracked." });
+                "lotCode",
+                "The item is not lot-tracked.");
         }
 
         if (item.Tracking.LotTracked && row.LotCode is null)
@@ -592,7 +599,8 @@ public sealed class OpeningStockImportHandler(
             throw new Rejection(
                 RejectionCodes.INVENTORY_LOT_REQUIRED,
                 $"Item {item.Code} requires a lot code.",
-                new Dictionary<string, string> { ["lotCode"] = "Required for a lot-tracked item." });
+                "lotCode",
+                "Required for a lot-tracked item.");
         }
 
         if (row.LotExpiresAt is { } expiry)
@@ -602,7 +610,8 @@ public sealed class OpeningStockImportHandler(
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "lotExpiryDate requires a lotCode.",
-                    new Dictionary<string, string> { ["lotExpiryDate"] = "Provide lotCode." });
+                    "lotExpiryDate",
+                    "Provide lotCode.");
             }
 
             if (expiry < now)
@@ -610,7 +619,8 @@ public sealed class OpeningStockImportHandler(
                 throw new Rejection(
                     RejectionCodes.INVENTORY_LOT_EXPIRED,
                     "The lot expiry date is in the past.",
-                    new Dictionary<string, string> { ["lotExpiryDate"] = "A future date." });
+                    "lotExpiryDate",
+                    "A future date.");
             }
         }
 
@@ -619,7 +629,8 @@ public sealed class OpeningStockImportHandler(
             throw new Rejection(
                 RejectionCodes.INVENTORY_LOT_EXPIRED,
                 "An expiry-controlled item requires a future lot expiry date.",
-                new Dictionary<string, string> { ["lotExpiryDate"] = "Required for an expiry-controlled item." });
+                "lotExpiryDate",
+                "Required for an expiry-controlled item.");
         }
 
         if (!item.Tracking.SerialTracked && row.SerialCode is not null)
@@ -627,7 +638,8 @@ public sealed class OpeningStockImportHandler(
             throw new Rejection(
                 RejectionCodes.INVENTORY_SERIAL_NOT_APPLICABLE,
                 $"Item {item.Code} is not serial-tracked.",
-                new Dictionary<string, string> { ["serialCode"] = "The item is not serial-tracked." });
+                "serialCode",
+                "The item is not serial-tracked.");
         }
 
         if (item.Tracking.SerialTracked && row.SerialCode is null)
@@ -635,7 +647,8 @@ public sealed class OpeningStockImportHandler(
             throw new Rejection(
                 RejectionCodes.INVENTORY_SERIAL_REQUIRED,
                 $"Item {item.Code} requires a serial number.",
-                new Dictionary<string, string> { ["serialCode"] = "Required for a serial-tracked item." });
+                "serialCode",
+                "Required for a serial-tracked item.");
         }
 
         if (item.Tracking.SerialTracked && baseQuantity != 1m)
@@ -643,7 +656,8 @@ public sealed class OpeningStockImportHandler(
             throw new Rejection(
                 RejectionCodes.INVENTORY_SERIAL_QUANTITY_INVALID,
                 "A serial-tracked line carries a quantity of exactly one.",
-                new Dictionary<string, string> { ["quantity"] = Amounts.RoundQuantity(baseQuantity).ToString(CultureInfo.InvariantCulture) });
+                "quantity",
+                Amounts.RoundQuantity(baseQuantity).ToString(CultureInfo.InvariantCulture));
         }
 
         if (row.SerialCode is { } serialCode)
@@ -653,7 +667,8 @@ public sealed class OpeningStockImportHandler(
                 throw new Rejection(
                     RejectionCodes.INVENTORY_SERIAL_DUPLICATE,
                     $"Serial number {serialCode} already exists for the item.",
-                    new Dictionary<string, string> { ["serialCode"] = "Already exists." });
+                    "serialCode",
+                    "Already exists.");
             }
 
             if (!seenSerials.Add((item.ItemId, serialCode)))
@@ -661,7 +676,8 @@ public sealed class OpeningStockImportHandler(
                 throw new Rejection(
                     RejectionCodes.INVENTORY_SERIAL_DUPLICATE,
                     $"Serial number {serialCode} repeats within the file.",
-                    new Dictionary<string, string> { ["serialCode"] = "Repeats in the file." });
+                    "serialCode",
+                    "Repeats in the file.");
             }
         }
     }
@@ -679,7 +695,8 @@ public sealed class OpeningStockImportHandler(
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "quantity must be greater than zero.",
-                new Dictionary<string, string> { ["quantity"] = "Greater than zero." });
+                "quantity",
+                "Greater than zero.");
         }
 
         var uom = ImportParsing.OptionalText(row.Value("uom"), "uom", 16)?.ToUpperInvariant();
@@ -690,7 +707,8 @@ public sealed class OpeningStockImportHandler(
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "unitCost may not be negative.",
-                new Dictionary<string, string> { ["unitCost"] = "Not negative." });
+                "unitCost",
+                "Not negative.");
         }
 
         var unitCost = Valuation.RoundValue(rawUnitCost);
@@ -710,7 +728,8 @@ public sealed class OpeningStockImportHandler(
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "Opening stock may be available, quality_hold, or blocked.",
-                new Dictionary<string, string> { ["stockStatus"] = "available, quality_hold, or blocked." });
+                "stockStatus",
+                "available, quality_hold, or blocked.");
         }
 
         return new OpeningStockRow(

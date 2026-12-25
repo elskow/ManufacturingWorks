@@ -55,7 +55,8 @@ internal static class PickTaskEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "quantity must be zero or more.",
-                new Dictionary<string, string> { ["quantity"] = "Zero or more." });
+                "quantity",
+                "Zero or more.");
         }
 
         var preferredText = request.Query["preferredLocationId"].ToString();
@@ -120,7 +121,12 @@ internal static class PickTaskEndpoints
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
 
-        await scopeAuthorizer.Demand(InventoryPermissions.StockPost, request.LegalEntityId, cancellationToken);
+        await InventoryScope.DemandAsync(
+            scopeAuthorizer,
+            session,
+            InventoryPermissions.StockPost,
+            request.LegalEntityId,
+            cancellationToken);
 
         var quantity = Amounts.RoundQuantity(request.Quantity);
 
@@ -129,7 +135,8 @@ internal static class PickTaskEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A pick task quantity must be greater than zero.",
-                new Dictionary<string, string> { ["quantity"] = "Greater than zero." });
+                "quantity",
+                "Greater than zero.");
         }
 
         var catalog = await InventoryItems.SnapshotsAsync(items, tenantId, [request.ItemId], cancellationToken);
@@ -228,14 +235,20 @@ internal static class PickTaskEndpoints
             .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == pickTaskId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No pick task matches the identifier.");
 
-        await scopeAuthorizer.Demand(InventoryPermissions.StockPost, task.LegalEntityId, cancellationToken);
+        await InventoryScope.DemandAsync(
+            scopeAuthorizer,
+            session,
+            InventoryPermissions.StockPost,
+            task.LegalEntityId,
+            cancellationToken);
 
         if (!string.Equals(task.Status, PickTaskStatuses.Open, StringComparison.Ordinal))
         {
             throw new Rejection(
                 RejectionCodes.INVENTORY_PICK_TASK_NOT_OPEN,
                 $"A pick task in status {task.Status} cannot be completed.",
-                new Dictionary<string, string> { ["status"] = task.Status });
+                "status",
+                task.Status);
         }
 
         var lines = await database.PickTaskLines
@@ -259,7 +272,8 @@ internal static class PickTaskEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "A picked quantity may not exceed the allocated quantity of its line.",
-                    new Dictionary<string, string> { [$"lines.{line.Id}"] = $"0 to {line.Quantity:0.000000}." });
+                    $"lines.{line.Id}",
+                    $"0 to {line.Quantity:0.000000}.");
             }
 
             if (line.SerialId is not null && picked is not (0m or 1m))
@@ -267,7 +281,8 @@ internal static class PickTaskEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "A serial line is picked whole or not at all.",
-                    new Dictionary<string, string> { [$"lines.{line.Id}"] = "0 or 1." });
+                    $"lines.{line.Id}",
+                    "0 or 1.");
             }
 
             database.Entry(line).CurrentValues.SetValues(line with { PickedQuantity = picked });
@@ -370,14 +385,20 @@ internal static class PickTaskEndpoints
             .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == pickTaskId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No pick task matches the identifier.");
 
-        await scopeAuthorizer.Demand(InventoryPermissions.StockPost, task.LegalEntityId, cancellationToken);
+        await InventoryScope.DemandAsync(
+            scopeAuthorizer,
+            session,
+            InventoryPermissions.StockPost,
+            task.LegalEntityId,
+            cancellationToken);
 
         if (!string.Equals(task.Status, PickTaskStatuses.Open, StringComparison.Ordinal))
         {
             throw new Rejection(
                 RejectionCodes.INVENTORY_PICK_TASK_NOT_OPEN,
                 $"A pick task in status {task.Status} cannot be cancelled.",
-                new Dictionary<string, string> { ["status"] = task.Status });
+                "status",
+                task.Status);
         }
 
         var reason = (request?.Reason ?? "").Trim();
@@ -387,7 +408,8 @@ internal static class PickTaskEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "Cancelling a pick task requires a reason of at most 512 characters.",
-                new Dictionary<string, string> { ["reason"] = "Required, at most 512 characters." });
+                "reason",
+                "Required, at most 512 characters.");
         }
 
         var updated = task with
@@ -427,7 +449,12 @@ internal static class PickTaskEndpoints
             .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == pickTaskId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No pick task matches the identifier.");
 
-        await scopeAuthorizer.Demand(InventoryPermissions.StockRead, task.LegalEntityId, cancellationToken);
+        await InventoryScope.DemandAsync(
+            scopeAuthorizer,
+            session,
+            InventoryPermissions.StockRead,
+            task.LegalEntityId,
+            cancellationToken);
 
         return Results.Ok(await ViewAsync(database, items, tenantId, task.Id, cancellationToken));
     }
@@ -450,10 +477,16 @@ internal static class PickTaskEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "legalEntityId is required.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+                "legalEntityId",
+                "Required.");
         }
 
-        await scopeAuthorizer.Demand(InventoryPermissions.StockRead, entityId, cancellationToken);
+        await InventoryScope.DemandAsync(
+            scopeAuthorizer,
+            session,
+            InventoryPermissions.StockRead,
+            entityId,
+            cancellationToken);
 
         var query = database.PickTasks
             .AsNoTracking()
@@ -466,12 +499,10 @@ internal static class PickTaskEndpoints
             query = query.Where(x => x.Status == normalizedStatus);
         }
 
-        if (request.Cursor() is { } cursor)
-        {
-            query = query.Where(x => x.Id > cursor);
-        }
-
-        var (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id), request.Limit(), cancellationToken);
+        var (rows, page) = await InventoryQueries.PageByIdAsync(
+            query,
+            request,
+            cancellationToken);
         var views = new List<PickTaskView>(rows.Count);
 
         if (rows.Count > 0)
@@ -498,10 +529,6 @@ internal static class PickTaskEndpoints
                 views.Add(MapView(row, taskLines, uom));
             }
         }
-
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-            hasMore);
 
         return Results.Ok(new PageView<PickTaskView>(views, page));
     }

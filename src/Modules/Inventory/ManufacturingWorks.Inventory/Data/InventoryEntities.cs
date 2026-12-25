@@ -1,6 +1,6 @@
 namespace ManufacturingWorks.Inventory;
 
-public sealed record StockLedgerEntry
+public sealed record StockLedgerEntry : IIdentifiedDocument
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
@@ -29,7 +29,7 @@ public sealed record StockLedgerEntry
     public Guid? ReversalOfEntryId { get; init; }
 }
 
-public sealed record StockBalance
+public sealed record StockBalance : IIdentifiedDocument
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
@@ -49,7 +49,7 @@ public sealed record StockBalance
     public int Version { get; init; }
 }
 
-public sealed record PickTask
+public sealed record PickTask : IIdentifiedDocument
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
@@ -121,7 +121,7 @@ public sealed record StockValuation
     public DateTimeOffset UpdatedAt { get; init; }
 }
 
-public sealed record InventoryCostLayer
+public sealed record InventoryCostLayer : IIdentifiedDocument
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
@@ -159,7 +159,7 @@ public sealed record InventoryCostLayerAllocation
     public DateTimeOffset CreatedAt { get; init; }
 }
 
-public sealed record Reservation
+public sealed record Reservation : IIdentifiedDocument
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
@@ -209,7 +209,7 @@ public sealed record ReservationConsumptionRecord
     public DateTimeOffset CreatedAt { get; init; }
 }
 
-public sealed record Lot
+public sealed record Lot : IIdentifiedDocument
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
@@ -219,7 +219,7 @@ public sealed record Lot
     public DateTimeOffset CreatedAt { get; init; }
 }
 
-public sealed record SerialNumber
+public sealed record SerialNumber : IIdentifiedDocument
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
@@ -245,7 +245,7 @@ public sealed record LotGenealogy
     public DateTimeOffset CreatedAt { get; init; }
 }
 
-public sealed record StockTransfer
+public sealed record StockTransfer : IIdentifiedDocument
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
@@ -287,7 +287,7 @@ public sealed record StockTransferLine
     public Guid? ReceiptPostingId { get; init; }
 }
 
-public sealed record StockAdjustment
+public sealed record StockAdjustment : IIdentifiedDocument
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
@@ -329,7 +329,7 @@ public sealed record StockAdjustmentLine
     public Guid PostingId { get; init; }
 }
 
-public sealed record CycleCount
+public sealed record CycleCount : IIdentifiedDocument
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
@@ -366,7 +366,7 @@ public sealed record CycleCountLine
     public Guid? AdjustmentId { get; init; }
 }
 
-public sealed record StockPosting
+public sealed record StockPosting : IIdentifiedDocument
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
@@ -418,7 +418,7 @@ public sealed record OutboxMessage : IOutboxMessage
     public string CorrelationId { get; set; } = "";
 }
 
-public sealed record StockDisposition
+public sealed record StockDisposition : IIdentifiedDocument
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }

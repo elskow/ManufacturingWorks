@@ -176,7 +176,8 @@ internal static class LotGenealogyEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "lotId is required.",
-                new Dictionary<string, string> { ["lotId"] = "Required." });
+                "lotId",
+                "Required.");
         }
 
         var parsed = (direction ?? "").Trim().ToLowerInvariant() switch
@@ -186,7 +187,8 @@ internal static class LotGenealogyEndpoint
             _ => throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "direction must be backward or forward.",
-                new Dictionary<string, string> { ["direction"] = "backward or forward." })
+                "direction",
+                "backward or forward.")
         };
 
         var tenantId = session.RequiredTenantId;
@@ -199,7 +201,8 @@ internal static class LotGenealogyEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                 "No lot matches the identifier.",
-                new Dictionary<string, string> { ["lotId"] = lotId.Value.ToString() });
+                "lotId",
+                lotId.Value.ToString());
         }
 
         var resolvedEntityId = legalEntityId is { } requestedEntity && requestedEntity != Guid.Empty
@@ -211,10 +214,16 @@ internal static class LotGenealogyEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "legalEntityId is required when the lot cannot be resolved to one legal entity.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+                "legalEntityId",
+                "Required.");
         }
 
-        await scopeAuthorizer.Demand(InventoryPermissions.StockRead, resolvedEntityId.Value, cancellationToken);
+        await InventoryScope.DemandAsync(
+            scopeAuthorizer,
+            session,
+            InventoryPermissions.StockRead,
+            resolvedEntityId,
+            cancellationToken);
 
         var trace = await LotGenealogyReader.TraceAsync(
             database,

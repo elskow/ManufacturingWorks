@@ -50,7 +50,8 @@ internal static partial class StockTransfers
             throw new Rejection(
                 RejectionCodes.INVENTORY_QUANTITY_INVALID,
                 "A transfer requires a positive quantity.",
-                new Dictionary<string, string> { ["quantity"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture) });
+                "quantity",
+                quantity.ToString("0.000000", CultureInfo.InvariantCulture));
         }
 
         var fingerprint = InventoryPostingKeys.Fingerprint(body);
@@ -100,7 +101,8 @@ internal static partial class StockTransfers
             throw new Rejection(
                 RejectionCodes.INVENTORY_TRANSFER_INVALID,
                 "A transfer requires a different source or destination.",
-                new Dictionary<string, string> { ["toStorageLocationId"] = toStorageLocationId.ToString() });
+                "toStorageLocationId",
+                toStorageLocationId.ToString());
         }
 
         var snapshot = await items.Get(tenantId, body.ItemId, cancellationToken);
@@ -303,7 +305,34 @@ internal static partial class StockTransfers
         InventoryBalances.Set(database, source, updatedSource);
         InventoryBalances.Set(database, transit, updatedTransit);
 
-        var eventId = Guid.NewGuid();
+        var eventId = InventoryOutbox.Publish(
+            database,
+            tenantId,
+            "StockTransferred",
+            publishedEventId => new
+            {
+                eventId = publishedEventId,
+                tenantId,
+                legalEntityId = body.LegalEntityId,
+                transferId,
+                reference,
+                legType = "issue",
+                body.ItemId,
+                resolved.LotId,
+                resolved.SerialId,
+                fromWarehouseId = body.FromWarehouseId,
+                toWarehouseId = body.ToWarehouseId,
+                fromOwnership,
+                fromOwnerPartyId,
+                toOwnership,
+                toOwnerPartyId,
+                quantity = baseQuantity,
+                unitCost,
+                value,
+                occurredAt = now
+            },
+            now,
+            correlationId);
         var transfer = new StockTransfer
         {
             Id = transferId,
@@ -378,36 +407,6 @@ internal static partial class StockTransfers
         database.StockTransferLines.Add(line);
         database.StockLedgerEntries.AddRange(entries);
         database.StockPostings.Add(posting);
-        OutboxWriter<OutboxMessage>.Add(
-            database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
-                eventId,
-                "StockTransferred",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    legalEntityId = body.LegalEntityId,
-                    transferId,
-                    reference,
-                    legType = "issue",
-                    body.ItemId,
-                    resolved.LotId,
-                    resolved.SerialId,
-                    fromWarehouseId = body.FromWarehouseId,
-                    toWarehouseId = body.ToWarehouseId,
-                    fromOwnership,
-                    fromOwnerPartyId,
-                    toOwnership,
-                    toOwnerPartyId,
-                    quantity = baseQuantity,
-                    unitCost,
-                    value,
-                    occurredAt = now
-                },
-                now,
-                correlationId));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

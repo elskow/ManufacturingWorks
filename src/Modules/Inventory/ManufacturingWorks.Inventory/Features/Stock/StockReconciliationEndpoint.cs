@@ -19,7 +19,8 @@ internal static class StockReconciliationEndpoint
             throw new Rejection(
                 RejectionCodes.INVENTORY_STOCK_KEY_INCOMPLETE,
                 "legalEntityId is required for stock reconciliation.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+                "legalEntityId",
+                "Required.");
         }
 
         var session = principal.Session();

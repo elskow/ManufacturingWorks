@@ -1083,3 +1083,48 @@ internal static class InventorySettingDefaults
     internal const int MaximumDays = 365;
     internal const string ValuationMethod = InventoryValuationMethods.MovingAverage;
 }
+
+internal static class InventoryOutbox
+{
+    internal static Guid Publish(
+        InventoryDbContext database,
+        Guid tenantId,
+        string eventType,
+        Func<Guid, object> payload,
+        DateTimeOffset now,
+        string correlationId)
+    {
+        var eventId = Guid.NewGuid();
+
+        OutboxWriter<OutboxMessage>.Add(
+            database,
+            OutboxWriter<OutboxMessage>.Create(
+                tenantId,
+                eventId,
+                eventType,
+                payload(eventId),
+                now,
+                correlationId));
+
+        return eventId;
+    }
+}
+
+internal static class InventoryScope
+{
+    internal static async Task DemandAsync(
+        IScopeAuthorizer scopeAuthorizer,
+        SessionIdentity session,
+        string permission,
+        Guid? legalEntityId,
+        CancellationToken cancellationToken)
+    {
+        if (legalEntityId is { } entityId)
+        {
+            await scopeAuthorizer.Demand(permission, entityId, cancellationToken);
+            return;
+        }
+
+        session.Demand(permission);
+    }
+}

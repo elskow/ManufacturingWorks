@@ -49,7 +49,8 @@ internal static partial class StockTransfers
                 throw new Rejection(
                     RejectionCodes.INVENTORY_IDEMPOTENCY_KEY_REUSED,
                     "The idempotency key is already bound to another transfer receipt.",
-                    new Dictionary<string, string> { ["idempotencyKey"] = idempotencyKey });
+                    "idempotencyKey",
+                    idempotencyKey);
             }
 
             http.SetVersionHeader(document.Header.Version);
@@ -63,7 +64,8 @@ internal static partial class StockTransfers
             throw new Rejection(
                 RejectionCodes.INVENTORY_TRANSFER_ALREADY_RECEIVED,
                 "The transfer has already been received.",
-                new Dictionary<string, string> { ["stockTransferId"] = stockTransferId.ToString() });
+                "stockTransferId",
+                stockTransferId.ToString());
         }
 
         var item = await items.Get(tenantId, document.Line.ItemId, cancellationToken);
@@ -222,7 +224,34 @@ internal static partial class StockTransfers
                 now);
         }
 
-        var eventId = Guid.NewGuid();
+        var eventId = InventoryOutbox.Publish(
+            database,
+            tenantId,
+            "StockTransferred",
+            publishedEventId => new
+            {
+                eventId = publishedEventId,
+                tenantId,
+                legalEntityId = document.Header.LegalEntityId,
+                transferId = stockTransferId,
+                reference = document.Header.Reference,
+                legType = "receipt",
+                document.Line.ItemId,
+                document.Line.LotId,
+                document.Line.SerialId,
+                fromWarehouseId = document.Header.FromWarehouseId,
+                toWarehouseId = document.Header.ToWarehouseId,
+                fromOwnership = document.Line.FromOwnership,
+                fromOwnerPartyId = document.Line.FromOwnerPartyId,
+                toOwnership = document.Line.ToOwnership,
+                toOwnerPartyId = document.Line.ToOwnerPartyId,
+                quantity = document.Line.Quantity,
+                unitCost,
+                value,
+                occurredAt = now
+            },
+            now,
+            correlationId);
         var entries = new[]
         {
             Entry(tenantId, document.Header.LegalEntityId, receiptPostingId, stockTransferId, document.Header.Reference,
@@ -269,37 +298,6 @@ internal static partial class StockTransfers
             CorrelationId = correlationId,
             IdempotencyKey = idempotencyKey
         });
-
-        OutboxWriter<OutboxMessage>.Add(
-            database,
-            OutboxWriter<OutboxMessage>.Create(
-                tenantId,
-                eventId,
-                "StockTransferred",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    legalEntityId = document.Header.LegalEntityId,
-                    transferId = stockTransferId,
-                    reference = document.Header.Reference,
-                    legType = "receipt",
-                    document.Line.ItemId,
-                    document.Line.LotId,
-                    document.Line.SerialId,
-                    fromWarehouseId = document.Header.FromWarehouseId,
-                    toWarehouseId = document.Header.ToWarehouseId,
-                    fromOwnership = document.Line.FromOwnership,
-                    fromOwnerPartyId = document.Line.FromOwnerPartyId,
-                    toOwnership = document.Line.ToOwnership,
-                    toOwnerPartyId = document.Line.ToOwnerPartyId,
-                    quantity = document.Line.Quantity,
-                    unitCost,
-                    value,
-                    occurredAt = now
-                },
-                now,
-                correlationId));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

@@ -36,10 +36,16 @@ internal static class StockBalancesEndpoint
             throw new Rejection(
                 RejectionCodes.INVENTORY_STOCK_KEY_INCOMPLETE,
                 "legalEntityId is required for a balance query.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+                "legalEntityId",
+                "Required.");
         }
 
-        await scopeAuthorizer.Demand(InventoryPermissions.StockRead, legalEntityId.Value, cancellationToken);
+        await InventoryScope.DemandAsync(
+            scopeAuthorizer,
+            session,
+            InventoryPermissions.StockRead,
+            legalEntityId,
+            cancellationToken);
         var tenantId = session.RequiredTenantId;
         var (resolvedOwnership, resolvedOwnerPartyId) = await StockOwnership.ResolveAsync(
             businessPartners,
@@ -50,8 +56,6 @@ internal static class StockBalancesEndpoint
         var resolvedStatus = string.IsNullOrWhiteSpace(stockStatus)
             ? null
             : StockStatusTransitions.EnsureKnown(stockStatus);
-        var limit = request.Limit();
-        var cursor = request.Cursor();
 
         var query = database.StockBalances
             .AsNoTracking()
@@ -98,18 +102,7 @@ internal static class StockBalancesEndpoint
             query = query.Where(x => x.OwnerPartyId == null);
         }
 
-        if (cursor is { } after)
-        {
-            query = query.Where(x => x.Id > after);
-        }
-
-        var (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id),
-        limit,
-        cancellationToken);
-
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-            hasMore);
+        var (rows, page) = await InventoryQueries.PageByIdAsync(query, request, cancellationToken);
 
         if (rows.Count == 0)
         {

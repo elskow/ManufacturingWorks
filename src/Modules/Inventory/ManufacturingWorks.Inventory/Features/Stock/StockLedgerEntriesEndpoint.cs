@@ -33,10 +33,16 @@ internal static class StockLedgerEntriesEndpoint
             throw new Rejection(
                 RejectionCodes.INVENTORY_STOCK_KEY_INCOMPLETE,
                 "legalEntityId is required for a ledger query.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+                "legalEntityId",
+                "Required.");
         }
 
-        await scopeAuthorizer.Demand(InventoryPermissions.StockRead, legalEntityId.Value, cancellationToken);
+        await InventoryScope.DemandAsync(
+            scopeAuthorizer,
+            session,
+            InventoryPermissions.StockRead,
+            legalEntityId,
+            cancellationToken);
         var tenantId = session.RequiredTenantId;
         var limit = request.Limit();
         var cursor = InventoryRequest.LedgerCursorValue(request);

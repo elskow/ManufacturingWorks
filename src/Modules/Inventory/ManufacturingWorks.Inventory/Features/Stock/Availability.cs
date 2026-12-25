@@ -377,7 +377,12 @@ internal static class StockAvailabilityEndpoint
                 });
         }
 
-        await scopeAuthorizer.Demand(InventoryPermissions.StockRead, legalEntityId.Value, cancellationToken);
+        await InventoryScope.DemandAsync(
+            scopeAuthorizer,
+            session,
+            InventoryPermissions.StockRead,
+            legalEntityId,
+            cancellationToken);
 
         var query = new StockAvailabilityQuery(
             legalEntityId.Value,

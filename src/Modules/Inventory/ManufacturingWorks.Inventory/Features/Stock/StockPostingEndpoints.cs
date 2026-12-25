@@ -36,11 +36,18 @@ internal static class StockPostingEndpoints
             throw new Rejection(
                 RejectionCodes.INVENTORY_STOCK_KEY_INCOMPLETE,
                 "legalEntityId is required for a stock posting query.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+                "legalEntityId",
+                "Required.");
         }
 
-        await scopeAuthorizer.Demand(InventoryPermissions.StockRead, legalEntityId.Value, cancellationToken);
-        var tenantId = principal.Session().RequiredTenantId;
+        var session = principal.Session();
+        await InventoryScope.DemandAsync(
+            scopeAuthorizer,
+            session,
+            InventoryPermissions.StockRead,
+            legalEntityId,
+            cancellationToken);
+        var tenantId = session.RequiredTenantId;
         var limit = request.Limit();
         var cursor = InventoryRequest.LedgerCursorValue(request);
 
@@ -73,7 +80,8 @@ internal static class StockPostingEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "Unknown accounting status.",
-                    new Dictionary<string, string> { ["accountingStatus"] = "pending, posted, failed, not_required, or not_applicable." });
+                    "accountingStatus",
+                    "pending, posted, failed, not_required, or not_applicable.");
             }
 
             query = query.Where(x => x.AccountingStatus == status);

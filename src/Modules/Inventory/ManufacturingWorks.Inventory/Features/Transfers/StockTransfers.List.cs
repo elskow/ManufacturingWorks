@@ -20,15 +20,12 @@ internal static partial class StockTransfers
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-
-        if (legalEntityId is { } entityId)
-        {
-            await scopeAuthorizer.Demand(InventoryPermissions.StockRead, entityId, cancellationToken);
-        }
-        else
-        {
-            session.Demand(InventoryPermissions.StockRead);
-        }
+        await InventoryScope.DemandAsync(
+            scopeAuthorizer,
+            session,
+            InventoryPermissions.StockRead,
+            legalEntityId,
+            cancellationToken);
 
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
@@ -44,8 +41,6 @@ internal static partial class StockTransfers
 
         var limit = request.Limit();
         var cursor = request.Cursor();
-        List<StockTransfer> rows;
-        bool hasMore;
 
         if (overdue == true)
         {
@@ -95,26 +90,17 @@ internal static partial class StockTransfers
             {
                 query = query.Where(x => x.Id > overdueAfter);
             }
-
-            (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id),
-                limit,
-                cancellationToken);
         }
-        else
+        else if (cursor is { } after)
         {
-            if (cursor is { } after)
-            {
-                query = query.Where(x => x.Id > after);
-            }
-
-            (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id),
-                limit,
-                cancellationToken);
+            query = query.Where(x => x.Id > after);
         }
 
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-            hasMore);
+        var (rows, hasMore) = await Paging.PageAsync(
+            query.OrderBy(x => x.Id),
+            limit,
+            cancellationToken);
+        var page = Paging.Meta(rows, hasMore, x => x.Id);
 
         var transferIds = rows.Select(x => x.Id).ToList();
         var lines = await database.StockTransferLines

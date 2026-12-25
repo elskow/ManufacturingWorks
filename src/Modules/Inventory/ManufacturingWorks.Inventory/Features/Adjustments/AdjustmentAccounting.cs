@@ -1,4 +1,5 @@
 using ManufacturingWorks.Contracts.Accounting;
+using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using Microsoft.EntityFrameworkCore;
 
@@ -27,6 +28,23 @@ internal static class AdjustmentAccounting
             Math.Abs(outcome.Header.ValueDelta),
             outcome.Outbox,
             cancellationToken);
+
+    internal static async Task SettleAsync(
+        InventoryDbContext database,
+        IAccountingPosting accounting,
+        LegalEntitySnapshot entity,
+        AdjustmentOutcome outcome,
+        CancellationToken cancellationToken)
+    {
+        if (outcome.Header.ValueDelta == 0)
+        {
+            await InventoryAccounting.MarkPostedAsync(database, outcome.Posting, outcome.Outbox, cancellationToken);
+        }
+        else if (string.Equals(outcome.Line.Ownership, StockOwnership.Owned, StringComparison.Ordinal))
+        {
+            await PostAsync(accounting, database, entity, outcome, cancellationToken);
+        }
+    }
 
     internal static async Task RetryAsync(
         InventoryDbContext database,

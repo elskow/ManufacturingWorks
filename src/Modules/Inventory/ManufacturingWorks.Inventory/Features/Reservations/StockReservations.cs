@@ -221,7 +221,8 @@ public sealed class StockReservations(
             throw new Rejection(
                 RejectionCodes.INVENTORY_QUANTITY_INVALID,
                 "A reservation requires a positive quantity.",
-                new Dictionary<string, string> { ["quantity"] = quantity.ToString(CultureInfo.InvariantCulture) });
+                "quantity",
+                quantity.ToString(CultureInfo.InvariantCulture));
         }
 
         InventoryItems.EnsureTracking(snapshot, quantity, request.LotId, request.SerialId, lot, serial, now);
@@ -231,7 +232,8 @@ public sealed class StockReservations(
             throw new Rejection(
                 RejectionCodes.INVENTORY_RESERVATION_EXPIRED,
                 "The reservation expiry must be in the future.",
-                new Dictionary<string, string> { ["expiresAt"] = request.ExpiresAt.ToString("O") });
+                "expiresAt",
+                request.ExpiresAt.ToString("O"));
         }
 
         var storageLocationId = await InventoryLocations.ResolveAsync(
@@ -335,42 +337,38 @@ public sealed class StockReservations(
 
         database.Reservations.Add(reservation);
 
-        var createdEventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        InventoryOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
+            tenantId,
+            "ReservationCreated",
+            eventId => new
+            {
+                eventId,
                 tenantId,
-                createdEventId,
-                "ReservationCreated",
-                new
+                legalEntityId = request.LegalEntityId,
+                reservationId,
+                request.ItemId,
+                request.WarehouseId,
+                storageLocationId,
+                request.LotId,
+                request.SerialId,
+                ownership,
+                ownerPartyId,
+                quantity,
+                uom = snapshot.BaseUom,
+                demand = new
                 {
-                    eventId = createdEventId,
-                    tenantId,
-                    legalEntityId = request.LegalEntityId,
-                    reservationId,
-                    request.ItemId,
-                    request.WarehouseId,
-                    storageLocationId,
-                    request.LotId,
-                    request.SerialId,
-                    ownership,
-                    ownerPartyId,
-                    quantity,
-                    uom = snapshot.BaseUom,
-                    demand = new
-                    {
-                        module = request.Demand.Module,
-                        documentType = request.Demand.DocumentType,
-                        documentId = request.Demand.DocumentId,
-                        request.Demand.DocumentNumber,
-                        request.Demand.Version
-                    },
-                    expiresAt = reservation.ExpiresAt,
-                    occurredAt = now
+                    module = request.Demand.Module,
+                    documentType = request.Demand.DocumentType,
+                    documentId = request.Demand.DocumentId,
+                    request.Demand.DocumentNumber,
+                    request.Demand.Version
                 },
-                now,
-                correlationId));
+                expiresAt = reservation.ExpiresAt,
+                occurredAt = now
+            },
+            now,
+            correlationId);
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -424,7 +422,8 @@ public sealed class StockReservations(
             throw new Rejection(
                 RejectionCodes.INVENTORY_QUANTITY_INVALID,
                 "The release quantity must be positive.",
-                new Dictionary<string, string> { ["quantity"] = "Must be positive." });
+                "quantity",
+                "Must be positive.");
         }
 
         if (normalizedUom.Length == 0)
@@ -432,7 +431,8 @@ public sealed class StockReservations(
             throw new Rejection(
                 RejectionCodes.INVENTORY_UOM_MISMATCH,
                 "A unit of measure is required.",
-                new Dictionary<string, string> { ["uom"] = "Required." });
+                "uom",
+                "Required.");
         }
 
         var releaseQuantity = Amounts.RoundQuantity(quantity);
@@ -510,7 +510,8 @@ public sealed class StockReservations(
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A demand document reference is required.",
-                new Dictionary<string, string> { ["demand"] = "module, documentType, and documentId are required." });
+                "demand",
+                "module, documentType, and documentId are required.");
         }
 
         return (demand.Module.Trim(), demand.DocumentType.Trim(), demand.DocumentId);
@@ -640,10 +641,8 @@ public sealed class StockReservations(
             throw new Rejection(
                 RejectionCodes.INVENTORY_QUANTITY_INVALID,
                 "The release quantity must be positive.",
-                new Dictionary<string, string>
-                {
-                    ["quantity"] = "Must be positive."
-                });
+                "quantity",
+                "Must be positive.");
         }
 
         if (quantity > remaining)
@@ -724,7 +723,8 @@ public sealed class StockReservations(
             ?? throw new Rejection(
                 RejectionCodes.INVENTORY_LEDGER_PROJECTION_MISMATCH,
                 "The reservation balance row is missing.",
-                new Dictionary<string, string> { ["reservationId"] = current.Id.ToString() });
+                "reservationId",
+                current.Id.ToString());
 
         var releasedQuantity = current.ReleasedQuantity + quantity;
         var fullyReleased = releasedQuantity + current.ConsumedQuantity >= current.Quantity;
@@ -756,30 +756,26 @@ public sealed class StockReservations(
             CreatedAt = now
         });
 
-        var releasedEventId = Guid.NewGuid();
-
-        OutboxWriter<OutboxMessage>.Add(
+        InventoryOutbox.Publish(
             database,
-            OutboxWriter<OutboxMessage>.Create(
-                current.TenantId,
-                releasedEventId,
-                "ReservationReleased",
-                new
-                {
-                    eventId = releasedEventId,
-                    tenantId = current.TenantId,
-                    legalEntityId = current.LegalEntityId,
-                    reservationId = current.Id,
-                    current.ItemId,
-                    ownership = current.Ownership,
-                    ownerPartyId = current.OwnerPartyId,
-                    quantity,
-                    releaseReason,
-                    releasedBy = actor,
-                    occurredAt = now
-                },
-                now,
-                correlationId));
+            current.TenantId,
+            "ReservationReleased",
+            eventId => new
+            {
+                eventId,
+                tenantId = current.TenantId,
+                legalEntityId = current.LegalEntityId,
+                reservationId = current.Id,
+                current.ItemId,
+                ownership = current.Ownership,
+                ownerPartyId = current.OwnerPartyId,
+                quantity,
+                releaseReason,
+                releasedBy = actor,
+                occurredAt = now
+            },
+            now,
+            correlationId);
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -854,7 +850,8 @@ public sealed class StockReservations(
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "An idempotency key is required and may not exceed 200 characters.",
-                new Dictionary<string, string> { ["IdempotencyKey"] = "Required, at most 200 characters." });
+                "IdempotencyKey",
+                "Required, at most 200 characters.");
         }
 
         Format.EnsureIdentifier(request.LegalEntityId, "legalEntityId");
@@ -867,7 +864,8 @@ public sealed class StockReservations(
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A demand document reference is required.",
-                new Dictionary<string, string> { ["demand"] = "Required." });
+                "demand",
+                "Required.");
         }
     }
 }

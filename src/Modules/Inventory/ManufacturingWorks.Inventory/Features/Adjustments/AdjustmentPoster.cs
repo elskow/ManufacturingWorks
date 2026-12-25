@@ -68,9 +68,11 @@ internal static class AdjustmentPoster
             throw new Rejection(
                 RejectionCodes.INVENTORY_ADJUSTMENT_EMPTY,
                 "An adjustment requires a non-zero quantity delta.",
-                new Dictionary<string, string> { ["quantityDelta"] = "Non-zero." });
+                "quantityDelta",
+                "Non-zero.");
         }
 
+        var key = Key(instruction);
         StockLedgerEntry? originalEntry = null;
 
         if (instruction.ReversalOfEntryId is { } reversalOf)
@@ -83,21 +85,16 @@ internal static class AdjustmentPoster
                 ?? throw new Rejection(
                     RejectionCodes.INVENTORY_REVERSAL_SOURCE_REQUIRED,
                     "The referenced ledger entry does not exist in this legal entity.",
-                    new Dictionary<string, string> { ["reversalOf"] = reversalOf.ToString() });
+                    "reversalOf",
+                    reversalOf.ToString());
 
-            if (original.ItemId != instruction.ItemId
-                || original.WarehouseId != instruction.WarehouseId
-                || original.StorageLocationId != instruction.StorageLocationId
-                || original.LotId != instruction.LotId
-                || original.SerialId != instruction.SerialId
-                || !string.Equals(original.StockStatus, instruction.StockStatus, StringComparison.Ordinal)
-                || !string.Equals(original.Ownership, instruction.Ownership, StringComparison.Ordinal)
-                || original.OwnerPartyId != instruction.OwnerPartyId)
+            if (!Matches(original, key))
             {
                 throw new Rejection(
                     RejectionCodes.INVENTORY_REVERSAL_SOURCE_REQUIRED,
                     "The reversal must target the same stock key as the original ledger entry.",
-                    new Dictionary<string, string> { ["reversalOf"] = reversalOf.ToString() });
+                    "reversalOf",
+                    reversalOf.ToString());
             }
 
             if (instruction.QuantityDelta != -original.Quantity)
@@ -145,7 +142,8 @@ internal static class AdjustmentPoster
                 throw new Rejection(
                     RejectionCodes.INVENTORY_REVERSAL_ALREADY_POSTED,
                     "The original ledger entry has already been reversed.",
-                    new Dictionary<string, string> { ["reversalOf"] = reversalOf.ToString() });
+                    "reversalOf",
+                    reversalOf.ToString());
             }
 
             originalEntry = original;
@@ -158,15 +156,6 @@ internal static class AdjustmentPoster
             instruction.ItemId,
             now,
             cancellationToken,
-            instruction.Ownership,
-            instruction.OwnerPartyId);
-        var key = new StockKey(
-            instruction.ItemId,
-            instruction.WarehouseId,
-            instruction.StorageLocationId,
-            instruction.LotId,
-            instruction.SerialId,
-            instruction.StockStatus,
             instruction.Ownership,
             instruction.OwnerPartyId);
         var balance = await InventoryBalances.LockOneAsync(
@@ -307,11 +296,43 @@ internal static class AdjustmentPoster
         var postingId = existingLine?.PostingId ?? (instruction.PostingId == Guid.Empty
             ? Guid.NewGuid()
             : instruction.PostingId);
-        var eventId = Guid.NewGuid();
         var resolvedApprovalInstanceId = approvalInstanceId ?? existingHeader?.ApprovalInstanceId;
         var resolvedNumber = existingHeader?.Number ?? number;
         var thresholdExceeded = existingHeader?.ThresholdExceeded
             ?? (!instruction.BypassApproval && computation.RequiresApproval);
+        var owned = string.Equals(instruction.Ownership, StockOwnership.Owned, StringComparison.Ordinal);
+        var accountingStatus = owned
+            ? InventoryAccounting.Pending
+            : InventoryAccounting.NotRequired;
+        var eventId = InventoryOutbox.Publish(
+            database,
+            tenantId,
+            "StockAdjusted",
+            id => new
+            {
+                eventId = id,
+                tenantId,
+                legalEntityId = instruction.LegalEntityId,
+                adjustmentId,
+                number = resolvedNumber,
+                accountingStatus,
+                instruction.ItemId,
+                instruction.WarehouseId,
+                instruction.StorageLocationId,
+                instruction.LotId,
+                instruction.SerialId,
+                ownership = instruction.Ownership,
+                ownerPartyId = instruction.OwnerPartyId,
+                stockStatus = instruction.StockStatus,
+                quantityDelta = instruction.QuantityDelta,
+                valueDelta = computation.ValueDelta,
+                instruction.ReasonCode,
+                approvalInstanceId = resolvedApprovalInstanceId,
+                occurredAt = now
+            },
+            now,
+            correlationId);
+        var outbox = database.OutboxMessages.Local.Single(x => x.Id == eventId);
 
         StockAdjustment header;
         StockAdjustmentLine line;
@@ -427,47 +448,13 @@ internal static class AdjustmentPoster
             ActorUserId = actorUserId,
             CorrelationId = correlationId,
             IdempotencyKey = instruction.IdempotencyKey,
-            AccountingEventType = string.Equals(instruction.Ownership, StockOwnership.Owned, StringComparison.Ordinal)
+            AccountingEventType = owned
                 ? InventoryAccounting.AdjustmentEventType(computation.ValueDelta)
                 : "",
-            AccountingStatus = string.Equals(instruction.Ownership, StockOwnership.Owned, StringComparison.Ordinal)
-                ? InventoryAccounting.Pending
-                : InventoryAccounting.NotRequired
+            AccountingStatus = accountingStatus
         };
 
-        var outbox = OutboxWriter<OutboxMessage>.Create(
-            tenantId,
-            eventId,
-            "StockAdjusted",
-            new
-            {
-                eventId,
-                tenantId,
-                legalEntityId = instruction.LegalEntityId,
-                adjustmentId,
-                number = resolvedNumber,
-                accountingStatus = string.Equals(instruction.Ownership, StockOwnership.Owned, StringComparison.Ordinal)
-                    ? InventoryAccounting.Pending
-                    : InventoryAccounting.NotRequired,
-                instruction.ItemId,
-                instruction.WarehouseId,
-                instruction.StorageLocationId,
-                instruction.LotId,
-                instruction.SerialId,
-                ownership = instruction.Ownership,
-                ownerPartyId = instruction.OwnerPartyId,
-                stockStatus = instruction.StockStatus,
-                quantityDelta = instruction.QuantityDelta,
-                valueDelta = computation.ValueDelta,
-                instruction.ReasonCode,
-                approvalInstanceId = resolvedApprovalInstanceId,
-                occurredAt = now
-            },
-            now,
-            correlationId);
-
         database.StockPostings.Add(posting);
-        OutboxWriter<OutboxMessage>.Add(database, outbox);
 
         return new AdjustmentOutcome(header, line, posting, outbox);
     }
@@ -484,15 +471,7 @@ internal static class AdjustmentPoster
         CancellationToken cancellationToken)
     {
         var quantity = Math.Abs(original.Quantity);
-        var key = new StockKey(
-            instruction.ItemId,
-            instruction.WarehouseId,
-            instruction.StorageLocationId,
-            instruction.LotId,
-            instruction.SerialId,
-            instruction.StockStatus,
-            instruction.Ownership,
-            instruction.OwnerPartyId);
+        var key = Key(instruction);
         decimal valueDelta;
         var ledgerEntryId = instruction.LedgerEntryId;
 
@@ -500,14 +479,10 @@ internal static class AdjustmentPoster
         {
             if (balance.Quantity < quantity)
             {
-                throw new Rejection(
-                    RejectionCodes.INVENTORY_INSUFFICIENT_ON_HAND,
+                throw InsufficientOnHand(
                     "The reversal exceeds the on-hand quantity of the stock key.",
-                    new Dictionary<string, string>
-                    {
-                        ["onHand"] = balance.Quantity.ToString("0.000000", CultureInfo.InvariantCulture),
-                        ["requested"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture)
-                    });
+                    balance.Quantity,
+                    quantity);
             }
 
             var layers = await database.InventoryCostLayers
@@ -643,8 +618,7 @@ internal static class AdjustmentPoster
             AverageCost = remaining == 0 ? 0 : displayAverage,
             Version = balance.Version + 1
         };
-        var threshold = Math.Abs(balance.Value) * AdjustmentStatuses.ApprovalRatio;
-        var requiresApproval = valueDelta != 0m && Math.Abs(valueDelta) > threshold;
+        var requiresApproval = RequiresApproval(balance.Value, valueDelta);
         var unitCost = ValuationFifo.UnitCost(quantity, Math.Abs(valueDelta));
 
         return new AdjustmentComputation(
@@ -667,15 +641,7 @@ internal static class AdjustmentPoster
         CancellationToken cancellationToken)
     {
         var quantity = Math.Abs(instruction.QuantityDelta);
-        var key = new StockKey(
-            instruction.ItemId,
-            instruction.WarehouseId,
-            instruction.StorageLocationId,
-            instruction.LotId,
-            instruction.SerialId,
-            instruction.StockStatus,
-            instruction.Ownership,
-            instruction.OwnerPartyId);
+        var key = Key(instruction);
         var displayAverage = InventoryValuations.DisplayAverage(valuation);
         StockValuation? updatedValuation;
         StockBalance updated;
@@ -728,26 +694,18 @@ internal static class AdjustmentPoster
         {
             if (balance.Quantity < quantity)
             {
-                throw new Rejection(
-                    RejectionCodes.INVENTORY_INSUFFICIENT_ON_HAND,
+                throw InsufficientOnHand(
                     "The adjustment exceeds the on-hand quantity of the stock key.",
-                    new Dictionary<string, string>
-                    {
-                        ["onHand"] = balance.Quantity.ToString("0.000000", CultureInfo.InvariantCulture),
-                        ["requested"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture)
-                    });
+                    balance.Quantity,
+                    quantity);
             }
 
             if (valuation.Quantity < quantity)
             {
-                throw new Rejection(
-                    RejectionCodes.INVENTORY_INSUFFICIENT_ON_HAND,
+                throw InsufficientOnHand(
                     "The adjustment exceeds the legal-entity quantity.",
-                    new Dictionary<string, string>
-                    {
-                        ["onHand"] = valuation.Quantity.ToString("0.000000", CultureInfo.InvariantCulture),
-                        ["requested"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture)
-                    });
+                    valuation.Quantity,
+                    quantity);
             }
 
             var layers = await InventoryCostLayers.LoadAsync(
@@ -806,8 +764,7 @@ internal static class AdjustmentPoster
             };
         }
 
-        var threshold = Math.Abs(balance.Value) * AdjustmentStatuses.ApprovalRatio;
-        var requiresApproval = valueDelta != 0m && Math.Abs(valueDelta) > threshold;
+        var requiresApproval = RequiresApproval(balance.Value, valueDelta);
 
         return new AdjustmentComputation(
             unitCost,
@@ -827,8 +784,7 @@ internal static class AdjustmentPoster
     {
         var quantityDelta = -original.Quantity;
         var valueDelta = -original.Value;
-        var affectsValuation = !string.Equals(instruction.StockStatus, StockStatuses.InTransit, StringComparison.Ordinal)
-            && !string.Equals(instruction.StockStatus, StockStatuses.Scrap, StringComparison.Ordinal);
+        var affectsValuation = InventoryValuationMethods.IsValuedStockStatus(instruction.StockStatus);
 
         if (quantityDelta < 0)
         {
@@ -836,26 +792,18 @@ internal static class AdjustmentPoster
 
             if (balance.Quantity < required)
             {
-                throw new Rejection(
-                    RejectionCodes.INVENTORY_INSUFFICIENT_ON_HAND,
+                throw InsufficientOnHand(
                     "The reversal exceeds the on-hand quantity of the stock key.",
-                    new Dictionary<string, string>
-                    {
-                        ["onHand"] = balance.Quantity.ToString("0.000000", CultureInfo.InvariantCulture),
-                        ["requested"] = required.ToString("0.000000", CultureInfo.InvariantCulture)
-                    });
+                    balance.Quantity,
+                    required);
             }
 
             if (affectsValuation && valuation.Quantity < required)
             {
-                throw new Rejection(
-                    RejectionCodes.INVENTORY_INSUFFICIENT_ON_HAND,
+                throw InsufficientOnHand(
                     "The reversal exceeds the legal-entity quantity.",
-                    new Dictionary<string, string>
-                    {
-                        ["onHand"] = valuation.Quantity.ToString("0.000000", CultureInfo.InvariantCulture),
-                        ["requested"] = required.ToString("0.000000", CultureInfo.InvariantCulture)
-                    });
+                    valuation.Quantity,
+                    required);
             }
         }
 
@@ -890,8 +838,7 @@ internal static class AdjustmentPoster
             Version = balance.Version + 1
         };
 
-        var threshold = Math.Abs(balance.Value) * AdjustmentStatuses.ApprovalRatio;
-        var requiresApproval = valueDelta != 0m && Math.Abs(valueDelta) > threshold;
+        var requiresApproval = RequiresApproval(balance.Value, valueDelta);
 
         return new AdjustmentComputation(
             original.UnitCost,
@@ -949,26 +896,18 @@ internal static class AdjustmentPoster
         {
             if (balance.Quantity < quantity)
             {
-                throw new Rejection(
-                    RejectionCodes.INVENTORY_INSUFFICIENT_ON_HAND,
+                throw InsufficientOnHand(
                     "The adjustment exceeds the on-hand quantity of the stock key.",
-                    new Dictionary<string, string>
-                    {
-                        ["onHand"] = balance.Quantity.ToString("0.000000", CultureInfo.InvariantCulture),
-                        ["requested"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture)
-                    });
+                    balance.Quantity,
+                    quantity);
             }
 
             if (valuation.Quantity < quantity)
             {
-                throw new Rejection(
-                    RejectionCodes.INVENTORY_INSUFFICIENT_ON_HAND,
+                throw InsufficientOnHand(
                     "The adjustment exceeds the legal-entity quantity.",
-                    new Dictionary<string, string>
-                    {
-                        ["onHand"] = valuation.Quantity.ToString("0.000000", CultureInfo.InvariantCulture),
-                        ["requested"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture)
-                    });
+                    valuation.Quantity,
+                    quantity);
             }
 
             var quantityAfter = Amounts.RoundQuantity(valuation.Quantity - quantity);
@@ -996,8 +935,7 @@ internal static class AdjustmentPoster
             };
         }
 
-        var threshold = Math.Abs(balance.Value) * AdjustmentStatuses.ApprovalRatio;
-        var requiresApproval = valueDelta != 0m && Math.Abs(valueDelta) > threshold;
+        var requiresApproval = RequiresApproval(balance.Value, valueDelta);
 
         return new AdjustmentComputation(
             unitCost,
@@ -1007,6 +945,38 @@ internal static class AdjustmentPoster
             updatedValuation,
             updated);
     }
+
+    private static bool Matches(StockLedgerEntry entry, StockKey key) =>
+        entry.ItemId == key.ItemId
+        && entry.WarehouseId == key.WarehouseId
+        && entry.StorageLocationId == key.StorageLocationId
+        && entry.LotId == key.LotId
+        && entry.SerialId == key.SerialId
+        && string.Equals(entry.StockStatus, key.StockStatus, StringComparison.Ordinal)
+        && string.Equals(entry.Ownership, key.Ownership, StringComparison.Ordinal)
+        && entry.OwnerPartyId == key.OwnerPartyId;
+
+    private static StockKey Key(AdjustmentInstruction instruction) => new(
+        instruction.ItemId,
+        instruction.WarehouseId,
+        instruction.StorageLocationId,
+        instruction.LotId,
+        instruction.SerialId,
+        instruction.StockStatus,
+        instruction.Ownership,
+        instruction.OwnerPartyId);
+
+    private static Rejection InsufficientOnHand(string detail, decimal onHand, decimal requested) => new(
+        RejectionCodes.INVENTORY_INSUFFICIENT_ON_HAND,
+        detail,
+        new Dictionary<string, string>
+        {
+            ["onHand"] = onHand.ToString("0.000000", CultureInfo.InvariantCulture),
+            ["requested"] = requested.ToString("0.000000", CultureInfo.InvariantCulture)
+        });
+
+    private static bool RequiresApproval(decimal balanceValue, decimal valueDelta) =>
+        valueDelta != 0m && Math.Abs(valueDelta) > Math.Abs(balanceValue) * AdjustmentStatuses.ApprovalRatio;
 
     private static AdjustmentComputation Compute(
         AdjustmentInstruction instruction,
@@ -1018,8 +988,7 @@ internal static class AdjustmentPoster
             ? explicitCost
             : InventoryValuations.CurrentUnitCost(valuation);
         var quantity = Math.Abs(instruction.QuantityDelta);
-        var affectsValuation = !string.Equals(instruction.StockStatus, StockStatuses.InTransit, StringComparison.Ordinal)
-            && !string.Equals(instruction.StockStatus, StockStatuses.Scrap, StringComparison.Ordinal);
+        var affectsValuation = InventoryValuationMethods.IsValuedStockStatus(instruction.StockStatus);
         var displayAverage = InventoryValuations.DisplayAverage(valuation);
         decimal valueDelta;
         StockValuation? updatedValuation = null;
@@ -1056,26 +1025,18 @@ internal static class AdjustmentPoster
         {
             if (balance.Quantity < quantity)
             {
-                throw new Rejection(
-                    RejectionCodes.INVENTORY_INSUFFICIENT_ON_HAND,
+                throw InsufficientOnHand(
                     "The adjustment exceeds the on-hand quantity of the stock key.",
-                    new Dictionary<string, string>
-                    {
-                        ["onHand"] = balance.Quantity.ToString("0.000000", CultureInfo.InvariantCulture),
-                        ["requested"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture)
-                    });
+                    balance.Quantity,
+                    quantity);
             }
 
             if (affectsValuation && valuation.Quantity < quantity)
             {
-                throw new Rejection(
-                    RejectionCodes.INVENTORY_INSUFFICIENT_ON_HAND,
+                throw InsufficientOnHand(
                     "The adjustment exceeds the legal-entity quantity.",
-                    new Dictionary<string, string>
-                    {
-                        ["onHand"] = valuation.Quantity.ToString("0.000000", CultureInfo.InvariantCulture),
-                        ["requested"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture)
-                    });
+                    valuation.Quantity,
+                    quantity);
             }
 
             valueDelta = -(affectsValuation && valuation.Quantity == quantity
@@ -1106,8 +1067,7 @@ internal static class AdjustmentPoster
             };
         }
 
-        var threshold = Math.Abs(balance.Value) * AdjustmentStatuses.ApprovalRatio;
-        var requiresApproval = valueDelta != 0m && Math.Abs(valueDelta) > threshold;
+        var requiresApproval = RequiresApproval(balance.Value, valueDelta);
 
         return new AdjustmentComputation(
             unitCost,

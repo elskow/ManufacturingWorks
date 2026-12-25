@@ -36,7 +36,8 @@ internal static class InventoryCostLayersEndpoint
             throw new Rejection(
                 RejectionCodes.INVENTORY_STOCK_KEY_INCOMPLETE,
                 "legalEntityId is required for a cost layer query.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+                "legalEntityId",
+                "Required.");
         }
 
         await scopeAuthorizer.Demand(InventoryPermissions.StockRead, entityId, cancellationToken);

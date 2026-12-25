@@ -29,7 +29,8 @@ internal static class StandardCostEndpoints
             throw new Rejection(
                 RejectionCodes.INVENTORY_STOCK_KEY_INCOMPLETE,
                 "legalEntityId is required for standard cost queries.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+                "legalEntityId",
+                "Required.");
         }
 
         await scopeAuthorizer.Demand(InventoryPermissions.StockRead, entityId, cancellationToken);
@@ -108,7 +109,8 @@ internal static class StandardCostEndpoints
             throw new Rejection(
                 RejectionCodes.INVENTORY_STOCK_KEY_INCOMPLETE,
                 "legalEntityId is required for standard costs.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+                "legalEntityId",
+                "Required.");
         }
 
         if (itemId == Guid.Empty)
@@ -116,7 +118,8 @@ internal static class StandardCostEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "itemId is required for standard costs.",
-                new Dictionary<string, string> { ["itemId"] = "Required." });
+                "itemId",
+                "Required.");
         }
 
         var session = principal.Session();
@@ -239,7 +242,8 @@ internal static class StandardCostEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 "The standard cost was updated by another request.",
-                new Dictionary<string, string> { ["itemId"] = itemId.ToString() });
+                "itemId",
+                itemId.ToString());
         }
 
         await auditTrail.Append(
@@ -476,7 +480,8 @@ internal static class StandardCostEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A non-negative unitCost amount is required.",
-                new Dictionary<string, string> { ["unitCost"] = "A non-negative decimal amount is required." });
+                "unitCost",
+                "A non-negative decimal amount is required.");
         }
 
         if (!string.IsNullOrWhiteSpace(body.UnitCost.Currency)
@@ -485,7 +490,8 @@ internal static class StandardCostEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "Standard costs are expressed in the legal entity base currency.",
-                new Dictionary<string, string> { ["unitCost.currency"] = baseCurrency });
+                "unitCost.currency",
+                baseCurrency);
         }
 
         var unitCost = Valuation.RoundValue(raw);
@@ -495,7 +501,8 @@ internal static class StandardCostEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "unitCost exceeds the supported precision.",
-                new Dictionary<string, string> { ["unitCost"] = "Too large." });
+                "unitCost",
+                "Too large.");
         }
 
         return unitCost;

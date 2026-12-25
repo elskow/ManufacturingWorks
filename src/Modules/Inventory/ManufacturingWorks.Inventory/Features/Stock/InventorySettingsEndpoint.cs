@@ -23,7 +23,8 @@ internal static class InventorySettingsEndpoint
             throw new Rejection(
                 RejectionCodes.INVENTORY_STOCK_KEY_INCOMPLETE,
                 "legalEntityId is required for inventory settings.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+                "legalEntityId",
+                "Required.");
         }
 
         await scopeAuthorizer.Demand(InventoryPermissions.AdjustManage, entityId, cancellationToken);
@@ -48,7 +49,8 @@ internal static class InventorySettingsEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "An inventory settings body is required.",
-                new Dictionary<string, string> { ["body"] = "Required." });
+                "body",
+                "Required.");
         }
 
         Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
@@ -125,7 +127,8 @@ internal static class InventorySettingsEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 "The inventory settings were updated by another request.",
-                new Dictionary<string, string> { ["legalEntityId"] = body.LegalEntityId.ToString() });
+                "legalEntityId",
+                body.LegalEntityId.ToString());
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
         {
@@ -133,7 +136,8 @@ internal static class InventorySettingsEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 "The inventory settings were updated by another request.",
-                new Dictionary<string, string> { ["legalEntityId"] = body.LegalEntityId.ToString() });
+                "legalEntityId",
+                body.LegalEntityId.ToString());
         }
 
         await auditTrail.Append(
@@ -204,7 +208,8 @@ internal static class InventorySettingsEndpoint
             throw new Rejection(
                 InventoryValuationMethods.LockedCode,
                 "The valuation method cannot change while the legal entity has stock on hand or remaining cost layers.",
-                new Dictionary<string, string> { ["valuationMethod"] = "Stock must be zero before changing valuation." });
+                "valuationMethod",
+                "Stock must be zero before changing valuation.");
         }
     }
 
@@ -228,10 +233,8 @@ internal static class InventorySettingsEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 $"{field} must be between {InventorySettingDefaults.MinimumDays} and {InventorySettingDefaults.MaximumDays} days.",
-                new Dictionary<string, string>
-                {
-                    [field] = $"Between {InventorySettingDefaults.MinimumDays} and {InventorySettingDefaults.MaximumDays} days."
-                });
+                field,
+                $"Between {InventorySettingDefaults.MinimumDays} and {InventorySettingDefaults.MaximumDays} days.");
         }
 
         return days;

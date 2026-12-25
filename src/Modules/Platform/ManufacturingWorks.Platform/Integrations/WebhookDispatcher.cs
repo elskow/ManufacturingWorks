@@ -37,62 +37,45 @@ public sealed class WebhookDispatcher(
                 logger.LogWarning(exception, "Webhook dispatch sweep failed.");
             }
 
-            if (!await timer.WaitForNextTickAsync(stoppingToken))
-            {
-                return;
-            }
+            if (!await timer.WaitForNextTickAsync(stoppingToken)) return;
         }
     }
 
     private async Task DispatchAsync(CancellationToken cancellationToken)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
-        var feeds = scope.ServiceProvider.GetServices<IOutboxFeed>().ToArray();
-
-        if (feeds.Length == 0)
-        {
-            return;
-        }
-
-        var batches = new List<(IOutboxFeed Feed, IReadOnlyList<OutboxEvent> Events)>();
-
-        foreach (var feed in feeds)
-        {
-            try
-            {
-                var pending = await feed.ReadPendingAsync(BatchSize, cancellationToken);
-
-                if (pending.Count > 0)
-                {
-                    batches.Add((feed, pending));
-                }
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception exception)
-            {
-                logger.LogWarning(exception, "Outbox feed {Feed} could not be read.", feed.GetType().Name);
-            }
-        }
-
-        if (batches.Count == 0)
-        {
-            return;
-        }
-
         var database = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+
+        await AdvisoryLocks.TryRunExclusiveAsync(
+            database.Database,
+            "worker:platform:webhook_dispatcher",
+            token => DispatchLockedAsync(scope.ServiceProvider, database, token),
+            cancellationToken);
+    }
+
+    private async Task DispatchLockedAsync(
+        IServiceProvider services,
+        PlatformDbContext database,
+        CancellationToken cancellationToken)
+    {
+        var feeds = services.GetServices<IOutboxFeed>().ToArray();
+
+        if (feeds.Length == 0) return;
+
+        var batches = (await Task.WhenAll(feeds.Select(feed => ReadFeedAsync(feed, cancellationToken))))
+            .Where(batch => batch is not null)
+            .Select(batch => batch!.Value)
+            .ToArray();
+
+        if (batches.Length == 0) return;
+
         var events = batches
             .SelectMany(batch => batch.Events)
             .GroupBy(item => (item.Module, item.Id))
             .Select(group => group.First())
             .ToArray();
 
-        if (events.Length == 0)
-        {
-            return;
-        }
+        if (events.Length == 0) return;
 
         var tenantIds = events.Select(item => item.TenantId).Distinct().ToArray();
         var eventIds = events.Select(item => item.Id).Distinct().ToArray();
@@ -150,28 +133,22 @@ public sealed class WebhookDispatcher(
         {
             var affected = await database.Database.ExecuteSqlInterpolatedAsync(
                 $"""
-                INSERT INTO platform.outbox_leases (tenant_id, module, event_id, owner, leased_at, lease_until)
-                VALUES ({item.TenantId}, {item.Module}, {item.Id}, {_owner}, {now}, {leaseUntil})
-                ON CONFLICT (tenant_id, module, event_id) DO UPDATE
-                SET owner = EXCLUDED.owner, leased_at = EXCLUDED.leased_at, lease_until = EXCLUDED.lease_until
-                WHERE platform.outbox_leases.lease_until <= {now}
-                """,
+                 INSERT INTO platform.outbox_leases (tenant_id, module, event_id, owner, leased_at, lease_until)
+                 VALUES ({item.TenantId}, {item.Module}, {item.Id}, {_owner}, {now}, {leaseUntil})
+                 ON CONFLICT (tenant_id, module, event_id) DO UPDATE
+                 SET owner = EXCLUDED.owner, leased_at = EXCLUDED.leased_at, lease_until = EXCLUDED.lease_until
+                 WHERE platform.outbox_leases.lease_until <= {now}
+                 """,
                 cancellationToken);
 
-            if (affected == 1)
-            {
-                claimed.Add((item.TenantId, item.Module, item.Id));
-            }
+            if (affected == 1) claimed.Add((item.TenantId, item.Module, item.Id));
         }
 
         foreach (var item in fresh)
         {
             var key = (item.TenantId, item.Module, item.Id);
 
-            if (!claimed.Contains(key))
-            {
-                continue;
-            }
+            if (!claimed.Contains(key)) continue;
 
             var mark = await EvaluateAsync(
                 database,
@@ -182,10 +159,7 @@ public sealed class WebhookDispatcher(
                 now,
                 cancellationToken);
 
-            if (mark is null)
-            {
-                continue;
-            }
+            if (mark is null) continue;
 
             markByKey[key] = mark;
             await ReleaseLeaseAsync(database, item, cancellationToken);
@@ -197,10 +171,7 @@ public sealed class WebhookDispatcher(
                 .Where(item => markByKey.ContainsKey((item.TenantId, item.Module, item.Id)))
                 .ToArray();
 
-            if (markable.Length == 0)
-            {
-                continue;
-            }
+            if (markable.Length == 0) continue;
 
             try
             {
@@ -220,6 +191,29 @@ public sealed class WebhookDispatcher(
         }
     }
 
+    private async Task<(IOutboxFeed Feed, IReadOnlyList<OutboxEvent> Events)?> ReadFeedAsync(
+        IOutboxFeed feed,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var pending = await feed.ReadPendingAsync(BatchSize, cancellationToken);
+
+            if (pending.Count == 0) return null;
+
+            return (feed, pending);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "Outbox feed {Feed} could not be read.", feed.GetType().Name);
+            return null;
+        }
+    }
+
     private async Task<WebhookDispatchMark?> EvaluateAsync(
         PlatformDbContext database,
         OutboxEvent item,
@@ -236,24 +230,16 @@ public sealed class WebhookDispatcher(
             var createdCount = 0;
 
             if (subscriptionsByTenant.TryGetValue(item.TenantId, out var tenantSubscriptions))
-            {
                 foreach (var subscription in tenantSubscriptions)
                 {
-                    if (!WebhookCatalog.Matches(subscription.EventTypes, item.Module, item.Type))
-                    {
-                        continue;
-                    }
+                    if (!WebhookCatalog.Matches(subscription.EventTypes, item.Module, item.Type)) continue;
 
-                    if (!seen.Add((subscription.Id, item.Module, item.Id)))
-                    {
-                        continue;
-                    }
+                    if (!seen.Add((subscription.Id, item.Module, item.Id))) continue;
 
                     createdCount++;
                     deliveredEvents.Add((item.TenantId, item.Module, item.Id));
                     createdDeliveries.Add(CreateDelivery(item, subscription.Id, now));
                 }
-            }
 
             var outcome = !WebhookCatalog.IsKnownForModule(item.Module, item.Type)
                 ? WebhookDispatchOutcome.UnknownEvent
@@ -276,10 +262,7 @@ public sealed class WebhookDispatcher(
                 EvaluatedAt = now
             };
 
-            if (createdDeliveries.Count > 0)
-            {
-                database.WebhookDeliveries.AddRange(createdDeliveries);
-            }
+            if (createdDeliveries.Count > 0) database.WebhookDeliveries.AddRange(createdDeliveries);
 
             database.WebhookDispatchMarks.Add(mark);
             await database.SaveChangesAsync(cancellationToken);
@@ -342,9 +325,9 @@ public sealed class WebhookDispatcher(
         {
             await database.OutboxLeases
                 .Where(lease => lease.TenantId == item.TenantId
-                    && lease.Module == item.Module
-                    && lease.EventId == item.Id
-                    && lease.Owner == _owner)
+                                && lease.Module == item.Module
+                                && lease.EventId == item.Id
+                                && lease.Owner == _owner)
                 .ExecuteDeleteAsync(cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -361,22 +344,25 @@ public sealed class WebhookDispatcher(
         }
     }
 
-    private static WebhookDelivery CreateDelivery(OutboxEvent item, Guid subscriptionId, DateTimeOffset now) => new()
+    private static WebhookDelivery CreateDelivery(OutboxEvent item, Guid subscriptionId, DateTimeOffset now)
     {
-        Id = Guid.NewGuid(),
-        TenantId = item.TenantId,
-        SubscriptionId = subscriptionId,
-        Module = item.Module,
-        EventId = item.Id,
-        EventType = item.Type,
-        Payload = item.Payload,
-        OccurredAt = item.OccurredAt,
-        CorrelationId = WebhookValidation.Truncate(item.CorrelationId, 128),
-        Status = WebhookDeliveryStatus.Pending,
-        Attempts = 0,
-        NextAttemptAt = now,
-        CreatedAt = now
-    };
+        return new WebhookDelivery
+        {
+            Id = Guid.NewGuid(),
+            TenantId = item.TenantId,
+            SubscriptionId = subscriptionId,
+            Module = item.Module,
+            EventId = item.Id,
+            EventType = item.Type,
+            Payload = item.Payload,
+            OccurredAt = item.OccurredAt,
+            CorrelationId = WebhookValidation.Truncate(item.CorrelationId, 128),
+            Status = WebhookDeliveryStatus.Pending,
+            Attempts = 0,
+            NextAttemptAt = now,
+            CreatedAt = now
+        };
+    }
 
     private static bool IsValidPayload(string payload)
     {

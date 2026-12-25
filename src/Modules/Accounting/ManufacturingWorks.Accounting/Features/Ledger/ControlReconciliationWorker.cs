@@ -29,10 +29,7 @@ internal sealed class ControlReconciliationWorker(
                 logger.LogWarning(exception, "Control reconciliation sweep failed.");
             }
 
-            if (!await timer.WaitForNextTickAsync(stoppingToken))
-            {
-                return;
-            }
+            if (!await timer.WaitForNextTickAsync(stoppingToken)) return;
         }
     }
 
@@ -43,6 +40,19 @@ internal sealed class ControlReconciliationWorker(
         var legalEntities = scope.ServiceProvider.GetRequiredService<ILegalEntityDirectory>();
         var closeService = scope.ServiceProvider.GetRequiredService<PeriodCloseService>();
 
+        await AdvisoryLocks.TryRunExclusiveAsync(
+            database.Database,
+            "worker:accounting:control_reconciliation",
+            token => ReconcileAsync(database, legalEntities, closeService, token),
+            cancellationToken);
+    }
+
+    private async Task ReconcileAsync(
+        AccountingDbContext database,
+        ILegalEntityDirectory legalEntities,
+        PeriodCloseService closeService,
+        CancellationToken cancellationToken)
+    {
         var openPeriods = await database.FiscalPeriods
             .AsNoTracking()
             .Where(x => x.Status == "open")
@@ -53,7 +63,6 @@ internal sealed class ControlReconciliationWorker(
             .ToListAsync(cancellationToken);
 
         foreach (var period in openPeriods)
-        {
             try
             {
                 var entity = await legalEntities.GetForTenant(period.TenantId, period.LegalEntityId, cancellationToken);
@@ -84,6 +93,5 @@ internal sealed class ControlReconciliationWorker(
                     period.Year,
                     period.Month);
             }
-        }
     }
 }

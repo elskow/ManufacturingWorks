@@ -26,19 +26,24 @@ public sealed class ReservationExpiryService(
                 var reservations = scope.ServiceProvider.GetRequiredService<StockReservations>();
                 var now = DateTimeOffset.UtcNow;
 
-                var tenants = await database.Reservations
-                    .AsNoTracking()
-                    .Where(x => x.ReleasedAt == null
-                        && x.ReleasedQuantity + x.ConsumedQuantity < x.Quantity
-                        && x.ExpiresAt <= now)
-                    .Select(x => x.TenantId)
-                    .Distinct()
-                    .ToListAsync(stoppingToken);
+                await AdvisoryLocks.TryRunExclusiveAsync(
+                    database.Database,
+                    "worker:inventory:reservation_expiry",
+                    async cancellationToken =>
+                    {
+                        var tenants = await database.Reservations
+                            .AsNoTracking()
+                            .Where(x => x.ReleasedAt == null
+                                        && x.ReleasedQuantity + x.ConsumedQuantity < x.Quantity
+                                        && x.ExpiresAt <= now)
+                            .Select(x => x.TenantId)
+                            .Distinct()
+                            .ToListAsync(cancellationToken);
 
-                foreach (var tenantId in tenants)
-                {
-                    await reservations.ReleaseExpiredAsync(tenantId, now, stoppingToken);
-                }
+                        foreach (var tenantId in tenants)
+                            await reservations.ReleaseExpiredAsync(tenantId, now, cancellationToken);
+                    },
+                    stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -49,10 +54,7 @@ public sealed class ReservationExpiryService(
                 logger.LogError(exception, "Reservation expiry sweep failed.");
             }
 
-            if (!await timer.WaitForNextTickAsync(stoppingToken))
-            {
-                return;
-            }
+            if (!await timer.WaitForNextTickAsync(stoppingToken)) return;
         }
     }
 }

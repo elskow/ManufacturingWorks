@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -32,10 +33,7 @@ public sealed class AuditRetentionWorker(
 
         while (!stoppingToken.IsCancellationRequested)
         {
-            if (!await timer.WaitForNextTickAsync(stoppingToken))
-            {
-                return;
-            }
+            if (!await timer.WaitForNextTickAsync(stoppingToken)) return;
 
             try
             {
@@ -56,6 +54,16 @@ public sealed class AuditRetentionWorker(
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var database = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+
+        await AdvisoryLocks.TryRunExclusiveAsync(
+            database.Database,
+            "worker:platform:audit_retention",
+            token => PurgeTenantsAsync(database, token),
+            cancellationToken);
+    }
+
+    private async Task PurgeTenantsAsync(PlatformDbContext database, CancellationToken cancellationToken)
+    {
         var now = DateTimeOffset.UtcNow;
         var retentionByTenant = await database.TenantSettings
             .AsNoTracking()
@@ -69,10 +77,7 @@ public sealed class AuditRetentionWorker(
 
         foreach (var tenantId in tenantIds)
         {
-            if (cancellationToken.IsCancellationRequested)
-            {
-                return;
-            }
+            if (cancellationToken.IsCancellationRequested) return;
 
             var years = tenantId is { } id && retentionByTenant.TryGetValue(id, out var configured)
                 ? configured
@@ -93,9 +98,7 @@ public sealed class AuditRetentionWorker(
                     .Where(x => x.TenantId == tenantId && x.OccurredAt < cutoff);
 
                 if (heldEntityIds.Count > 0)
-                {
                     query = query.Where(x => x.LegalEntityId == null || !heldEntityIds.Contains(x.LegalEntityId.Value));
-                }
 
                 var batch = await query
                     .OrderBy(x => x.OccurredAt)
@@ -103,10 +106,7 @@ public sealed class AuditRetentionWorker(
                     .Select(x => new { x.Id, x.TenantId })
                     .ToListAsync(cancellationToken);
 
-                if (batch.Count == 0)
-                {
-                    break;
-                }
+                if (batch.Count == 0) break;
 
                 var ids = batch.Select(x => x.Id).ToArray();
                 await database.AuditRecords
@@ -114,7 +114,6 @@ public sealed class AuditRetentionWorker(
                     .ExecuteDeleteAsync(cancellationToken);
 
                 foreach (var group in batch.GroupBy(x => x.TenantId))
-                {
                     database.AuditRecords.Add(new AuditRecord
                     {
                         Id = Guid.NewGuid(),
@@ -132,7 +131,6 @@ public sealed class AuditRetentionWorker(
                         CorrelationId = Guid.NewGuid().ToString("N"),
                         OccurredAt = now
                     });
-                }
 
                 await database.SaveChangesAsync(cancellationToken);
 
@@ -142,10 +140,7 @@ public sealed class AuditRetentionWorker(
                     cutoff,
                     tenantId);
 
-                if (batch.Count < BatchSize)
-                {
-                    break;
-                }
+                if (batch.Count < BatchSize) break;
             }
         }
     }

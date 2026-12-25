@@ -36,28 +36,32 @@ internal sealed class GoodsIssueInboxWorker(
                 logger.LogWarning(exception, "Goods issue inbox sweep failed.");
             }
 
-            if (!await timer.WaitForNextTickAsync(stoppingToken))
-            {
-                return;
-            }
+            if (!await timer.WaitForNextTickAsync(stoppingToken)) return;
         }
     }
 
     private async Task SweepAsync(CancellationToken cancellationToken)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
-        var feeds = scope.ServiceProvider.GetServices<IOutboxFeed>().ToArray();
+        var feeds = scope.ServiceProvider.GetServices<IOutboxFeed>()
+            .Where(feed => string.Equals(feed.Module, "Inventory", StringComparison.Ordinal))
+            .ToArray();
         var database = scope.ServiceProvider.GetRequiredService<SalesDbContext>();
 
+        await AdvisoryLocks.TryRunExclusiveAsync(
+            database.Database,
+            "worker:sales:goods_issue_inbox",
+            token => SweepFeedsAsync(feeds, database, token),
+            cancellationToken);
+    }
+
+    private async Task SweepFeedsAsync(
+        IReadOnlyList<IOutboxFeed> feeds,
+        SalesDbContext database,
+        CancellationToken cancellationToken)
+    {
         foreach (var feed in feeds)
         {
-            var probe = await feed.ReadAfterAsync(DateTimeOffset.MinValue, Guid.Empty, 1, cancellationToken);
-
-            if (probe.Count == 0 || probe[0].Module != "Inventory")
-            {
-                continue;
-            }
-
             var cursor = await database.SalesInboxMessages
                 .AsNoTracking()
                 .Where(x => x.Module == "Inventory")
@@ -65,16 +69,16 @@ internal sealed class GoodsIssueInboxWorker(
                 .ThenByDescending(x => x.EventId)
                 .Select(x => new { x.OccurredAt, x.EventId })
                 .FirstOrDefaultAsync(cancellationToken);
+            var occurredAfter = cursor?.OccurredAt is { } occurredAt && occurredAt > DateTimeOffset.MinValue.AddMinutes(2)
+                ? occurredAt.AddMinutes(-2)
+                : DateTimeOffset.MinValue;
             var events = await feed.ReadAfterAsync(
-                cursor?.OccurredAt ?? DateTimeOffset.MinValue,
-                cursor?.EventId ?? Guid.Empty,
+                occurredAfter,
+                Guid.Empty,
                 BatchSize,
                 cancellationToken);
 
-            foreach (var item in events)
-            {
-                await ProcessAsync(item, cancellationToken);
-            }
+            foreach (var item in events) await ProcessAsync(item, cancellationToken);
         }
     }
 
@@ -88,10 +92,7 @@ internal sealed class GoodsIssueInboxWorker(
                 x => x.TenantId == item.TenantId && x.Module == item.Module && x.EventId == item.Id,
                 cancellationToken);
 
-        if (alreadyRecorded)
-        {
-            return;
-        }
+        if (alreadyRecorded) return;
 
         CustomerInvoicePreparation? invoicePreparation = null;
         ConfirmedDeliveryEvent? confirmedEvent = null;
@@ -112,13 +113,11 @@ internal sealed class GoodsIssueInboxWorker(
             });
 
             if (item.Type == "GoodsIssuePosted")
-            {
                 (invoicePreparation, confirmedEvent, lockedDelivery) = await ProjectAsync(
                     scope.ServiceProvider,
                     database,
                     item,
                     cancellationToken);
-            }
 
             await database.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -180,10 +179,7 @@ internal sealed class GoodsIssueInboxWorker(
             return;
         }
 
-        if (invoicePreparation is null || confirmedEvent is null || lockedDelivery is null)
-        {
-            return;
-        }
+        if (invoicePreparation is null || confirmedEvent is null || lockedDelivery is null) return;
 
         var invoicing = scope.ServiceProvider.GetRequiredService<ICustomerInvoicing>();
         var legalEntities = scope.ServiceProvider.GetRequiredService<ILegalEntityDirectory>();
@@ -203,8 +199,8 @@ internal sealed class GoodsIssueInboxWorker(
             invoicePreparation.Request.Id,
             attempt,
             invoicePreparation.Lines,
-            bumpOrderVersion: false,
-            bumpDeliveryVersion: false,
+            false,
+            false,
             item.CorrelationId,
             cancellationToken,
             confirmedEvent);
@@ -244,34 +240,38 @@ internal sealed class GoodsIssueInboxWorker(
             cancellationToken);
     }
 
-    private static async Task<(CustomerInvoicePreparation? InvoicePreparation, ConfirmedDeliveryEvent? ConfirmedEvent, DeliveryRequest? LockedDelivery)> ProjectAsync(
-        IServiceProvider services,
-        SalesDbContext database,
-        OutboxEvent item,
-        CancellationToken cancellationToken)
+    private static async
+        Task<(CustomerInvoicePreparation? InvoicePreparation, ConfirmedDeliveryEvent? ConfirmedEvent, DeliveryRequest?
+            LockedDelivery)> ProjectAsync(
+            IServiceProvider services,
+            SalesDbContext database,
+            OutboxEvent item,
+            CancellationToken cancellationToken)
     {
         using var document = JsonDocument.Parse(item.Payload);
         var root = document.RootElement;
 
         if (!root.TryGetProperty("source", out var source) || source.ValueKind != JsonValueKind.Object
-            || !source.TryGetProperty("module", out var moduleElement)
-            || !string.Equals(moduleElement.GetString(), "Sales", StringComparison.Ordinal)
-            || !source.TryGetProperty("documentType", out var documentTypeElement)
-            || !source.TryGetProperty("documentId", out var documentIdElement)
-            || documentIdElement.ValueKind != JsonValueKind.String
-            || !Guid.TryParse(documentIdElement.GetString(), out var documentId))
-        {
+                                                           || !source.TryGetProperty("module", out var moduleElement)
+                                                           || !string.Equals(moduleElement.GetString(), "Sales",
+                                                               StringComparison.Ordinal)
+                                                           || !source.TryGetProperty("documentType",
+                                                               out var documentTypeElement)
+                                                           || !source.TryGetProperty("documentId",
+                                                               out var documentIdElement)
+                                                           || documentIdElement.ValueKind != JsonValueKind.String
+                                                           || !Guid.TryParse(documentIdElement.GetString(),
+                                                               out var documentId))
             return (null, null, null);
-        }
 
         var tenantId = item.TenantId;
         var documentType = documentTypeElement.GetString() ?? "";
-        var eventLines = new List<(Guid ItemId, Guid WarehouseId, Guid? StorageLocationId, Guid? LotId, Guid? SerialId, decimal Quantity)>();
+        var eventLines =
+            new List<(Guid ItemId, Guid WarehouseId, Guid? StorageLocationId, Guid? LotId, Guid? SerialId, decimal
+                Quantity)>();
 
         if (!root.TryGetProperty("lines", out var linesElement) || linesElement.ValueKind != JsonValueKind.Array)
-        {
             return (null, null, null);
-        }
 
         foreach (var line in linesElement.EnumerateArray())
         {
@@ -279,9 +279,7 @@ internal sealed class GoodsIssueInboxWorker(
                 || !GuidElement(line, "warehouseId", out var lineWarehouseId)
                 || !line.TryGetProperty("quantity", out var quantityElement)
                 || quantityElement.ValueKind != JsonValueKind.Number)
-            {
                 continue;
-            }
 
             eventLines.Add((
                 lineItemId,
@@ -294,62 +292,55 @@ internal sealed class GoodsIssueInboxWorker(
 
         if (documentType is "delivery")
         {
-            if (!GuidElement(root, "postingId", out var postingId))
-            {
-                return (null, null, null);
-            }
+            if (!GuidElement(root, "postingId", out var postingId)) return (null, null, null);
 
             var postingNumber = root.TryGetProperty("documentNumber", out var documentNumberElement)
                 ? documentNumberElement.GetString() ?? ""
                 : "";
-            return await ProjectDeliveryAsync(services, database, tenantId, documentId, postingId, postingNumber, item.OccurredAt, eventLines, cancellationToken);
+            return await ProjectDeliveryAsync(services, database, tenantId, documentId, postingId, postingNumber,
+                item.OccurredAt, eventLines, cancellationToken);
         }
 
         if (documentType is "sales_order")
-        {
             await ProjectSalesOrderAsync(services, database, tenantId, documentId, eventLines, cancellationToken);
-        }
 
         return (null, null, null);
     }
 
-    private static async Task<(CustomerInvoicePreparation? InvoicePreparation, ConfirmedDeliveryEvent? ConfirmedEvent, DeliveryRequest? LockedDelivery)> ProjectDeliveryAsync(
-        IServiceProvider services,
-        SalesDbContext database,
-        Guid tenantId,
-        Guid deliveryRequestId,
-        Guid postingId,
-        string postingNumber,
-        DateTimeOffset goodsIssueAt,
-        List<(Guid ItemId, Guid WarehouseId, Guid? StorageLocationId, Guid? LotId, Guid? SerialId, decimal Quantity)> eventLines,
-        CancellationToken cancellationToken)
+    private static async
+        Task<(CustomerInvoicePreparation? InvoicePreparation, ConfirmedDeliveryEvent? ConfirmedEvent, DeliveryRequest?
+            LockedDelivery)> ProjectDeliveryAsync(
+            IServiceProvider services,
+            SalesDbContext database,
+            Guid tenantId,
+            Guid deliveryRequestId,
+            Guid postingId,
+            string postingNumber,
+            DateTimeOffset goodsIssueAt,
+            List<(Guid ItemId, Guid WarehouseId, Guid? StorageLocationId, Guid? LotId, Guid? SerialId, decimal Quantity
+                )> eventLines,
+            CancellationToken cancellationToken)
     {
         var delivery = await DeliveryRequestQueries.LockAsync(database, tenantId, deliveryRequestId, cancellationToken);
 
-        if (delivery.StockPostingId == postingId)
-        {
-            return (null, null, null);
-        }
+        if (delivery.StockPostingId == postingId) return (null, null, null);
 
         if (delivery.Status != DeliveryRequestStatuses.Open)
-        {
             throw new Rejection(
                 RejectionCodes.SALES_DELIVERY_TRANSITION_INVALID,
                 $"A delivery request in {delivery.Status} cannot be confirmed from an inventory event.");
-        }
 
-        var deliveryLines = await DeliveryRequestQueries.LockLinesAsync(database, tenantId, deliveryRequestId, cancellationToken);
+        var deliveryLines =
+            await DeliveryRequestQueries.LockLinesAsync(database, tenantId, deliveryRequestId, cancellationToken);
         var order = await SalesOrderQueries.LockAsync(database, tenantId, delivery.SalesOrderId, cancellationToken);
 
         if (order.Status is not (SalesOrderStatuses.PartiallyReserved
             or SalesOrderStatuses.Reserved
             or SalesOrderStatuses.PartiallyDelivered
             or SalesOrderStatuses.PartiallyInvoiced))
-        {
             throw new Rejection(
                 RejectionCodes.SALES_ORDER_TRANSITION_INVALID,
                 $"A sales order in {order.Status} cannot deliver.");
-        }
 
         var orderLines = await SalesOrderQueries.LockLinesAsync(database, tenantId, order.Id, cancellationToken);
         var remainingByKey = eventLines
@@ -361,19 +352,14 @@ internal sealed class GoodsIssueInboxWorker(
         for (var index = 0; index < deliveryLines.Count; index++)
         {
             var line = deliveryLines[index];
-            var key = (line.ItemId, delivery.WarehouseId, StorageLocationId: (Guid?)line.StorageLocationId, line.LotId, line.SerialId);
+            var key = (line.ItemId, delivery.WarehouseId, StorageLocationId: (Guid?)line.StorageLocationId, line.LotId,
+                line.SerialId);
 
-            if (!remainingByKey.TryGetValue(key, out var available) || available <= 0)
-            {
-                continue;
-            }
+            if (!remainingByKey.TryGetValue(key, out var available) || available <= 0) continue;
 
             var take = Math.Min(available, Amounts.RoundQuantity(line.RequestedQuantity - line.DeliveredQuantity));
 
-            if (take <= 0)
-            {
-                continue;
-            }
+            if (take <= 0) continue;
 
             remainingByKey[key] = Amounts.RoundQuantity(available - take);
             matched = Amounts.RoundQuantity(matched + take);
@@ -385,11 +371,9 @@ internal sealed class GoodsIssueInboxWorker(
         }
 
         if (matched <= 0)
-        {
             throw new Rejection(
                 RejectionCodes.INVENTORY_LEDGER_PROJECTION_MISMATCH,
                 "No goods issue line matches a delivery request line.");
-        }
 
         var reservations = services.GetRequiredService<IStockReservations>();
         var items = services.GetRequiredService<IItemCatalog>();
@@ -422,7 +406,8 @@ internal sealed class GoodsIssueInboxWorker(
         SalesDbContext database,
         Guid tenantId,
         Guid salesOrderId,
-        List<(Guid ItemId, Guid WarehouseId, Guid? StorageLocationId, Guid? LotId, Guid? SerialId, decimal Quantity)> eventLines,
+        List<(Guid ItemId, Guid WarehouseId, Guid? StorageLocationId, Guid? LotId, Guid? SerialId, decimal Quantity)>
+            eventLines,
         CancellationToken cancellationToken)
     {
         var order = await SalesOrderQueries.LockAsync(database, tenantId, salesOrderId, cancellationToken);
@@ -443,7 +428,8 @@ internal sealed class GoodsIssueInboxWorker(
 
         foreach (var line in currentLines)
         {
-            var remaining = Amounts.RoundQuantity(line.OrderedQuantity - line.DeliveredQuantity - line.CancelledQuantity);
+            var remaining =
+                Amounts.RoundQuantity(line.OrderedQuantity - line.DeliveredQuantity - line.CancelledQuantity);
             var take = 0m;
 
             if (remainingByItem.TryGetValue(line.ItemId, out var available) && available > 0)
@@ -476,10 +462,7 @@ internal sealed class GoodsIssueInboxWorker(
 
         var nextStatus = OrderLifecycle.AfterFulfillment(updatedLines, order.Status);
 
-        if (nextStatus != order.Status)
-        {
-            OrderLifecycle.EnsureTransition(order.Status, nextStatus);
-        }
+        if (nextStatus != order.Status) OrderLifecycle.EnsureTransition(order.Status, nextStatus);
 
         var updatedOrder = order with
         {
@@ -490,15 +473,17 @@ internal sealed class GoodsIssueInboxWorker(
         database.Entry(order).CurrentValues.SetValues(updatedOrder);
     }
 
-    private static Guid? GuidOrNull(JsonElement element, string property) =>
-        GuidElement(element, property, out var value) ? value : null;
+    private static Guid? GuidOrNull(JsonElement element, string property)
+    {
+        return GuidElement(element, property, out var value) ? value : null;
+    }
 
     private static bool GuidElement(JsonElement element, string property, out Guid value)
     {
         value = Guid.Empty;
 
         return element.TryGetProperty(property, out var propertyValue)
-            && propertyValue.ValueKind == JsonValueKind.String
-            && Guid.TryParse(propertyValue.GetString(), out value);
+               && propertyValue.ValueKind == JsonValueKind.String
+               && Guid.TryParse(propertyValue.GetString(), out value);
     }
 }

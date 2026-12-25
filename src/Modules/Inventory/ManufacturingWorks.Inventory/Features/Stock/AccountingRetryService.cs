@@ -47,22 +47,35 @@ public sealed class AccountingRetryService(
         var accounting = scope.ServiceProvider.GetRequiredService<IAccountingPosting>();
         var legalEntities = scope.ServiceProvider.GetRequiredService<ILegalEntityDirectory>();
 
+        await AdvisoryLocks.TryRunExclusiveAsync(
+            database.Database,
+            "worker:inventory:accounting_retry",
+            token => SweepPendingAsync(database, accounting, legalEntities, token),
+            stoppingToken);
+    }
+
+    private async Task SweepPendingAsync(
+        InventoryDbContext database,
+        IAccountingPosting accounting,
+        ILegalEntityDirectory legalEntities,
+        CancellationToken cancellationToken)
+    {
         var pending = await database.StockPostings
             .AsNoTracking()
             .Where(x => x.AccountingEventType != ""
-                && (x.AccountingStatus == InventoryAccounting.Pending || x.AccountingStatus == InventoryAccounting.Failed))
+                        && (x.AccountingStatus == InventoryAccounting.Pending ||
+                            x.AccountingStatus == InventoryAccounting.Failed))
             .OrderBy(x => x.PostedAt)
             .Take(BatchSize)
             .Select(x => new { x.TenantId, x.Id })
-            .ToListAsync(stoppingToken);
+            .ToListAsync(cancellationToken);
 
         foreach (var candidate in pending)
-        {
             try
             {
-                await RetryAsync(database, accounting, legalEntities, candidate.TenantId, candidate.Id, stoppingToken);
+                await RetryAsync(database, accounting, legalEntities, candidate.TenantId, candidate.Id, cancellationToken);
             }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 return;
             }
@@ -70,7 +83,6 @@ public sealed class AccountingRetryService(
             {
                 logger.LogWarning(exception, "Retrying accounting for stock posting {PostingId} failed.", candidate.Id);
             }
-        }
     }
 
     internal static async Task RetryAsync(
@@ -87,9 +99,7 @@ public sealed class AccountingRetryService(
         if (posting is null
             || posting.AccountingEventType.Length == 0
             || posting.AccountingStatus is not (InventoryAccounting.Pending or InventoryAccounting.Failed))
-        {
             return;
-        }
 
         var entity = await legalEntities.GetForTenant(tenantId, posting.LegalEntityId, cancellationToken);
         var outbox = await InventoryAccounting.FindOutboxAsync(database, tenantId, posting.Id, cancellationToken);

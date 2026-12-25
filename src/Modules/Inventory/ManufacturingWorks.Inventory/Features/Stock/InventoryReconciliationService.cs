@@ -28,10 +28,7 @@ public sealed class InventoryReconciliationService(
                 logger.LogError(exception, "Inventory reconciliation sweep failed.");
             }
 
-            if (!await timer.WaitForNextTickAsync(stoppingToken))
-            {
-                return;
-            }
+            if (!await timer.WaitForNextTickAsync(stoppingToken)) return;
         }
     }
 
@@ -40,6 +37,19 @@ public sealed class InventoryReconciliationService(
         await using var scope = scopeFactory.CreateAsyncScope();
         var database = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
         var reader = scope.ServiceProvider.GetRequiredService<StockReconciliationReader>();
+
+        await AdvisoryLocks.TryRunExclusiveAsync(
+            database.Database,
+            "worker:inventory:reconciliation",
+            token => ReconcileAsync(database, reader, token),
+            cancellationToken);
+    }
+
+    private async Task ReconcileAsync(
+        InventoryDbContext database,
+        StockReconciliationReader reader,
+        CancellationToken cancellationToken)
+    {
         var scopes = await database.StockLedgerEntries
             .AsNoTracking()
             .Select(x => new { x.TenantId, x.LegalEntityId })
@@ -55,13 +65,11 @@ public sealed class InventoryReconciliationService(
             .ToListAsync(cancellationToken);
 
         foreach (var item in scopes)
-        {
             try
             {
                 var result = await reader.Read(item.TenantId, item.LegalEntityId, null, cancellationToken);
 
                 foreach (var row in result.Balances.Where(x => !x.Matches))
-                {
                     logger.LogWarning(
                         "INVENTORY_LEDGER_PROJECTION_MISMATCH tenant {TenantId} legal entity {LegalEntityId} item {ItemId} warehouse {WarehouseId} location {StorageLocationId} lot {LotId} serial {SerialId} status {StockStatus} ledger quantity {LedgerQuantity} balance quantity {BalanceQuantity} ledger value {LedgerValue} balance value {BalanceValue}",
                         item.TenantId,
@@ -76,10 +84,8 @@ public sealed class InventoryReconciliationService(
                         row.BalanceQuantity.Value,
                         row.LedgerValue.Amount,
                         row.BalanceValue.Amount);
-                }
 
                 foreach (var row in result.Valuations.Where(x => !x.Matches))
-                {
                     logger.LogWarning(
                         "INVENTORY_LEDGER_PROJECTION_MISMATCH tenant {TenantId} legal entity {LegalEntityId} item {ItemId} ledger valuation quantity {LedgerQuantity} valuation quantity {ValuationQuantity} ledger valuation value {LedgerValue} valuation value {ValuationValue}",
                         item.TenantId,
@@ -89,10 +95,8 @@ public sealed class InventoryReconciliationService(
                         row.ValuationQuantity.Value,
                         row.LedgerValue.Amount,
                         row.ValuationValue.Amount);
-                }
 
                 foreach (var row in result.Layers.Where(x => !x.Matches))
-                {
                     logger.LogWarning(
                         "INVENTORY_COST_LAYER_MISMATCH tenant {TenantId} legal entity {LegalEntityId} item {ItemId} layer quantity {LayerQuantity} valuation quantity {ValuationQuantity} layer value {LayerValue} valuation value {ValuationValue}",
                         item.TenantId,
@@ -102,7 +106,6 @@ public sealed class InventoryReconciliationService(
                         row.ValuationQuantity.Value,
                         row.LayerValue.Amount,
                         row.ValuationValue.Amount);
-                }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -116,6 +119,5 @@ public sealed class InventoryReconciliationService(
                     item.TenantId,
                     item.LegalEntityId);
             }
-        }
     }
 }

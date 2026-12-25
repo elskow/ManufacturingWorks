@@ -11,17 +11,24 @@ public sealed record OutboxEvent(
 
 public interface IOutboxFeed
 {
+    string Module { get; }
+
     Task<IReadOnlyList<OutboxEvent>> ReadPendingAsync(int limit, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<OutboxEvent>> ReadAfterAsync(DateTimeOffset occurredAfter, Guid idAfter, int limit, CancellationToken cancellationToken);
+    Task<IReadOnlyList<OutboxEvent>> ReadAfterAsync(DateTimeOffset occurredAft
+        r, Guid idAfter, int limit, CancellationToken cancellationToken);
 
     Task MarkDispatchedAsync(
         IReadOnlyCollection<OutboxEvent> events,
         DateTimeOffset dispatchedAt,
-        CancellationToken cancellationToken);
+        Cancellat
+o
+
+oken cancellationToken);
 }
 
-public interface IOutboxMessage
+pub
+ic interface IOutboxMessage
 {
     Guid Id { get; set; }
     Guid TenantId { get; set; }
@@ -29,5 +36,6 @@ public interface IOutboxMessage
     string Payload { get; set; }
     DateTimeOffset OccurredAt { get; set; }
     string CorrelationId { get; set; }
-    DateTimeOffset? DispatchedAt { get; set; }
+    DateTimeOffset
+ ispatchedAt { get; set; }
 }

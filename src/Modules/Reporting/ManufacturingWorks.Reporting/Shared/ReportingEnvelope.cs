@@ -79,28 +79,52 @@ internal static class ReportScope
         CancellationToken cancellationToken)
     {
         var requested = EntityIds(request);
-        var allowed = new List<Guid>();
+        IReadOnlyList<Guid> allowed;
 
-        foreach (var id in requested)
+        if (await Covered(permissions, requested, cancellationToken))
         {
-            if (await Covered(permissions, [id], cancellationToken))
+            allowed = requested;
+        }
+        else
+        {
+            var permitted = new List<Guid>(requested.Count);
+
+            foreach (var id in requested)
             {
-                allowed.Add(id);
+                if (await Covered(permissions, [id], cancellationToken))
+                {
+                    permitted.Add(id);
+                }
             }
+
+            allowed = permitted;
         }
 
         var forbidden = allowed.Count != requested.Count;
-        var entities = new List<LegalEntitySnapshot>();
+        var entities = new List<LegalEntitySnapshot>(allowed.Count);
 
-        foreach (var id in allowed)
+        if (allowed.Count > 0)
         {
             try
             {
-                entities.Add(await directory.Get(id, cancellationToken));
+                var loaded = await directory.GetMany(allowed, cancellationToken);
+                entities.AddRange(loaded.Values);
             }
             catch (Rejection rejection) when (rejection.Code == RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND)
             {
                 forbidden = true;
+
+                foreach (var id in allowed)
+                {
+                    try
+                    {
+                        entities.Add(await directory.Get(id, cancellationToken));
+                    }
+                    catch (Rejection missing) when (missing.Code == RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND)
+                    {
+                        forbidden = true;
+                    }
+                }
             }
         }
 
@@ -160,7 +184,7 @@ internal static class ReportScope
         return date;
     }
 
-    internal static (DateOnly From, DateOnly To) Period(DateOnly? from, DateOnly? to, int? maxRangeDays = null)
+    internal static (DateOnly From, DateOnly To) Period(DateOnly? from, DateOnly? to)
     {
         if (from is null)
         {
@@ -182,23 +206,6 @@ internal static class ReportScope
                     ["from"] = "Must not be after to.",
                     ["to"] = "Must not be before from."
                 });
-        }
-
-        if (maxRangeDays is { } maximum)
-        {
-            var inclusiveDays = to.Value.DayNumber - from.Value.DayNumber + 1;
-
-            if (inclusiveDays > maximum)
-            {
-                throw new Rejection(
-                    RejectionCodes.REPORTING_FILTER_INVALID,
-                    $"The date range must not exceed {maximum} days.",
-                    new Dictionary<string, string>
-                    {
-                        ["from"] = $"Range must not exceed {maximum} days.",
-                        ["to"] = $"Range must not exceed {maximum} days."
-                    });
-            }
         }
 
         EnsureRetained(from.Value, "from");

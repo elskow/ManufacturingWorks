@@ -42,6 +42,7 @@ public sealed class TenantAccountingProvisioning(AccountingDbContext database) :
     private static readonly SeedRule[] Rules =
     [
         new("inventory.goods_receipt", "1300", "1210", "1300"),
+        new("inventory.goods_receipt_reversal", "1210", "1300", "1300"),
         new("inventory.goods_issue", "5100", "1300", "1300"),
         new("inventory.production_output", "1300", "1310", "1300"),
         new("inventory.production_issue", "1310", "1300", "1300"),

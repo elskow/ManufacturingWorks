@@ -496,20 +496,25 @@ public sealed class AccountingReporting(
         keys.UnionWith(openReceivables.Keys);
         keys.UnionWith(openPayables.Keys);
 
+        var counterparts = new Dictionary<Guid, Guid?>();
+
+        foreach (var partnerId in keys.Select(x => x.PartnerId).Distinct())
+        {
+            try
+            {
+                counterparts[partnerId] = (await partners.Get(query.TenantId, partnerId, cancellationToken)).LegalEntityId;
+            }
+            catch (Rejection)
+            {
+                counterparts[partnerId] = null;
+            }
+        }
+
         var items = new List<IntercompanySummaryItem>();
 
         foreach (var (partnerId, currency) in keys)
         {
-            Guid? counterpart;
-
-            try
-            {
-                counterpart = (await partners.Get(query.TenantId, partnerId, cancellationToken)).LegalEntityId;
-            }
-            catch (Rejection)
-            {
-                counterpart = null;
-            }
+            var counterpart = counterparts[partnerId];
 
             if (counterpart is null || counterpart.Value == query.LegalEntityId)
             {

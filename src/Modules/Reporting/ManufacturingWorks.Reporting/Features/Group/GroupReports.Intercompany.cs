@@ -131,6 +131,7 @@ internal static partial class GroupReports
             entities.Select(entity => entity.LegalEntityId).ToList(),
             cancellationToken);
 
+        var linkedCounts = await LinkedOrderCountsAsync(database, tenantId, cancellationToken);
         var rows = new List<IntercompanyPairRow>();
 
         foreach (var ((seller, buyer, currency), pair) in pairs
@@ -138,7 +139,7 @@ internal static partial class GroupReports
             .ThenBy(x => x.Key.Buyer)
             .ThenBy(x => x.Key.Currency, StringComparer.Ordinal))
         {
-            var counts = await LinkedOrderCountsAsync(database, tenantId, seller, buyer, cancellationToken);
+            var counts = linkedCounts.GetValueOrDefault((seller, buyer));
 
             if (pair.Sales == 0m && pair.Purchases == 0m && pair.Receivable == 0m && pair.Payable == 0m
                 && counts.SalesOrders == 0 && counts.PurchaseOrders == 0)
@@ -215,43 +216,59 @@ internal static partial class GroupReports
         return pair;
     }
 
-    private static async Task<(int SalesOrders, int PurchaseOrders)> LinkedOrderCountsAsync(
+    private static async Task<Dictionary<(Guid Seller, Guid Buyer), (int SalesOrders, int PurchaseOrders)>> LinkedOrderCountsAsync(
         ReportingDbContext database,
         Guid tenantId,
-        Guid sellerLegalEntityId,
-        Guid buyerLegalEntityId,
         CancellationToken cancellationToken)
     {
-        const string sql =
+        const string salesSql =
             """
-            SELECT
-              (SELECT COUNT(*)::int
-               FROM sales.sales_orders so
-               WHERE so.tenant_id = @tenantId
-                 AND so.legal_entity_id = @seller
-                 AND so.counterpart_legal_entity_id = @buyer
-                 AND so.intercompany_purchase_order_id IS NOT NULL),
-              (SELECT COUNT(*)::int
-               FROM procurement.purchase_orders po
-               WHERE po.tenant_id = @tenantId
-                 AND po.legal_entity_id = @buyer
-                 AND po.counterpart_legal_entity_id = @seller
-                 AND po.intercompany_sales_order_id IS NOT NULL)
+            SELECT legal_entity_id, counterpart_legal_entity_id, COUNT(*)::int
+            FROM sales.sales_orders
+            WHERE tenant_id = @tenantId
+              AND counterpart_legal_entity_id IS NOT NULL
+              AND intercompany_purchase_order_id IS NOT NULL
+            GROUP BY legal_entity_id, counterpart_legal_entity_id
             """;
-
-        var rows = await ReportingQuery.ReadAsync(
+        const string purchaseSql =
+            """
+            SELECT counterpart_legal_entity_id, legal_entity_id, COUNT(*)::int
+            FROM procurement.purchase_orders
+            WHERE tenant_id = @tenantId
+              AND counterpart_legal_entity_id IS NOT NULL
+              AND intercompany_sales_order_id IS NOT NULL
+            GROUP BY counterpart_legal_entity_id, legal_entity_id
+            """;
+        var parameters = new[] { new ReportParameter("@tenantId", tenantId) };
+        var sales = await ReportingQuery.ReadAsync(
             database,
-            sql,
-            [
-                new ReportParameter("@tenantId", tenantId),
-                new ReportParameter("@seller", sellerLegalEntityId),
-                new ReportParameter("@buyer", buyerLegalEntityId)
-            ],
-            reader => (reader.Integer(0), reader.Integer(1)),
+            salesSql,
+            parameters,
+            reader => new LinkedOrderCountRow(reader.Identifier(0), reader.Identifier(1), reader.Integer(2)),
             cancellationToken);
+        var purchases = await ReportingQuery.ReadAsync(
+            database,
+            purchaseSql,
+            parameters,
+            reader => new LinkedOrderCountRow(reader.Identifier(0), reader.Identifier(1), reader.Integer(2)),
+            cancellationToken);
+        var counts = new Dictionary<(Guid Seller, Guid Buyer), (int SalesOrders, int PurchaseOrders)>();
 
-        return rows.Count > 0 ? rows[0] : (0, 0);
+        foreach (var row in sales)
+        {
+            counts[(row.Seller, row.Buyer)] = (row.Count, 0);
+        }
+
+        foreach (var row in purchases)
+        {
+            var key = (row.Seller, row.Buyer);
+            counts[key] = (counts.GetValueOrDefault(key).SalesOrders, row.Count);
+        }
+
+        return counts;
     }
+
+    private sealed record LinkedOrderCountRow(Guid Seller, Guid Buyer, int Count);
 
     private sealed class PairAccumulator
     {

@@ -138,10 +138,27 @@ internal static class FxRevaluationsEndpoints
                     && documentIds.Contains(x.DocumentId))
                 .ToDictionaryAsync(x => (x.DocumentType, x.DocumentId), cancellationToken);
 
+        var supplierPaidSince = await LoadSupplierPaidSinceAsync(
+            supplierInvoices
+                .Select(x => snapshots.TryGetValue((SubledgerDocuments.SupplierInvoice, x.Id), out var snapshot)
+                    ? (InvoiceId: x.Id, Since: snapshot.AsOfDate)
+                    : default)
+                .Where(x => x.InvoiceId != Guid.Empty)
+                .ToList());
+        var customerReceivedSince = await LoadCustomerReceivedSinceAsync(
+            customerInvoices
+                .Select(x => snapshots.TryGetValue((SubledgerDocuments.CustomerInvoice, x.Id), out var snapshot)
+                    ? (InvoiceId: x.Id, Since: snapshot.AsOfDate)
+                    : default)
+                .Where(x => x.InvoiceId != Guid.Empty)
+                .ToList());
+
         var rows = new List<FxRevaluationLineView>();
         var journalLines = new List<JournalLineInput>();
         var computed = new List<(FxRevaluationCarrying? Existing, FxRevaluationCarrying Next)>();
         Account? fxAccount = null;
+        Account? apAccount = null;
+        Account? arAccount = null;
 
         async Task<Account> FxAccountAsync()
         {
@@ -156,7 +173,7 @@ internal static class FxRevaluationsEndpoints
             snapshots.TryGetValue((SubledgerDocuments.SupplierInvoice, invoice.Id), out var snapshot);
             var carryingBefore = snapshot is null
                 ? Amounts.ConvertCurrency(invoice.OpenAmount, booked)
-                : Amounts.RoundMoney(snapshot.CarryingBase - Amounts.ConvertCurrency(await SupplierPaidSinceAsync(invoice.Id, snapshot.AsOfDate), booked));
+                : Amounts.RoundMoney(snapshot.CarryingBase - Amounts.ConvertCurrency(supplierPaidSince.GetValueOrDefault(invoice.Id), booked));
             var target = Amounts.ConvertCurrency(invoice.OpenAmount, closing);
             var difference = Amounts.RoundMoney(target - carryingBefore);
             rows.Add(Line(SubledgerDocuments.SupplierInvoice, invoice.Id, invoice.Number, invoice.Currency, invoice.OpenAmount, booked, closing, carryingBefore, target, difference));
@@ -164,7 +181,7 @@ internal static class FxRevaluationsEndpoints
             if (difference != 0)
             {
                 var account = await FxAccountAsync();
-                var ap = await ApAccountAsync(invoice.LegalEntityId);
+                var ap = await ApAccountAsync();
 
                 if (difference > 0)
                 {
@@ -200,7 +217,7 @@ internal static class FxRevaluationsEndpoints
             snapshots.TryGetValue((SubledgerDocuments.CustomerInvoice, invoice.Id), out var snapshot);
             var carryingBefore = snapshot is null
                 ? Amounts.ConvertCurrency(invoice.OpenAmount, booked)
-                : Amounts.RoundMoney(snapshot.CarryingBase - Amounts.ConvertCurrency(await CustomerReceivedSinceAsync(invoice.Id, snapshot.AsOfDate), booked));
+                : Amounts.RoundMoney(snapshot.CarryingBase - Amounts.ConvertCurrency(customerReceivedSince.GetValueOrDefault(invoice.Id), booked));
             var target = Amounts.ConvertCurrency(invoice.OpenAmount, closing);
             var difference = Amounts.RoundMoney(target - carryingBefore);
             rows.Add(Line(SubledgerDocuments.CustomerInvoice, invoice.Id, invoice.Number, invoice.Currency, invoice.OpenAmount, booked, closing, carryingBefore, target, difference));
@@ -208,7 +225,7 @@ internal static class FxRevaluationsEndpoints
             if (difference != 0)
             {
                 var account = await FxAccountAsync();
-                var ar = await ArAccountAsync(invoice.LegalEntityId);
+                var ar = await ArAccountAsync();
 
                 if (difference > 0)
                 {
@@ -298,48 +315,84 @@ internal static class FxRevaluationsEndpoints
             journalNumber,
             rows));
 
-        async Task<Account> ApAccountAsync(Guid id)
+        async Task<Account> ApAccountAsync()
         {
-            var accounts = await Subledger.ControlAccountsAsync(database, tenantId, id, [ControlRoles.Ap], cancellationToken);
-            return accounts[ControlRoles.Ap];
+            if (apAccount is null)
+            {
+                var accounts = await Subledger.ControlAccountsAsync(database, tenantId, legalEntityId, [ControlRoles.Ap], cancellationToken);
+                apAccount = accounts[ControlRoles.Ap];
+            }
+
+            return apAccount;
         }
 
-        async Task<Account> ArAccountAsync(Guid id)
+        async Task<Account> ArAccountAsync()
         {
-            var accounts = await Subledger.ControlAccountsAsync(database, tenantId, id, [ControlRoles.Ar], cancellationToken);
-            return accounts[ControlRoles.Ar];
+            if (arAccount is null)
+            {
+                var accounts = await Subledger.ControlAccountsAsync(database, tenantId, legalEntityId, [ControlRoles.Ar], cancellationToken);
+                arAccount = accounts[ControlRoles.Ar];
+            }
+
+            return arAccount;
         }
 
-        async Task<decimal> SupplierPaidSinceAsync(Guid invoiceId, DateOnly since)
+        async Task<Dictionary<Guid, decimal>> LoadSupplierPaidSinceAsync(List<(Guid InvoiceId, DateOnly Since)> targets)
         {
-            var threshold = new DateTimeOffset(since.ToDateTime(TimeOnly.MaxValue), TimeSpan.Zero);
-            var paid = await (
-                from allocation in database.SupplierPaymentAllocations.AsNoTracking()
-                join payment in database.SupplierPayments.AsNoTracking() on allocation.SupplierPaymentId equals payment.Id
-                where allocation.TenantId == tenantId
-                    && allocation.SupplierInvoiceId == invoiceId
-                    && payment.Status == SubledgerStatuses.Posted
-                    && payment.PostedAt != null
-                    && payment.PostedAt > threshold
-                select allocation.Amount)
-                .SumAsync(cancellationToken);
-            return Amounts.RoundMoney(paid);
+            var totals = new Dictionary<Guid, decimal>();
+
+            foreach (var group in targets.GroupBy(x => x.Since))
+            {
+                var invoiceIds = group.Select(x => x.InvoiceId).ToList();
+                var threshold = new DateTimeOffset(group.Key.ToDateTime(TimeOnly.MaxValue), TimeSpan.Zero);
+                var groupedRows = await (
+                    from allocation in database.SupplierPaymentAllocations.AsNoTracking()
+                    join payment in database.SupplierPayments.AsNoTracking() on allocation.SupplierPaymentId equals payment.Id
+                    where allocation.TenantId == tenantId
+                        && invoiceIds.Contains(allocation.SupplierInvoiceId)
+                        && payment.Status == SubledgerStatuses.Posted
+                        && payment.PostedAt != null
+                        && payment.PostedAt > threshold
+                    group allocation by allocation.SupplierInvoiceId into grouped
+                    select new { InvoiceId = grouped.Key, Amount = grouped.Sum(x => x.Amount) })
+                    .ToListAsync(cancellationToken);
+
+                foreach (var row in groupedRows)
+                {
+                    totals[row.InvoiceId] = Amounts.RoundMoney(row.Amount);
+                }
+            }
+
+            return totals;
         }
 
-        async Task<decimal> CustomerReceivedSinceAsync(Guid invoiceId, DateOnly since)
+        async Task<Dictionary<Guid, decimal>> LoadCustomerReceivedSinceAsync(List<(Guid InvoiceId, DateOnly Since)> targets)
         {
-            var threshold = new DateTimeOffset(since.ToDateTime(TimeOnly.MaxValue), TimeSpan.Zero);
-            var received = await (
-                from allocation in database.CustomerReceiptAllocations.AsNoTracking()
-                join receipt in database.CustomerReceipts.AsNoTracking() on allocation.CustomerReceiptId equals receipt.Id
-                where allocation.TenantId == tenantId
-                    && allocation.CustomerInvoiceId == invoiceId
-                    && receipt.Status == SubledgerStatuses.Posted
-                    && receipt.PostedAt != null
-                    && receipt.PostedAt > threshold
-                select allocation.Amount)
-                .SumAsync(cancellationToken);
-            return Amounts.RoundMoney(received);
+            var totals = new Dictionary<Guid, decimal>();
+
+            foreach (var group in targets.GroupBy(x => x.Since))
+            {
+                var invoiceIds = group.Select(x => x.InvoiceId).ToList();
+                var threshold = new DateTimeOffset(group.Key.ToDateTime(TimeOnly.MaxValue), TimeSpan.Zero);
+                var groupedRows = await (
+                    from allocation in database.CustomerReceiptAllocations.AsNoTracking()
+                    join receipt in database.CustomerReceipts.AsNoTracking() on allocation.CustomerReceiptId equals receipt.Id
+                    where allocation.TenantId == tenantId
+                        && invoiceIds.Contains(allocation.CustomerInvoiceId)
+                        && receipt.Status == SubledgerStatuses.Posted
+                        && receipt.PostedAt != null
+                        && receipt.PostedAt > threshold
+                    group allocation by allocation.CustomerInvoiceId into grouped
+                    select new { InvoiceId = grouped.Key, Amount = grouped.Sum(x => x.Amount) })
+                    .ToListAsync(cancellationToken);
+
+                foreach (var row in groupedRows)
+                {
+                    totals[row.InvoiceId] = Amounts.RoundMoney(row.Amount);
+                }
+            }
+
+            return totals;
         }
     }
 

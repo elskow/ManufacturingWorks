@@ -253,9 +253,9 @@ internal static class PaymentInstructionEndpoints
             instruction.Id,
             now);
         var eventId = Guid.NewGuid();
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "PaymentInstructionCreated",

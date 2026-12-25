@@ -335,9 +335,9 @@ internal sealed class PeriodCloseService(
 
             var eventId = Guid.NewGuid();
 
-            Outbox.Add(
+            OutboxWriter<OutboxMessage>.Add(
                 database,
-                Outbox.Create(
+                OutboxWriter<OutboxMessage>.Create(
                     period.TenantId,
                     eventId,
                     "ControlMismatchDetected",

@@ -187,9 +187,9 @@ internal static partial class TaxInvoicesEndpoints
     {
         var eventId = Guid.NewGuid();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 invoice.TenantId,
                 eventId,
                 "TaxInvoiceIssued",
@@ -226,9 +226,9 @@ internal static partial class TaxInvoicesEndpoints
     {
         var eventId = Guid.NewGuid();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 invoice.TenantId,
                 eventId,
                 "TaxInvoiceCancelled",

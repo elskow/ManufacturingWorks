@@ -74,9 +74,9 @@ internal static class CoretaxSubmissionOutbox
     {
         var eventId = Guid.NewGuid();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 submission.TenantId,
                 eventId,
                 RequestedType,
@@ -106,9 +106,9 @@ internal static class CoretaxSubmissionOutbox
     {
         var eventId = Guid.NewGuid();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 submission.TenantId,
                 eventId,
                 CompletedType,

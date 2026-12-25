@@ -183,6 +183,9 @@ namespace ManufacturingWorks.Accounting.Migrations
                     b.HasIndex("TenantId", "LegalEntityId", "Status")
                         .HasDatabaseName("ix_bank_statements_tenant_id_legal_entity_id_status");
 
+                    b.HasIndex("TenantId", "LegalEntityId", "CreatedAt", "Id")
+                        .HasDatabaseName("ix_bank_statements_tenant_id_legal_entity_id_created_at_id");
+
                     b.ToTable("bank_statements", "accounting");
                 });
 
@@ -357,6 +360,9 @@ namespace ManufacturingWorks.Accounting.Migrations
                     b.HasIndex("TenantId", "LegalEntityId", "Number")
                         .IsUnique()
                         .HasDatabaseName("ix_customer_credit_notes_tenant_id_legal_entity_id_number");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "CreatedAt", "Id")
+                        .HasDatabaseName("ix_customer_credit_notes_tenant_id_legal_entity_id_created_at_~");
 
                     b.HasIndex("TenantId", "LegalEntityId", "CustomerId", "Status")
                         .HasDatabaseName("ix_customer_credit_notes_tenant_id_legal_entity_id_customer_id~");
@@ -579,6 +585,9 @@ namespace ManufacturingWorks.Accounting.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_customer_invoices_tenant_id_legal_entity_id_number");
 
+                    b.HasIndex("TenantId", "LegalEntityId", "CreatedAt", "Id")
+                        .HasDatabaseName("ix_customer_invoices_tenant_id_legal_entity_id_created_at_id");
+
                     b.HasIndex("TenantId", "LegalEntityId", "CustomerId", "Status")
                         .HasDatabaseName("ix_customer_invoices_tenant_id_legal_entity_id_customer_id_sta~");
 
@@ -768,6 +777,9 @@ namespace ManufacturingWorks.Accounting.Migrations
 
                     b.HasIndex("TenantId", "LegalEntityId", "ValueDate")
                         .HasDatabaseName("ix_customer_receipts_tenant_id_legal_entity_id_value_date");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "CreatedAt", "Id")
+                        .HasDatabaseName("ix_customer_receipts_tenant_id_legal_entity_id_created_at_id");
 
                     b.ToTable("customer_receipts", "accounting");
                 });
@@ -1248,6 +1260,9 @@ namespace ManufacturingWorks.Accounting.Migrations
                     b.HasIndex("TenantId", "SourceType", "SourceId")
                         .IsUnique()
                         .HasDatabaseName("ix_journal_entries_tenant_id_source_type_source_id");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "CreatedAt", "Id")
+                        .HasDatabaseName("ix_journal_entries_tenant_id_legal_entity_id_created_at_id");
 
                     b.ToTable("journal_entries", "accounting");
                 });
@@ -1885,6 +1900,9 @@ namespace ManufacturingWorks.Accounting.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_supplier_invoices_tenant_id_supplier_id_supplier_invoice_nu~");
 
+                    b.HasIndex("TenantId", "LegalEntityId", "CreatedAt", "Id")
+                        .HasDatabaseName("ix_supplier_invoices_tenant_id_legal_entity_id_created_at_id");
+
                     b.HasIndex("TenantId", "LegalEntityId", "Status", "InvoiceDate")
                         .HasDatabaseName("ix_supplier_invoices_tenant_id_legal_entity_id_status_invoice_~");
 
@@ -2302,6 +2320,9 @@ namespace ManufacturingWorks.Accounting.Migrations
                     b.HasIndex("TenantId", "LegalEntityId", "PaymentDate")
                         .HasDatabaseName("ix_supplier_payments_tenant_id_legal_entity_id_payment_date");
 
+                    b.HasIndex("TenantId", "LegalEntityId", "CreatedAt", "Id")
+                        .HasDatabaseName("ix_supplier_payments_tenant_id_legal_entity_id_created_at_id");
+
                     b.ToTable("supplier_payments", "accounting");
                 });
 
@@ -2619,6 +2640,9 @@ namespace ManufacturingWorks.Accounting.Migrations
 
                     b.HasIndex("TenantId", "LegalEntityId", "CustomerId", "Status")
                         .HasDatabaseName("ix_tax_invoices_tenant_id_legal_entity_id_customer_id_status");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "IssuedAt", "Id")
+                        .HasDatabaseName("ix_tax_invoices_tenant_id_legal_entity_id_issued_at_id");
 
                     b.ToTable("tax_invoices", "accounting");
                 });

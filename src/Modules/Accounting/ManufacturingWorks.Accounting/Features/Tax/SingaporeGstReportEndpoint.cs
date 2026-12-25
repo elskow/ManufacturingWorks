@@ -4,7 +4,6 @@ using System.Text;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Platform;
 using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Accounting;
 
@@ -104,52 +103,16 @@ internal static class SingaporeGstReportEndpoint
         DateOnly end,
         CancellationToken cancellationToken)
     {
-        var transactions = await database.TaxTransactions
-            .AsNoTracking()
-            .Where(x => x.TenantId == tenantId
-                && x.LegalEntityId == entity.LegalEntityId
-                && x.EntryDate >= start
-                && x.EntryDate <= end)
-            .ToListAsync(cancellationToken);
-        var journalIds = transactions.Select(x => x.JournalEntryId).Distinct().ToList();
-        var journals = journalIds.Count == 0
-            ? new Dictionary<Guid, JournalEntry>()
-            : await database.JournalEntries
-                .AsNoTracking()
-                .Where(x => x.TenantId == tenantId && journalIds.Contains(x.Id))
-                .ToDictionaryAsync(x => x.Id, cancellationToken);
-
-        var mapped = new List<(TaxTransaction Transaction, decimal Taxable, decimal Tax)>();
-
-        foreach (var transaction in transactions)
-        {
-            if (!journals.TryGetValue(transaction.JournalEntryId, out var journal)
-                || journal.Status != JournalStatuses.Posted
-                || journal.LegalEntityId != entity.LegalEntityId)
-            {
-                continue;
-            }
-
-            var transactionCurrency = string.IsNullOrWhiteSpace(journal.TransactionCurrency)
-                ? journal.Currency
-                : journal.TransactionCurrency;
-            var rate = string.Equals(transactionCurrency, entity.BaseCurrency, StringComparison.OrdinalIgnoreCase)
-                ? 1m
-                : journal.ExchangeRate;
-
-            if (rate <= 0m)
-            {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
-                    "The Singapore GST report could not convert a linked journal entry to SGD.",
-                    new Dictionary<string, string> { ["journalEntryId"] = journal.Id.ToString() });
-            }
-
-            mapped.Add((
-                transaction,
-                Amounts.RoundMoney(Amounts.ConvertCurrency(transaction.TaxableAmount, rate)),
-                Amounts.RoundMoney(Amounts.ConvertCurrency(transaction.TaxAmount, rate))));
-        }
+        var mapped = await TaxReportQueries.LoadPostedAmountsAsync(
+            database,
+            tenantId,
+            entity.LegalEntityId,
+            entity.BaseCurrency,
+            start,
+            end,
+            false,
+            "The Singapore GST report could not convert a linked journal entry to SGD.",
+            cancellationToken);
 
         var groups = mapped
             .GroupBy(row => new
@@ -166,8 +129,8 @@ internal static class SingaporeGstReportEndpoint
                 group.Key.Direction,
                 group.Key.Recoverable,
                 group.Key.ReportCode,
-                Amounts.RoundMoney(group.Sum(row => row.Taxable)),
-                Amounts.RoundMoney(group.Sum(row => row.Tax)),
+                Amounts.RoundMoney(group.Sum(row => row.TaxableAmount)),
+                Amounts.RoundMoney(group.Sum(row => row.TaxAmount)),
                 group.Count()))
             .OrderBy(line => line.Direction, StringComparer.Ordinal)
             .ThenBy(line => line.TaxCode, StringComparer.Ordinal)
@@ -175,24 +138,24 @@ internal static class SingaporeGstReportEndpoint
 
         var standardRated = Amounts.RoundMoney(mapped
             .Where(row => row.Transaction.Direction == "output" && row.Transaction.Rate > 0m)
-            .Sum(row => row.Taxable));
+            .Sum(row => row.TaxableAmount));
         var zeroRated = Amounts.RoundMoney(mapped
             .Where(row => row.Transaction.Direction == "output" && row.Transaction.Rate == 0m)
-            .Sum(row => row.Taxable));
+            .Sum(row => row.TaxableAmount));
         var exempt = Amounts.RoundMoney(mapped
             .Where(row => row.Transaction.Direction == "output"
                 && (row.Transaction.ReportCode.Contains("EXEMPT", StringComparison.OrdinalIgnoreCase)
                     || row.Transaction.TaxCode.Contains("EXEMPT", StringComparison.OrdinalIgnoreCase)))
-            .Sum(row => row.Taxable));
+            .Sum(row => row.TaxableAmount));
         var taxablePurchases = Amounts.RoundMoney(mapped
             .Where(row => row.Transaction.Direction == "input" && row.Transaction.Recoverable)
-            .Sum(row => row.Taxable));
+            .Sum(row => row.TaxableAmount));
         var outputTax = Amounts.RoundMoney(mapped
             .Where(row => row.Transaction.Direction == "output")
-            .Sum(row => row.Tax));
+            .Sum(row => row.TaxAmount));
         var inputTax = Amounts.RoundMoney(mapped
             .Where(row => row.Transaction.Direction == "input" && row.Transaction.Recoverable)
-            .Sum(row => row.Tax));
+            .Sum(row => row.TaxAmount));
         var net = Amounts.RoundMoney(outputTax - inputTax);
         var currency = entity.BaseCurrency;
 

@@ -18,6 +18,12 @@ internal static class PostingEventCatalog
             "Recognises received stock and the goods received not invoiced liability.",
             "Goods receipt GR-2026-000001"),
         new(
+            "inventory.goods_receipt_reversal",
+            "Inventory",
+            "Goods receipt reversal",
+            "Reverses a goods receipt, removing received stock and the goods received not invoiced liability.",
+            "Goods receipt reversal"),
+        new(
             "inventory.goods_issue",
             "Inventory",
             "Goods issue",

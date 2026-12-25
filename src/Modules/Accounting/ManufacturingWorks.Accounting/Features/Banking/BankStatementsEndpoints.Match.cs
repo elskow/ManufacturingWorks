@@ -90,9 +90,9 @@ internal static partial class BankStatementsEndpoints
         var now = DateTimeOffset.UtcNow;
         var eventId = Guid.NewGuid();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 tenantId,
                 eventId,
                 "BankStatementMatched",

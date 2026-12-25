@@ -61,9 +61,9 @@ internal static partial class FiscalPeriodsEndpoints
     {
         var eventId = Guid.NewGuid();
 
-        Outbox.Add(
+        OutboxWriter<OutboxMessage>.Add(
             database,
-            Outbox.Create(
+            OutboxWriter<OutboxMessage>.Create(
                 period.TenantId,
                 eventId,
                 "PeriodClosed",

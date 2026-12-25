@@ -72,6 +72,7 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.SourceDeliveryId })
                 .HasFilter("source_delivery_id IS NOT NULL");
             entity.HasIndex(x => new { x.TenantId, x.CreatedAt, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.CreatedAt, x.Id });
             entity.Property(x => x.Number).HasMaxLength(32);
             entity.Property(x => x.SourceModule).HasMaxLength(48);
             entity.Property(x => x.SourceType).HasMaxLength(64);
@@ -200,6 +201,7 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Status, x.InvoiceDate });
             entity.HasIndex(x => new { x.TenantId, x.SupplierId, x.Status });
             entity.HasIndex(x => new { x.TenantId, x.CreatedAt, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.CreatedAt, x.Id });
             entity.Property(x => x.Number).HasMaxLength(32);
             entity.Property(x => x.SupplierInvoiceNumber).HasMaxLength(64);
             entity.Property(x => x.PaymentTermsCode).HasMaxLength(32);
@@ -236,6 +238,7 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Status, x.InvoiceDate });
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.CustomerId, x.Status });
             entity.HasIndex(x => new { x.TenantId, x.CreatedAt, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.CreatedAt, x.Id });
             entity.Property(x => x.Number).HasMaxLength(32);
             entity.Property(x => x.DeliveryNumber).HasMaxLength(64);
             entity.Property(x => x.PaymentTermsCode).HasMaxLength(32);
@@ -257,6 +260,7 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.CustomerId, x.Status });
             entity.HasIndex(x => new { x.TenantId, x.CorrectsInvoiceId });
             entity.HasIndex(x => new { x.TenantId, x.CreatedAt, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.CreatedAt, x.Id });
             entity.Property(x => x.Number).HasMaxLength(32);
             entity.Property(x => x.Currency).HasMaxLength(3);
             entity.Property(x => x.Reason).HasMaxLength(512);
@@ -305,6 +309,7 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
                 .HasFilter("status = 'issued'");
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.CustomerId, x.Status });
             entity.HasIndex(x => new { x.TenantId, x.IssuedAt, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.IssuedAt, x.Id });
             entity.HasIndex(x => new { x.TenantId, x.ReplacesTaxInvoiceId });
             entity.HasIndex(x => new { x.TenantId, x.Id });
             entity.Property(x => x.CustomerInvoiceNumber).HasMaxLength(32);
@@ -365,6 +370,7 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.PaymentDate });
             entity.HasIndex(x => new { x.TenantId, x.SupplierId });
             entity.HasIndex(x => new { x.TenantId, x.CreatedAt, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.CreatedAt, x.Id });
             entity.Property(x => x.Number).HasMaxLength(32);
             entity.Property(x => x.BankAccountCode).HasMaxLength(32);
             entity.Property(x => x.Currency).HasMaxLength(3);
@@ -389,6 +395,7 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.ValueDate });
             entity.HasIndex(x => new { x.TenantId, x.CustomerId });
             entity.HasIndex(x => new { x.TenantId, x.CreatedAt, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.CreatedAt, x.Id });
             entity.Property(x => x.Number).HasMaxLength(32);
             entity.Property(x => x.BankAccountCode).HasMaxLength(32);
             entity.Property(x => x.Currency).HasMaxLength(3);
@@ -448,6 +455,7 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
         {
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Status });
             entity.HasIndex(x => new { x.TenantId, x.CreatedAt, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.CreatedAt, x.Id });
             entity.Property(x => x.BankAccountCode).HasMaxLength(32);
             entity.Property(x => x.Currency).HasMaxLength(3);
             entity.Property(x => x.Status).HasMaxLength(16);

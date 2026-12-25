@@ -128,65 +128,115 @@ internal static partial class BankStatementsEndpoints
         HashSet<(string Type, Guid Id)> taken,
         CancellationToken cancellationToken)
     {
-        foreach (var line in lines.Where(x => x.MatchedDocumentId is null))
+        var unmatchedLines = lines.Where(x => x.MatchedDocumentId is null).ToList();
+
+        if (unmatchedLines.Count == 0)
         {
-            if (BankDirections.IsIn(line.Direction))
-            {
-                var receipts = await database.CustomerReceipts
-                    .AsNoTracking()
-                    .Where(x => x.TenantId == tenantId
-                        && x.LegalEntityId == statement.LegalEntityId
-                        && x.BankAccountCode == statement.BankAccountCode
-                        && x.Currency == statement.Currency
-                        && x.Amount == line.Amount
-                        && x.Status == SubledgerStatuses.Posted
-                        && !database.BankStatementLines.Any(b =>
-                            b.TenantId == tenantId
-                            && b.MatchedDocumentType == MatchedDocumentTypes.CustomerReceipt
-                            && b.MatchedDocumentId == x.Id))
-                    .OrderBy(x => x.ValueDate)
-                    .ThenBy(x => x.Id)
-                    .ToListAsync(cancellationToken);
+            return;
+        }
 
-                var receipt = receipts.FirstOrDefault(x =>
-                    !taken.Contains((MatchedDocumentTypes.CustomerReceipt, x.Id)));
+        var inAmounts = unmatchedLines
+            .Where(x => BankDirections.IsIn(x.Direction))
+            .Select(x => x.Amount)
+            .Distinct()
+            .ToList();
+        var outAmounts = unmatchedLines
+            .Where(x => !BankDirections.IsIn(x.Direction))
+            .Select(x => x.Amount)
+            .Distinct()
+            .ToList();
 
-                if (receipt is not null)
-                {
-                    line.MatchedDocumentType = MatchedDocumentTypes.CustomerReceipt;
-                    line.MatchedDocumentId = receipt.Id;
-                    line.Reconciled = true;
-                    taken.Add((MatchedDocumentTypes.CustomerReceipt, receipt.Id));
-                }
-
-                continue;
-            }
-
-            var payments = await database.SupplierPayments
+        var receiptsByAmount = inAmounts.Count == 0
+            ? new Dictionary<decimal, List<Guid>>()
+            : (await database.CustomerReceipts
                 .AsNoTracking()
                 .Where(x => x.TenantId == tenantId
                     && x.LegalEntityId == statement.LegalEntityId
                     && x.BankAccountCode == statement.BankAccountCode
                     && x.Currency == statement.Currency
-                    && x.Amount == line.Amount
                     && x.Status == SubledgerStatuses.Posted
-                    && !database.BankStatementLines.Any(b =>
-                        b.TenantId == tenantId
-                        && b.MatchedDocumentType == MatchedDocumentTypes.SupplierPayment
-                        && b.MatchedDocumentId == x.Id))
+                    && inAmounts.Contains(x.Amount))
+                .OrderBy(x => x.ValueDate)
+                .ThenBy(x => x.Id)
+                .Select(x => new { x.Amount, x.Id })
+                .ToListAsync(cancellationToken))
+                .GroupBy(x => x.Amount)
+                .ToDictionary(group => group.Key, group => group.Select(x => x.Id).ToList());
+
+        var paymentsByAmount = outAmounts.Count == 0
+            ? new Dictionary<decimal, List<Guid>>()
+            : (await database.SupplierPayments
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId
+                    && x.LegalEntityId == statement.LegalEntityId
+                    && x.BankAccountCode == statement.BankAccountCode
+                    && x.Currency == statement.Currency
+                    && x.Status == SubledgerStatuses.Posted
+                    && outAmounts.Contains(x.Amount))
                 .OrderBy(x => x.PaymentDate)
                 .ThenBy(x => x.Id)
-                .ToListAsync(cancellationToken);
+                .Select(x => new { x.Amount, x.Id })
+                .ToListAsync(cancellationToken))
+                .GroupBy(x => x.Amount)
+                .ToDictionary(group => group.Key, group => group.Select(x => x.Id).ToList());
 
-            var payment = payments.FirstOrDefault(x =>
-                !taken.Contains((MatchedDocumentTypes.SupplierPayment, x.Id)));
+        var candidateIds = receiptsByAmount.Values.SelectMany(x => x)
+            .Concat(paymentsByAmount.Values.SelectMany(x => x))
+            .Distinct()
+            .ToList();
 
-            if (payment is not null)
+        if (candidateIds.Count == 0)
+        {
+            return;
+        }
+
+        var existingMatches = await database.BankStatementLines
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId
+                && x.MatchedDocumentType != null
+                && x.MatchedDocumentId != null
+                && candidateIds.Contains(x.MatchedDocumentId.Value))
+            .Select(x => new { x.MatchedDocumentType, x.MatchedDocumentId })
+            .ToListAsync(cancellationToken);
+
+        foreach (var match in existingMatches)
+        {
+            taken.Add((match.MatchedDocumentType!, match.MatchedDocumentId!.Value));
+        }
+
+        foreach (var line in unmatchedLines)
+        {
+            if (BankDirections.IsIn(line.Direction))
             {
-                line.MatchedDocumentType = MatchedDocumentTypes.SupplierPayment;
-                line.MatchedDocumentId = payment.Id;
-                line.Reconciled = true;
-                taken.Add((MatchedDocumentTypes.SupplierPayment, payment.Id));
+                if (receiptsByAmount.TryGetValue(line.Amount, out var candidateReceipts))
+                {
+                    foreach (var receiptId in candidateReceipts)
+                    {
+                        if (taken.Add((MatchedDocumentTypes.CustomerReceipt, receiptId)))
+                        {
+                            line.MatchedDocumentType = MatchedDocumentTypes.CustomerReceipt;
+                            line.MatchedDocumentId = receiptId;
+                            line.Reconciled = true;
+                            break;
+                        }
+                    }
+                }
+
+                continue;
+            }
+
+            if (paymentsByAmount.TryGetValue(line.Amount, out var candidatePayments))
+            {
+                foreach (var paymentId in candidatePayments)
+                {
+                    if (taken.Add((MatchedDocumentTypes.SupplierPayment, paymentId)))
+                    {
+                        line.MatchedDocumentType = MatchedDocumentTypes.SupplierPayment;
+                        line.MatchedDocumentId = paymentId;
+                        line.Reconciled = true;
+                        break;
+                    }
+                }
             }
         }
     }

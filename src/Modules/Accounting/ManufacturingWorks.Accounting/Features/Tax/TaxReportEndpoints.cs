@@ -4,7 +4,6 @@ using System.Text;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Platform;
 using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Accounting;
 
@@ -105,66 +104,16 @@ internal static class TaxReportsEndpoints
         var baseCurrency = legalEntity.BaseCurrency;
         var now = DateTimeOffset.UtcNow;
 
-        var transactions = await database.TaxTransactions
-            .AsNoTracking()
-            .Where(x => x.TenantId == tenantId
-                && x.LegalEntityId == entity
-                && x.EntryDate >= start
-                && x.EntryDate <= end)
-            .ToListAsync(cancellationToken);
-        var journalIds = transactions.Select(x => x.JournalEntryId).Distinct().ToList();
-        var journals = journalIds.Count == 0
-            ? new Dictionary<Guid, JournalEntry>()
-            : await database.JournalEntries
-                .AsNoTracking()
-                .Where(x => x.TenantId == tenantId && journalIds.Contains(x.Id))
-                .ToDictionaryAsync(x => x.Id, cancellationToken);
-
-        var mapped = new List<(TaxTransaction Transaction, decimal TaxableAmount, decimal TaxAmount)>();
-
-        foreach (var transaction in transactions)
-        {
-            if (!journals.TryGetValue(transaction.JournalEntryId, out var journal))
-            {
-                throw new Rejection(
-                    RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
-                    "A tax transaction links to a journal entry that is not available for the legal entity.",
-                    new Dictionary<string, string> { ["journalEntryId"] = transaction.JournalEntryId.ToString() });
-            }
-
-            if (journal.LegalEntityId != entity)
-            {
-                throw new Rejection(
-                    RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
-                    "A tax transaction links to a journal entry of another legal entity.",
-                    new Dictionary<string, string> { ["journalEntryId"] = journal.Id.ToString() });
-            }
-
-            if (journal.Status != JournalStatuses.Posted)
-            {
-                continue;
-            }
-
-            var transactionCurrency = string.IsNullOrWhiteSpace(journal.TransactionCurrency)
-                ? journal.Currency
-                : journal.TransactionCurrency;
-            var rate = string.Equals(transactionCurrency, baseCurrency, StringComparison.OrdinalIgnoreCase)
-                ? 1m
-                : journal.ExchangeRate;
-
-            if (rate <= 0m)
-            {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
-                    "The tax report could not convert a linked journal entry to the legal entity base currency.",
-                    new Dictionary<string, string> { ["journalEntryId"] = journal.Id.ToString() });
-            }
-
-            mapped.Add((
-                transaction,
-                Amounts.RoundMoney(Amounts.ConvertCurrency(transaction.TaxableAmount, rate)),
-                Amounts.RoundMoney(Amounts.ConvertCurrency(transaction.TaxAmount, rate))));
-        }
+        var mapped = await TaxReportQueries.LoadPostedAmountsAsync(
+            database,
+            tenantId,
+            entity,
+            baseCurrency,
+            start,
+            end,
+            true,
+            "The tax report could not convert a linked journal entry to the legal entity base currency.",
+            cancellationToken);
 
         var groups = mapped
             .Select(row => new

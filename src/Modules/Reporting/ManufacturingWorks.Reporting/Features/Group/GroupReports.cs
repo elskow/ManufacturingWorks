@@ -31,32 +31,25 @@ internal static partial class GroupReports
                 scope.RequestedEntityIds);
         }
 
-        var rows = new List<GroupSummaryRow>();
-
-        foreach (var entity in entities)
-        {
-            var entries = await SummaryAsync(
+        var entries = entities.Count == 0
+            ? []
+            : await SummaryAsync(
                 database,
                 tenantId,
-                entity.LegalEntityId,
+                entities.Select(entity => entity.LegalEntityId).ToArray(),
                 cancellationToken);
 
-            foreach (var entry in entries)
-            {
-                rows.Add(new GroupSummaryRow(
-                    entry.LegalEntityId,
-                    entry.LegalEntityCode,
-                    entry.LegalEntityName,
-                    entry.Currency,
-                    entry.ActiveItemCount,
-                    entry.OpenPurchaseOrderCount,
-                    entry.OpenSalesOrderCount,
-                    entry.ProductionOrdersInProgress,
-                    ReportFormat.Money(entry.InventoryValue, entry.Currency)));
-            }
-        }
-
-        var ordered = rows
+        var ordered = entries
+            .Select(entry => new GroupSummaryRow(
+                entry.LegalEntityId,
+                entry.LegalEntityCode,
+                entry.LegalEntityName,
+                entry.Currency,
+                entry.ActiveItemCount,
+                entry.OpenPurchaseOrderCount,
+                entry.OpenSalesOrderCount,
+                entry.ProductionOrdersInProgress,
+                ReportFormat.Money(entry.InventoryValue, entry.Currency)))
             .OrderBy(row => row.LegalEntityCode, StringComparer.Ordinal)
             .ToList();
 
@@ -68,37 +61,64 @@ internal static partial class GroupReports
     private static async Task<List<SummaryEntry>> SummaryAsync(
         ReportingDbContext database,
         Guid tenantId,
-        Guid legalEntityId,
+        Guid[] legalEntityIds,
         CancellationToken cancellationToken)
     {
         const string sql =
             """
-            SELECT le.id, COALESCE(le.code, ''), COALESCE(le.name, ''), COALESCE(le.base_currency, ''),
-                   (SELECT COUNT(*)::int
-                    FROM masterdata.items i
-                    WHERE i.tenant_id = @tenantId AND i.is_active) AS active_item_count,
-                   (SELECT COUNT(*)::int
-                    FROM procurement.purchase_orders po
-                    WHERE po.tenant_id = @tenantId
-                      AND po.legal_entity_id = le.id
-                      AND po.status IN ('approved', 'issued', 'partially_received', 'fully_received')) AS open_purchase_order_count,
-                   (SELECT COUNT(*)::int
-                    FROM sales.sales_orders so
-                    WHERE so.tenant_id = @tenantId
-                      AND so.legal_entity_id = le.id
-                      AND so.status IN ('confirmed', 'partially_reserved', 'reserved', 'partially_delivered', 'delivered', 'partially_invoiced', 'invoiced')) AS open_sales_order_count,
-                   (SELECT COUNT(*)::int
-                    FROM manufacturing.production_orders mo
-                    WHERE mo.tenant_id = @tenantId
-                      AND mo.legal_entity_id = le.id
-                      AND mo.status IN ('released', 'in_progress', 'on_hold')) AS production_orders_in_progress,
-                   (SELECT COALESCE(SUM(sb.value), 0)::numeric
-                    FROM inventory.stock_balances sb
-                    WHERE sb.tenant_id = @tenantId
-                      AND sb.legal_entity_id = le.id
-                      AND sb.stock_status NOT IN ('in_transit', 'scrap')) AS inventory_value
+            WITH active_items AS (
+                SELECT COUNT(*)::int AS cnt
+                FROM masterdata.items i
+                WHERE i.tenant_id = @tenantId AND i.is_active
+            ),
+            open_pos AS (
+                SELECT po.legal_entity_id, COUNT(*)::int AS cnt
+                FROM procurement.purchase_orders po
+                WHERE po.tenant_id = @tenantId
+                  AND po.legal_entity_id = ANY(@legalEntityIds)
+                  AND po.status IN ('approved', 'issued', 'partially_received', 'fully_received')
+                GROUP BY po.legal_entity_id
+            ),
+            open_sos AS (
+                SELECT so.legal_entity_id, COUNT(*)::int AS cnt
+                FROM sales.sales_orders so
+                WHERE so.tenant_id = @tenantId
+                  AND so.legal_entity_id = ANY(@legalEntityIds)
+                  AND so.status IN ('confirmed', 'partially_reserved', 'reserved', 'partially_delivered', 'delivered', 'partially_invoiced', 'invoiced')
+                GROUP BY so.legal_entity_id
+            ),
+            in_progress_mos AS (
+                SELECT mo.legal_entity_id, COUNT(*)::int AS cnt
+                FROM manufacturing.production_orders mo
+                WHERE mo.tenant_id = @tenantId
+                  AND mo.legal_entity_id = ANY(@legalEntityIds)
+                  AND mo.status IN ('released', 'in_progress', 'on_hold')
+                GROUP BY mo.legal_entity_id
+            ),
+            inventory_values AS (
+                SELECT sb.legal_entity_id, COALESCE(SUM(sb.value), 0)::numeric AS total_value
+                FROM inventory.stock_balances sb
+                WHERE sb.tenant_id = @tenantId
+                  AND sb.legal_entity_id = ANY(@legalEntityIds)
+                  AND sb.stock_status NOT IN ('in_transit', 'scrap')
+                GROUP BY sb.legal_entity_id
+            )
+            SELECT le.id,
+                   COALESCE(le.code, ''),
+                   COALESCE(le.name, ''),
+                   COALESCE(le.base_currency, ''),
+                   (SELECT cnt FROM active_items) AS active_item_count,
+                   COALESCE(po.cnt, 0) AS open_purchase_order_count,
+                   COALESCE(so.cnt, 0) AS open_sales_order_count,
+                   COALESCE(mo.cnt, 0) AS production_orders_in_progress,
+                   COALESCE(iv.total_value, 0)::numeric AS inventory_value
             FROM platform.legal_entities le
-            WHERE le.tenant_id = @tenantId AND le.id = @legalEntityId
+            LEFT JOIN open_pos po ON po.legal_entity_id = le.id
+            LEFT JOIN open_sos so ON so.legal_entity_id = le.id
+            LEFT JOIN in_progress_mos mo ON mo.legal_entity_id = le.id
+            LEFT JOIN inventory_values iv ON iv.legal_entity_id = le.id
+            WHERE le.tenant_id = @tenantId
+              AND le.id = ANY(@legalEntityIds)
             """;
 
         return await ReportingQuery.ReadAsync(
@@ -106,7 +126,7 @@ internal static partial class GroupReports
             sql,
             [
                 new ReportParameter("@tenantId", tenantId),
-                new ReportParameter("@legalEntityId", legalEntityId)
+                new ReportParameter("@legalEntityIds", legalEntityIds)
             ],
             reader => new SummaryEntry(
                 reader.Identifier(0),

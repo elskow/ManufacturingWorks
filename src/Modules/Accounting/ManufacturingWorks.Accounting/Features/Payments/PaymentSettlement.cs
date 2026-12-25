@@ -159,9 +159,9 @@ internal static class PaymentSettlement
             };
             database.Entry(intent).CurrentValues.SetValues(updated);
             var eventId = Guid.NewGuid();
-            Outbox.Add(
+            OutboxWriter<OutboxMessage>.Add(
                 database,
-                Outbox.Create(
+                OutboxWriter<OutboxMessage>.Create(
                     intent.TenantId,
                     eventId,
                     "PaymentInstructionPaid",

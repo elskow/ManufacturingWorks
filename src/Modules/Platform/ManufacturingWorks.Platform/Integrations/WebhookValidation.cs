@@ -19,7 +19,8 @@ internal static class WebhookValidation
             throw new Rejection(
                 RejectionCodes.PLATFORM_WEBHOOK_NAME_INVALID,
                 "A webhook name is required and may not exceed 80 characters.",
-                new Dictionary<string, string> { ["name"] = "Required, at most 80 characters." });
+                "name",
+                "Required, at most 80 characters.");
         }
 
         return name;
@@ -39,7 +40,8 @@ internal static class WebhookValidation
             throw new Rejection(
                 RejectionCodes.PLATFORM_WEBHOOK_URL_INVALID,
                 "A webhook URL must be an absolute http or https URL without credentials or a fragment, at most 2048 characters.",
-                new Dictionary<string, string> { ["url"] = "Absolute http or https URL without credentials or a fragment." });
+                "url",
+                "Absolute http or https URL without credentials or a fragment.");
         }
 
         if (uri.Scheme == Uri.UriSchemeHttp && (!development || !WebhookUrlPolicy.IsPrivateHost(uri.Host)))
@@ -47,7 +49,8 @@ internal static class WebhookValidation
             throw new Rejection(
                 RejectionCodes.PLATFORM_WEBHOOK_URL_INVALID,
                 "Plain http is permitted only for loopback or private addresses in Development.",
-                new Dictionary<string, string> { ["url"] = "Use https, or a loopback/private address in Development." });
+                "url",
+                "Use https, or a loopback/private address in Development.");
         }
 
         return url;
@@ -66,7 +69,8 @@ internal static class WebhookValidation
             throw new Rejection(
                 RejectionCodes.PLATFORM_WEBHOOK_EVENT_INVALID,
                 "At least one event type is required and a subscription may select at most 64.",
-                new Dictionary<string, string> { ["eventTypes"] = "1 to 64 event types." });
+                "eventTypes",
+                "1 to 64 event types.");
         }
 
         if (normalized.Contains(WebhookCatalog.Wildcard, StringComparer.Ordinal))
@@ -76,7 +80,8 @@ internal static class WebhookValidation
                 throw new Rejection(
                     RejectionCodes.PLATFORM_WEBHOOK_EVENT_INVALID,
                     "The wildcard event type cannot be combined with named event types.",
-                    new Dictionary<string, string> { ["eventTypes"] = "Use * alone or name each event type." });
+                    "eventTypes",
+                    "Use * alone or name each event type.");
             }
 
             return [WebhookCatalog.Wildcard];
@@ -137,7 +142,8 @@ internal static class WebhookValidation
             throw new Rejection(
                 RejectionCodes.PLATFORM_WEBHOOK_EVENT_INVALID,
                 "At least one event type is required and a subscription may select at most 64.",
-                new Dictionary<string, string> { ["eventTypes"] = "1 to 64 event types." });
+                "eventTypes",
+                "1 to 64 event types.");
         }
 
         return qualified;

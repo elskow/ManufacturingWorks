@@ -21,9 +21,9 @@ internal static class UserSessions
             CancellationToken cancellationToken)
         {
             var session = principal.Session();
-            session.Demand(AccessSupport.UserManage);
+            session.Demand(PlatformPermissions.UserManage);
             var tenantId = session.RequiredTenantId;
-            await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.UserManage, tenantId, cancellationToken);
+            await AccessSupport.DemandTenantScopeAsync(authorizer, PlatformPermissions.UserManage, tenantId, cancellationToken);
             await AccessSupport.RequireMembership(database, tenantId, userId, cancellationToken);
 
             var limit = request.Limit();
@@ -47,7 +47,7 @@ internal static class UserSessions
             }
 
             var views = items.Select(Sessions.ViewOf).ToList();
-            var page = new PageMetaView(hasMore ? CursorCodec.Encode(items[^1].Id) : null, hasMore);
+            var page = Paging.Meta(items, hasMore, x => x.Id);
 
             return Results.Ok(new PageView<SessionView>(views, page));
         }
@@ -65,9 +65,9 @@ internal static class UserSessions
             CancellationToken cancellationToken)
         {
             var session = principal.Session();
-            session.Demand(AccessSupport.UserManage);
+            session.Demand(PlatformPermissions.UserManage);
             var tenantId = session.RequiredTenantId;
-            await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.UserManage, tenantId, cancellationToken);
+            await AccessSupport.DemandTenantScopeAsync(authorizer, PlatformPermissions.UserManage, tenantId, cancellationToken);
             await AccessSupport.RequireMembership(database, tenantId, userId, cancellationToken);
 
             var target = await database.Sessions
@@ -100,9 +100,9 @@ internal static class UserSessions
             CancellationToken cancellationToken)
         {
             var session = principal.Session();
-            session.Demand(AccessSupport.UserManage);
+            session.Demand(PlatformPermissions.UserManage);
             var tenantId = session.RequiredTenantId;
-            await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.UserManage, tenantId, cancellationToken);
+            await AccessSupport.DemandTenantScopeAsync(authorizer, PlatformPermissions.UserManage, tenantId, cancellationToken);
             await AccessSupport.RequireMembership(database, tenantId, userId, cancellationToken);
 
             var now = DateTimeOffset.UtcNow;

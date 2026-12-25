@@ -16,7 +16,7 @@ internal static partial class ProvisionTenant
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand("platform.tenant.provision");
+        session.Demand(PlatformPermissions.TenantProvision);
 
         var requestKey = http.Request.Headers["Idempotency-Key"].ToString().Trim();
 
@@ -25,7 +25,8 @@ internal static partial class ProvisionTenant
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "Idempotency-Key is required and may not exceed 200 characters.",
-                new Dictionary<string, string> { ["Idempotency-Key"] = "Required, at most 200 characters." });
+                "Idempotency-Key",
+                "Required, at most 200 characters.");
         }
 
         var legalName = TenancySupport.Name(request.LegalName, "legalName");

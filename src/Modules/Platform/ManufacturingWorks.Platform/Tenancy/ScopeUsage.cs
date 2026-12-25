@@ -34,6 +34,7 @@ internal static class ScopeUsage
         throw new Rejection(
             RejectionCodes.PLATFORM_SCOPE_IN_USE,
             "Open documents still reference the scope.",
-            new Dictionary<string, string> { ["documents"] = string.Join(", ", labels) });
+            "documents",
+            string.Join(", ", labels));
     }
 }

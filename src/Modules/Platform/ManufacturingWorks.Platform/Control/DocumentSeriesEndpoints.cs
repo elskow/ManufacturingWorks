@@ -41,8 +41,8 @@ public static class DocumentSeriesListEndpoint
         CancellationToken cancellationToken)
     {
         var session = httpContext.User.Session();
-        session.Demand("platform.series.manage");
-        await authorizer.DemandScope("platform.series.manage", ScopeType.Tenant, session.RequiredTenantId, cancellationToken);
+        session.Demand(PlatformPermissions.SeriesManage);
+        await authorizer.DemandScope(PlatformPermissions.SeriesManage, ScopeType.Tenant, session.RequiredTenantId, cancellationToken);
 
         var limit = query.Limit ?? 50;
 
@@ -67,7 +67,7 @@ public static class DocumentSeriesListEndpoint
             foreach (var entityId in entityIds)
             {
                 var decision = await evaluator.Evaluate(
-                    new PermissionRequest("platform.series.manage", ScopeType.LegalEntity, entityId),
+                    new PermissionRequest(PlatformPermissions.SeriesManage, ScopeType.LegalEntity, entityId),
                     cancellationToken);
 
                 if (decision.Permitted)
@@ -135,10 +135,11 @@ public static class DocumentSeriesCreateEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "legalEntityId is required.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+                "legalEntityId",
+                "Required.");
         }
 
-        await scopeAuthorizer.Demand("platform.series.manage", body.LegalEntityId, cancellationToken);
+        await scopeAuthorizer.Demand(PlatformPermissions.SeriesManage, body.LegalEntityId, cancellationToken);
         var entity = await legalEntities.GetForTenant(tenantId, body.LegalEntityId, cancellationToken);
 
         if (!entity.IsActive)
@@ -153,7 +154,8 @@ public static class DocumentSeriesCreateEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "module is required and may not exceed 48 characters.",
-                new Dictionary<string, string> { ["module"] = "Required, at most 48 characters." });
+                "module",
+                "Required, at most 48 characters.");
         }
 
         var documentType = (body.DocumentType ?? "").Trim();
@@ -163,7 +165,8 @@ public static class DocumentSeriesCreateEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "documentType is required and may not exceed 64 characters.",
-                new Dictionary<string, string> { ["documentType"] = "Required, at most 64 characters." });
+                "documentType",
+                "Required, at most 64 characters.");
         }
 
         var currentYear = DocumentSeriesProvisioning.Year(entity.TimeZone, DateTimeOffset.UtcNow);
@@ -173,7 +176,8 @@ public static class DocumentSeriesCreateEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "year must be the current or a future year.",
-                new Dictionary<string, string> { ["year"] = $"On or after {currentYear}." });
+                "year",
+                $"On or after {currentYear}.");
         }
 
         DocumentSeriesPatchEndpoint.ValidatePrefix(body.Prefix ?? "");
@@ -259,7 +263,7 @@ public static class DocumentSeriesPatchEndpoint
         CancellationToken cancellationToken)
     {
         var session = httpContext.User.Session();
-        session.Demand("platform.series.manage");
+        session.Demand(PlatformPermissions.SeriesManage);
 
         var ifMatch = httpContext.Request.Headers["If-Match"].ToString();
         var expectedVersion = ParseVersion(ifMatch);
@@ -275,7 +279,7 @@ public static class DocumentSeriesPatchEndpoint
 
         if (!session.IsPlatformOperator)
         {
-            await scopeAuthorizer.Demand("platform.series.manage", series.LegalEntityId, cancellationToken);
+            await scopeAuthorizer.Demand(PlatformPermissions.SeriesManage, series.LegalEntityId, cancellationToken);
         }
 
         if (series.Version != expectedVersion)

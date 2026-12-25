@@ -78,7 +78,8 @@ internal static class IntegrationInboxEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_INTEGRATION_INBOX_INVALID,
                 "The inbox status is received, processed, or failed.",
-                new Dictionary<string, string> { ["status"] = "received, processed, or failed." });
+                "status",
+                "received, processed, or failed.");
         }
 
         var from = IntegrationValidation.QueryDate(request, "from");

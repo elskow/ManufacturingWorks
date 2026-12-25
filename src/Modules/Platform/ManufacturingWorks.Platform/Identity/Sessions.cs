@@ -29,7 +29,7 @@ public static class Sessions
 
             var (items, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id), limit, cancellationToken);
             var views = items.Select(ViewOf).ToList();
-            var page = new PageMetaView(hasMore ? CursorCodec.Encode(items[^1].Id) : null, hasMore);
+            var page = Paging.Meta(items, hasMore, x => x.Id);
 
             return Results.Ok(new PageView<SessionView>(views, page));
         }

@@ -30,9 +30,9 @@ internal static class Memberships
             CancellationToken cancellationToken)
         {
             var session = principal.Session();
-            session.Demand(AccessSupport.UserManage);
+            session.Demand(PlatformPermissions.UserManage);
             var tenantId = session.RequiredTenantId;
-            await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.UserManage, tenantId, cancellationToken);
+            await AccessSupport.DemandTenantScopeAsync(authorizer, PlatformPermissions.UserManage, tenantId, cancellationToken);
 
             var limit = request.Limit();
             var cursor = request.Cursor();
@@ -92,7 +92,7 @@ internal static class Memberships
                     lockedUntil.GetValueOrDefault(x.UserId)))
                 .ToList();
 
-            var page = new PageMetaView(hasMore ? CursorCodec.Encode(items[^1].Id) : null, hasMore);
+            var page = Paging.Meta(items, hasMore, x => x.Id);
 
             return Results.Ok(new PageView<MembershipView>(views, page));
         }
@@ -116,10 +116,10 @@ internal static class Memberships
             }
 
             var session = principal.Session();
-            session.Demand(AccessSupport.UserManage);
+            session.Demand(PlatformPermissions.UserManage);
             var tenantId = session.RequiredTenantId;
-            await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.UserManage, tenantId, cancellationToken);
-            await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.RoleAssign, tenantId, cancellationToken);
+            await AccessSupport.DemandTenantScopeAsync(authorizer, PlatformPermissions.UserManage, tenantId, cancellationToken);
+            await AccessSupport.DemandTenantScopeAsync(authorizer, PlatformPermissions.RoleAssign, tenantId, cancellationToken);
 
             var email = AccessSupport.Email(request.Email);
             var roleCode = AccessSupport.Role(request.RoleCode);
@@ -219,9 +219,9 @@ internal static class Memberships
             CancellationToken cancellationToken)
         {
             var session = principal.Session();
-            session.Demand(AccessSupport.UserManage);
+            session.Demand(PlatformPermissions.UserManage);
             var tenantId = session.RequiredTenantId;
-            await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.UserManage, tenantId, cancellationToken);
+            await AccessSupport.DemandTenantScopeAsync(authorizer, PlatformPermissions.UserManage, tenantId, cancellationToken);
 
             var membership = await database.Memberships
                 .FirstOrDefaultAsync(x => x.Id == membershipId && x.TenantId == tenantId, cancellationToken)
@@ -307,9 +307,9 @@ internal static class Memberships
             CancellationToken cancellationToken)
         {
             var session = principal.Session();
-            session.Demand(AccessSupport.UserManage);
+            session.Demand(PlatformPermissions.UserManage);
             var tenantId = session.RequiredTenantId;
-            await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.UserManage, tenantId, cancellationToken);
+            await AccessSupport.DemandTenantScopeAsync(authorizer, PlatformPermissions.UserManage, tenantId, cancellationToken);
 
             var membership = await database.Memberships
                 .FirstOrDefaultAsync(x => x.Id == membershipId && x.TenantId == tenantId, cancellationToken)

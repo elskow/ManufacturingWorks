@@ -18,9 +18,9 @@ internal static class WebhookDeliveryEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(IntegrationValidation.Manage);
+        session.Demand(PlatformPermissions.IntegrationManage);
         var tenantId = session.RequiredTenantId;
-        await authorizer.DemandScope(IntegrationValidation.Manage, ScopeType.Tenant, tenantId, cancellationToken);
+        await authorizer.DemandScope(PlatformPermissions.IntegrationManage, ScopeType.Tenant, tenantId, cancellationToken);
 
         var exists = await database.WebhookSubscriptions
             .AsNoTracking()
@@ -39,7 +39,8 @@ internal static class WebhookDeliveryEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_WEBHOOK_STATUS_INVALID,
                 "The delivery status is pending, succeeded, or failed.",
-                new Dictionary<string, string> { ["status"] = "pending, succeeded, or failed." });
+                "status",
+                "pending, succeeded, or failed.");
         }
 
         var query = database.WebhookDeliveries
@@ -68,9 +69,9 @@ internal static class WebhookDeliveryEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(IntegrationValidation.Manage);
+        session.Demand(PlatformPermissions.IntegrationManage);
         var tenantId = session.RequiredTenantId;
-        await authorizer.DemandScope(IntegrationValidation.Manage, ScopeType.Tenant, tenantId, cancellationToken);
+        await authorizer.DemandScope(PlatformPermissions.IntegrationManage, ScopeType.Tenant, tenantId, cancellationToken);
 
         var delivery = await database.WebhookDeliveries
             .FirstOrDefaultAsync(x => x.Id == deliveryId && x.TenantId == tenantId, cancellationToken)
@@ -81,7 +82,8 @@ internal static class WebhookDeliveryEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_WEBHOOK_DELIVERY_NOT_RETRYABLE,
                 $"A delivery in status {delivery.Status} cannot be retried; only failed deliveries retry.",
-                new Dictionary<string, string> { ["status"] = delivery.Status });
+                "status",
+                delivery.Status);
         }
 
         var subscription = await database.WebhookSubscriptions
@@ -129,9 +131,9 @@ internal static class WebhookDeliveryEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(IntegrationValidation.Manage);
+        session.Demand(PlatformPermissions.IntegrationManage);
         var tenantId = session.RequiredTenantId;
-        await authorizer.DemandScope(IntegrationValidation.Manage, ScopeType.Tenant, tenantId, cancellationToken);
+        await authorizer.DemandScope(PlatformPermissions.IntegrationManage, ScopeType.Tenant, tenantId, cancellationToken);
 
         var delivery = await database.WebhookDeliveries
             .AsNoTracking()
@@ -143,7 +145,8 @@ internal static class WebhookDeliveryEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_WEBHOOK_DELIVERY_NOT_REPLAYABLE,
                 $"A delivery in status {delivery.Status} cannot be replayed.",
-                new Dictionary<string, string> { ["status"] = delivery.Status });
+                "status",
+                delivery.Status);
         }
 
         if (!WebhookValidation.IsValidJson(delivery.Payload))
@@ -151,7 +154,8 @@ internal static class WebhookDeliveryEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_WEBHOOK_DELIVERY_INVALID,
                 "The delivery payload is not valid JSON.",
-                new Dictionary<string, string> { ["payload"] = "Valid JSON is required." });
+                "payload",
+                "Valid JSON is required.");
         }
 
         var subscription = await database.WebhookSubscriptions

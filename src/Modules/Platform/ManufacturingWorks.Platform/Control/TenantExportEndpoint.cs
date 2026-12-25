@@ -26,7 +26,7 @@ internal static class TenantExportEndpoint
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand("platform.tenant.export");
+        session.Demand(PlatformPermissions.TenantExport);
 
         var tenantText = request.Query["tenantId"].ToString().Trim();
         Guid tenantId;
@@ -38,7 +38,8 @@ internal static class TenantExportEndpoint
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "A platform operator must name the tenant to export.",
-                    new Dictionary<string, string> { ["tenantId"] = "Required for a platform session." });
+                    "tenantId",
+                    "Required for a platform session.");
             }
         }
         else
@@ -51,7 +52,7 @@ internal static class TenantExportEndpoint
                 throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No tenant matches the identifier.");
             }
 
-            await authorizer.DemandScope("platform.tenant.export", ScopeType.Tenant, tenantId, cancellationToken);
+            await authorizer.DemandScope(PlatformPermissions.TenantExport, ScopeType.Tenant, tenantId, cancellationToken);
         }
 
         var tenant = await database.Tenants

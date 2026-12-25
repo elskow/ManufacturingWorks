@@ -16,8 +16,6 @@ public sealed record AuthorizationDecisionResponse(
 
 public static class AuthorizationCheckEndpoint
 {
-    internal const string RoleRead = "platform.role.read";
-
     public static async Task<IResult> Handle(
         AuthorizationCheckRequest request,
         IPermissionEvaluator evaluator,
@@ -48,7 +46,7 @@ public static class AuthorizationCheckEndpoint
                 .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.UserId == targetUserId, cancellationToken)
                 ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No membership matches the user identifier.");
 
-            await authorizer.DemandScope(RoleRead, scopeType, scopeId, cancellationToken);
+            await authorizer.DemandScope(PlatformPermissions.RoleRead, scopeType, scopeId, cancellationToken);
 
             decision = await evaluator.EvaluateForUser(
                 new PermissionRequest(permission, scopeType, scopeId),

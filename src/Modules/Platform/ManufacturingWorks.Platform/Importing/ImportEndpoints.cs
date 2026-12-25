@@ -167,7 +167,8 @@ internal static class ImportEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_IMPORT_ALREADY_COMMITTED,
                 "This import was already committed with a different idempotency key.",
-                new Dictionary<string, string> { ["jobId"] = job.Id.ToString() });
+                "jobId",
+                job.Id.ToString());
         }
 
         var keyUsedByAnotherJob = await database.ImportJobs
@@ -183,7 +184,8 @@ internal static class ImportEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_IMPORT_IDEMPOTENCY_KEY_REUSED,
                 "The idempotency key was already used for another import.",
-                new Dictionary<string, string> { ["idempotencyKey"] = "Already used for another import." });
+                "idempotencyKey",
+                "Already used for another import.");
         }
 
         var parsed = ImportCsv.Parse(job.Payload, job.FileName, handler);
@@ -245,7 +247,8 @@ internal static class ImportEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_IMPORT_IDEMPOTENCY_KEY_REUSED,
                 "The idempotency key was already used for another import.",
-                new Dictionary<string, string> { ["idempotencyKey"] = "Already used for another import." });
+                "idempotencyKey",
+                "Already used for another import.");
         }
 
         if (claimed == 0)
@@ -267,13 +270,15 @@ internal static class ImportEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_IMPORT_ALREADY_COMMITTED,
                     "This import was already committed with a different idempotency key.",
-                    new Dictionary<string, string> { ["jobId"] = current.Id.ToString() });
+                    "jobId",
+                    current.Id.ToString());
             }
 
             throw new Rejection(
                 RejectionCodes.PLATFORM_IMPORT_IN_PROGRESS,
                 "This import is already being committed.",
-                new Dictionary<string, string> { ["jobId"] = current.Id.ToString() });
+                "jobId",
+                current.Id.ToString());
         }
 
         int imported;

@@ -62,9 +62,9 @@ internal static class Users
             }
 
             var session = principal.Session();
-            session.Demand(AccessSupport.UserManage);
+            session.Demand(PlatformPermissions.UserManage);
             var tenantId = session.RequiredTenantId;
-            await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.UserManage, tenantId, cancellationToken);
+            await AccessSupport.DemandTenantScopeAsync(authorizer, PlatformPermissions.UserManage, tenantId, cancellationToken);
 
             await AccessSupport.RequireMembership(database, tenantId, userId, cancellationToken);
 
@@ -142,9 +142,9 @@ internal static class Users
             CancellationToken cancellationToken)
         {
             var session = principal.Session();
-            session.Demand(AccessSupport.UserManage);
+            session.Demand(PlatformPermissions.UserManage);
             var tenantId = session.RequiredTenantId;
-            await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.UserManage, tenantId, cancellationToken);
+            await AccessSupport.DemandTenantScopeAsync(authorizer, PlatformPermissions.UserManage, tenantId, cancellationToken);
 
             await AccessSupport.RequireMembership(database, tenantId, userId, cancellationToken);
 
@@ -221,9 +221,9 @@ internal static class Users
             CancellationToken cancellationToken)
         {
             var session = principal.Session();
-            session.Demand(AccessSupport.UserManage);
+            session.Demand(PlatformPermissions.UserManage);
             var tenantId = session.RequiredTenantId;
-            await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.UserManage, tenantId, cancellationToken);
+            await AccessSupport.DemandTenantScopeAsync(authorizer, PlatformPermissions.UserManage, tenantId, cancellationToken);
             await AccessSupport.RequireMembership(database, tenantId, userId, cancellationToken);
 
             var user = await database.Users
@@ -296,9 +296,9 @@ internal static class Users
             CancellationToken cancellationToken)
         {
             var session = principal.Session();
-            session.Demand(AccessSupport.UserManage);
+            session.Demand(PlatformPermissions.UserManage);
             var tenantId = session.RequiredTenantId;
-            await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.UserManage, tenantId, cancellationToken);
+            await AccessSupport.DemandTenantScopeAsync(authorizer, PlatformPermissions.UserManage, tenantId, cancellationToken);
 
             await AccessSupport.RequireMembership(database, tenantId, userId, cancellationToken);
 
@@ -482,9 +482,9 @@ internal static class Users
             CancellationToken cancellationToken)
         {
             var session = principal.Session();
-            session.Demand(AccessSupport.UserManage);
+            session.Demand(PlatformPermissions.UserManage);
             var tenantId = session.RequiredTenantId;
-            await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.UserManage, tenantId, cancellationToken);
+            await AccessSupport.DemandTenantScopeAsync(authorizer, PlatformPermissions.UserManage, tenantId, cancellationToken);
 
             await AccessSupport.RequireMembership(database, tenantId, userId, cancellationToken);
 

@@ -30,9 +30,9 @@ internal static class RoleAssignments
             CancellationToken cancellationToken)
         {
             var session = principal.Session();
-            session.Demand(AccessSupport.RoleAssign);
+            session.Demand(PlatformPermissions.RoleAssign);
             var tenantId = session.RequiredTenantId;
-            await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.RoleAssign, tenantId, cancellationToken);
+            await AccessSupport.DemandTenantScopeAsync(authorizer, PlatformPermissions.RoleAssign, tenantId, cancellationToken);
 
             var limit = request.Limit();
             var cursor = request.Cursor();
@@ -88,7 +88,7 @@ internal static class RoleAssignments
                     x.Assignment.CreatedAt))
                 .ToList();
 
-            var page = new PageMetaView(hasMore ? CursorCodec.Encode(items[^1].Assignment.Id) : null, hasMore);
+            var page = Paging.Meta(items, hasMore, x => x.Assignment.Id);
 
             return Results.Ok(new PageView<RoleAssignmentView>(views, page));
         }
@@ -118,7 +118,7 @@ internal static class RoleAssignments
             }
 
             var session = principal.Session();
-            session.Demand(AccessSupport.RoleAssign);
+            session.Demand(PlatformPermissions.RoleAssign);
             var tenantId = session.RequiredTenantId;
 
             Membership? membership;
@@ -234,7 +234,7 @@ internal static class RoleAssignments
             CancellationToken cancellationToken)
         {
             var session = principal.Session();
-            session.Demand(AccessSupport.RoleAssign);
+            session.Demand(PlatformPermissions.RoleAssign);
             var tenantId = session.RequiredTenantId;
 
             var assignment = await database.RoleAssignments
@@ -260,7 +260,7 @@ internal static class RoleAssignments
                 throw new Rejection(RejectionCodes.PLATFORM_SCOPE_FORBIDDEN, "The assignment scope is not recognized.");
             }
 
-            await authorizer.DemandScope(AccessSupport.RoleAssign, deleteScopeType, deleteScopeId, cancellationToken);
+            await authorizer.DemandScope(PlatformPermissions.RoleAssign, deleteScopeType, deleteScopeId, cancellationToken);
 
             var now = DateTimeOffset.UtcNow;
             var activeMembershipIds = await (
@@ -277,10 +277,10 @@ internal static class RoleAssignments
 
             if (removingActiveAssignment)
             {
-                if (RoleCatalog.Grants(assignment.RoleCode, AccessSupport.RoleAssign))
+                if (RoleCatalog.Grants(assignment.RoleCode, PlatformPermissions.RoleAssign))
                 {
                     var grantingRoles = RoleCatalog.RoleCodes
-                        .Where(roleCode => RoleCatalog.Grants(roleCode, AccessSupport.RoleAssign))
+                        .Where(roleCode => RoleCatalog.Grants(roleCode, PlatformPermissions.RoleAssign))
                         .ToArray();
 
                     var anotherAdministrator = await database.RoleAssignments

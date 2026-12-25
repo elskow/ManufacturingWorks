@@ -29,9 +29,9 @@ internal static class IntegrationLogsEndpoint
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(IntegrationValidation.Manage);
+        session.Demand(PlatformPermissions.IntegrationManage);
         var tenantId = session.RequiredTenantId;
-        await authorizer.DemandScope(IntegrationValidation.Manage, ScopeType.Tenant, tenantId, cancellationToken);
+        await authorizer.DemandScope(PlatformPermissions.IntegrationManage, ScopeType.Tenant, tenantId, cancellationToken);
 
         var limit = request.Limit();
         var source = IntegrationValidation.QueryString(request, "source")?.ToLowerInvariant();
@@ -42,7 +42,8 @@ internal static class IntegrationLogsEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "status must be succeeded, failed, pending, received, or processed.",
-                new Dictionary<string, string> { ["status"] = "succeeded, failed, pending, received, or processed." });
+                "status",
+                "succeeded, failed, pending, received, or processed.");
         }
 
         var from = IntegrationValidation.QueryDate(request, "from");

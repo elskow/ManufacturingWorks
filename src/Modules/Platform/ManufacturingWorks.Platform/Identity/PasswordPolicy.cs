@@ -14,7 +14,8 @@ internal static class PasswordPolicy
             throw new Rejection(
                 rejectionCode ?? RejectionCodes.PLATFORM_PASSWORD_POLICY_INVALID,
                 "The password must be between 12 and 256 characters.",
-                new Dictionary<string, string> { [field] = "Between 12 and 256 characters." });
+                field,
+                "Between 12 and 256 characters.");
         }
 
         return value;

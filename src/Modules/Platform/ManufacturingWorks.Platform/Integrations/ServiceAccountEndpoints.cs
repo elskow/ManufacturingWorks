@@ -46,7 +46,7 @@ internal static partial class ServiceAccountEndpoints
         }
 
         var (items, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id), limit, cancellationToken);
-        var page = new PageMetaView(hasMore ? CursorCodec.Encode(items[^1].Id) : null, hasMore);
+        var page = Paging.Meta(items, hasMore, x => x.Id);
 
         return Results.Ok(new PageView<ServiceAccountView>(items.Select(ServiceAccountView.From).ToList(), page));
     }
@@ -103,7 +103,8 @@ internal static partial class ServiceAccountEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SERVICE_ACCOUNT_LIMIT_REACHED,
                 $"A tenant may have at most {ServiceAccountValidation.MaxServiceAccounts} service accounts.",
-                new Dictionary<string, string> { ["serviceAccounts"] = ServiceAccountValidation.MaxServiceAccounts.ToString() });
+                "serviceAccounts",
+                ServiceAccountValidation.MaxServiceAccounts.ToString());
         }
 
         database.ServiceAccounts.Add(account);

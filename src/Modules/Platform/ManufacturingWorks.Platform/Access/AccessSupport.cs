@@ -8,10 +8,6 @@ namespace ManufacturingWorks.Platform.Access;
 
 internal static class AccessSupport
 {
-    internal const string UserManage = "platform.user.manage";
-    internal const string RoleAssign = "platform.role.assign";
-    internal const string TenantProvision = "platform.tenant.provision";
-
     internal static readonly TimeSpan InvitationLifetime = TimeSpan.FromDays(7);
 
     internal static string Email(string? value)
@@ -28,7 +24,8 @@ internal static class AccessSupport
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A valid email address is required.",
-                new Dictionary<string, string> { ["email"] = "A valid email address is required." });
+                "email",
+                "A valid email address is required.");
         }
 
         return email;
@@ -43,7 +40,8 @@ internal static class AccessSupport
             throw new Rejection(
                 RejectionCodes.PLATFORM_ROLE_UNKNOWN,
                 "The role is not part of the release catalog.",
-                new Dictionary<string, string> { ["roleCode"] = "Unknown role." });
+                "roleCode",
+                "Unknown role.");
         }
 
         if (RoleCatalog.IsPlatformRole(roleCode))
@@ -172,7 +170,7 @@ internal static class AccessSupport
         }
 
         var decision = await evaluator.Evaluate(
-            new PermissionRequest(RoleAssign, targetScope, resolvedScopeId ?? tenantId),
+            new PermissionRequest(PlatformPermissions.RoleAssign, targetScope, resolvedScopeId ?? tenantId),
             cancellationToken);
 
         if (!decision.Permitted)
@@ -199,7 +197,8 @@ internal static class AccessSupport
             : throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The scope type is not recognized.",
-                new Dictionary<string, string> { ["scopeType"] = "Unrecognized scope type." });
+                "scopeType",
+                "Unrecognized scope type.");
     }
 
     internal static Guid? QueryGuid(string? value, string field)
@@ -214,7 +213,8 @@ internal static class AccessSupport
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 $"{field} must be a UUID.",
-                new Dictionary<string, string> { [field] = "A UUID is required." });
+                field,
+                "A UUID is required.");
         }
 
         return id;
@@ -235,12 +235,13 @@ internal static class AccessSupport
     {
         if (session.IsPlatformOperator)
         {
-            session.Demand(TenantProvision);
+            session.Demand(PlatformPermissions.TenantProvision);
 
             var tenantId = requestedTenantId ?? throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A tenantId is required for a platform-scope invitation request.",
-                new Dictionary<string, string> { ["tenantId"] = "A tenant identifier is required." });
+                "tenantId",
+                "A tenant identifier is required.");
 
             var active = await database.Tenants
                 .AsNoTracking()
@@ -254,7 +255,7 @@ internal static class AccessSupport
             return tenantId;
         }
 
-        session.Demand(UserManage);
+        session.Demand(PlatformPermissions.UserManage);
         var ownTenantId = session.RequiredTenantId;
 
         if (requestedTenantId is { } explicitTenant && explicitTenant != ownTenantId)
@@ -290,7 +291,7 @@ internal static class AccessSupport
         const string tenantAdminRole = "tenant-admin";
         var now = DateTimeOffset.UtcNow;
         var adminRoles = RoleCatalog.RoleCodes
-            .Where(roleCode => roleCode == tenantAdminRole || RoleCatalog.Grants(roleCode, RoleAssign))
+            .Where(roleCode => roleCode == tenantAdminRole || RoleCatalog.Grants(roleCode, PlatformPermissions.RoleAssign))
             .ToArray();
         var activeMembershipIds = await (
                 from membership in database.Memberships.AsNoTracking()
@@ -431,7 +432,8 @@ internal static class AccessSupport
         scopeId ?? throw new Rejection(
             RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
             "A scope identifier is required for this scope type.",
-            new Dictionary<string, string> { ["scopeId"] = "A scope identifier is required." });
+            "scopeId",
+            "A scope identifier is required.");
 
     private static Rejection ScopeForbidden() =>
         new(RejectionCodes.PLATFORM_SCOPE_FORBIDDEN, "The scope does not belong to the tenant.");

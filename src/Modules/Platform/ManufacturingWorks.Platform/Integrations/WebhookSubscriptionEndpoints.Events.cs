@@ -12,7 +12,7 @@ internal static partial class WebhookSubscriptionEndpoints
         CancellationToken cancellationToken)
     {
         var tenantId = Tenant(principal);
-        await authorizer.DemandScope(IntegrationValidation.Manage, ScopeType.Tenant, tenantId, cancellationToken);
+        await authorizer.DemandScope(PlatformPermissions.IntegrationManage, ScopeType.Tenant, tenantId, cancellationToken);
 
         return Results.Ok(WebhookCatalog.Modules);
     }

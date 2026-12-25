@@ -41,7 +41,7 @@ internal static partial class ServiceAccountEndpoints
         }
 
         var (items, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id), limit, cancellationToken);
-        var page = new PageMetaView(hasMore ? CursorCodec.Encode(items[^1].Id) : null, hasMore);
+        var page = Paging.Meta(items, hasMore, x => x.Id);
 
         return Results.Ok(new PageView<ApiKeyView>(items.Select(ApiKeyView.From).ToList(), page));
     }
@@ -102,7 +102,8 @@ internal static partial class ServiceAccountEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_API_KEY_LIMIT_REACHED,
                 $"A service account may have at most {ServiceAccountValidation.MaxActiveKeys} active API keys.",
-                new Dictionary<string, string> { ["activeKeys"] = ServiceAccountValidation.MaxActiveKeys.ToString() });
+                "activeKeys",
+                ServiceAccountValidation.MaxActiveKeys.ToString());
         }
 
         database.ApiKeys.Add(key);
@@ -268,7 +269,8 @@ internal static partial class ServiceAccountEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_API_KEY_LIMIT_REACHED,
                 $"A service account may have at most {ServiceAccountValidation.MaxActiveKeys} active API keys.",
-                new Dictionary<string, string> { ["activeKeys"] = ServiceAccountValidation.MaxActiveKeys.ToString() });
+                "activeKeys",
+                ServiceAccountValidation.MaxActiveKeys.ToString());
         }
 
         database.Entry(oldKey).CurrentValues.SetValues(updatedOldKey);

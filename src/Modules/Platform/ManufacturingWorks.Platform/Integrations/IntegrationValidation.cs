@@ -11,7 +11,6 @@ namespace ManufacturingWorks.Platform.Integrations;
 
 internal static class IntegrationValidation
 {
-    internal const string Manage = "platform.integration.manage";
     internal const int MaxModuleLength = 64;
     internal const int MaxEntityTypeLength = 128;
     internal const int MaxExternalSystemLength = 128;
@@ -28,9 +27,9 @@ internal static class IntegrationValidation
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(Manage);
+        session.Demand(PlatformPermissions.IntegrationManage);
         var tenantId = session.RequiredTenantId;
-        await authorizer.DemandScope(Manage, ScopeType.Tenant, tenantId, cancellationToken);
+        await authorizer.DemandScope(PlatformPermissions.IntegrationManage, ScopeType.Tenant, tenantId, cancellationToken);
         return (session, tenantId);
     }
 
@@ -47,7 +46,8 @@ internal static class IntegrationValidation
             throw new Rejection(
                 code,
                 $"{field} is required and may not exceed {maxLength} characters.",
-                new Dictionary<string, string> { [field] = $"Required, at most {maxLength} characters." });
+                field,
+                $"Required, at most {maxLength} characters.");
         }
 
         return text;
@@ -71,7 +71,8 @@ internal static class IntegrationValidation
             throw new Rejection(
                 code,
                 $"{field} may not exceed {maxLength} characters.",
-                new Dictionary<string, string> { [field] = $"At most {maxLength} characters." });
+                field,
+                $"At most {maxLength} characters.");
         }
 
         return text;
@@ -84,7 +85,8 @@ internal static class IntegrationValidation
             throw new Rejection(
                 RejectionCodes.PLATFORM_INTEGRATION_EXTERNAL_REFERENCE_INVALID,
                 "entityId is required.",
-                new Dictionary<string, string> { ["entityId"] = "A non-empty UUID is required." });
+                "entityId",
+                "A non-empty UUID is required.");
         }
 
         return value.Value;
@@ -110,7 +112,8 @@ internal static class IntegrationValidation
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 $"{field} must be a UUID.",
-                new Dictionary<string, string> { [field] = "A UUID is required." });
+                field,
+                "A UUID is required.");
         }
 
         return id;
@@ -134,7 +137,8 @@ internal static class IntegrationValidation
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 $"{field} must be an ISO-8601 timestamp.",
-                new Dictionary<string, string> { [field] = "An ISO-8601 timestamp is required." });
+                field,
+                "An ISO-8601 timestamp is required.");
         }
 
         return parsed;
@@ -147,7 +151,8 @@ internal static class IntegrationValidation
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "from must not be after to.",
-                new Dictionary<string, string> { ["from"] = "Must not be after to." });
+                "from",
+                "Must not be after to.");
         }
     }
 
@@ -196,7 +201,8 @@ internal static class IntegrationValidation
             throw new Rejection(
                 RejectionCodes.PLATFORM_INTEGRATION_INBOX_INVALID,
                 $"responseJson may not exceed {MaxPayloadLength} characters.",
-                new Dictionary<string, string> { ["responseJson"] = $"At most {MaxPayloadLength} characters." });
+                "responseJson",
+                $"At most {MaxPayloadLength} characters.");
         }
 
         try
@@ -208,7 +214,8 @@ internal static class IntegrationValidation
             throw new Rejection(
                 RejectionCodes.PLATFORM_INTEGRATION_INBOX_INVALID,
                 "responseJson must be valid JSON.",
-                new Dictionary<string, string> { ["responseJson"] = "Valid JSON is required." });
+                "responseJson",
+                "Valid JSON is required.");
         }
 
         return value;
@@ -246,7 +253,8 @@ internal static class IntegrationValidation
             throw new Rejection(
                 RejectionCodes.PLATFORM_INTEGRATION_INBOX_INVALID,
                 "error is required.",
-                new Dictionary<string, string> { ["error"] = "Required." });
+                "error",
+                "Required.");
         }
 
         return text.Length <= MaxErrorLength ? text : text[..MaxErrorLength];
@@ -266,7 +274,8 @@ internal static class IntegrationValidation
         new(
             RejectionCodes.PLATFORM_INTEGRATION_INBOX_INVALID,
             $"A valid JSON payload is required and may not exceed {MaxPayloadLength} characters.",
-            new Dictionary<string, string> { ["payload"] = "Valid JSON is required." });
+            "payload",
+            "Valid JSON is required.");
 }
 
 internal static class IntegrationCursor

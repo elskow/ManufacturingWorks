@@ -37,10 +37,11 @@ internal static class CreateStorageLocation
             throw new Rejection(
                 RejectionCodes.PLATFORM_HIERARCHY_INVALID,
                 "The storage location requires an active warehouse in this tenant.",
-                new Dictionary<string, string> { ["warehouseId"] = warehouseId.ToString() });
+                "warehouseId",
+                warehouseId.ToString());
         }
 
-        await scopeAuthorizer.DemandWarehouse(TenancySupport.StructureManage, warehouseId, cancellationToken);
+        await scopeAuthorizer.DemandWarehouse(PlatformPermissions.StructureManage, warehouseId, cancellationToken);
         var code = TenancySupport.Code(request.Code);
         var name = string.IsNullOrWhiteSpace(request.Name) ? code : TenancySupport.Name(request.Name);
 
@@ -52,7 +53,8 @@ internal static class CreateStorageLocation
             throw new Rejection(
                 RejectionCodes.PLATFORM_CODE_CONFLICT,
                 $"The code {code} already exists in this warehouse.",
-                new Dictionary<string, string> { ["code"] = code });
+                "code",
+                code);
         }
 
         var location = new StorageLocation
@@ -108,7 +110,7 @@ internal static class ListStorageLocations
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No warehouse matches the identifier.");
         }
 
-        await scopeAuthorizer.DemandWarehouse(TenancySupport.StructureRead, warehouseId, cancellationToken);
+        await scopeAuthorizer.DemandWarehouse(PlatformPermissions.TenantRead, warehouseId, cancellationToken);
         var limit = request.Limit();
         var cursor = request.Cursor();
 
@@ -123,7 +125,7 @@ internal static class ListStorageLocations
         limit,
         cancellationToken);
 
-        var page = new PageMetaView(hasMore ? CursorCodec.Encode(items[^1].Id) : null, hasMore);
+        var page = Paging.Meta(items, hasMore, x => x.Id);
 
         return Results.Ok(new PageView<StorageLocationView>(items.Select(StorageLocationView.From).ToList(), page));
     }
@@ -151,7 +153,7 @@ internal static class DeactivateStorageLocation
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No storage location matches the identifier.");
         }
 
-        await scopeAuthorizer.DemandWarehouse(TenancySupport.StructureManage, location.WarehouseId, cancellationToken);
+        await scopeAuthorizer.DemandWarehouse(PlatformPermissions.StructureManage, location.WarehouseId, cancellationToken);
         var version = http.Request.RequireVersion(location.Version);
 
         if (location.IsDefault)
@@ -166,7 +168,8 @@ internal static class DeactivateStorageLocation
                 throw new Rejection(
                     RejectionCodes.PLATFORM_DEFAULT_LOCATION_REQUIRED,
                     "The default storage location of an active warehouse cannot be deactivated.",
-                    new Dictionary<string, string> { ["storageLocationId"] = storageLocationId.ToString() });
+                    "storageLocationId",
+                    storageLocationId.ToString());
             }
         }
 
@@ -230,7 +233,7 @@ internal static class PatchStorageLocation
             .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == storageLocationId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No storage location matches the identifier.");
 
-        await scopeAuthorizer.DemandWarehouse(TenancySupport.StructureManage, location.WarehouseId, cancellationToken);
+        await scopeAuthorizer.DemandWarehouse(PlatformPermissions.StructureManage, location.WarehouseId, cancellationToken);
         var version = http.Request.RequireVersion(location.Version);
         var warehouse = await database.Warehouses
             .AsNoTracking()
@@ -259,7 +262,8 @@ internal static class PatchStorageLocation
                 throw new Rejection(
                     RejectionCodes.PLATFORM_DEFAULT_LOCATION_REQUIRED,
                     "The default storage location of an active warehouse cannot be deactivated.",
-                    new Dictionary<string, string> { ["storageLocationId"] = storageLocationId.ToString() });
+                    "storageLocationId",
+                    storageLocationId.ToString());
             }
 
             await ScopeUsage.EnsureUnusedAsync(openScopeReaders, tenantId, ScopeType.StorageLocation, storageLocationId, cancellationToken);
@@ -312,6 +316,7 @@ internal static class PatchStorageLocation
         _ => throw new Rejection(
             RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
             "status must be active or inactive.",
-            new Dictionary<string, string> { ["status"] = "active or inactive." })
+            "status",
+            "active or inactive.")
     };
 }

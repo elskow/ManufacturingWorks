@@ -84,7 +84,8 @@ internal static class ImportCsv
             throw new Rejection(
                 RejectionCodes.PLATFORM_IMPORT_FILE_INVALID,
                 $"Unknown CSV columns: {string.Join(", ", unknown)}.",
-                new Dictionary<string, string> { ["header"] = $"Allowed columns: {string.Join(", ", handler.Columns)}." });
+                "header",
+                $"Allowed columns: {string.Join(", ", handler.Columns)}.");
         }
 
         var missing = handler.RequiredColumns
@@ -96,7 +97,8 @@ internal static class ImportCsv
             throw new Rejection(
                 RejectionCodes.PLATFORM_IMPORT_FILE_INVALID,
                 $"Missing required CSV columns: {string.Join(", ", missing)}.",
-                new Dictionary<string, string> { ["header"] = $"Required columns: {string.Join(", ", handler.RequiredColumns)}." });
+                "header",
+                $"Required columns: {string.Join(", ", handler.RequiredColumns)}.");
         }
 
         if (records.Count == 1)
@@ -256,11 +258,13 @@ internal static class ImportCsv
         new(
             RejectionCodes.PLATFORM_IMPORT_TOO_LARGE,
             $"The import exceeds the {maxBytes} byte limit.",
-            new Dictionary<string, string> { ["file"] = $"At most {maxBytes} bytes." });
+            "file",
+            $"At most {maxBytes} bytes.");
 
     private static Rejection InvalidFile(string message, string field) =>
         new(
             RejectionCodes.PLATFORM_IMPORT_FILE_INVALID,
             message,
-            new Dictionary<string, string> { [field] = message });
+            field,
+            message);
 }

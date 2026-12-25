@@ -33,11 +33,11 @@ internal static class CatalogEndpoints
             CancellationToken cancellationToken)
         {
             var session = principal.Session();
-            session.Demand(AccessSupport.RoleAssign);
+            session.Demand(PlatformPermissions.RoleAssign);
 
             if (!session.IsPlatformOperator)
             {
-                await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.RoleAssign, session.RequiredTenantId, cancellationToken);
+                await AccessSupport.DemandTenantScopeAsync(authorizer, PlatformPermissions.RoleAssign, session.RequiredTenantId, cancellationToken);
             }
 
             var items = RoleCatalog.RoleCodes
@@ -59,11 +59,11 @@ internal static class CatalogEndpoints
             CancellationToken cancellationToken)
         {
             var session = principal.Session();
-            session.Demand(AccessSupport.RoleAssign);
+            session.Demand(PlatformPermissions.RoleAssign);
 
             if (!session.IsPlatformOperator)
             {
-                await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.RoleAssign, session.RequiredTenantId, cancellationToken);
+                await AccessSupport.DemandTenantScopeAsync(authorizer, PlatformPermissions.RoleAssign, session.RequiredTenantId, cancellationToken);
             }
 
             var items = RoleCatalog.AllPermissions

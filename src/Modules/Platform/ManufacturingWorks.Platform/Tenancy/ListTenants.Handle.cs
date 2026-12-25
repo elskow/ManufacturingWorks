@@ -14,7 +14,7 @@ internal static partial class ListTenants
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand("platform.tenant.read");
+        session.Demand(PlatformPermissions.TenantRead);
 
         var limit = request.Limit();
         var cursor = request.Cursor();
@@ -39,7 +39,7 @@ internal static partial class ListTenants
         limit,
         cancellationToken);
 
-        var page = new PageMetaView(hasMore ? CursorCodec.Encode(items[^1].Id) : null, hasMore);
+        var page = Paging.Meta(items, hasMore, x => x.Id);
 
         return Results.Ok(new PageView<TenantView>(items.Select(TenantView.From).ToList(), page));
     }

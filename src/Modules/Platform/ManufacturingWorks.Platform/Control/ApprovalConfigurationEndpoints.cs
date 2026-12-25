@@ -50,12 +50,12 @@ public static class ApprovalConfigurationEndpoints
 
         if (legalEntityId is { } entityId && entityId != Guid.Empty)
         {
-            await scopeAuthorizer.Demand("platform.approval.configure", entityId, cancellationToken);
+            await scopeAuthorizer.Demand(PlatformPermissions.ApprovalConfigure, entityId, cancellationToken);
             query = query.Where(x => x.LegalEntityId == entityId);
         }
         else
         {
-            if (!session.Holds("platform.approval.configure"))
+            if (!session.Holds(PlatformPermissions.ApprovalConfigure))
             {
                 throw new Rejection(
                     RejectionCodes.PLATFORM_PERMISSION_DENIED,
@@ -72,7 +72,7 @@ public static class ApprovalConfigurationEndpoints
             foreach (var id in entityIds)
             {
                 var decision = await evaluator.Evaluate(
-                    new PermissionRequest("platform.approval.configure", ScopeType.LegalEntity, id),
+                    new PermissionRequest(PlatformPermissions.ApprovalConfigure, ScopeType.LegalEntity, id),
                     cancellationToken);
 
                 if (decision.Permitted)
@@ -101,9 +101,7 @@ public static class ApprovalConfigurationEndpoints
             limit,
             cancellationToken);
         var items = rows.Select(View).ToList();
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-            hasMore);
+        var page = Paging.Meta(rows, hasMore, x => x.Id);
 
         return Results.Ok(new ApprovalConfigurationPage(items, page));
     }
@@ -133,10 +131,11 @@ public static class ApprovalConfigurationEndpoints
             throw new Rejection(
                 RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
                 "legalEntityId is required.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+                "legalEntityId",
+                "Required.");
         }
 
-        await scopeAuthorizer.Demand("platform.approval.configure", body.LegalEntityId, cancellationToken);
+        await scopeAuthorizer.Demand(PlatformPermissions.ApprovalConfigure, body.LegalEntityId, cancellationToken);
         var entity = await legalEntities.GetForTenant(tenantId, body.LegalEntityId, cancellationToken);
 
         if (!entity.IsActive)
@@ -151,7 +150,8 @@ public static class ApprovalConfigurationEndpoints
             throw new Rejection(
                 RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
                 "documentType is required and may not exceed 64 characters.",
-                new Dictionary<string, string> { ["documentType"] = "Required, at most 64 characters." });
+                "documentType",
+                "Required, at most 64 characters.");
         }
 
         if (body.Threshold is not { } threshold || threshold < 0m || decimal.Round(threshold, 4) != threshold)
@@ -159,7 +159,8 @@ public static class ApprovalConfigurationEndpoints
             throw new Rejection(
                 RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
                 "threshold must be non-negative with at most four decimal places.",
-                new Dictionary<string, string> { ["threshold"] = "Non-negative, at most four decimal places." });
+                "threshold",
+                "Non-negative, at most four decimal places.");
         }
 
         string roleCode;
@@ -171,7 +172,8 @@ public static class ApprovalConfigurationEndpoints
                 throw new Rejection(
                     RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
                     "One approval step carries exactly one approver role.",
-                    new Dictionary<string, string> { ["approverRoleCodes"] = "Exactly one role." });
+                    "approverRoleCodes",
+                    "Exactly one role.");
             }
 
             roleCode = (roleCodes[0] ?? "").Trim();
@@ -186,7 +188,8 @@ public static class ApprovalConfigurationEndpoints
             throw new Rejection(
                 RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
                 "approverRoleCode must name one tenant role from the release catalog.",
-                new Dictionary<string, string> { ["approverRoleCode"] = "One tenant role from the catalog." });
+                "approverRoleCode",
+                "One tenant role from the catalog.");
         }
 
         if (body.ApproverRoleCode is { Length: > 0 } explicitRole
@@ -195,7 +198,8 @@ public static class ApprovalConfigurationEndpoints
             throw new Rejection(
                 RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
                 "approverRoleCode and approverRoleCodes disagree.",
-                new Dictionary<string, string> { ["approverRoleCode"] = "Must match the single approver role." });
+                "approverRoleCode",
+                "Must match the single approver role.");
         }
 
         if (body.SegregationRequired ?? false)
@@ -213,7 +217,8 @@ public static class ApprovalConfigurationEndpoints
                 throw new Rejection(
                     RejectionCodes.WORKFLOW_SELF_APPROVAL_FORBIDDEN,
                     "Segregation requires the approver role to differ from the creator's own roles.",
-                    new Dictionary<string, string> { ["approverRoleCode"] = "Must differ from the creator role." });
+                    "approverRoleCode",
+                    "Must differ from the creator role.");
             }
         }
 
@@ -222,7 +227,8 @@ public static class ApprovalConfigurationEndpoints
             throw new Rejection(
                 RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
                 "effectiveFrom is required.",
-                new Dictionary<string, string> { ["effectiveFrom"] = "Required." });
+                "effectiveFrom",
+                "Required.");
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -359,12 +365,12 @@ public static class ApprovalConfigurationEndpoints
 
         if (legalEntityId is { } entityId && entityId != Guid.Empty)
         {
-            await scopeAuthorizer.Demand("platform.approval.configure", entityId, cancellationToken);
+            await scopeAuthorizer.Demand(PlatformPermissions.ApprovalConfigure, entityId, cancellationToken);
             query = query.Where(x => x.LegalEntityId == entityId);
         }
         else
         {
-            if (!session.Holds("platform.approval.configure"))
+            if (!session.Holds(PlatformPermissions.ApprovalConfigure))
             {
                 throw new Rejection(
                     RejectionCodes.PLATFORM_PERMISSION_DENIED,
@@ -381,7 +387,7 @@ public static class ApprovalConfigurationEndpoints
             foreach (var id in accessible)
             {
                 var decision = await evaluator.Evaluate(
-                    new PermissionRequest("platform.approval.configure", ScopeType.LegalEntity, id),
+                    new PermissionRequest(PlatformPermissions.ApprovalConfigure, ScopeType.LegalEntity, id),
                     cancellationToken);
 
                 if (decision.Permitted)
@@ -411,9 +417,7 @@ public static class ApprovalConfigurationEndpoints
                 .OrderBy(x => x.StepOrder)
                 .ToListAsync(cancellationToken);
         var items = rows.Select(band => ViewBand(band, steps.Where(x => x.BandId == band.Id).ToList())).ToList();
-        var page = new PageMetaView(
-            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
-            hasMore);
+        var page = Paging.Meta(rows, hasMore, x => x.Id);
 
         return Results.Ok(new ApprovalBandPage(items, page));
     }
@@ -443,10 +447,11 @@ public static class ApprovalConfigurationEndpoints
             throw new Rejection(
                 RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
                 "legalEntityId is required.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+                "legalEntityId",
+                "Required.");
         }
 
-        await scopeAuthorizer.Demand("platform.approval.configure", body.LegalEntityId, cancellationToken);
+        await scopeAuthorizer.Demand(PlatformPermissions.ApprovalConfigure, body.LegalEntityId, cancellationToken);
         var entity = await legalEntities.GetForTenant(tenantId, body.LegalEntityId, cancellationToken);
 
         if (!entity.IsActive)
@@ -461,7 +466,8 @@ public static class ApprovalConfigurationEndpoints
             throw new Rejection(
                 RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
                 "documentType is required and may not exceed 64 characters.",
-                new Dictionary<string, string> { ["documentType"] = "Required, at most 64 characters." });
+                "documentType",
+                "Required, at most 64 characters.");
         }
 
         if (body.MinAmount is not { } minAmount || minAmount < 0m || decimal.Round(minAmount, 4) != minAmount)
@@ -469,7 +475,8 @@ public static class ApprovalConfigurationEndpoints
             throw new Rejection(
                 RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
                 "minAmount must be non-negative with at most four decimal places.",
-                new Dictionary<string, string> { ["minAmount"] = "Non-negative, at most four decimal places." });
+                "minAmount",
+                "Non-negative, at most four decimal places.");
         }
 
         if (body.EffectiveFrom is not { } effectiveFrom || effectiveFrom == default)
@@ -477,7 +484,8 @@ public static class ApprovalConfigurationEndpoints
             throw new Rejection(
                 RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
                 "effectiveFrom is required.",
-                new Dictionary<string, string> { ["effectiveFrom"] = "Required." });
+                "effectiveFrom",
+                "Required.");
         }
 
         if (body.Steps is not { Count: >= 1 and <= 5 } stepRoles)
@@ -485,7 +493,8 @@ public static class ApprovalConfigurationEndpoints
             throw new Rejection(
                 RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
                 "An approval band carries between one and five steps.",
-                new Dictionary<string, string> { ["steps"] = "1 to 5 approver roles in decision order." });
+                "steps",
+                "1 to 5 approver roles in decision order.");
         }
 
         var roles = new List<string>();
@@ -499,7 +508,8 @@ public static class ApprovalConfigurationEndpoints
                 throw new Rejection(
                     RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
                     "Every step must name one tenant role from the release catalog.",
-                    new Dictionary<string, string> { ["steps"] = "Tenant role codes from the catalog." });
+                    "steps",
+                    "Tenant role codes from the catalog.");
             }
 
             roles.Add(roleCode);
@@ -520,7 +530,8 @@ public static class ApprovalConfigurationEndpoints
             throw new Rejection(
                 RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
                 "An approval band for this legal entity, document type, minimum amount, and effective date already exists.",
-                new Dictionary<string, string> { ["minAmount"] = "Unique per legal entity, document type, and effective date." });
+                "minAmount",
+                "Unique per legal entity, document type, and effective date.");
         }
 
         var now = DateTimeOffset.UtcNow;

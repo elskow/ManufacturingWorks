@@ -15,7 +15,7 @@ internal static partial class GetTenant
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand("platform.tenant.read");
+        session.Demand(PlatformPermissions.TenantRead);
 
         if (session.TenantId is { } ownTenantId && ownTenantId != tenantId)
         {

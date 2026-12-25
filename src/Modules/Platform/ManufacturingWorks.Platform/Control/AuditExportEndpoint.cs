@@ -23,7 +23,7 @@ public static class AuditExportEndpoint
         CancellationToken cancellationToken)
     {
         var session = httpContext.User.Session();
-        session.Demand("platform.audit.read");
+        session.Demand(PlatformPermissions.AuditRead);
 
         if (query.From is { } from && query.To is { } to && from > to)
         {

@@ -30,10 +30,10 @@ internal static class CreateLegalEntity
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(TenancySupport.StructureManage);
+        session.Demand(PlatformPermissions.StructureManage);
         var tenantId = session.RequiredTenantId;
         var decision = await evaluator.Evaluate(
-            new PermissionRequest(TenancySupport.StructureManage, ScopeType.Tenant, tenantId),
+            new PermissionRequest(PlatformPermissions.StructureManage, ScopeType.Tenant, tenantId),
             cancellationToken);
 
         if (!decision.Permitted)
@@ -51,7 +51,8 @@ internal static class CreateLegalEntity
             throw new Rejection(
                 RejectionCodes.PLATFORM_HIERARCHY_INVALID,
                 "The organization does not belong to this tenant.",
-                new Dictionary<string, string> { ["organizationId"] = request.OrganizationId.ToString() });
+                "organizationId",
+                request.OrganizationId.ToString());
         }
 
         var code = TenancySupport.Code(request.Code);
@@ -69,7 +70,8 @@ internal static class CreateLegalEntity
             throw new Rejection(
                 RejectionCodes.PLATFORM_CODE_CONFLICT,
                 $"The code {code} already exists in this tenant.",
-                new Dictionary<string, string> { ["code"] = code });
+                "code",
+                code);
         }
 
         var legalEntity = new LegalEntity
@@ -150,7 +152,7 @@ internal static class ListLegalEntities
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(TenancySupport.StructureRead);
+        session.Demand(PlatformPermissions.TenantRead);
         var tenantId = session.RequiredTenantId;
 
         var limit = request.Limit();
@@ -166,7 +168,7 @@ internal static class ListLegalEntities
         foreach (var entityId in entityIds)
         {
             var decision = await evaluator.Evaluate(
-                new PermissionRequest(TenancySupport.StructureRead, ScopeType.LegalEntity, entityId),
+                new PermissionRequest(PlatformPermissions.TenantRead, ScopeType.LegalEntity, entityId),
                 cancellationToken);
 
             if (decision.Permitted)
@@ -188,7 +190,7 @@ internal static class ListLegalEntities
         limit,
         cancellationToken);
 
-        var page = new PageMetaView(hasMore ? CursorCodec.Encode(items[^1].Id) : null, hasMore);
+        var page = Paging.Meta(items, hasMore, x => x.Id);
 
         return Results.Ok(new PageView<LegalEntityView>(items.Select(LegalEntityView.From).ToList(), page));
     }
@@ -216,7 +218,7 @@ internal static class GetLegalEntity
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No legal entity matches the identifier.");
         }
 
-        await scopeAuthorizer.Demand(TenancySupport.StructureRead, legalEntityId, cancellationToken);
+        await scopeAuthorizer.Demand(PlatformPermissions.TenantRead, legalEntityId, cancellationToken);
         http.SetVersionHeader(legalEntity.Version);
 
         return Results.Ok(LegalEntityView.From(legalEntity));
@@ -258,7 +260,7 @@ internal static class PatchLegalEntity
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No legal entity matches the identifier.");
         }
 
-        await scopeAuthorizer.Demand(TenancySupport.StructureManage, legalEntityId, cancellationToken);
+        await scopeAuthorizer.Demand(PlatformPermissions.StructureManage, legalEntityId, cancellationToken);
         var version = http.Request.RequireVersion(legalEntity.Version);
         var name = request.Name is null ? legalEntity.Name : TenancySupport.Name(request.Name);
         var timeZone = request.TimeZone is null ? legalEntity.TimeZone : TenancySupport.TimeZone(request.TimeZone);
@@ -280,7 +282,8 @@ internal static class PatchLegalEntity
             throw new Rejection(
                 RejectionCodes.PLATFORM_BASE_CURRENCY_LOCKED,
                 "The base currency cannot change after the legal entity has posted journal entries.",
-                new Dictionary<string, string> { ["baseCurrency"] = legalEntity.BaseCurrency });
+                "baseCurrency",
+                legalEntity.BaseCurrency);
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -350,7 +353,8 @@ internal static class PatchLegalEntity
         _ => throw new Rejection(
             RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
             "status must be active or inactive.",
-            new Dictionary<string, string> { ["status"] = "active or inactive." })
+            "status",
+            "active or inactive.")
     };
 
     internal static async Task EnsureUnusedAsync(
@@ -440,7 +444,7 @@ internal static class DeactivateLegalEntity
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No legal entity matches the identifier.");
         }
 
-        await scopeAuthorizer.Demand(TenancySupport.StructureManage, legalEntityId, cancellationToken);
+        await scopeAuthorizer.Demand(PlatformPermissions.StructureManage, legalEntityId, cancellationToken);
         var version = http.Request.RequireVersion(legalEntity.Version);
 
         if (legalEntity.Status == PlatformStatuses.Inactive)

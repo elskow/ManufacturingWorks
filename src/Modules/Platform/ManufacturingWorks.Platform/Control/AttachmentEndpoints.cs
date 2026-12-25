@@ -81,7 +81,8 @@ internal static class AttachmentEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_ATTACHMENT_INVALID,
                 "A non-empty file is required.",
-                new Dictionary<string, string> { ["file"] = "Required." });
+                "file",
+                "Required.");
         }
 
         if (file.Length > MaximumBytes)
@@ -89,7 +90,8 @@ internal static class AttachmentEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_ATTACHMENT_TOO_LARGE,
                 $"The attachment exceeds the {MaximumBytes} byte limit.",
-                new Dictionary<string, string> { ["file"] = $"At most {MaximumBytes} bytes." });
+                "file",
+                $"At most {MaximumBytes} bytes.");
         }
 
         if (entityType.Length is 0 or > 64)
@@ -97,7 +99,8 @@ internal static class AttachmentEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_ATTACHMENT_INVALID,
                 "entityType is required and may not exceed 64 characters.",
-                new Dictionary<string, string> { ["entityType"] = "Required, at most 64 characters." });
+                "entityType",
+                "Required, at most 64 characters.");
         }
 
         if (!Guid.TryParse(entityIdText, out var entityId) || entityId == Guid.Empty)
@@ -105,7 +108,8 @@ internal static class AttachmentEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_ATTACHMENT_INVALID,
                 "entityId must be a non-empty identifier.",
-                new Dictionary<string, string> { ["entityId"] = "Required." });
+                "entityId",
+                "Required.");
         }
 
         var session = principal.Session();
@@ -113,14 +117,15 @@ internal static class AttachmentEndpoints
 
         if (session.IsPlatformOperator)
         {
-            session.Demand("platform.tenant.provision");
+            session.Demand(PlatformPermissions.TenantProvision);
 
             if (!Guid.TryParse(tenantText, out tenantId) || tenantId == Guid.Empty)
             {
                 throw new Rejection(
                     RejectionCodes.PLATFORM_ATTACHMENT_INVALID,
                     "A platform operator must name the tenant that owns the attachment.",
-                    new Dictionary<string, string> { ["tenantId"] = "Required for a platform session." });
+                    "tenantId",
+                    "Required for a platform session.");
             }
 
             if (!await database.Tenants.AnyAsync(x => x.Id == tenantId, cancellationToken))
@@ -130,9 +135,9 @@ internal static class AttachmentEndpoints
         }
         else
         {
-            session.Demand("platform.settings.manage");
+            session.Demand(PlatformPermissions.SettingsManage);
             tenantId = session.RequiredTenantId;
-            await authorizer.DemandScope("platform.settings.manage", ScopeType.Tenant, tenantId, cancellationToken);
+            await authorizer.DemandScope(PlatformPermissions.SettingsManage, ScopeType.Tenant, tenantId, cancellationToken);
 
             if (tenantText.Length > 0
                 && (!Guid.TryParse(tenantText, out var requested) || requested != tenantId))
@@ -145,14 +150,16 @@ internal static class AttachmentEndpoints
             ?? throw new Rejection(
                 RejectionCodes.PLATFORM_ATTACHMENT_INVALID,
                 $"Unsupported attachment entity type: {entityType}.",
-                new Dictionary<string, string> { ["entityType"] = "A supported entity type is required." });
+                "entityType",
+                "A supported entity type is required.");
 
         if (await validator.ResolveAsync(tenantId, entityType, entityId, cancellationToken) is null)
         {
             throw new Rejection(
                 RejectionCodes.PLATFORM_ATTACHMENT_INVALID,
                 "The referenced entity does not exist in this tenant.",
-                new Dictionary<string, string> { ["entityId"] = "An existing entity in this tenant is required." });
+                "entityId",
+                "An existing entity in this tenant is required.");
         }
 
         var contentType = file.ContentType.Split(';', 2)[0].Trim().ToLowerInvariant();
@@ -277,13 +284,14 @@ internal static class AttachmentEndpoints
             ?? throw new Rejection(
                 RejectionCodes.PLATFORM_ATTACHMENT_INVALID,
                 $"Unsupported attachment entity type: {entityType}.",
-                new Dictionary<string, string> { ["entityType"] = "A supported entity type is required." });
+                "entityType",
+                "A supported entity type is required.");
 
         var scope = await validator.ResolveAsync(tenantId, entityType, entityId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No entity matches the identifier.");
 
         await authorizer.DemandScope(
-            "platform.settings.manage",
+            PlatformPermissions.SettingsManage,
             ParseScopeType(scope.ScopeType),
             scope.ScopeId,
             cancellationToken);
@@ -301,7 +309,7 @@ internal static class AttachmentEndpoints
 
         var (items, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id), limit, cancellationToken);
         var views = items.Select(AttachmentView.From).ToList();
-        var page = new PageMetaView(hasMore ? CursorCodec.Encode(items[^1].Id) : null, hasMore);
+        var page = Paging.Meta(items, hasMore, x => x.Id);
 
         return Results.Ok(new PageView<AttachmentView>(views, page));
     }
@@ -313,7 +321,8 @@ internal static class AttachmentEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_ATTACHMENT_INVALID,
                 "A platform operator must name the tenant that owns the attachments.",
-                new Dictionary<string, string> { ["tenantId"] = "Required for a platform session." });
+                "tenantId",
+                "Required for a platform session.");
         }
 
         return id;
@@ -389,12 +398,12 @@ internal static class AttachmentEndpoints
 
         if (session.IsPlatformOperator)
         {
-            session.Demand("platform.tenant.provision");
+            session.Demand(PlatformPermissions.TenantProvision);
         }
         else
         {
             await authorizer.DemandScope(
-                "platform.settings.manage",
+                PlatformPermissions.SettingsManage,
                 scope is null ? ScopeType.Tenant : ParseScopeType(scope.ScopeType),
                 scope?.ScopeId ?? attachment.TenantId,
                 cancellationToken);
@@ -405,7 +414,8 @@ internal static class AttachmentEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_ATTACHMENT_NOT_DRAFT,
                 "Attachments can only be deleted while the owning document is in draft.",
-                new Dictionary<string, string> { ["entityType"] = attachment.EntityType });
+                "entityType",
+                attachment.EntityType);
         }
 
         var path = Path.Combine(AttachmentRoot(configuration, environment), attachment.StorageKey);
@@ -498,7 +508,7 @@ internal static class AttachmentEndpoints
                 : await validator.ResolveAsync(attachment.TenantId, attachment.EntityType, attachment.EntityId, cancellationToken);
 
             await authorizer.DemandScope(
-                "platform.settings.manage",
+                PlatformPermissions.SettingsManage,
                 scope is null ? ScopeType.Tenant : ParseScopeType(scope.ScopeType),
                 scope?.ScopeId ?? attachment.TenantId,
                 cancellationToken);
@@ -550,7 +560,8 @@ internal static class AttachmentEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_ATTACHMENT_TYPE_NOT_ALLOWED,
                 "The file bytes do not match the declared content type.",
-                new Dictionary<string, string> { ["file"] = "The file content does not match its declared type." });
+                "file",
+                "The file content does not match its declared type.");
         }
         else
         {
@@ -562,7 +573,8 @@ internal static class AttachmentEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_ATTACHMENT_TYPE_NOT_ALLOWED,
                 $"The content type {stored} is not in the tenant allowlist.",
-                new Dictionary<string, string> { ["file"] = "A file type from the tenant allowlist is required." });
+                "file",
+                "A file type from the tenant allowlist is required.");
         }
 
         return stored;
@@ -626,7 +638,8 @@ internal static class AttachmentEndpoints
                     throw new Rejection(
                         RejectionCodes.PLATFORM_ATTACHMENT_TOO_LARGE,
                         $"The attachment exceeds the {MaximumBytes} byte limit.",
-                        new Dictionary<string, string> { ["file"] = $"At most {MaximumBytes} bytes." });
+                        "file",
+                        $"At most {MaximumBytes} bytes.");
                 }
 
                 hash.AppendData(buffer, 0, read);

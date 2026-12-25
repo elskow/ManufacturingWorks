@@ -20,9 +20,9 @@ internal static partial class WebhookSubscriptionEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(IntegrationValidation.Manage);
+        session.Demand(PlatformPermissions.IntegrationManage);
         var tenantId = session.RequiredTenantId;
-        await authorizer.DemandScope(IntegrationValidation.Manage, ScopeType.Tenant, tenantId, cancellationToken);
+        await authorizer.DemandScope(PlatformPermissions.IntegrationManage, ScopeType.Tenant, tenantId, cancellationToken);
 
         var name = WebhookValidation.Name(request.Name);
         var url = WebhookValidation.Url(request.Url, environment.IsDevelopment());
@@ -57,7 +57,8 @@ internal static partial class WebhookSubscriptionEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_WEBHOOK_LIMIT_REACHED,
                 $"A tenant may have at most {WebhookValidation.MaxSubscriptions} webhook subscriptions.",
-                new Dictionary<string, string> { ["subscriptions"] = WebhookValidation.MaxSubscriptions.ToString() });
+                "subscriptions",
+                WebhookValidation.MaxSubscriptions.ToString());
         }
 
         database.WebhookSubscriptions.Add(subscription);

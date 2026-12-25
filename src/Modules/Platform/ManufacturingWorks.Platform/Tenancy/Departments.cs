@@ -34,7 +34,8 @@ internal static class CreateDepartment
             throw new Rejection(
                 RejectionCodes.PLATFORM_HIERARCHY_INVALID,
                 "The legal entity does not belong to this tenant.",
-                new Dictionary<string, string> { ["legalEntityId"] = request.LegalEntityId.ToString() });
+                "legalEntityId",
+                request.LegalEntityId.ToString());
         }
 
         if (request.FacilityId is { } facilityId)
@@ -47,25 +48,26 @@ internal static class CreateDepartment
                 throw new Rejection(
                     RejectionCodes.PLATFORM_HIERARCHY_INVALID,
                     "The facility does not belong to the legal entity.",
-                    new Dictionary<string, string> { ["facilityId"] = facilityId.ToString() });
+                    "facilityId",
+                    facilityId.ToString());
             }
         }
 
-        if (!session.Holds(TenancySupport.StructureManage))
+        if (!session.Holds(PlatformPermissions.StructureManage))
         {
             throw new Rejection(
                 RejectionCodes.PLATFORM_PERMISSION_DENIED,
-                $"The session does not hold {TenancySupport.StructureManage}.");
+                $"The session does not hold {PlatformPermissions.StructureManage}.");
         }
 
         var permitted = (await evaluator.Evaluate(
-            new PermissionRequest(TenancySupport.StructureManage, ScopeType.LegalEntity, request.LegalEntityId),
+            new PermissionRequest(PlatformPermissions.StructureManage, ScopeType.LegalEntity, request.LegalEntityId),
             cancellationToken)).Permitted;
 
         if (!permitted && request.FacilityId is { } facilityScopeId)
         {
             permitted = (await evaluator.Evaluate(
-                new PermissionRequest(TenancySupport.StructureManage, ScopeType.Facility, facilityScopeId),
+                new PermissionRequest(PlatformPermissions.StructureManage, ScopeType.Facility, facilityScopeId),
                 cancellationToken)).Permitted;
         }
 
@@ -88,7 +90,8 @@ internal static class CreateDepartment
             throw new Rejection(
                 RejectionCodes.PLATFORM_CODE_CONFLICT,
                 $"The code {code} already exists in this legal entity.",
-                new Dictionary<string, string> { ["code"] = code });
+                "code",
+                code);
         }
 
         var department = new Department
@@ -131,7 +134,8 @@ internal static class CreateDepartment
             throw new Rejection(
                 RejectionCodes.PLATFORM_CODE_INVALID,
                 "A cost center code may not exceed 32 characters.",
-                new Dictionary<string, string> { ["costCenterCode"] = "At most 32 characters." });
+                "costCenterCode",
+                "At most 32 characters.");
         }
 
         return code;
@@ -151,7 +155,7 @@ internal static class ListDepartments
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(TenancySupport.StructureRead);
+        session.Demand(PlatformPermissions.TenantRead);
         var tenantId = session.RequiredTenantId;
 
         var limit = request.Limit();
@@ -170,7 +174,7 @@ internal static class ListDepartments
                 throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No legal entity matches the identifier.");
             }
 
-            await scopeAuthorizer.Demand(TenancySupport.StructureRead, entityId, cancellationToken);
+            await scopeAuthorizer.Demand(PlatformPermissions.TenantRead, entityId, cancellationToken);
             query = query.Where(x => x.LegalEntityId == entityId);
         }
         else
@@ -186,7 +190,7 @@ internal static class ListDepartments
             foreach (var departmentEntityId in entityIds)
             {
                 var decision = await evaluator.Evaluate(
-                    new PermissionRequest(TenancySupport.StructureRead, ScopeType.LegalEntity, departmentEntityId),
+                    new PermissionRequest(PlatformPermissions.TenantRead, ScopeType.LegalEntity, departmentEntityId),
                     cancellationToken);
 
                 if (decision.Permitted)
@@ -221,7 +225,7 @@ internal static class ListDepartments
         limit,
         cancellationToken);
 
-        var page = new PageMetaView(hasMore ? CursorCodec.Encode(items[^1].Id) : null, hasMore);
+        var page = Paging.Meta(items, hasMore, x => x.Id);
 
         return Results.Ok(new PageView<DepartmentView>(items.Select(DepartmentView.From).ToList(), page));
     }
@@ -248,7 +252,7 @@ internal static class DeactivateDepartment
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No department matches the identifier.");
         }
 
-        await scopeAuthorizer.Demand(TenancySupport.StructureManage, department.LegalEntityId, cancellationToken);
+        await scopeAuthorizer.Demand(PlatformPermissions.StructureManage, department.LegalEntityId, cancellationToken);
         var version = http.Request.RequireVersion(department.Version);
 
         if (department.Status == PlatformStatuses.Inactive)
@@ -304,7 +308,7 @@ internal static class PatchDepartment
             .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == departmentId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No department matches the identifier.");
 
-        await scopeAuthorizer.Demand(TenancySupport.StructureManage, department.LegalEntityId, cancellationToken);
+        await scopeAuthorizer.Demand(PlatformPermissions.StructureManage, department.LegalEntityId, cancellationToken);
         var version = http.Request.RequireVersion(department.Version);
         var name = request.Name is null ? department.Name : TenancySupport.Name(request.Name);
         var costCenterCode = request.CostCenterCode is null
@@ -329,7 +333,8 @@ internal static class PatchDepartment
                     throw new Rejection(
                         RejectionCodes.PLATFORM_HIERARCHY_INVALID,
                         "The facility does not belong to the department's legal entity.",
-                        new Dictionary<string, string> { ["facilityId"] = parsedFacilityId.ToString() });
+                        "facilityId",
+                        parsedFacilityId.ToString());
                 }
 
                 facilityId = parsedFacilityId;
@@ -339,7 +344,8 @@ internal static class PatchDepartment
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "facilityId must be a UUID or null.",
-                    new Dictionary<string, string> { ["facilityId"] = "A UUID or null." });
+                    "facilityId",
+                    "A UUID or null.");
             }
         }
 
@@ -392,6 +398,7 @@ internal static class PatchDepartment
         _ => throw new Rejection(
             RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
             "status must be active or inactive.",
-            new Dictionary<string, string> { ["status"] = "active or inactive." })
+            "status",
+            "active or inactive.")
     };
 }

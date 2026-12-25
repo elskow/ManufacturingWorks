@@ -62,7 +62,7 @@ internal static class Invitations
             if (!session.IsPlatformOperator)
             {
                 var decision = await evaluator.Evaluate(
-                    new PermissionRequest(AccessSupport.UserManage, ScopeType.Tenant, tenantId),
+                    new PermissionRequest(PlatformPermissions.UserManage, ScopeType.Tenant, tenantId),
                     cancellationToken);
 
                 if (!decision.Permitted)
@@ -194,7 +194,7 @@ internal static class Invitations
 
             if (!session.IsPlatformOperator)
             {
-                await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.UserManage, tenantId, cancellationToken);
+                await AccessSupport.DemandTenantScopeAsync(authorizer, PlatformPermissions.UserManage, tenantId, cancellationToken);
             }
 
             var limit = request.Limit();
@@ -207,7 +207,8 @@ internal static class Invitations
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "status must be pending, revoked, consumed, or expired.",
-                    new Dictionary<string, string> { ["status"] = "pending, revoked, consumed, or expired." });
+                    "status",
+                    "pending, revoked, consumed, or expired.");
             }
 
             var query = database.Invitations
@@ -232,7 +233,7 @@ internal static class Invitations
             limit,
             cancellationToken);
 
-            var page = new PageMetaView(hasMore ? CursorCodec.Encode(items[^1].Id) : null, hasMore);
+            var page = Paging.Meta(items, hasMore, x => x.Id);
             var views = items
                 .Select(x => new InvitationView(
                     x.Id,
@@ -264,9 +265,9 @@ internal static class Invitations
             CancellationToken cancellationToken)
         {
             var session = principal.Session();
-            session.Demand(AccessSupport.UserManage);
+            session.Demand(PlatformPermissions.UserManage);
             var tenantId = session.RequiredTenantId;
-            await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.UserManage, tenantId, cancellationToken);
+            await AccessSupport.DemandTenantScopeAsync(authorizer, PlatformPermissions.UserManage, tenantId, cancellationToken);
 
             var invitation = await database.Invitations
                 .FirstOrDefaultAsync(x => x.Id == invitationId && x.TenantId == tenantId, cancellationToken)

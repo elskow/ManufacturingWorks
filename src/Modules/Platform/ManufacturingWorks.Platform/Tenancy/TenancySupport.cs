@@ -10,9 +10,6 @@ namespace ManufacturingWorks.Platform.Tenancy;
 
 internal static class TenancySupport
 {
-    internal const string StructureManage = "platform.structure.manage";
-    internal const string StructureRead = "platform.tenant.read";
-
     internal static string? WarehouseZone(string? value)
     {
         var zone = (value ?? "").Trim().ToUpperInvariant();
@@ -27,7 +24,8 @@ internal static class TenancySupport
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A storage zone is at most 32 letters, digits, dashes, or underscores.",
-                new Dictionary<string, string> { ["zone"] = "Up to 32 letters, digits, dashes, or underscores." });
+                "zone",
+                "Up to 32 letters, digits, dashes, or underscores.");
         }
 
         return zone;
@@ -45,7 +43,8 @@ internal static class TenancySupport
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "Capacity quantity is a non-negative amount with at most six decimal places.",
-                new Dictionary<string, string> { ["capacityQuantity"] = "Non-negative, at most six decimal places." });
+                "capacityQuantity",
+                "Non-negative, at most six decimal places.");
         }
 
         return Amounts.RoundQuantity(quantity);
@@ -58,7 +57,8 @@ internal static class TenancySupport
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 $"{field} is between 0 and 999 (lower is preferred).",
-                new Dictionary<string, string> { [field] = "0 to 999." });
+                field,
+                "0 to 999.");
         }
 
         return value;
@@ -73,7 +73,8 @@ internal static class TenancySupport
             throw new Rejection(
                 RejectionCodes.PLATFORM_CODE_INVALID,
                 "A code is required and may not exceed 32 characters.",
-                new Dictionary<string, string> { [field] = "Required, at most 32 characters." });
+                field,
+                "Required, at most 32 characters.");
         }
 
         return code;
@@ -93,7 +94,8 @@ internal static class TenancySupport
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "An Indonesian legal-entity tax registration number (NPWP/NIK) must have 15 or 16 digits.",
-                new Dictionary<string, string> { ["taxRegistrationNumber"] = "15 or 16 digits after removing punctuation." });
+                "taxRegistrationNumber",
+                "15 or 16 digits after removing punctuation.");
         }
 
         return OptionalText(value, 32, "taxRegistrationNumber");
@@ -117,7 +119,8 @@ internal static class TenancySupport
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 $"{field} may not exceed {maxLength} characters.",
-                new Dictionary<string, string> { [field] = $"At most {maxLength} characters." });
+                field,
+                $"At most {maxLength} characters.");
         }
 
         return text;
@@ -132,7 +135,8 @@ internal static class TenancySupport
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A name is required and may not exceed 200 characters.",
-                new Dictionary<string, string> { [field] = "Required, at most 200 characters." });
+                field,
+                "Required, at most 200 characters.");
         }
 
         return name;
@@ -160,7 +164,8 @@ internal static class TenancySupport
         new(
             RejectionCodes.PLATFORM_STRUCTURE_IN_USE,
             message,
-            new Dictionary<string, string> { [field] = id.ToString() });
+            field,
+            id.ToString());
 
     internal static string CountryCode(string? value, string field = "countryCode")
     {
@@ -171,7 +176,8 @@ internal static class TenancySupport
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A country code is two ISO 3166-1 letters.",
-                new Dictionary<string, string> { [field] = "Two letters." });
+                field,
+                "Two letters.");
         }
 
         return code;
@@ -186,7 +192,8 @@ internal static class TenancySupport
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A currency code is three ISO 4217 letters.",
-                new Dictionary<string, string> { [field] = "Three letters." });
+                field,
+                "Three letters.");
         }
 
         if (!CurrencyCodes.IsIso4217(code))
@@ -194,7 +201,8 @@ internal static class TenancySupport
             throw new Rejection(
                 RejectionCodes.PLATFORM_CURRENCY_INVALID,
                 $"{code} is not an ISO 4217 currency code.",
-                new Dictionary<string, string> { [field] = "An ISO 4217 currency code is required." });
+                field,
+                "An ISO 4217 currency code is required.");
         }
 
         return code;
@@ -212,7 +220,8 @@ internal static class TenancySupport
         throw new Rejection(
             RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
             "The timezone must exist in the IANA database.",
-            new Dictionary<string, string> { [field] = "Unknown IANA timezone." });
+            field,
+            "Unknown IANA timezone.");
     }
 
     internal static DateOnly ProvisionDate(string timeZone) =>
@@ -238,7 +247,8 @@ internal static class TenancySupport
             throw new Rejection(
                 RejectionCodes.PLATFORM_CODE_CONFLICT,
                 $"The code {code} already exists in this scope.",
-                new Dictionary<string, string> { [field] = code });
+                field,
+                code);
         }
     }
 
@@ -381,7 +391,8 @@ internal static class AddressNormalization
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A facility address is required.",
-                new Dictionary<string, string> { [prefix] = "Required." });
+                prefix,
+                "Required.");
         }
 
         var line1 = address.Line1?.Trim() ?? "";
@@ -391,7 +402,8 @@ internal static class AddressNormalization
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The first address line is required and may not exceed 200 characters.",
-                new Dictionary<string, string> { [$"{prefix}.line1"] = "Required, at most 200 characters." });
+                $"{prefix}.line1",
+                "Required, at most 200 characters.");
         }
 
         var line2 = string.IsNullOrWhiteSpace(address.Line2) ? null : address.Line2.Trim();
@@ -401,7 +413,8 @@ internal static class AddressNormalization
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The second address line may not exceed 200 characters.",
-                new Dictionary<string, string> { [$"{prefix}.line2"] = "At most 200 characters." });
+                $"{prefix}.line2",
+                "At most 200 characters.");
         }
 
         var city = address.City?.Trim() ?? "";
@@ -411,7 +424,8 @@ internal static class AddressNormalization
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The city is required and may not exceed 100 characters.",
-                new Dictionary<string, string> { [$"{prefix}.city"] = "Required, at most 100 characters." });
+                $"{prefix}.city",
+                "Required, at most 100 characters.");
         }
 
         var postalCode = string.IsNullOrWhiteSpace(address.PostalCode) ? null : address.PostalCode.Trim();
@@ -421,7 +435,8 @@ internal static class AddressNormalization
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The postal code may not exceed 32 characters.",
-                new Dictionary<string, string> { [$"{prefix}.postalCode"] = "At most 32 characters." });
+                $"{prefix}.postalCode",
+                "At most 32 characters.");
         }
 
         var countryCode = TenancySupport.CountryCode(address.CountryCode, $"{prefix}.countryCode");

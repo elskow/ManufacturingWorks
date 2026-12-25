@@ -37,21 +37,21 @@ internal static class CreateWarehouse
                 });
         }
 
-        if (!session.Holds(TenancySupport.StructureManage))
+        if (!session.Holds(PlatformPermissions.StructureManage))
         {
             throw new Rejection(
                 RejectionCodes.PLATFORM_PERMISSION_DENIED,
-                $"The session does not hold {TenancySupport.StructureManage}.");
+                $"The session does not hold {PlatformPermissions.StructureManage}.");
         }
 
         var permitted = (await evaluator.Evaluate(
-            new PermissionRequest(TenancySupport.StructureManage, ScopeType.LegalEntity, request.LegalEntityId),
+            new PermissionRequest(PlatformPermissions.StructureManage, ScopeType.LegalEntity, request.LegalEntityId),
             cancellationToken)).Permitted;
 
         if (!permitted)
         {
             permitted = (await evaluator.Evaluate(
-                new PermissionRequest(TenancySupport.StructureManage, ScopeType.Facility, request.FacilityId),
+                new PermissionRequest(PlatformPermissions.StructureManage, ScopeType.Facility, request.FacilityId),
                 cancellationToken)).Permitted;
         }
 
@@ -73,7 +73,8 @@ internal static class CreateWarehouse
             throw new Rejection(
                 RejectionCodes.PLATFORM_CODE_CONFLICT,
                 $"The code {code} already exists in this legal entity.",
-                new Dictionary<string, string> { ["code"] = code });
+                "code",
+                code);
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -137,7 +138,7 @@ internal static class ListWarehouses
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(TenancySupport.StructureRead);
+        session.Demand(PlatformPermissions.TenantRead);
         var tenantId = session.RequiredTenantId;
 
         var limit = request.Limit();
@@ -156,7 +157,7 @@ internal static class ListWarehouses
                 throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No legal entity matches the identifier.");
             }
 
-            await scopeAuthorizer.Demand(TenancySupport.StructureRead, entity, cancellationToken);
+            await scopeAuthorizer.Demand(PlatformPermissions.TenantRead, entity, cancellationToken);
             query = query.Where(x => x.LegalEntityId == entity);
         }
         else
@@ -171,7 +172,7 @@ internal static class ListWarehouses
             foreach (var warehouseId in warehouseIds)
             {
                 var decision = await evaluator.Evaluate(
-                    new PermissionRequest(TenancySupport.StructureRead, ScopeType.Warehouse, warehouseId),
+                    new PermissionRequest(PlatformPermissions.TenantRead, ScopeType.Warehouse, warehouseId),
                     cancellationToken);
 
                 if (decision.Permitted)
@@ -193,7 +194,7 @@ internal static class ListWarehouses
         cancellationToken);
 
         var defaults = await DefaultLocationsAsync(database, items, cancellationToken);
-        var page = new PageMetaView(hasMore ? CursorCodec.Encode(items[^1].Id) : null, hasMore);
+        var page = Paging.Meta(items, hasMore, x => x.Id);
 
         return Results.Ok(new PageView<WarehouseView>(
             items.Select(x => WarehouseView.From(x, defaults.GetValueOrDefault(x.Id))).ToList(),
@@ -241,7 +242,7 @@ internal static class GetWarehouse
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No warehouse matches the identifier.");
         }
 
-        await scopeAuthorizer.DemandWarehouse(TenancySupport.StructureRead, warehouseId, cancellationToken);
+        await scopeAuthorizer.DemandWarehouse(PlatformPermissions.TenantRead, warehouseId, cancellationToken);
         var defaultLocationId = await database.StorageLocations
             .AsNoTracking()
             .Where(x => x.WarehouseId == warehouseId && x.IsDefault)
@@ -284,7 +285,7 @@ internal static class PatchWarehouse
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No warehouse matches the identifier.");
         }
 
-        await scopeAuthorizer.DemandWarehouse(TenancySupport.StructureManage, warehouseId, cancellationToken);
+        await scopeAuthorizer.DemandWarehouse(PlatformPermissions.StructureManage, warehouseId, cancellationToken);
         var version = http.Request.RequireVersion(warehouse.Version);
         var name = request.Name is null ? warehouse.Name : TenancySupport.Name(request.Name);
         var status = request.Status is null ? warehouse.Status : WarehouseStatus(request.Status);
@@ -312,7 +313,8 @@ internal static class PatchWarehouse
                     throw new Rejection(
                         RejectionCodes.PLATFORM_HIERARCHY_INVALID,
                         "The facility must be active and belong to the warehouse's legal entity.",
-                        new Dictionary<string, string> { ["facilityId"] = parsedFacilityId.ToString() });
+                        "facilityId",
+                        parsedFacilityId.ToString());
                 }
 
                 facilityId = parsedFacilityId;
@@ -322,7 +324,8 @@ internal static class PatchWarehouse
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "facilityId must be a UUID or null.",
-                    new Dictionary<string, string> { ["facilityId"] = "A UUID or null." });
+                    "facilityId",
+                    "A UUID or null.");
             }
         }
 
@@ -427,7 +430,8 @@ internal static class PatchWarehouse
         _ => throw new Rejection(
             RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
             "status must be active or inactive.",
-            new Dictionary<string, string> { ["status"] = "active or inactive." })
+            "status",
+            "active or inactive.")
     };
 }
 
@@ -453,7 +457,7 @@ internal static class DeactivateWarehouse
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No warehouse matches the identifier.");
         }
 
-        await scopeAuthorizer.DemandWarehouse(TenancySupport.StructureManage, warehouseId, cancellationToken);
+        await scopeAuthorizer.DemandWarehouse(PlatformPermissions.StructureManage, warehouseId, cancellationToken);
         var version = http.Request.RequireVersion(warehouse.Version);
         var locations = await database.StorageLocations
             .Where(x => x.WarehouseId == warehouseId)

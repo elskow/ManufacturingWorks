@@ -24,7 +24,8 @@ public static class PasswordResetRequestEndpoint
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "An email address is required.",
-                new Dictionary<string, string> { ["email"] = "An email address is required." });
+                "email",
+                "An email address is required.");
         }
 
         var email = request.Email.Trim().ToLowerInvariant();

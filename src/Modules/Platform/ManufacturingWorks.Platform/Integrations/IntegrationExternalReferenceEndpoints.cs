@@ -53,7 +53,7 @@ internal static class IntegrationExternalReferenceEndpoints
         }
 
         var (items, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id), limit, cancellationToken);
-        var page = new PageMetaView(hasMore ? CursorCodec.Encode(items[^1].Id) : null, hasMore);
+        var page = Paging.Meta(items, hasMore, x => x.Id);
 
         return Results.Ok(new PageView<IntegrationExternalReferenceView>(
             items.Select(IntegrationExternalReferenceView.From).ToList(),

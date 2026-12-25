@@ -49,7 +49,7 @@ public static class AuditRecordQueryEndpoint
         CancellationToken cancellationToken)
     {
         var session = httpContext.User.Session();
-        session.Demand("platform.audit.read");
+        session.Demand(PlatformPermissions.AuditRead);
 
         var limit = query.Limit ?? 50;
 

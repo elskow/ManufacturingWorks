@@ -106,7 +106,8 @@ public static class ApprovalInstanceEndpoints
         throw new Rejection(
             RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
             $"{field} must be a UUID.",
-            new Dictionary<string, string> { [field] = "A UUID." });
+            field,
+            "A UUID.");
     }
 
     private static string EncodeCursor(DateTimeOffset createdAt, Guid id)

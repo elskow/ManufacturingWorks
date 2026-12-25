@@ -68,7 +68,7 @@ internal static class TenantSettingsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        await AccessSupport.DemandTenantScopeAsync(authorizer, "platform.settings.manage", session.RequiredTenantId, cancellationToken);
+        await AccessSupport.DemandTenantScopeAsync(authorizer, PlatformPermissions.SettingsManage, session.RequiredTenantId, cancellationToken);
         var settings = await database.TenantSettings
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.TenantId == session.RequiredTenantId, cancellationToken)
@@ -88,9 +88,9 @@ internal static class TenantSettingsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand("platform.settings.manage");
+        session.Demand(PlatformPermissions.SettingsManage);
         var tenantId = session.RequiredTenantId;
-        await AccessSupport.DemandTenantScopeAsync(authorizer, "platform.settings.manage", tenantId, cancellationToken);
+        await AccessSupport.DemandTenantScopeAsync(authorizer, PlatformPermissions.SettingsManage, tenantId, cancellationToken);
 
         var settings = await database.TenantSettings
             .FirstOrDefaultAsync(x => x.TenantId == tenantId, cancellationToken)
@@ -248,7 +248,8 @@ internal static class TenantSettingsEndpoints
         _ => throw new Rejection(
             RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
             "The MFA policy is optional or required.",
-            new Dictionary<string, string> { ["mfaPolicy"] = "optional or required." })
+            "mfaPolicy",
+            "optional or required.")
     };
 
     private static int Range(int value, int minimum, int maximum, string field)
@@ -258,7 +259,8 @@ internal static class TenantSettingsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 $"{field} is between {minimum} and {maximum}.",
-                new Dictionary<string, string> { [field] = $"Between {minimum} and {maximum}." });
+                field,
+                $"Between {minimum} and {maximum}.");
         }
 
         return value;
@@ -276,7 +278,8 @@ internal static class TenantSettingsEndpoints
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The attachment allowlist holds at most 20 lower-case MIME types.",
-                new Dictionary<string, string> { ["attachmentMimeAllowlist"] = "At most 20 lower-case MIME types." });
+                "attachmentMimeAllowlist",
+                "At most 20 lower-case MIME types.");
         }
 
         return normalized;

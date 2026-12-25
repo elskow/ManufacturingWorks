@@ -29,10 +29,11 @@ internal static class CreateFacility
             throw new Rejection(
                 RejectionCodes.PLATFORM_HIERARCHY_INVALID,
                 "The legal entity does not belong to this tenant.",
-                new Dictionary<string, string> { ["legalEntityId"] = request.LegalEntityId.ToString() });
+                "legalEntityId",
+                request.LegalEntityId.ToString());
         }
 
-        await scopeAuthorizer.Demand(TenancySupport.StructureManage, request.LegalEntityId, cancellationToken);
+        await scopeAuthorizer.Demand(PlatformPermissions.StructureManage, request.LegalEntityId, cancellationToken);
         var address = AddressNormalization.Normalize(request.Address);
 
         var code = TenancySupport.Code(request.Code);
@@ -46,7 +47,8 @@ internal static class CreateFacility
             throw new Rejection(
                 RejectionCodes.PLATFORM_CODE_CONFLICT,
                 $"The code {code} already exists in this legal entity.",
-                new Dictionary<string, string> { ["code"] = code });
+                "code",
+                code);
         }
 
         var facility = new Facility
@@ -91,7 +93,7 @@ internal static class ListFacilities
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(TenancySupport.StructureRead);
+        session.Demand(PlatformPermissions.TenantRead);
         var tenantId = session.RequiredTenantId;
 
         var limit = request.Limit();
@@ -110,7 +112,7 @@ internal static class ListFacilities
                 throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No legal entity matches the identifier.");
             }
 
-            await scopeAuthorizer.Demand(TenancySupport.StructureRead, entityId, cancellationToken);
+            await scopeAuthorizer.Demand(PlatformPermissions.TenantRead, entityId, cancellationToken);
             query = query.Where(x => x.LegalEntityId == entityId);
         }
         else
@@ -125,7 +127,7 @@ internal static class ListFacilities
             foreach (var facilityId in facilityIds)
             {
                 var decision = await evaluator.Evaluate(
-                    new PermissionRequest(TenancySupport.StructureRead, ScopeType.Facility, facilityId),
+                    new PermissionRequest(PlatformPermissions.TenantRead, ScopeType.Facility, facilityId),
                     cancellationToken);
 
                 if (decision.Permitted)
@@ -146,7 +148,7 @@ internal static class ListFacilities
         limit,
         cancellationToken);
 
-        var page = new PageMetaView(hasMore ? CursorCodec.Encode(items[^1].Id) : null, hasMore);
+        var page = Paging.Meta(items, hasMore, x => x.Id);
 
         return Results.Ok(new PageView<FacilityView>(items.Select(FacilityView.From).ToList(), page));
     }
@@ -174,7 +176,7 @@ internal static class GetFacility
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No facility matches the identifier.");
         }
 
-        await scopeAuthorizer.DemandFacility(TenancySupport.StructureRead, facilityId, cancellationToken);
+        await scopeAuthorizer.DemandFacility(PlatformPermissions.TenantRead, facilityId, cancellationToken);
         http.SetVersionHeader(facility.Version);
 
         return Results.Ok(FacilityView.From(facility));
@@ -206,7 +208,7 @@ internal static class PatchFacility
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No facility matches the identifier.");
         }
 
-        await scopeAuthorizer.DemandFacility(TenancySupport.StructureManage, facilityId, cancellationToken);
+        await scopeAuthorizer.DemandFacility(PlatformPermissions.StructureManage, facilityId, cancellationToken);
         var version = http.Request.RequireVersion(facility.Version);
         var name = request.Name is null ? facility.Name : TenancySupport.Name(request.Name);
         var address = request.Address is null
@@ -273,7 +275,8 @@ internal static class PatchFacility
         _ => throw new Rejection(
             RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
             "status must be active or inactive.",
-            new Dictionary<string, string> { ["status"] = "active or inactive." })
+            "status",
+            "active or inactive.")
     };
 
     internal static async Task EnsureUnusedAsync(
@@ -317,7 +320,7 @@ internal static class DeactivateFacility
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No facility matches the identifier.");
         }
 
-        await scopeAuthorizer.DemandFacility(TenancySupport.StructureManage, facilityId, cancellationToken);
+        await scopeAuthorizer.DemandFacility(PlatformPermissions.StructureManage, facilityId, cancellationToken);
         var version = http.Request.RequireVersion(facility.Version);
 
         if (facility.Status == PlatformStatuses.Inactive)

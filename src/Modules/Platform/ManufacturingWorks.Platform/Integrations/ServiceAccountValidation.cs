@@ -30,7 +30,8 @@ internal static class ServiceAccountValidation
             throw new Rejection(
                 RejectionCodes.PLATFORM_SERVICE_ACCOUNT_NAME_INVALID,
                 $"A service account name is required and may not exceed {MaxNameLength} characters.",
-                new Dictionary<string, string> { ["name"] = $"Required, at most {MaxNameLength} characters." });
+                "name",
+                $"Required, at most {MaxNameLength} characters.");
         }
 
         return name;
@@ -50,7 +51,8 @@ internal static class ServiceAccountValidation
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 $"A service account description may not exceed {MaxDescriptionLength} characters.",
-                new Dictionary<string, string> { ["description"] = $"At most {MaxDescriptionLength} characters." });
+                "description",
+                $"At most {MaxDescriptionLength} characters.");
         }
 
         return description;
@@ -73,7 +75,8 @@ internal static class ServiceAccountValidation
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A service account description must be a string or null.",
-                new Dictionary<string, string> { ["description"] = "String or null." });
+                "description",
+                "String or null.");
         }
 
         return (true, Description(value.GetString()));
@@ -102,7 +105,8 @@ internal static class ServiceAccountValidation
             throw new Rejection(
                 RejectionCodes.PLATFORM_SERVICE_ACCOUNT_PERMISSION_INVALID,
                 $"Unknown permission: {string.Join(", ", invalid)}.",
-                new Dictionary<string, string> { ["permissions"] = string.Join(", ", invalid) });
+                "permissions",
+                string.Join(", ", invalid));
         }
 
         return normalized
@@ -125,7 +129,8 @@ internal static class ServiceAccountValidation
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SERVICE_ACCOUNT_LEGAL_ENTITY_INVALID,
                     "Legal entity ids cannot be set when allLegalEntities is true.",
-                    new Dictionary<string, string> { ["legalEntityIds"] = "Must be empty when allLegalEntities is true." });
+                    "legalEntityIds",
+                    "Must be empty when allLegalEntities is true.");
             }
 
             return [];
@@ -138,7 +143,8 @@ internal static class ServiceAccountValidation
             throw new Rejection(
                 RejectionCodes.PLATFORM_SERVICE_ACCOUNT_LEGAL_ENTITY_INVALID,
                 "At least one legal entity id is required when allLegalEntities is false.",
-                new Dictionary<string, string> { ["legalEntityIds"] = "At least one legal entity id is required." });
+                "legalEntityIds",
+                "At least one legal entity id is required.");
         }
 
         var valid = await database.LegalEntities
@@ -154,7 +160,8 @@ internal static class ServiceAccountValidation
             throw new Rejection(
                 RejectionCodes.PLATFORM_SERVICE_ACCOUNT_LEGAL_ENTITY_INVALID,
                 "Every legal entity must belong to the tenant.",
-                new Dictionary<string, string> { ["legalEntityIds"] = string.Join(", ", invalid) });
+                "legalEntityIds",
+                string.Join(", ", invalid));
         }
 
         return ids;
@@ -183,7 +190,8 @@ internal static class ServiceAccountValidation
             throw new Rejection(
                 RejectionCodes.PLATFORM_SERVICE_ACCOUNT_IP_RANGE_INVALID,
                 $"Invalid IP address or CIDR range: {string.Join(", ", invalid)}.",
-                new Dictionary<string, string> { ["allowedIpRanges"] = string.Join(", ", invalid) });
+                "allowedIpRanges",
+                string.Join(", ", invalid));
         }
 
         return normalized
@@ -224,7 +232,8 @@ internal static class ServiceAccountValidation
             throw new Rejection(
                 RejectionCodes.PLATFORM_API_KEY_NAME_INVALID,
                 $"An API key name is required and may not exceed {MaxNameLength} characters.",
-                new Dictionary<string, string> { ["name"] = $"Required, at most {MaxNameLength} characters." });
+                "name",
+                $"Required, at most {MaxNameLength} characters.");
         }
 
         return name;
@@ -237,7 +246,8 @@ internal static class ServiceAccountValidation
             throw new Rejection(
                 RejectionCodes.PLATFORM_API_KEY_EXPIRES_AT_INVALID,
                 "API key expiry must be in the future.",
-                new Dictionary<string, string> { ["expiresAt"] = "A future timestamp is required." });
+                "expiresAt",
+                "A future timestamp is required.");
         }
 
         return value;

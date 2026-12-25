@@ -19,9 +19,9 @@ internal static class CreateOrganization
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(TenancySupport.StructureManage);
+        session.Demand(PlatformPermissions.StructureManage);
         var tenantId = session.RequiredTenantId;
-        await authorizer.DemandScope(TenancySupport.StructureManage, ScopeType.Tenant, tenantId, cancellationToken);
+        await authorizer.DemandScope(PlatformPermissions.StructureManage, ScopeType.Tenant, tenantId, cancellationToken);
 
         var code = TenancySupport.Code(request.Code);
         var name = TenancySupport.Name(request.Name);
@@ -38,7 +38,8 @@ internal static class CreateOrganization
             throw new Rejection(
                 RejectionCodes.PLATFORM_CODE_CONFLICT,
                 $"The code {code} already exists in this tenant.",
-                new Dictionary<string, string> { ["code"] = code });
+                "code",
+                code);
         }
 
         var organization = new Organization
@@ -74,7 +75,7 @@ internal static class ListOrganizations
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(TenancySupport.StructureRead);
+        session.Demand(PlatformPermissions.TenantRead);
         var tenantId = session.RequiredTenantId;
 
         var limit = request.Limit();
@@ -91,7 +92,7 @@ internal static class ListOrganizations
         limit,
         cancellationToken);
 
-        var page = new PageMetaView(hasMore ? CursorCodec.Encode(items[^1].Id) : null, hasMore);
+        var page = Paging.Meta(items, hasMore, x => x.Id);
 
         return Results.Ok(new PageView<OrganizationView>(items.Select(OrganizationView.From).ToList(), page));
     }
